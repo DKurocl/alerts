@@ -1,0 +1,93 @@
+# Alerts: product and design spec
+
+The owner's air raid alerts and power outage schedules for Khmelnytskyi, on his Pixel 10 Pro XL.
+This file says what the app is. [PLAN.md](PLAN.md) says in what order to build it and how each
+step is proven.
+
+UI text is English. Never put U+2013 or U+2014 in any file, string or commit message; use a plain
+hyphen.
+
+## 1. Product
+
+Alerts warns before things happen: an air raid alert in the owner's oblast, a power outage in 30 and
+10 minutes for his queue, and a reminder to charge when an outage is coming and the battery is low.
+It shows a map of alerts across Ukraine, today's and tomorrow's outage schedule, and the history.
+
+- Name **Alerts**, package `ua.olex.alerts`, repository `DKurocl/alerts`.
+- Region: Khmelnytska oblast, city Khmelnytskyi, power supplier Khmelnytskoblenergo (hoe.com.ua).
+  Other regions selectable later, but everything is built and tested for this one first.
+- minSdk and targetSdk per the pixel-apk skill, arm64-v8a only.
+- Releases `alerts-v<versionCode>`, signed with the owner key, Obtainium (`^alerts-`).
+- No analytics, accounts, own backend or ads. Network only to the sources in SPEC 2.
+- Alerts is a convenience, not a replacement for official warning systems. The About page says so
+  in one sentence, and the app never claims a delivery guarantee it has not measured.
+
+## 2. Sources (verified in M1 before any UI depends on them)
+
+| Data | Primary source | Notes |
+|---|---|---|
+| Air raid alerts | alerts.in.ua API (`/v1/iot/active_air_raid_alerts_by_oblast.json` for cheap polling, `/v1/alerts/active.json` for detail, history per region) | Needs the owner's free token, entered in Settings and kept in Keystore-encrypted storage. Respect its rate limits. |
+| Alerts fallback | ukrainealarm.com API | Only if alerts.in.ua is unreachable; also needs a key. |
+| Outage schedule | Khmelnytskoblenergo (hoe.com.ua): the schedule by queue and sub-queue for today and tomorrow | M1 must find a machine-readable form (JSON, HTML table). If the supplier publishes only images, do not OCR-guess: use the manual schedule (below) and report it. |
+| Queue lookup | hoe.com.ua "find your queue" by address | If it cannot be called reliably, the owner picks his queue from a list. |
+
+Every source is wrapped in one interface per data type, with recorded sample responses checked in
+under `testdata/` and parser tests against them. A changed format fails the parser tests in CI with
+a clear message, never silently shows wrong data. Each value on screen carries its source and the
+time it was fetched; data older than its validity says so in words.
+
+**Manual schedule**: the owner can enter or edit his queue's outage hours for a day, or paste the text
+of a schedule post (from the supplier's site or channel) and the app parses the times from it. This
+always works even when no source does.
+
+## 3. Delivery and battery
+
+Without an own backend there is no push, so alerts are polled. The owner chooses the mode in
+Settings; the cost of each mode is measured in M6 and shown next to it in Settings.
+
+| Mode | How | For |
+|---|---|---|
+| **Live** (default when a token is set) | A foreground service of type `specialUse` with one ongoing low-priority notification, polling the IoT endpoint every 30 s on any network, with a partial wake lock only for the request itself. | Alerts within a minute. |
+| **Saver** | WorkManager every 15 min (Android's minimum), no service. | Schedules and a rough alert state. |
+| **Off** | Only when the app is open. | |
+
+- Outage reminders are exact alarms (`setExactAndAllowWhileIdle`) set from the cached schedule; no
+  polling is needed for them. Schedules refresh every 2 hours in Live, every 15 min worth of jobs in
+  Saver, and on app open.
+- An alert start and end are high-importance notifications with their own channel and sound; the
+  owner may pick the system "alarm" stream so they sound in silent mode (opt-in, off by default).
+- Charge reminder: when an outage starts within 2 hours and the battery is under a threshold
+  (default 50%), one notification "Outage at 14:00, battery 40%. Charge now."
+
+## 4. Screens
+
+Bottom navigation: **Now**, **Map**, **Schedule**, **History**. Settings from the Now header.
+
+- **Now**: the oblast's alert state in large words and colour (never colour alone) with how long it has
+  lasted; the next outage for the owner's queue with a countdown; power is on or off now according
+  to the schedule; source and fetch time in small text.
+- **Map**: Ukraine's oblasts drawn from a bundled simplified boundary file (public-domain or OSM-derived;
+  licence recorded in `assets/licenses`), coloured by alert state, tap an oblast for its state and
+  duration. No map SDK, no tiles, no network for the map itself.
+- **Schedule**: today and tomorrow for the chosen queue as a 24 hour bar and a list of intervals;
+  switch queue; edit manually; "Possible outages" shown differently from "Planned".
+- **History**: alerts in the oblast for the last 30 days (count, total time, longest), and outages that
+  were scheduled.
+- **Settings**: region and queue (with lookup if available), alert mode with its measured cost, token,
+  notification sounds, alarm stream opt-in, charge reminder threshold.
+
+## 5. System surfaces
+
+- Quick Settings tile: alert state and next outage time; values from the cache in `onStartListening`.
+- Widget (family style): alert state, next outage with time, power now. Updated when the poller sees a
+  change or the schedule changes; never on a timer of its own.
+
+## 6. Design
+
+Exactly the family style in [docs/FAMILY-STYLE.md](docs/FAMILY-STYLE.md). Reuse DKurocl/music code:
+`Family.kt`, `Symbols.kt`, `MotionGlyph.kt`, `Theme.kt`, `SplashHandoff.kt`, haptics. Alert colours
+come from the dynamic scheme's error and tertiary roles, so they follow the wallpaper and stay legible
+in dark theme.
+
+Every state designed: no token, source unreachable (last known with its age), schedule not published
+yet, manual schedule, no queue chosen, notifications denied, exact alarms denied.
