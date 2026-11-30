@@ -25,7 +25,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import ua.olex.alerts.data.AirSnapshot
+import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AlertSettings
+import ua.olex.alerts.model.AirAlertState
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.data.SourceStatus
@@ -53,25 +58,52 @@ class GalleryTest {
             ManualSchedule.parseRanges(date, "17:00-18:00", OutageKind.POSSIBLE),
         now, false,
     )
-    private val data = ScheduleState(now, settings, listOf(published), SourceStatus.AVAILABLE, false, ReminderAccess())
+    private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published), SourceStatus.AVAILABLE, false, ReminderAccess(true, false))
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {})
+    private val appActions = AppActions(actions, {}, { null }, {}, {}, {}, {}, {})
+
+    private fun air(value: AirAlertState, others: Map<String, AirAlertState> = emptyMap(), checked: Instant = now.minusSeconds(40)): AirSnapshot {
+        val base = oblastNames.keys.associateWith { AirAlertState.NO_ALERT_REPORTED }
+        return AirSnapshot(base + others + (HOME_OBLAST to value), checked)
+    }
+
+    private fun period(start: String, end: String?) = ua.olex.alerts.model.AirAlertPeriod(start + end, "3", "3", Instant.parse(start), end?.let(Instant::parse), null)
+    private val history = AlertHistory(listOf(
+        period("2026-11-30T08:10:00Z", null), period("2026-11-29T19:00:00Z", "2026-11-29T21:40:00Z"),
+        period("2026-11-27T02:20:00Z", "2026-11-27T04:05:00Z"), period("2026-11-20T10:00:00Z", "2026-11-20T10:50:00Z"),
+    ), now.minusSeconds(600))
+    private val past = listOf(QueueSchedule(date.minusDays(1), queue, ManualSchedule.parseRanges(date.minusDays(1), "06:00-09:00; 18:00-21:00", OutageKind.PLANNED), now, false))
+    private val app = AppState(data, air(AirAlertState.NO_ALERT_REPORTED), SourceStatus.AVAILABLE, history, past, "1")
+    private val noToken = app.copy(schedule = data.copy(settings = settings), air = null, airStatus = SourceStatus.NO_TOKEN, history = null)
 
     @Test
-    fun rendersOutagePagesAndKeyStates() {
+    fun rendersEveryScreenAndKeyStates() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "23" to AirAlertState.PARTIAL, "18" to AirAlertState.ACTIVE)))
         val pages = listOf(
-            Page("schedule", ScheduleRoute.SCHEDULE, data, "Alerts"),
-            Page("no-queue", ScheduleRoute.SCHEDULE, data.copy(settings = settings.copy(queue = null)), "Alerts"),
-            Page("offline", ScheduleRoute.SCHEDULE, data.copy(source = SourceStatus.UNAVAILABLE), "Alerts"),
-            Page("queue", ScheduleRoute.QUEUE, data, "Outage subqueue"),
-            Page("editor", ScheduleRoute.EDIT, data, "Manual schedule"),
-            Page("reminders", ScheduleRoute.REMINDERS, data, "Outage reminders"),
+            Page("now-calm", app, "Alerts"),
+            Page("now-alert", alert, "Alerts"),
+            Page("now-partial", app.copy(air = air(AirAlertState.PARTIAL)), "Alerts"),
+            Page("now-stale", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(3 * 3600)), airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
+            Page("now-unauthorized", app.copy(airStatus = SourceStatus.UNAUTHORIZED), "Alerts"),
+            Page("now-no-token", noToken, "Alerts"),
+            Page("now-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Alerts"),
+            Page("map", alert, "Map", tab = Tab.MAP),
+            Page("map-empty", noToken, "Map", tab = Tab.MAP),
+            Page("schedule", app, "Schedule", tab = Tab.SCHEDULE),
+            Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Schedule", tab = Tab.SCHEDULE),
+            Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, rows = emptyList())), "Schedule", tab = Tab.SCHEDULE),
+            Page("history", app, "History", tab = Tab.HISTORY),
+            Page("history-loading", app.copy(history = null), "History", tab = Tab.HISTORY),
+            Page("history-no-token", noToken, "History", tab = Tab.HISTORY),
+            Page("settings", app, "Settings", overlay = Overlay.SETTINGS),
+            Page("settings-bare", noToken, "Settings", overlay = Overlay.SETTINGS),
+            Page("token", app, "alerts.in.ua token", overlay = Overlay.TOKEN),
+            Page("mode", app, "Monitoring", overlay = Overlay.MODE),
+            Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
+            Page("queue", app, "Outage subqueue", overlay = Overlay.QUEUE),
         )
-        val variants = listOf(
-            Variant("light", dark = false, fontScale = 1f),
-            Variant("dark", dark = true, fontScale = 1f),
-            Variant("large-font", dark = false, fontScale = 2f),
-        )
+        val variants = listOf(Variant("light", false, 1f), Variant("dark", true, 1f), Variant("large-font", false, 2f))
         val index = mutableIntStateOf(0)
         compose.setContent {
             val page = pages[index.intValue / variants.size]
@@ -79,14 +111,14 @@ class GalleryTest {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, variant.fontScale), LocalInline provides true) {
                 FamilyTheme(dark = variant.dark) {
-                    key(page.name) { ScheduleApp(page.state, actions, initialRoute = page.route) }
+                    key(page.name) { AlertsApp(page.state, appActions, initialTab = page.tab, initialOverlay = page.overlay) }
                 }
             }
         }
         pages.forEachIndexed { pageIndex, page ->
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
-                compose.onNodeWithText(page.heading).assertIsDisplayed()
+                compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
                 output.resolve("${page.name}-${variant.name}.png").outputStream().use {
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -99,7 +131,7 @@ class GalleryTest {
     fun showsAnOutageContinuingPastMidnightOnTomorrow() {
         val overnight = published.copy(intervals =
             ManualSchedule.parseRanges(date, "23:00-01:00", OutageKind.PLANNED))
-        compose.setContent { FamilyTheme { ScheduleApp(data.copy(rows = listOf(overnight)), actions) } }
+        compose.setContent { FamilyTheme { AlertsApp(app.copy(schedule = data.copy(rows = listOf(overnight))), appActions, initialTab = Tab.SCHEDULE) } }
         compose.onNodeWithText("Tomorrow").performClick()
         compose.onNodeWithText("00:00-01:00").assertIsDisplayed()
     }
@@ -115,7 +147,7 @@ class GalleryTest {
         )
         compose.setContent {
             CompositionLocalProvider(LocalInline provides true) {
-                FamilyTheme { ScheduleApp(state.value, interactions) }
+                FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActions.let { AppActions(interactions, {}, { null }, {}, {}, {}, {}, {}) }, initialTab = Tab.SCHEDULE) }
             }
         }
         compose.onNodeWithText("Outage subqueue").performClick()
@@ -129,5 +161,5 @@ class GalleryTest {
     }
 
     private data class Variant(val name: String, val dark: Boolean, val fontScale: Float)
-    private data class Page(val name: String, val route: ScheduleRoute, val state: ScheduleState, val heading: String)
+    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null)
 }

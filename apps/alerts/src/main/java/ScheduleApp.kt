@@ -77,7 +77,7 @@ internal class ScheduleActions(
     val onOfficialQueue: () -> Unit,
 )
 
-internal enum class ScheduleRoute { SCHEDULE, QUEUE, EDIT, REMINDERS }
+internal enum class ScheduleRoute { SCHEDULE, QUEUE, EDIT }
 
 @Composable
 internal fun ScheduleApp(
@@ -85,6 +85,7 @@ internal fun ScheduleApp(
     actions: ScheduleActions,
     modifier: Modifier = Modifier,
     initialRoute: ScheduleRoute = ScheduleRoute.SCHEDULE,
+    bottomBar: @Composable () -> Unit = {},
 ) {
     var route by rememberSaveable(initialRoute) { mutableStateOf(initialRoute) }
     var day by rememberSaveable { mutableIntStateOf(0) }
@@ -108,15 +109,12 @@ internal fun ScheduleApp(
         ScheduleRoute.EDIT -> if (queue != null) {
             EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }
         }
-        ScheduleRoute.REMINDERS -> RemindersPage(state, actions, back)
         ScheduleRoute.SCHEDULE -> PageScaffold(
-            title = "Alerts",
+            title = "Schedule",
             onBack = null,
             modifier = modifier,
-            actions = {
-                HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
-                HeaderAction(Glyph.SETTINGS, "Reminder settings", { route = ScheduleRoute.REMINDERS })
-            },
+            bottomBar = bottomBar,
+            actions = { HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh) },
         ) {
             FamilyRow(RowPlace.Alone, "Outage subqueue", queue?.toString() ?: "Choose your subqueue",
                 enabled = state.settings != null, onClick = { route = ScheduleRoute.QUEUE })
@@ -242,32 +240,11 @@ private fun EditSchedule(
     }
 }
 
-@Composable
-private fun RemindersPage(state: ScheduleState, actions: ScheduleActions, onBack: () -> Unit) {
-    PageScaffold(title = "Outage reminders", onBack = onBack) {
-        FamilyGroup("Permissions", listOf(
-            { place -> FamilyRow(place, "Notifications", if (state.access.notifications) "Allowed" else "Allow notifications",
-                onClick = actions.onNotifications) },
-            { place -> FamilyRow(place, "Alarms and reminders",
-                if (state.access.exactAlarms) "Allowed" else "Allow exact reminders",
-                onClick = actions.onExact) },
-        ))
-        SwitchRow(RowPlace.Alone, "Refresh in the background", "Keep published schedules up to date",
-            checked = state.settings?.mode == PollMode.SAVER, enabled = state.settings != null,
-            onChange = actions.onBackgroundRefresh)
-        val detail = if (state.access.notifications && state.access.exactAlarms)
-            "Reminders are scheduled 30 and 10 minutes before planned outages for your subqueue."
-        else "Both permissions are required for the 30 and 10 minute reminders."
-        Text(detail, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
+internal val dayFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)
+internal val updateFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
+internal val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
-private val dayFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)
-private val updateFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
-private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
-
-private fun OutageInterval.label(date: LocalDate): String {
+internal fun OutageInterval.label(date: LocalDate): String {
     val from = start.atZone(outageZone)
     val to = end.atZone(outageZone)
     val finish = if (to.toLocalDate() > date && to.toLocalTime() == java.time.LocalTime.MIDNIGHT)
