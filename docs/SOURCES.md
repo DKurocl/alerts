@@ -1,0 +1,41 @@
+# Sources
+
+Research date: 2026-11-30, Europe/Kyiv. HTTP observations are from this research environment. A documented response shape and a successful authenticated request are different forms of evidence. Repository fixtures are offline examples and never serve as live state.
+
+## alerts.in.ua
+
+[API reference](https://devs.alerts.in.ua/) and [token request](https://alerts.in.ua/api-request). The owner requests a personal token, then enters it locally. Send it as `Authorization: Bearer <token>` to `https://api.alerts.in.ua`. The documentation also supports a query token. Prefer the header so URLs and diagnostics contain no secret. The unauthenticated IoT request returned HTTP 401 with a JSON message. No authenticated response was captured.
+
+| Endpoint | Contract |
+|---|---|
+| `GET /v1/iot/active_air_raid_alerts_by_oblast.json` | JSON string with exactly 27 ordered characters. `A` means oblast-wide alert, `P` partial alert, `N` no alert information reported. Khmelnytska is index 23 (zero based). |
+| `GET /v2/iot/active_air_raid_alerts_by_oblast.json` | Same order and length. Splits v1 `A` into `R` and `Y`. Reserved for a future decision to expose levels. |
+| `GET /v1/alerts/active.json` | JSON object with an `alerts` array. Filter `alert_type` and region. District or community alerts may belong to the oblast via `location_oblast_uid`. |
+| `GET /v1/regions/3/alerts/month_ago.json` | One month of history for Khmelnytska oblast, UID `3`. Use timestamps from the payload. The published JSON example has malformed punctuation. A valid authenticated capture is required before treating it as a wire fixture. |
+
+The API documents a per-IP soft limit of 8 to 10 requests/minute and a hard limit of 12. History is capped at 2 requests/minute. A 30-second IoT poll uses two requests/minute before details, manual refreshes and retries. Share that budget and back off after HTTP 429. Use `If-Modified-Since` with the response's `Last-Modified` where available. HTTP 304 confirms the prior representation only when a matching cache already exists. Treat 401, invalid payloads and stale cache independently. An outage of the API or an unfamiliar IoT code never represents an all-clear.
+
+## Ukraine Alarm fallback
+
+[Access request](https://api.ukrainealarm.com/) and [official API client documentation](https://github.com/UkraineAlarm/UkraineAlarm-javascript/blob/master/docs/AlertsApi.md). Apply for separate access. The SDK documents the key directly in the `Authorization` header. Relevant endpoints are `GET /api/v3/regions` for the service's own region IDs, `GET /api/v3/alerts` for active alerts, `GET /api/v3/alerts/{regionId}` for a region, and `GET /api/v3/alerts/status` for a change counter. `GET /api/v3/alerts/regionHistory` covers the last 25 events and cannot stand in for a full month.
+
+An anonymous request from the research environment received a Cloudflare HTTP 403 HTML block, outside the documented JSON API. This result establishes neither the provider's authenticated response nor a phone or local-network restriction. No authenticated fixture or confirmed numeric rate limit is available. The fallback needs a real response captured with its own key before enablement.
+
+## Khmelnytskoblenergo schedule
+
+The [current schedule page](https://hoe.com.ua/page/pogodinni-vidkljuchennja) returned HTTP 200 with machine-readable HTML. The relevant schedule is within the main content's post and uses paragraphs and line breaks for subqueues `1.1` to `6.2`. It includes the effective date, a section describing planned outage times, and plain-text time ranges that can end at `24:00`. This supplies an automatic schedule with no OCR required. Address spreadsheets on the page serve a different purpose.
+
+[Daily forecast posts](https://hoe.com.ua/post/prognoz-gpv-na-30-listopada.html) provide a dated second representation. The example for November 30 was dated November 29. Tomorrow is available only once a separately dated schedule appears. The site does not promise a publication time. An [updated forecast](https://www.hoe.com.ua/post/prognoz-gpv-na-27-listopada.html) adds a separate 12:30 revision above the original schedule. [The operator confirms that updates can occur several times per day](https://www.hoe.com.ua/post/chomu-grafiki-zminjujutsjapo-kilka-raziv-na-den.html). Apply explicit additive sections to the base schedule and do not treat a replaced section as additive. Prefer the correct effective date, keep the fetch time, and never interpret missing or unrecognized intervals as a confirmed empty schedule. Manual entry remains available. Power at a location is inferred from the schedule.
+
+## Queue by address
+
+The [public queue form](https://hoe.com.ua/shutdown/queue) exposes same-origin requests in its own JavaScript. The settlement and street pickers returned HTTP 200 JSON for public city and street searches. The form advertises `GET /settlements/`, `GET /streets/{settlementId}`, `GET /houses/{streetId}`, and `POST /shutdown-queues` with form fields `streetId` and `house`. The first two are search lists; the house list is JSON and the final response is HTML according to the JavaScript. The published form is a website interface with no public API stability promise.
+
+A building can map to more than one subqueue. The site's apartment-specific method uses its own bot or personal account. Keep manual queue selection and the official form link. A direct lookup should only be enabled after the full chain has a recorded successful result and ambiguous results can be presented without automatically choosing a queue. No owner address was requested or recorded. The final POST was not sent because it would submit a specific building address to the operator.
+
+## Capture status
+
+- Real HTTP fixtures: unauthorized alerts.in.ua response, public schedule and update excerpts, and public settlement and street search responses.
+- Documented examples: IoT v1 and v2 payloads for shape tests only.
+- Pending: successful authenticated alerts.in.ua IoT, active and history payloads, a successful Ukraine Alarm payload, and a verified end-to-end address-to-queue response.
+- No warnings, notification delivery, or physical device behavior was tested in M1.
