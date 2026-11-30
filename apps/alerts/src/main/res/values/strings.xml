@@ -1,4 +1,7 @@
 <resources>
     <string name="app_name">Alerts</string>
     <color name="ic_launcher_background">#FF3B6EF5</color>
+    <string name="widget_description">Saved air reports and scheduled outages</string>
+    <string name="widget_no_air">Air report unavailable</string>
+    <string name="widget_no_schedule">Schedule unavailable</string>
 </resources>

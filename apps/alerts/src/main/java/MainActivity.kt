@@ -295,6 +295,7 @@ class MainActivity : ComponentActivity() {
             previous?.join()
             block()
             OutageAlarms(this@MainActivity).reschedule()
+            AlertSurfaces.update(this@MainActivity)
         }
     }
 

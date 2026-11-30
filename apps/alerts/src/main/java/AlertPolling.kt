@@ -50,6 +50,7 @@ internal object AlertPolling {
         if (refreshSchedule) {
             repository.refreshSchedule()
             OutageAlarms(context).reschedule()
+            AlertSurfaces.update(context)
         }
         if (refreshAir) refreshAir(context, repository)
     }
@@ -58,10 +59,12 @@ internal object AlertPolling {
         val (previous, current) = repository.refreshAir() ?: return
         val value = current.states[KH_MELNYTSKA_UID] ?: AirAlertState.UNKNOWN
         val prefs = repository.preferences.snapshot()
-        if (prefs.mode == PollMode.OFF) return
         val prior = previous?.states?.get(KH_MELNYTSKA_UID)
-        if (value == AirAlertState.NO_ALERT_REPORTED && previous?.isFresh(current.checkedAt, prefs.mode) != true) return
-        AlertNotifications(context).air(prior, value, prefs.alarmStream)
+        val mayReport = value != AirAlertState.NO_ALERT_REPORTED || previous?.isFresh(current.checkedAt, prefs.mode) == true
+        if (prefs.mode != PollMode.OFF && mayReport) {
+            AlertNotifications(context).air(prior, value, prefs.alarmStream)
+        }
+        if (prior != current.states[KH_MELNYTSKA_UID]) AlertSurfaces.update(context)
     }
 
     const val KH_MELNYTSKA_UID = "3"
