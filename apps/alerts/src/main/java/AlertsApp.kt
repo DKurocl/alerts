@@ -36,6 +36,8 @@ internal class AppActions(
     val onCharge: (Int) -> Unit,
     val onAlarmStream: (Boolean) -> Unit,
     val onNeighbours: (Boolean) -> Unit,
+    val onTestAlert: () -> Unit,
+    val onBattery: () -> Unit,
     val onOpenUrl: (String) -> Unit,
 )
 

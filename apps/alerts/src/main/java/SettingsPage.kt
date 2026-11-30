@@ -55,6 +55,8 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
             { p -> FamilyRow(p, "Monitoring", modeSummary(settings?.mode ?: PollMode.OFF), leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
             { p -> SwitchRow(p, "Alert sound on the alarm stream", "Sounds in silent mode. Off by default.", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
             { p -> SwitchRow(p, "Neighbouring oblasts", "Early notice when Rivne, Ternopil, Chernivtsi, Vinnytsia or Zhytomyr report an alert. Off by default.", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
+            { p -> FamilyRow(p, "Test the alert", "Sends a sample alert on the real channel, with its sound", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
+            { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted. Alerts arrive on time." else "Restricted by Android. Tap to lift it, or alerts can arrive late.", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = if (access.unrestricted) null else actions.onBattery) },
         ))
         FamilyGroup("Reminders", listOf(
             { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow.", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },

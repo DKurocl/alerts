@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -76,7 +77,9 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         }) {
         val value = state.air?.states?.get(HOME_OBLAST)
         val hasAnswer = state.air != null
-        StatusCard(value.takeIf { hasAnswer }, since = sinceText(state, value), checked = state.air?.checkedAt?.checkedAt(now), noToken = settings?.hasToken == false)
+        val stale = state.air != null && (state.airStatus == SourceStatus.UNAVAILABLE || state.airStatus == SourceStatus.UNAUTHORIZED ||
+            settings?.mode?.let { !state.air.isFresh(now, it) } == true)
+        StatusCard(value.takeIf { hasAnswer }, since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.checkedAt(now), noToken = settings?.hasToken == false, stale = stale)
         airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem, leading = { EntryIcon(Glyph.WARNING) }) })
         }
@@ -84,6 +87,15 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Add your alerts.in.ua token", "Alerts needs the free token to read alerts. Tap to add it.", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = onSettings) })
         }
         PowerGroup(state, onSchedule)
+        val queue = settings?.queue
+        val today = now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
+        val row = state.schedule.rows.firstOrNull { it.queue == queue && it.date == today }
+        if (row != null) {
+            val midnight = today.atStartOfDay(ua.olex.alerts.model.outageZone).toInstant()
+            val carry = state.schedule.rows.firstOrNull { it.queue == queue && it.date == today.minusDays(1) }?.intervals.orEmpty()
+                .filter { it.end > midnight }.map { it.copy(start = midnight) }
+            DayTimeline(today, ua.olex.alerts.model.mergeOutages(carry + row.intervals), now)
+        }
     }
 }
 
@@ -96,24 +108,32 @@ private fun sinceText(state: AppState, value: AirAlertState?): String? {
 }
 
 @Composable
-private fun StatusCard(value: AirAlertState?, since: String?, checked: String?, noToken: Boolean) {
+private fun StatusCard(value: AirAlertState?, since: String?, checked: String?, noToken: Boolean, stale: Boolean) {
     val cs = MaterialTheme.colorScheme
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
-    val (container, content) = when (value) {
-        AirAlertState.ACTIVE -> cs.errorContainer to cs.onErrorContainer
-        AirAlertState.PARTIAL -> cs.tertiaryContainer to cs.onTertiaryContainer
-        AirAlertState.NO_ALERT_REPORTED -> cs.secondaryContainer to cs.onSecondaryContainer
+    val dark = cs.surface.luminance() < 0.5f
+    // Strongest for a whole-oblast alert, softer for part of it, calm in the secondary tone. Out-of-date data is never coloured:
+    // a calm colour on an old answer would be trusted.
+    val (container, content) = when {
+        stale -> cs.surfaceContainerHighest to cs.onSurfaceVariant
+        value == AirAlertState.ACTIVE -> if (dark) cs.errorContainer to cs.onErrorContainer else cs.error to cs.onError
+        value == AirAlertState.PARTIAL -> if (dark) cs.surfaceContainerHighest to cs.error else cs.errorContainer to cs.onErrorContainer
+        value == AirAlertState.NO_ALERT_REPORTED -> cs.secondaryContainer to cs.onSecondaryContainer
         else -> cs.surfaceContainerHigh to cs.onSurfaceVariant
     }
     val paper by animateColorAsState(container, spec, label = "Alert paper")
     val ink by animateColorAsState(content, spec, label = "Alert ink")
     val look = look(if (noToken) null else value)
-    val headline = if (noToken) "Alerts are off" else look.headline
+    val headline = when {
+        noToken -> "Alerts are off"
+        stale && value != null && value != AirAlertState.UNKNOWN -> "Last known: " + look.headline.replaceFirstChar { it.lowercase() }
+        else -> look.headline
+    }
     val detail = if (noToken) "Add a token to see alerts" else look.detail
     Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$headline. $detail. Khmelnytska oblast" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Symbol(if (noToken) Glyph.LOCK else look.glyph, size = 40.dp, color = ink, filled = true)
+                Symbol(if (noToken) Glyph.LOCK else if (stale) Glyph.HISTORY else look.glyph, size = 40.dp, color = ink, filled = true)
                 Text("Khmelnytska oblast", style = MaterialTheme.typography.titleMedium)
             }
             Text(headline, style = MaterialTheme.typography.displaySmall)

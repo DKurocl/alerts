@@ -71,4 +71,13 @@ class OblastsTest {
         assertEquals(2, counts[21]); assertEquals(1, counts[22])
         assertEquals(0, alertsByHour(listOf(period("2026-09-01T10:00:00Z", "2026-09-01T11:00:00Z")), now).sum())
     }
+
+    @Test fun aScheduleNoticeOnlyWhenADayAppearsOrReallyChanges() {
+        val a = OutageInterval(Instant.parse("2026-12-01T04:00:00Z"), Instant.parse("2026-12-01T07:00:00Z"), OutageKind.PLANNED)
+        val b = OutageInterval(Instant.parse("2026-12-01T07:00:00Z"), Instant.parse("2026-12-01T08:00:00Z"), OutageKind.PLANNED)
+        assertEquals(ScheduleChange.PUBLISHED, scheduleChange(null, listOf(a)))
+        assertNull(scheduleChange(listOf(a), null))
+        assertNull(scheduleChange(listOf(a.copy(end = b.end)), listOf(b, a))) // the same window, split differently
+        assertEquals(ScheduleChange.CHANGED, scheduleChange(listOf(a), listOf(a, b)))
+    }
 }

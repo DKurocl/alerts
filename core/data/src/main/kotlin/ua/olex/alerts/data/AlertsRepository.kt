@@ -54,6 +54,9 @@ class AlertsRepository private constructor(context: Context) {
     private val airLock = Mutex()
     val scheduleStatus = MutableStateFlow(SourceStatus.CHECKING)
     val alertStatus = MutableStateFlow(SourceStatus.CHECKING)
+    /** When air data last arrived in this process, for the Live mode watchdog. */
+    var lastAirSuccess: Instant? = null
+        private set
     private var lastAirAttempt: Instant? = null
     private var retryAirAfter: Instant? = null
 
@@ -128,6 +131,7 @@ class AlertsRepository private constructor(context: Context) {
             val saved = AirRow(CURRENT, payload, Instant.now().toEpochMilli(), response.lastModified)
             dao.saveAir(saved)
             alertStatus.value = SourceStatus.AVAILABLE
+            lastAirSuccess = now
             previous?.toSnapshot() to saved.toSnapshot()
         } catch (error: Exception) {
             if (error is CancellationException) throw error

@@ -60,3 +60,13 @@ fun mergeOutages(intervals: Iterable<OutageInterval>): List<OutageInterval> =
         }
         merged
     }.sortedWith(compareBy(OutageInterval::start, OutageInterval::kind))
+
+enum class ScheduleChange { PUBLISHED, CHANGED }
+
+/** What a new copy of one day's schedule means for the owner: newly published, changed, or nothing worth a notice. */
+fun scheduleChange(before: List<OutageInterval>?, after: List<OutageInterval>?): ScheduleChange? = when {
+    after == null -> null
+    before == null -> ScheduleChange.PUBLISHED
+    mergeOutages(before).sortedBy { it.start } != mergeOutages(after).sortedBy { it.start } -> ScheduleChange.CHANGED
+    else -> null
+}

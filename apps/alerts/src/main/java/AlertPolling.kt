@@ -24,6 +24,10 @@ import kotlinx.coroutines.launch
 import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.model.AirAlertState
+import ua.olex.alerts.model.OutageKind
+import ua.olex.alerts.model.mergeOutages
+import ua.olex.alerts.model.outageZone
+import ua.olex.alerts.model.scheduleChange
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -48,7 +52,19 @@ internal object AlertPolling {
     suspend fun refresh(context: Context, refreshSchedule: Boolean, refreshAir: Boolean = true) {
         val repository = AlertsRepository.Provider.get(context)
         if (refreshSchedule) {
-            repository.refreshSchedule()
+            val today = java.time.LocalDate.now(outageZone)
+            val queue = repository.preferences.snapshot().queue
+            val before = repository.scheduleNow(today)
+            if (repository.refreshSchedule(today) && queue != null && before.isNotEmpty()) {
+                val after = repository.scheduleNow(today)
+                for (date in listOf(today, today.plusDays(1))) {
+                    val old = before.firstOrNull { it.date == date && it.queue == queue }
+                    val new = after.firstOrNull { it.date == date && it.queue == queue }
+                    val change = scheduleChange(old?.intervals, new?.intervals) ?: continue
+                    val windows = mergeOutages(new!!.intervals).filter { it.kind == OutageKind.PLANNED }.sortedBy { it.start }.map { it.label(date) }
+                    AlertNotifications(context).schedule(date, today, change, queue.toString(), windows)
+                }
+            }
             OutageAlarms(context).reschedule()
             AlertSurfaces.refresh(context)
         }
@@ -93,6 +109,7 @@ class SaverAlertWorker(context: Context, parameters: WorkerParameters) : Corouti
 class LiveAlertService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var polling: Job? = null
+    private val watchdog by lazy { Watchdog(AlertNotifications(this)) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -115,6 +132,7 @@ class LiveAlertService : Service() {
                         } finally {
                             if (wake.isHeld) wake.release()
                         }
+                        watchdog.check(repository.alertStatus.value, repository.lastAirSuccess)
                     }
                     delay((30_000 - (android.os.SystemClock.elapsedRealtime() - began)).coerceAtLeast(1L))
                 }
@@ -142,5 +160,22 @@ class LiveAlertService : Service() {
 
     private companion object {
         val SCHEDULE_INTERVAL: Duration = Duration.ofHours(2)
+    }
+}
+
+/** Live mode only: five minutes without a successful air check posts one notice; the next success removes it. */
+internal class Watchdog(private val notifications: AlertNotifications, private val limit: Duration = Duration.ofMinutes(5)) {
+    private var failingSince: Instant? = null
+    private var shown = false
+
+    fun check(status: ua.olex.alerts.data.SourceStatus, lastSuccess: Instant?, now: Instant = Instant.now()) {
+        if (status == ua.olex.alerts.data.SourceStatus.AVAILABLE || status == ua.olex.alerts.data.SourceStatus.NO_TOKEN) {
+            failingSince = null
+            if (shown) { notifications.staleResolved(); shown = false }
+            return
+        }
+        if (status == ua.olex.alerts.data.SourceStatus.CHECKING) return
+        val since = failingSince ?: now.also { failingSince = it }
+        if (!shown && Duration.between(since, now) >= limit) { notifications.stale(lastSuccess); shown = true }
     }
 }
