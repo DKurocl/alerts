@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">Alerts</string>
     <color name="ic_launcher_background">#FF3B6EF5</color>
+    <string name="widget_unknown">Alerts</string>
+    <string name="widget_description">Air alert state, power now and the next outage in Khmelnytska oblast.</string>
 </resources>

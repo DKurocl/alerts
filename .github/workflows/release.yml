@@ -105,3 +105,100 @@ jobs:
           name: alerts-signed
           path: signed/alerts-*.apk
           if-no-files-found: error
+
+  release:
+    # Published only for a commit whose message starts with "Release ", after build, tests, lint and the owner signature.
+    needs: [sign]
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release ')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: alerts-signed
+      - name: Publish alerts-v${{ github.run_number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="alerts-v$GITHUB_RUN_NUMBER"
+          ls -l
+          sha256sum alerts-v$GITHUB_RUN_NUMBER.apk > SHA256SUMS
+          gh release create "$tag" "alerts-v$GITHUB_RUN_NUMBER.apk" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Alerts $GITHUB_RUN_NUMBER" --notes "Signed with the owner key. Install or update through Obtainium (filter ^alerts-)."
+
+  profile:
+    # Baseline profile and cold start on an emulator. Not a release gate: the profile is committed from its log.
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Enable KVM and install pinned SDK
+        run: |
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Baseline profile and cold start on an API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: bash scripts/profile.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alerts-profile
+          path: |
+            emulator-evidence/
+            benchmark/build/outputs/connected_android_test_additional_output/
+
+  battery:
+    # M6: Live and Saver measured for MINUTES each on an emulator. Started by hand (workflow_dispatch): it takes an hour.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Enable KVM and install pinned SDK
+        run: |
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Battery measurement on an API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: bash scripts/battery.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alerts-battery
+          path: emulator-evidence/

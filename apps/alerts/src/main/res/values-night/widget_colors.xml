@@ -1,0 +1,7 @@
+<resources>
+    <color name="widget_calm_bg">@android:color/system_accent2_800</color>
+    <color name="widget_partial_bg">@android:color/system_tertiary_container_dark</color>
+    <color name="widget_alert_bg">@android:color/system_error_container_dark</color>
+    <color name="widget_unknown_bg">@android:color/system_neutral2_800</color>
+    <color name="widget_text">@android:color/system_on_surface_dark</color>
+</resources>

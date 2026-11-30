@@ -76,6 +76,7 @@ class AlertsRepository private constructor(context: Context) {
 
     suspend fun refreshSchedule(today: LocalDate = LocalDate.now(outageZone)): Boolean = scheduleLock.withLock {
         try {
+            android.util.Log.i("AlertsPoll", "schedule request")
             val days = withContext(Dispatchers.IO) { outages.schedule(today) }
             val now = Instant.now().toEpochMilli()
             dao.saveSchedule(days.flatMap { day ->
@@ -118,6 +119,7 @@ class AlertsRepository private constructor(context: Context) {
                 return@withLock null
             }
             lastAirAttempt = now
+            android.util.Log.i("AlertsPoll", "air request")
             val previous = dao.air(CURRENT)
             val response = withContext(Dispatchers.IO) { air.current(token, previous?.lastModified) }
             val payload = response.states?.let { current ->
