@@ -1,0 +1,62 @@
+package ua.olex.alerts.data
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import kotlinx.coroutines.flow.Flow
+
+@Entity(primaryKeys = ["date", "queue", "manual"])
+internal data class ScheduleRow(
+    val date: String,
+    val queue: String,
+    val manual: Boolean,
+    val intervals: String,
+    val fetchedAt: Long,
+)
+
+@Entity(primaryKeys = ["key"])
+internal data class AirRow(
+    val key: String,
+    val payload: String,
+    val fetchedAt: Long,
+    val lastModified: String?,
+)
+
+@Dao
+internal interface AlertsDao {
+    @Query("SELECT * FROM ScheduleRow WHERE date BETWEEN :from AND :through")
+    fun observeSchedule(from: String, through: String): Flow<List<ScheduleRow>>
+
+    @Query("SELECT * FROM ScheduleRow WHERE date BETWEEN :from AND :through")
+    suspend fun schedule(from: String, through: String): List<ScheduleRow>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveSchedule(records: List<ScheduleRow>)
+
+    @Query("DELETE FROM ScheduleRow WHERE date = :date AND queue = :queue AND manual = 1")
+    suspend fun deleteManual(date: String, queue: String)
+
+    @Query("DELETE FROM ScheduleRow WHERE date < :before")
+    suspend fun trimSchedules(before: String)
+
+    @Query("SELECT * FROM AirRow WHERE `key` = :key")
+    fun observeAir(key: String): Flow<AirRow?>
+
+    @Query("SELECT * FROM AirRow WHERE `key` = :key")
+    suspend fun air(key: String): AirRow?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveAir(row: AirRow)
+
+    @Query("DELETE FROM AirRow")
+    suspend fun clearAir()
+}
+
+@Database(entities = [ScheduleRow::class, AirRow::class], version = 1, exportSchema = false)
+internal abstract class AlertsDatabase : RoomDatabase() {
+    abstract fun alerts(): AlertsDao
+}
