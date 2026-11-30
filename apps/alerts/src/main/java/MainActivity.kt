@@ -90,6 +90,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             FamilyTheme {
                 AlertsApp(
+                    initialTab = intent.getStringExtra("tab")?.let { name -> Tab.entries.firstOrNull { it.name == name } } ?: Tab.NOW,
                     state = AppState(ScheduleState(now, settings, schedules, source, refreshing, access), air, airStatus, history, pastSchedules,
                         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()),
                     actions = AppActions(
@@ -115,6 +116,7 @@ class MainActivity : ComponentActivity() {
                         onMode = { mode -> change { repository.preferences.setMode(mode); AlertPolling.applyMode(this, mode) } },
                         onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                         onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
+                        onNeighbours = { enabled -> change { repository.preferences.setNeighbours(enabled) } },
                         onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
                     ),
                     modifier = Modifier.splashReveal(reveal),

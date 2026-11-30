@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.os.Build
 import android.media.RingtoneManager
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.OutageReminder
@@ -39,9 +40,23 @@ internal class AlertNotifications(private val context: Context) {
         if (alarmStream) channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
         manager.createNotificationChannel(channel)
-        notifyIfAllowed(AIR_ID, notification(channelId,
-            if (isAlert) "Air alert reported" else "Air alert no longer reported",
-            "Khmelnytska oblast").setCategory(Notification.CATEGORY_ALARM).build())
+        val where = if (current == AirAlertState.PARTIAL) "Some districts of Khmelnytska oblast" else "Khmelnytska oblast"
+        val builder = notification(channelId, if (isAlert) "Air alert reported" else "Air alert no longer reported", where)
+            .setCategory(Notification.CATEGORY_ALARM)
+        // While the alert lasts it is a Live Update: pinned, with a running timer, and a chip in the Pixel status bar.
+        if (isAlert) builder.setOngoing(true).setAutoCancel(false).setWhen(System.currentTimeMillis()).setUsesChronometer(true)
+        if (isAlert && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setShortCriticalText("Alert").setRequestPromotedOngoing(true)
+        notifyIfAllowed(AIR_ID, builder.build())
+    }
+
+    /** One quiet notice per neighbouring oblast that has just gone into alert. */
+    fun neighbours(uids: List<String>) {
+        manager.createNotificationChannel(NotificationChannel(NEIGHBOUR_CHANNEL, "Neighbouring oblasts", NotificationManager.IMPORTANCE_DEFAULT))
+        for (uid in uids) {
+            val name = oblastNames[uid] ?: continue
+            notifyIfAllowed(NEIGHBOUR_ID + (uid.toIntOrNull() ?: 0), notification(NEIGHBOUR_CHANNEL, "Air alert in $name oblast", "Neighbouring Khmelnytska oblast. Not yet reported here.")
+                .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(2 * 60 * 60 * 1000L).build())
+        }
     }
 
     fun outage(reminder: OutageReminder, battery: Int?) {
@@ -72,6 +87,8 @@ internal class AlertNotifications(private val context: Context) {
         const val LIVE_ID = 800
         private const val LIVE_CHANNEL = "live_monitoring"
         private const val AIR_ID = 801
+        private const val NEIGHBOUR_ID = 830
+        private const val NEIGHBOUR_CHANNEL = "neighbour_alerts"
         private const val OUTAGE_ID = 810
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     }

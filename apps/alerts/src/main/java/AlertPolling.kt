@@ -61,10 +61,24 @@ internal object AlertPolling {
         val prefs = repository.preferences.snapshot()
         val prior = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states?.get(KH_MELNYTSKA_UID)
         AlertNotifications(context).air(prior, value, prefs.alarmStream)
+        if (prefs.neighbours) {
+            val earlier = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states
+            val started = NEIGHBOURS.filter { uid -> earlier != null && earlier[uid].isAlert() == false && current.states[uid].isAlert() == true }
+            if (started.isNotEmpty() && value.isAlert() != true) AlertNotifications(context).neighbours(started)
+        }
         if (prior != value) AlertSurfaces.refresh(context)
     }
 
     const val KH_MELNYTSKA_UID = "3"
+    /** Rivne, Ternopil, Chernivtsi, Vinnytsia, Zhytomyr: the oblasts that border Khmelnytska. */
+    private val NEIGHBOURS = listOf("5", "21", "26", "4", "10")
+
+    /** Null while the state is unknown, so an unknown reading is never taken for a calm one. */
+    private fun AirAlertState?.isAlert(): Boolean? = when (this) {
+        null, AirAlertState.UNKNOWN -> null
+        AirAlertState.ACTIVE, AirAlertState.PARTIAL -> true
+        else -> false
+    }
 }
 
 class SaverAlertWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {

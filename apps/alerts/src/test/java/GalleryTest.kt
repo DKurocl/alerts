@@ -60,7 +60,7 @@ class GalleryTest {
     )
     private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published), SourceStatus.AVAILABLE, false, ReminderAccess(true, false))
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {})
-    private val appActions = AppActions(actions, {}, { null }, {}, {}, {}, {}, {})
+    private val appActions = AppActions(actions, {}, { null }, {}, {}, {}, {}, {}, {})
 
     private fun air(value: AirAlertState, others: Map<String, AirAlertState> = emptyMap(), checked: Instant = now.minusSeconds(40)): AirSnapshot {
         val base = oblastNames.keys.associateWith { AirAlertState.NO_ALERT_REPORTED }
@@ -147,7 +147,7 @@ class GalleryTest {
         )
         compose.setContent {
             CompositionLocalProvider(LocalInline provides true) {
-                FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActions.let { AppActions(interactions, {}, { null }, {}, {}, {}, {}, {}) }, initialTab = Tab.SCHEDULE) }
+                FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActions.let { AppActions(interactions, {}, { null }, {}, {}, {}, {}, {}, {}) }, initialTab = Tab.SCHEDULE) }
             }
         }
         compose.onNodeWithText("Outage subqueue").performClick()

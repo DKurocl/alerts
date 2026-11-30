@@ -35,6 +35,7 @@ internal class AppActions(
     val onMode: (PollMode) -> Unit,
     val onCharge: (Int) -> Unit,
     val onAlarmStream: (Boolean) -> Unit,
+    val onNeighbours: (Boolean) -> Unit,
     val onOpenUrl: (String) -> Unit,
 )
 
