@@ -1,0 +1,54 @@
+{
+  "alerts": [
+    {
+      "id": 285526,
+      "location_type": "raion",
+      "started_at": "2026-10-12T17:02:15.651Z",
+      "finished_at": null,
+      "updated_at": "2026-10-12T17:02:23.883Z",
+      "alert_type": "air_raid",
+      "location_uid": "53",
+      "location_oblast_uid": 53,
+      "location_oblast": "Донецька область",
+      "alert_level": "red",
+      "threats": [
+        {
+          "threat_type": "unspecified_missiles",
+          "level": "red",
+          "started_at": "2026-10-12T17:02:15.651Z"
+        }
+      ]
+    },
+    {
+      "id": 257385,
+      "location_type": "hromada",
+      "started_at": "2026-09-07T07:26:02.439Z",
+      "finished_at": null,
+      "updated_at": "2026-09-07T07:26:08.649Z",
+      "alert_type": "artillery_shelling",
+      "location_uid": "356",
+      "location_oblast_uid": 356,
+      "location_oblast": "Дніпропетровська область",
+      "alert_level": "red",
+      "threats": [
+        {
+          "threat_type": "unspecified_missiles",
+          "level": "red",
+          "started_at": "2026-09-07T07:26:02.439Z"
+        }
+      ]
+    },
+    {
+      "id": 8757,
+      "location_type": "oblast",
+      "started_at": "2022-04-04T16:45:39.000Z",
+      "finished_at": null,
+      "updated_at": "2023-10-29T18:22:37.357Z",
+      "alert_type": "air_raid",
+      "location_uid": "16",
+      "location_oblast_uid": 16,
+      "location_oblast": "Луганська область",
+      "alert_level": "red"
+    }
+  ]
+}
