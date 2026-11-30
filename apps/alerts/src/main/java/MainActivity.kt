@@ -45,6 +45,10 @@ class MainActivity : ComponentActivity() {
     private var source by mutableStateOf(SourceStatus.CHECKING)
     private var refreshing by mutableStateOf(false)
     private var access by mutableStateOf(ReminderAccess())
+    private var air by mutableStateOf<ua.olex.alerts.data.AirSnapshot?>(null)
+    private var airStatus by mutableStateOf(SourceStatus.CHECKING)
+    private var history by mutableStateOf<ua.olex.alerts.data.AlertHistory?>(null)
+    private var pastSchedules by mutableStateOf(emptyList<QueueSchedule>())
     private var refreshJob: Job? = null
     private var mutationJob: Job? = null
 
@@ -62,6 +66,10 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { repository.preferences.settings.collect { settings = it } }
                 launch { repository.scheduleStatus.collect { source = it } }
+                launch { repository.currentAir.collect { air = it } }
+                launch { repository.alertStatus.collect { airStatus = it } }
+                launch { repository.history(AlertPolling.KH_MELNYTSKA_UID).collect { history = it } }
+                launch { repository.scheduleHistory(LocalDate.now(outageZone)).collect { pastSchedules = it } }
                 launch {
                     var observedDay: LocalDate? = null
                     var subscription: Job? = null
@@ -81,25 +89,33 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             FamilyTheme {
-                ScheduleApp(
-                    state = ScheduleState(now, settings, schedules, source, refreshing, access),
-                    actions = ScheduleActions(
-                        onRefresh = ::refresh,
-                        onQueue = { queue -> change { repository.preferences.setQueue(queue) } },
-                        onSaveManual = ::saveManual,
-                        onClearManual = { date, queue -> change { repository.clearManual(date, queue) } },
-                        onNotifications = ::requestNotifications,
-                        onExact = ::openExactAlarmSettings,
-                        onBackgroundRefresh = { enabled ->
-                            change {
-                                val mode = if (enabled) PollMode.SAVER else PollMode.OFF
-                                repository.preferences.setMode(mode)
-                                AlertPolling.applyMode(this, mode)
-                            }
-                        },
-                        onOfficialQueue = {
-                            openSettings(Intent(Intent.ACTION_VIEW, "https://hoe.com.ua/shutdown/queue".toUri()))
-                        },
+                AlertsApp(
+                    state = AppState(ScheduleState(now, settings, schedules, source, refreshing, access), air, airStatus, history, pastSchedules,
+                        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()),
+                    actions = AppActions(
+                        schedule = ScheduleActions(
+                            onRefresh = ::refresh,
+                            onQueue = { queue -> change { repository.preferences.setQueue(queue) } },
+                            onSaveManual = ::saveManual,
+                            onClearManual = { date, queue -> change { repository.clearManual(date, queue) } },
+                            onNotifications = ::requestNotifications,
+                            onExact = ::openExactAlarmSettings,
+                            onBackgroundRefresh = { enabled ->
+                                change {
+                                    val mode = if (enabled) PollMode.SAVER else PollMode.OFF
+                                    repository.preferences.setMode(mode)
+                                    AlertPolling.applyMode(this, mode)
+                                }
+                            },
+                            onOfficialQueue = { openSettings(Intent(Intent.ACTION_VIEW, "https://hoe.com.ua/shutdown/queue".toUri())) },
+                        ),
+                        onRefreshAir = ::refreshAir,
+                        onSaveToken = ::saveToken,
+                        onRemoveToken = { change { repository.updateToken(null); AlertPolling.applyMode(this, PollMode.OFF); repository.preferences.setMode(PollMode.OFF) } },
+                        onMode = { mode -> change { repository.preferences.setMode(mode); AlertPolling.applyMode(this, mode) } },
+                        onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
+                        onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
+                        onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
                     ),
                     modifier = Modifier.splashReveal(reveal),
                 )
@@ -111,6 +127,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         readAccess()
         refresh()
+        refreshAir()
     }
 
     private fun refresh() {
@@ -123,6 +140,26 @@ class MainActivity : ComponentActivity() {
                 refreshing = false
             }
         }
+    }
+
+    private fun refreshAir() {
+        lifecycleScope.launch {
+            AlertPolling.refresh(this@MainActivity, refreshSchedule = false, refreshAir = true)
+            repository.refreshHistory(AlertPolling.KH_MELNYTSKA_UID)
+        }
+    }
+
+    private fun saveToken(token: String): String? {
+        if (token.length !in 1..1024 || !token.all { it in '!'..'~' }) return "That does not look like a token. Paste it exactly as alerts.in.ua gave it."
+        change {
+            repository.updateToken(token)
+            // A token turns on Live unless the owner already chose a mode.
+            val mode = repository.preferences.snapshot().mode
+            AlertPolling.applyMode(this, mode)
+            AlertPolling.refresh(this, refreshSchedule = false, refreshAir = true)
+            repository.refreshHistory(AlertPolling.KH_MELNYTSKA_UID)
+        }
+        return null
     }
 
     private fun change(block: suspend () -> Unit) {

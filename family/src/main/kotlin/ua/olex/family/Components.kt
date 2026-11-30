@@ -14,6 +14,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +44,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -88,9 +92,29 @@ enum class Accent(val disc: Long, val ink: Long) {
 }
 
 @Composable
-fun AccentDisc(glyph: Glyph, accent: Accent) {
-    Surface(shape = CircleShape, color = Color(accent.disc), modifier = Modifier.size(40.dp)) {
-        Box(contentAlignment = Alignment.Center) { Symbol(glyph, size = 24.dp, color = Color(accent.ink), filled = true) }
+fun AccentDisc(glyph: Glyph, accent: Accent, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    Surface(shape = CircleShape, color = Color(accent.disc), modifier = Modifier.size(size)) {
+        Box(contentAlignment = Alignment.Center) { Symbol(glyph, size = size * 0.6f, color = Color(accent.ink), filled = true) }
+    }
+}
+
+/**
+ * An empty page (nothing here yet, a sensor or permission is missing): a cookie shape with a symbol,
+ * a title, one line and at most one action, centred. Never a list of reasons.
+ */
+@Composable
+fun EmptyState(glyph: Glyph, title: String, line: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(96.dp).background(Surfaces.control, androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
+            Symbol(glyph, size = 40.dp, color = cs.onSurfaceVariant)
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, color = cs.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(line, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (action != null && onAction != null) {
+            val haptics = rememberHaptics()
+            androidx.compose.material3.FilledTonalButton(onClick = { haptics.tick(); onAction() }, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text(action) }
+        }
     }
 }
 
@@ -143,6 +167,10 @@ fun FamilyRow(
     enabled: Boolean = true, danger: Boolean = false, leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null, toggle: Boolean? = null, selected: Boolean? = null,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
+    /** A long press (for rows that can be selected, such as files). With it the row also reports its [highlighted] state as selected. */
+    onLongClick: (() -> Unit)? = null,
+    /** The row is part of a selection: it takes the container tone instead of the card tone. */
+    highlighted: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -154,24 +182,29 @@ fun FamilyRow(
         when {
             toggle != null -> { role = Role.Switch; toggleableState = ToggleableState(toggle) }
             selected != null -> { role = Role.RadioButton; this.selected = selected }
+            onLongClick != null -> this.selected = highlighted
         }
     }
+    val paper by animateColorAsState(if (highlighted) cs.secondaryContainer else Surfaces.card, MaterialTheme.motionScheme.fastEffectsSpec(), label = "Row tone")
     val content: @Composable () -> Unit = {
         Row(Modifier.heightIn(min = UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             leading?.invoke()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = if (danger) cs.error else cs.onSurface)
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = if (danger) cs.error else if (highlighted) cs.onSecondaryContainer else cs.onSurface)
                 if (summary != null) AnimatedContent(summary, label = "Row summary", transitionSpec = { fadeIn(enter) togetherWith fadeOut(exit) }) {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = if (highlighted) cs.onSecondaryContainer else cs.onSurfaceVariant)
                 }
             }
             trailing?.invoke()
         }
     }
-    if (onClick != null) Surface(onClick = onClick, enabled = enabled, shape = shape, color = Surfaces.card, interactionSource = interaction,
+    if (onClick != null && onLongClick != null) Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics)) {
+        Box(Modifier.combinedClickable(enabled = enabled, interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick, onLongClick = onLongClick)) { content() }
+    }
+    else if (onClick != null) Surface(onClick = onClick, enabled = enabled, shape = shape, color = paper, interactionSource = interaction,
         modifier = modifier.fillMaxWidth().then(semantics), content = content)
-    else Surface(shape = shape, color = Surfaces.card, modifier = modifier.fillMaxWidth().then(semantics), content = content)
+    else Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics), content = content)
 }
 
 /** The bare light-grey icon of an entry that opens a sub-page one level below the top: no container, no colour. */
@@ -257,14 +290,17 @@ fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modi
 @Composable
 fun PageScaffold(
     title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, overflow: (() -> Unit)? = null,
-    bottomBar: @Composable () -> Unit = {}, floatingActionButton: @Composable () -> Unit = {}, fab: FabState? = null, content: @Composable ColumnScope.() -> Unit,
+    bottomBar: @Composable () -> Unit = {}, floatingActionButton: @Composable () -> Unit = {}, fab: FabState? = null,
+    /** False for a page whose content scrolls by itself (a lazy list): the page then gives it the room left and does not scroll. */
+    scroll: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     if (onBack != null) androidx.activity.compose.BackHandler(onBack = onBack)
     androidx.compose.material3.Scaffold(modifier = modifier, containerColor = Surfaces.page, bottomBar = bottomBar, floatingActionButton = floatingActionButton) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
             FamilyTopBar(title, onBack, Modifier.statusBarsPadding().padding(top = 4.dp), actions, overflow)
-            Column(Modifier.weight(1f).let { if (fab != null) it.fabScroll(fab) else it }.verticalScroll(rememberScrollState()).padding(horizontal = UiTokens.pageGutter, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            Column(Modifier.weight(1f).let { if (fab != null) it.fabScroll(fab) else it }.let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
+                .padding(horizontal = UiTokens.pageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
 }
@@ -315,7 +351,7 @@ fun FamilyChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
     val paper by animateColorAsState(if (selected) cs.primary else cs.surfaceContainerHighest, if (still) snap() else MaterialTheme.motionScheme.fastEffectsSpec(), label = "Chip surface")
     val ink by animateColorAsState(if (selected) cs.onPrimary else cs.onSurfaceVariant, if (still) snap() else MaterialTheme.motionScheme.fastEffectsSpec(), label = "Chip ink")
     Surface(selected = selected, onClick = { if (!selected) { haptics.tick(); onClick() } }, shape = RoundedCornerShape(corner), color = paper, contentColor = ink,
-        interactionSource = interaction, modifier = modifier.heightIn(min = 48.dp).padding(vertical = 4.dp)) {
+        interactionSource = interaction, modifier = modifier.minimumInteractiveComponentSize()) {
         Row(Modifier.padding(start = if (glyph != null || motion != null) 12.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (motion != null) MotionSymbol(motion, selected, size = 20.dp, color = ink, pressed = pressed)
