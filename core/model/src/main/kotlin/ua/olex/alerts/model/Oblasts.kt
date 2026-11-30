@@ -66,3 +66,16 @@ data class AlertStats(val count: Int, val total: Duration, val longest: Duration
 fun stateSince(periods: List<AirAlertPeriod>, active: Boolean): Instant? =
     if (active) periods.filter { it.finishedAt == null }.minOfOrNull { it.startedAt }
     else periods.mapNotNull { it.finishedAt }.maxOrNull()
+
+/** For each local hour of the day, how many alerts of the last [days] days were running during it. */
+fun alertsByHour(periods: List<AirAlertPeriod>, now: Instant, zone: java.time.ZoneId = outageZone, days: Long = 30): IntArray {
+    val counts = IntArray(24)
+    val windowStart = now.minus(Duration.ofDays(days))
+    for (p in periods) {
+        val end = p.finishedAt ?: now
+        if (end <= windowStart) continue
+        var hour = maxOf(p.startedAt, windowStart).atZone(zone).truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+        while (hour.toInstant() < end) { counts[hour.hour]++; hour = hour.plusHours(1) }
+    }
+    return counts
+}

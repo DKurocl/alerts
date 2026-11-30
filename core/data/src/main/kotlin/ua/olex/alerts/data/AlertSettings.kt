@@ -30,6 +30,7 @@ data class AlertSettings(
     val hasToken: Boolean,
     val chargeThreshold: Int,
     val alarmStream: Boolean,
+    val neighbours: Boolean = false,
 )
 
 private val Context.alertPreferences by preferencesDataStore("alerts_settings")
@@ -47,6 +48,7 @@ class AlertPreferences internal constructor(context: Context) {
         store.edit { it[CHARGE] = percent }
     }
     suspend fun setAlarmStream(enabled: Boolean) { store.edit { it[ALARM_STREAM] = enabled } }
+    suspend fun setNeighbours(enabled: Boolean) { store.edit { it[NEIGHBOURS] = enabled } }
 
     internal suspend fun token(): String? = withContext(Dispatchers.IO) {
         store.data.first()[TOKEN]?.let(credentials::decrypt)
@@ -69,7 +71,7 @@ class AlertPreferences internal constructor(context: Context) {
             ?: if (hasToken) PollMode.LIVE else PollMode.OFF
         return AlertSettings(
             mode, values[QUEUE]?.let(QueueId::parse), hasToken, values[CHARGE] ?: 50,
-            values[ALARM_STREAM] ?: false,
+            values[ALARM_STREAM] ?: false, values[NEIGHBOURS] ?: false,
         )
     }
 
@@ -79,6 +81,7 @@ class AlertPreferences internal constructor(context: Context) {
         val TOKEN = stringPreferencesKey("alerts_in_ua_ciphertext")
         val CHARGE = intPreferencesKey("charge_threshold")
         val ALARM_STREAM = booleanPreferencesKey("alarm_stream")
+        val NEIGHBOURS = booleanPreferencesKey("neighbours")
     }
 }
 

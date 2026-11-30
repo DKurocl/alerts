@@ -62,4 +62,13 @@ class OblastsTest {
         assertEquals(Instant.parse("2026-11-29T12:30:00Z"), stateSince(periods, active = false))
         assertNull(stateSince(emptyList(), active = true))
     }
+
+    @Test fun hoursOfTheDayCountEveryHourAnAlertTouched() {
+        val now = Instant.parse("2026-11-30T12:00:00Z")
+        // 19:30 to 21:10 UTC in November is 21:30 to 23:10 in Kyiv: hours 21, 22 and 23.
+        val counts = alertsByHour(listOf(period("2026-11-20T19:30:00Z", "2026-11-20T21:10:00Z"), period("2026-11-21T19:00:00Z", "2026-11-21T19:20:00Z")), now)
+        assertEquals(listOf(21, 22, 23), counts.indices.filter { counts[it] > 0 })
+        assertEquals(2, counts[21]); assertEquals(1, counts[22])
+        assertEquals(0, alertsByHour(listOf(period("2026-09-01T10:00:00Z", "2026-09-01T11:00:00Z")), now).sum())
+    }
 }

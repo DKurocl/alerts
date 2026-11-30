@@ -54,6 +54,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
             { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved on this phone, encrypted" else "Not added. Alerts cannot read alerts without it.", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
             { p -> FamilyRow(p, "Monitoring", modeSummary(settings?.mode ?: PollMode.OFF), leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
             { p -> SwitchRow(p, "Alert sound on the alarm stream", "Sounds in silent mode. Off by default.", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
+            { p -> SwitchRow(p, "Neighbouring oblasts", "Early notice when Rivne, Ternopil, Chernivtsi, Vinnytsia or Zhytomyr report an alert. Off by default.", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
         ))
         FamilyGroup("Reminders", listOf(
             { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow.", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
