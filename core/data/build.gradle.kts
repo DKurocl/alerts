@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -12,4 +13,8 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:sources"))
+    implementation(libs.room.runtime)
+    ksp(libs.room.compiler)
+    implementation(libs.datastore.preferences)
+    implementation(libs.coroutines)
 }

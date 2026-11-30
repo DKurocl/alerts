@@ -36,9 +36,13 @@ android {
 dependencies {
     implementation(project(":family"))
     implementation(project(":core:data"))
+    implementation(project(":core:model"))
+    implementation(libs.work.runtime)
+    implementation(libs.coroutines)
     implementation(platform(libs.compose.bom))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.work.testing)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
