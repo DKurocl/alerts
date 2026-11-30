@@ -34,7 +34,7 @@ jobs:
       - name: Install pinned Android SDK
         run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
       - name: Test, lint and optimize APK
-        run: ./gradlew :family:testDebugUnitTest :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --continue --max-workers=1 -Pheavy=true
+        run: ./gradlew :core:model:test :core:sources:test :family:testDebugUnitTest :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --continue --max-workers=1 -Pheavy=true
       - name: Assemble design gallery
         run: |
           python3 -m venv "$RUNNER_TEMP/gallery"
@@ -50,6 +50,8 @@ jobs:
             apps/alerts/build/reports/lint-results-release.*
             apps/alerts/build/reports/ui-previews/
             family/build/reports/tests/
+            core/model/build/reports/tests/
+            core/sources/build/reports/tests/
       - uses: actions/upload-artifact@v4
         with:
           name: alerts-unsigned

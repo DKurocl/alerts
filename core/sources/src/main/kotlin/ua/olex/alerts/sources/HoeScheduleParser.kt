@@ -1,0 +1,74 @@
+package ua.olex.alerts.sources
+
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import ua.olex.alerts.model.ManualSchedule
+import ua.olex.alerts.model.OutageKind
+import ua.olex.alerts.model.OutageInterval
+import ua.olex.alerts.model.QueueId
+import ua.olex.alerts.model.ScheduleDay
+import ua.olex.alerts.model.ScheduleFormatException
+import ua.olex.alerts.model.mergeOutages
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
+import java.util.Locale
+
+object HoeScheduleParser {
+    private val datePattern = Regex("""\b\d{2}\.\d{2}\.\d{4}\b""")
+    private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu", Locale.ROOT)
+        .withResolverStyle(ResolverStyle.STRICT)
+
+    fun parse(html: String): ScheduleDay {
+        val content = Jsoup.parse(html).selectFirst(".content-main .post")
+            ?: throw ScheduleFormatException("Missing schedule article.")
+        val lines = content.select("p").flatMap(::paragraphLines)
+        val dates = lines.flatMap { line -> datePattern.findAll(line).map { it.value }.toList() }.distinct()
+        if (dates.size != 1) throw ScheduleFormatException("Expected a single schedule date.")
+        val date = try {
+            LocalDate.parse(dates.single(), dateFormat)
+        } catch (_: java.time.format.DateTimeParseException) {
+            throw ScheduleFormatException("Invalid schedule date.")
+        }
+
+        var section: Section? = null
+        val planned = mutableMapOf<QueueId, List<OutageInterval>>()
+        val possible = mutableMapOf<QueueId, List<OutageInterval>>()
+        val additions = mutableMapOf<QueueId, List<OutageInterval>>()
+        for (line in lines) {
+            val lower = line.lowercase(Locale.ROOT)
+            when {
+                lower.startsWith("години відсутності електроенергії") -> section = Section.PLANNED
+                lower.startsWith("додаткові години відсутності електроенергії") -> section = Section.ADDITION
+                lower.startsWith("можливі години відсутності електроенергії") -> section = Section.POSSIBLE
+                lower.startsWith("підчерга") || lower.startsWith("черга ") -> {
+                    val (queue, text) = ManualSchedule.parseQueueLine(line)
+                        ?: throw ScheduleFormatException("Invalid schedule row: $line")
+                    val target = when (section) {
+                        Section.PLANNED -> planned
+                        Section.POSSIBLE -> possible
+                        Section.ADDITION -> additions
+                        null -> throw ScheduleFormatException("Missing schedule section for $queue.")
+                    }
+                    val kind = if (section == Section.POSSIBLE) OutageKind.POSSIBLE else OutageKind.PLANNED
+                    if (target.put(queue, ManualSchedule.parseRanges(date, text, kind)) != null) {
+                        throw ScheduleFormatException("Duplicate schedule row for $queue.")
+                    }
+                }
+            }
+        }
+        val missing = QueueId.all.filterNot(planned::containsKey)
+        if (missing.isNotEmpty()) throw ScheduleFormatException("Missing planned schedule for ${missing.joinToString()}.")
+        return ScheduleDay(date, planned.mapValues { (queue, intervals) ->
+            mergeOutages(intervals + additions[queue].orEmpty() + possible[queue].orEmpty())
+        })
+    }
+
+    private fun paragraphLines(paragraph: Element): List<String> {
+        val withBreaks = paragraph.clone()
+        withBreaks.getElementsByTag("br").forEach { it.before("\n"); it.remove() }
+        return withBreaks.wholeText().lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+    }
+
+    private enum class Section { PLANNED, POSSIBLE, ADDITION }
+}
