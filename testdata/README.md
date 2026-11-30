@@ -10,3 +10,4 @@ See [source research](../docs/SOURCES.md) for provenance and capture status. All
 | `hoe/forecast-update-2026-11-27.html` | Relevant date, revision and queue paragraphs from the provider's update article, with unrelated markup removed. |
 | `hoe/settlements-khmelnytskyi.json` | Actual city-autocomplete response, HTTP 200. |
 | `hoe/streets-khmelnytskyi.json` | Actual public street-autocomplete response, HTTP 200. |
+| `alerts-in-ua/active-upstream-excerpt.json` | Selected records and fields from the [MIT-licensed provider SDK fixture](https://github.com/alerts-ua/alerts-in-ua-py/blob/fc46a14c8270bdbd2d932ea3ab99eb436a4bd228/tests/fixtures/active_alerts.json), trimmed upstream from a live active-alert response. |
