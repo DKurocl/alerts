@@ -79,14 +79,14 @@ jobs:
           OWNER_KEYSTORE_PASSWORD: ${{ secrets.OWNER_KEYSTORE_PASSWORD }}
           OWNER_KEY_ALIAS: ${{ secrets.OWNER_KEY_ALIAS }}
           OWNER_KEY_PASSWORD: ${{ secrets.OWNER_KEY_PASSWORD }}
-          OWNER_CERT_SHA256: ${{ vars.OWNER_CERT_SHA256 }}
+          # Shared owner signer, also pinned in DKurocl/tv/scripts/sign-tv.sh.
+          OWNER_CERT_SHA256: 5c2e57db99715e0fc65befdcf8febd1a00222a104a24d635f27f97d949abc107
         run: |
           set +x
           : "${OWNER_KEYSTORE_B64:?Missing OWNER_KEYSTORE_B64 repository secret}"
           : "${OWNER_KEYSTORE_PASSWORD:?Missing OWNER_KEYSTORE_PASSWORD repository secret}"
           : "${OWNER_KEY_ALIAS:?Missing OWNER_KEY_ALIAS repository secret}"
           : "${OWNER_KEY_PASSWORD:?Missing OWNER_KEY_PASSWORD repository secret}"
-          : "${OWNER_CERT_SHA256:?Missing OWNER_CERT_SHA256 repository variable}"
           umask 077
           OWNER_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/alerts-owner.XXXXXX")"
           export OWNER_KEYSTORE_PATH
