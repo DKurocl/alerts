@@ -12,14 +12,16 @@ adb shell wm dismiss-keyguard
 adb shell pm grant ua.olex.alerts android.permission.POST_NOTIFICATIONS || true
 adb shell dumpsys battery unplug
 adb shell dumpsys deviceidle disable all >/dev/null 2>&1 || true
+adb logcat -G 16M || true
 
 measure() {
     mode="$1"
     adb shell am force-stop ua.olex.alerts
     adb shell dumpsys batterystats --reset >/dev/null
-    adb logcat -c
+    adb logcat -b all -c
     adb shell am start -n ua.olex.alerts/.MeasureActivity --es mode "$mode" --es token "measurement-token-401"
-    sleep 5
+    sleep 10
+    adb shell dumpsys activity services ua.olex.alerts > "emulator-evidence/services-start-$mode.txt"
     adb shell input keyevent KEYCODE_HOME
     adb shell input keyevent KEYCODE_SLEEP
     sleep "$((MINUTES * 60))"
@@ -31,7 +33,10 @@ measure() {
     schedule=$(grep -c "schedule request" "emulator-evidence/polls-$mode.txt" || true)
     locks=$(grep -E "Wake lock .*source-request" "$stats" | head -3 | tr -s ' ' | tr '\n' ';' || true)
     net=$(grep -iE "(Wi-Fi|Mobile) network:" "$stats" | head -2 | tr -s ' ' | tr '\n' ';' || true)
+    adb logcat -d -b crash > "emulator-evidence/crash-$mode.txt" || true
     echo "ALERTS_BATTERY mode=$mode minutes=$MINUTES air_requests=$air schedule_requests=$schedule wake_locks=[$locks] network=[$net]"
+    # A run that never polled measured nothing: fail instead of reporting zeros as a result.
+    if [ "$air" -eq 0 ]; then cat "emulator-evidence/services-start-$mode.txt" "emulator-evidence/crash-$mode.txt"; exit 1; fi
 }
 measure LIVE
 measure SAVER
