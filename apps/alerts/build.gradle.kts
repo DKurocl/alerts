@@ -27,7 +27,7 @@ android {
     lint {
         warningsAsErrors = true
         // Builds use the canonical dependency pins and target the owner's arm64 Pixel.
-        disable += setOf("NewerVersionAvailable", "ChromeOsAbiSupport")
+        disable += setOf("NewerVersionAvailable", "AndroidGradlePluginVersion", "ChromeOsAbiSupport")
     }
 }
 dependencies {
