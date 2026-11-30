@@ -117,6 +117,8 @@ class MainActivity : ComponentActivity() {
                         onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                         onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
                         onNeighbours = { enabled -> change { repository.preferences.setNeighbours(enabled) } },
+                        onTestAlert = { if (!access.notifications) requestNotifications() else AlertNotifications(this).test(settings?.alarmStream == true) },
+                        onBattery = ::requestUnrestricted,
                         onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
                     ),
                     modifier = Modifier.splashReveal(reveal),
@@ -188,6 +190,7 @@ class MainActivity : ComponentActivity() {
             notifications = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
                 getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled(),
             exactAlarms = getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
+            unrestricted = getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
         )
     }
 
@@ -197,6 +200,12 @@ class MainActivity : ComponentActivity() {
         } else {
             openSettings(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         }
+    }
+
+    /** An alert app is an accepted use of this request, and Alerts is not on Play. */
+    @android.annotation.SuppressLint("BatteryLife")
+    private fun requestUnrestricted() {
+        openSettings(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri()))
     }
 
     private fun openExactAlarmSettings() {

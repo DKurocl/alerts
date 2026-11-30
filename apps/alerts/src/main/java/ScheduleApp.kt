@@ -17,6 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,7 +58,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal data class ReminderAccess(val notifications: Boolean = false, val exactAlarms: Boolean = false)
+internal data class ReminderAccess(val notifications: Boolean = false, val exactAlarms: Boolean = false, val unrestricted: Boolean = true)
 
 internal data class ScheduleState(
     val now: Instant,
@@ -114,7 +117,16 @@ internal fun ScheduleApp(
             onBack = null,
             modifier = modifier,
             bottomBar = bottomBar,
-            actions = { HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh) },
+            actions = {
+                if (queue != null) {
+                    val context = LocalContext.current
+                    HeaderAction(Glyph.SHARE, "Share schedule", {
+                        val text = shareText(state, queue, today)
+                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                    })
+                }
+                HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
+            },
         ) {
             FamilyRow(RowPlace.Alone, "Outage subqueue", queue?.toString() ?: "Choose your subqueue",
                 enabled = state.settings != null, onClick = { route = ScheduleRoute.QUEUE })
@@ -147,7 +159,7 @@ private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSche
             else -> "Khmelnytskoblenergo has not published a schedule for this day."
         }
         FamilyRow(RowPlace.Alone, "Schedule unavailable", message)
-        if (carryOver.isNotEmpty()) OutageWindows(date, carryOver)
+        if (carryOver.isNotEmpty()) OutageWindows(date, carryOver, state.now)
         return
     }
 
@@ -164,13 +176,13 @@ private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSche
     if (windows.isEmpty()) {
         FamilyRow(RowPlace.Alone, "No outages scheduled", if (row.manual) "From your manual schedule" else null)
     } else {
-        OutageWindows(date, windows)
+        OutageWindows(date, windows, state.now)
     }
 }
 
 @Composable
-private fun OutageWindows(date: LocalDate, windows: List<OutageInterval>) {
-    DayTimeline(date, windows)
+private fun OutageWindows(date: LocalDate, windows: List<OutageInterval>, now: Instant) {
+    DayTimeline(date, windows, now)
     FamilyGroup("Outage windows", windows.map { interval ->
         { place ->
             val label = if (interval.kind == OutageKind.PLANNED) "Planned outage" else "Possible outage"
@@ -180,16 +192,17 @@ private fun OutageWindows(date: LocalDate, windows: List<OutageInterval>) {
 }
 
 @Composable
-private fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>) {
+internal fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>, now: Instant? = null) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val planned = MaterialTheme.colorScheme.primary
     val possible = MaterialTheme.colorScheme.tertiary
+    val marker = MaterialTheme.colorScheme.onSurface
     val start = date.atStartOfDay(outageZone).toInstant()
     val end = date.plusDays(1).atStartOfDay(outageZone).toInstant()
     val millis = Duration.between(start, end).toMillis().toFloat()
     Surface(color = Surfaces.card, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))) {
                 drawRect(track)
                 listOf(OutageKind.POSSIBLE, OutageKind.PLANNED).forEach { kind ->
                     intervals.filter { it.kind == kind }.forEach { interval ->
@@ -200,6 +213,11 @@ private fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>) {
                                 Offset(size.width * left, 0f), Size(size.width * (right - left), size.height))
                         }
                     }
+                }
+                // Where we are in the day: a 3 dp mark in the ink colour, over the bars.
+                if (now != null && now >= start && now < end) {
+                    val x = size.width * (Duration.between(start, now).toMillis() / millis)
+                    drawRect(marker, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -259,4 +277,16 @@ private fun QueueSchedule.editorText(): String {
         val heading = if (kind == OutageKind.POSSIBLE) "Possible outages" else "Planned outages"
         "$heading:\nSubqueue $queue - " + windows.joinToString("; ") { it.label(date) }
     }
+}
+
+/** Today and tomorrow for one subqueue, as plain text for a message to family. */
+internal fun shareText(state: ScheduleState, queue: QueueId, today: LocalDate): String = buildString {
+    append("Outage schedule, subqueue ").append(queue)
+    for ((name, date) in listOf("Today" to today, "Tomorrow" to today.plusDays(1))) {
+        val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
+        val windows = row?.let { mergeOutages(it.intervals).filter { i -> i.kind == OutageKind.PLANNED }.sortedBy { i -> i.start } }
+        append("\n").append(name).append(", ").append(date.format(dayFormat)).append(": ")
+        append(when { windows == null -> "not published yet"; windows.isEmpty() -> "no outages planned"; else -> windows.joinToString(", ") { it.label(date) } })
+    }
+    append("\nKhmelnytskoblenergo, via Alerts")
 }
