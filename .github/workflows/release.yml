@@ -97,7 +97,7 @@ jobs:
           apks=(unsigned/*-unsigned.apk)
           test "${#apks[@]}" -eq 1
           mkdir signed
-          bash .agents/skills/pixel-apk/scripts/sign_local.sh "${apks[0]}" "signed/alerts-v${GITHUB_RUN_NUMBER}.apk"
+          bash scripts/sign-alerts.sh "${apks[0]}" "signed/alerts-v${GITHUB_RUN_NUMBER}.apk" "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v4
         with:
           name: alerts-signed
