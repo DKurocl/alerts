@@ -17,6 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
 import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.model.OutageInterval
@@ -46,7 +47,7 @@ class PollingTest {
         val live = ComponentName(context, LiveAlertService::class.java)
         assertEquals(live, shadowOf(context).nextStartedService.component)
         assertEquals(WorkInfo.State.CANCELLED, work.getWorkInfoById(saver.single().id)
-            .get(5, TimeUnit.SECONDS).state)
+            .get(5, TimeUnit.SECONDS)?.state)
 
         AlertPolling.applyMode(context, PollMode.OFF)
         assertEquals(live, shadowOf(context).nextStoppedService.component)
@@ -55,7 +56,7 @@ class PollingTest {
     @Test fun exactAlarmsFollowTheSelectedQueueAndPermission() = runBlocking {
         val platform = context.getSystemService(AlarmManager::class.java)
         val shadow = shadowOf(platform)
-        shadow.setCanScheduleExactAlarms(true)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
         val repository = AlertsRepository.Provider.get(context)
         val queue = QueueId(2, 2)
         repository.preferences.setQueue(queue)
@@ -72,7 +73,7 @@ class PollingTest {
         assertTrue(shadow.scheduledAlarms.isEmpty())
 
         repository.saveManual(tomorrow, queue, listOf(OutageInterval(start, start.plusSeconds(3600), OutageKind.PLANNED)))
-        shadow.setCanScheduleExactAlarms(false)
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
         assertFalse(platform.canScheduleExactAlarms())
         OutageAlarms(context).reschedule()
         assertTrue(shadow.scheduledAlarms.isEmpty())
