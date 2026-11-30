@@ -1,0 +1,274 @@
+package ua.olex.alerts
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import ua.olex.alerts.data.AlertSettings
+import ua.olex.alerts.data.PollMode
+import ua.olex.alerts.data.QueueSchedule
+import ua.olex.alerts.data.SourceStatus
+import ua.olex.alerts.model.OutageInterval
+import ua.olex.alerts.model.OutageKind
+import ua.olex.alerts.model.QueueId
+import ua.olex.alerts.model.outageZone
+import ua.olex.family.ChoicePage
+import ua.olex.family.ConnectedChoice
+import ua.olex.family.FamilyGroup
+import ua.olex.family.FamilyRow
+import ua.olex.family.Glyph
+import ua.olex.family.GroupTitle
+import ua.olex.family.HeaderAction
+import ua.olex.family.PageScaffold
+import ua.olex.family.RowPlace
+import ua.olex.family.Surfaces
+import ua.olex.family.SwitchRow
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+internal data class ReminderAccess(val notifications: Boolean = false, val exactAlarms: Boolean = false)
+
+internal data class ScheduleState(
+    val now: Instant,
+    val settings: AlertSettings?,
+    val rows: List<QueueSchedule>,
+    val source: SourceStatus,
+    val refreshing: Boolean,
+    val access: ReminderAccess,
+)
+
+internal class ScheduleActions(
+    val onRefresh: () -> Unit,
+    val onQueue: (QueueId) -> Unit,
+    val onSaveManual: (LocalDate, QueueId, String) -> String?,
+    val onClearManual: (LocalDate, QueueId) -> Unit,
+    val onNotifications: () -> Unit,
+    val onExact: () -> Unit,
+    val onBackgroundRefresh: (Boolean) -> Unit,
+    val onOfficialQueue: () -> Unit,
+)
+
+internal enum class ScheduleRoute { SCHEDULE, QUEUE, EDIT, REMINDERS }
+
+@Composable
+internal fun ScheduleApp(
+    state: ScheduleState,
+    actions: ScheduleActions,
+    modifier: Modifier = Modifier,
+    initialRoute: ScheduleRoute = ScheduleRoute.SCHEDULE,
+) {
+    var route by rememberSaveable(initialRoute) { mutableStateOf(initialRoute) }
+    var day by rememberSaveable { mutableIntStateOf(0) }
+    val today = state.now.atZone(outageZone).toLocalDate()
+    val date = today.plusDays(day.toLong())
+    val queue = state.settings?.queue
+    val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
+    val back = { route = ScheduleRoute.SCHEDULE }
+    when (route) {
+        ScheduleRoute.QUEUE -> ChoicePage(
+            title = "Outage subqueue",
+            options = QueueId.all.map(QueueId::toString),
+            selected = queue?.let { QueueId.all.indexOf(it) } ?: -1,
+            onDismiss = back,
+            footer = "Match the subqueue shown by Khmelnytskoblenergo for your address.",
+            onSelect = { actions.onQueue(QueueId.all[it]) },
+        )
+        ScheduleRoute.EDIT -> if (queue != null) {
+            EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }
+        }
+        ScheduleRoute.REMINDERS -> RemindersPage(state, actions, back)
+        ScheduleRoute.SCHEDULE -> PageScaffold(
+            title = "Alerts",
+            onBack = null,
+            modifier = modifier,
+            actions = {
+                HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
+                HeaderAction(Glyph.SETTINGS, "Reminder settings", { route = ScheduleRoute.REMINDERS })
+            },
+        ) {
+            FamilyRow(RowPlace.Alone, "Outage subqueue", queue?.toString() ?: "Choose your subqueue",
+                enabled = state.settings != null, onClick = { route = ScheduleRoute.QUEUE })
+            if (queue == null) {
+                FamilyRow(RowPlace.Alone, "Find your subqueue", "Khmelnytskoblenergo address lookup",
+                    onClick = actions.onOfficialQueue)
+            } else {
+                ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
+                ScheduleForDay(state, date, row)
+                FamilyGroup(null, buildList {
+                    add { place -> FamilyRow(place, "Enter schedule manually", "Paste a post or enter time ranges",
+                        onClick = { route = ScheduleRoute.EDIT }) }
+                    if (row?.manual == true) add { place ->
+                        FamilyRow(place, "Use provider schedule", "Remove the manual schedule for this day",
+                            onClick = { actions.onClearManual(date, queue) })
+                    }
+                })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSchedule?) {
+    GroupTitle(date.format(dayFormat))
+    if (row == null) {
+        val message = when {
+            state.refreshing || state.source == SourceStatus.CHECKING -> "Checking for a published schedule."
+            state.source == SourceStatus.UNAVAILABLE -> "Khmelnytskoblenergo is unavailable. You can enter the schedule manually."
+            else -> "Khmelnytskoblenergo has not published a schedule for this day."
+        }
+        FamilyRow(RowPlace.Alone, "Schedule unavailable", message)
+        return
+    }
+
+    val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
+    val title = if (row.manual) "Manual schedule" else "Khmelnytskoblenergo"
+    val summary = when {
+        row.manual -> "Saved $updated"
+        state.refreshing -> "Refreshing. Last checked $updated"
+        state.source == SourceStatus.UNAVAILABLE -> "Source unavailable. Last checked $updated"
+        else -> "Last checked $updated"
+    }
+    FamilyRow(RowPlace.Alone, title, summary)
+    if (row.intervals.isEmpty()) {
+        FamilyRow(RowPlace.Alone, "No outages scheduled", if (row.manual) "From your manual schedule" else null)
+        return
+    }
+    DayTimeline(date, row.intervals)
+    FamilyGroup("Outage windows", row.intervals.map { interval ->
+        { place ->
+            val label = if (interval.kind == OutageKind.PLANNED) "Planned outage" else "Possible outage"
+            FamilyRow(place, interval.label(date), label)
+        }
+    })
+}
+
+@Composable
+private fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>) {
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val planned = MaterialTheme.colorScheme.primary
+    val possible = MaterialTheme.colorScheme.tertiary
+    val start = date.atStartOfDay(outageZone).toInstant()
+    val end = date.plusDays(1).atStartOfDay(outageZone).toInstant()
+    val millis = Duration.between(start, end).toMillis().toFloat()
+    Surface(color = Surfaces.card, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+                drawRect(track)
+                listOf(OutageKind.POSSIBLE, OutageKind.PLANNED).forEach { kind ->
+                    intervals.filter { it.kind == kind }.forEach { interval ->
+                        val left = (Duration.between(start, interval.start).toMillis() / millis).coerceIn(0f, 1f)
+                        val right = (Duration.between(start, interval.end).toMillis() / millis).coerceIn(0f, 1f)
+                        if (right > left) {
+                            drawRect(if (kind == OutageKind.PLANNED) planned else possible,
+                                Offset(size.width * left, 0f), Size(size.width * (right - left), size.height))
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("00", "06", "12", "18", "24").forEach {
+                    Text(it, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun EditSchedule(
+    date: LocalDate,
+    row: QueueSchedule?,
+    onBack: () -> Unit,
+    onSave: (String) -> String?,
+) {
+    var input by rememberSaveable(date.toString()) {
+        mutableStateOf(row?.takeIf { it.manual }?.editorText().orEmpty())
+    }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    PageScaffold(title = "Manual schedule", onBack = onBack, modifier = Modifier.imePadding()) {
+        GroupTitle(date.format(dayFormat))
+        OutlinedTextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 120.dp),
+            label = { Text("Outage times") }, minLines = 3, isError = error != null,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+            supportingText = { Text(error ?: "Example 08:00-10:00; 19:00-22:00. Paste a schedule post or enter No outages.") })
+        Button(
+            onClick = {
+                error = onSave(input)
+                if (error == null) onBack()
+            },
+            enabled = input.isNotBlank(),
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Save schedule") }
+    }
+}
+
+@Composable
+private fun RemindersPage(state: ScheduleState, actions: ScheduleActions, onBack: () -> Unit) {
+    PageScaffold(title = "Outage reminders", onBack = onBack) {
+        FamilyGroup("Permissions", listOf(
+            { place -> FamilyRow(place, "Notifications", if (state.access.notifications) "Allowed" else "Allow notifications",
+                onClick = actions.onNotifications) },
+            { place -> FamilyRow(place, "Alarms and reminders",
+                if (state.access.exactAlarms) "Allowed" else "Allow exact reminders",
+                onClick = actions.onExact) },
+        ))
+        SwitchRow(RowPlace.Alone, "Refresh in the background", "Keep published schedules up to date",
+            checked = state.settings?.mode == PollMode.SAVER, enabled = state.settings != null,
+            onChange = actions.onBackgroundRefresh)
+        val detail = if (state.access.notifications && state.access.exactAlarms)
+            "Reminders are scheduled 30 and 10 minutes before planned outages for your subqueue."
+        else "Both permissions are required for the 30 and 10 minute reminders."
+        Text(detail, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private val dayFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)
+private val updateFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
+private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+
+private fun OutageInterval.label(date: LocalDate): String {
+    val from = start.atZone(outageZone)
+    val to = end.atZone(outageZone)
+    val finish = if (to.toLocalDate() > date && to.toLocalTime() == java.time.LocalTime.MIDNIGHT)
+        "24:00" else to.format(timeFormat)
+    return "${from.format(timeFormat)}-$finish"
+}
+
+private fun QueueSchedule.editorText(): String {
+    if (intervals.isEmpty()) return "No outages"
+    if (intervals.none { it.kind == OutageKind.POSSIBLE }) return intervals.joinToString("; ") { it.label(date) }
+    return intervals.groupBy { it.kind }.entries.joinToString("\n") { (kind, windows) ->
+        val heading = if (kind == OutageKind.POSSIBLE) "Possible outages" else "Planned outages"
+        "$heading:\nSubqueue $queue - " + windows.joinToString("; ") { it.label(date) }
+    }
+}
