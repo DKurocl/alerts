@@ -1,0 +1,105 @@
+name: Alerts build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alerts-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Install pinned Android SDK
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Test, lint and optimize APK
+        run: ./gradlew :family:testDebugUnitTest :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --continue --max-workers=1 -Pheavy=true
+      - name: Assemble design gallery
+        run: |
+          python3 -m venv "$RUNNER_TEMP/gallery"
+          "$RUNNER_TEMP/gallery/bin/pip" install Pillow
+          "$RUNNER_TEMP/gallery/bin/python" .agents/skills/pixel-apk/scripts/gallery_sheet.py . design-gallery.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alerts-checks
+          path: |
+            design-gallery.png
+            apps/alerts/build/reports/tests/
+            apps/alerts/build/reports/lint-results-release.*
+            apps/alerts/build/reports/ui-previews/
+            family/build/reports/tests/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alerts-unsigned
+          path: apps/alerts/build/outputs/apk/release/*-unsigned.apk
+          if-no-files-found: error
+
+  sign:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Install pinned build tools
+        run: sdkmanager 'build-tools;37.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: alerts-unsigned
+          path: unsigned
+      - name: Sign M0 build with owner key
+        shell: bash
+        env:
+          OWNER_KEYSTORE_B64: ${{ secrets.OWNER_KEYSTORE_B64 }}
+          OWNER_KEYSTORE_PASSWORD: ${{ secrets.OWNER_KEYSTORE_PASSWORD }}
+          OWNER_KEY_ALIAS: ${{ secrets.OWNER_KEY_ALIAS }}
+          OWNER_KEY_PASSWORD: ${{ secrets.OWNER_KEY_PASSWORD }}
+          OWNER_CERT_SHA256: ${{ vars.OWNER_CERT_SHA256 }}
+        run: |
+          set +x
+          : "${OWNER_KEYSTORE_B64:?Missing OWNER_KEYSTORE_B64 repository secret}"
+          : "${OWNER_KEYSTORE_PASSWORD:?Missing OWNER_KEYSTORE_PASSWORD repository secret}"
+          : "${OWNER_KEY_ALIAS:?Missing OWNER_KEY_ALIAS repository secret}"
+          : "${OWNER_KEY_PASSWORD:?Missing OWNER_KEY_PASSWORD repository secret}"
+          : "${OWNER_CERT_SHA256:?Missing OWNER_CERT_SHA256 repository variable}"
+          umask 077
+          OWNER_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/alerts-owner.XXXXXX")"
+          export OWNER_KEYSTORE_PATH
+          trap 'rm -f -- "$OWNER_KEYSTORE_PATH"' EXIT
+          printf '%s' "$OWNER_KEYSTORE_B64" | base64 --decode > "$OWNER_KEYSTORE_PATH"
+          unset OWNER_KEYSTORE_B64
+          shopt -s nullglob
+          apks=(unsigned/*-unsigned.apk)
+          test "${#apks[@]}" -eq 1
+          mkdir signed
+          bash .agents/skills/pixel-apk/scripts/sign_local.sh "${apks[0]}" "signed/alerts-v${GITHUB_RUN_NUMBER}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alerts-signed
+          path: signed/alerts-*.apk
+          if-no-files-found: error
