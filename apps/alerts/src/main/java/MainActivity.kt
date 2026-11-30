@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.AlarmManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -15,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onOfficialQueue = {
-                            openSettings(Intent(Intent.ACTION_VIEW, Uri.parse("https://hoe.com.ua/shutdown/queue")))
+                            openSettings(Intent(Intent.ACTION_VIEW, "https://hoe.com.ua/shutdown/queue".toUri()))
                         },
                     ),
                     modifier = Modifier.splashReveal(reveal),
@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openExactAlarmSettings() {
-        openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+        openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri()))
     }
 
     private fun openSettings(intent: Intent) {
