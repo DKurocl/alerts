@@ -96,6 +96,15 @@ class GalleryTest {
     }
 
     @Test
+    fun showsAnOutageContinuingPastMidnightOnTomorrow() {
+        val overnight = published.copy(intervals =
+            ManualSchedule.parseRanges(date, "23:00-01:00", OutageKind.PLANNED))
+        compose.setContent { FamilyTheme { ScheduleApp(data.copy(rows = listOf(overnight)), actions) } }
+        compose.onNodeWithText("Tomorrow").performClick()
+        compose.onNodeWithText("00:00-01:00").assertIsDisplayed()
+    }
+
+    @Test
     fun choosesAQueueThenSavesAManualWindowForTomorrow() {
         val state = mutableStateOf(data.copy(settings = settings.copy(queue = null)))
         var saved: Triple<LocalDate, QueueId, String>? = null

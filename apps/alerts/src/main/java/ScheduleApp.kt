@@ -36,6 +36,7 @@ import ua.olex.alerts.data.SourceStatus
 import ua.olex.alerts.model.OutageInterval
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.QueueId
+import ua.olex.alerts.model.mergeOutages
 import ua.olex.alerts.model.outageZone
 import ua.olex.family.ChoicePage
 import ua.olex.family.ConnectedChoice
@@ -91,6 +92,9 @@ internal fun ScheduleApp(
     val date = today.plusDays(day.toLong())
     val queue = state.settings?.queue
     val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
+    val midnight = date.atStartOfDay(outageZone).toInstant()
+    val carryOver = state.rows.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }
+        ?.intervals.orEmpty().filter { it.end > midnight }.map { it.copy(start = midnight) }
     val back = { route = ScheduleRoute.SCHEDULE }
     when (route) {
         ScheduleRoute.QUEUE -> ChoicePage(
@@ -121,7 +125,7 @@ internal fun ScheduleApp(
                     onClick = actions.onOfficialQueue)
             } else {
                 ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
-                ScheduleForDay(state, date, row)
+                ScheduleForDay(state, date, row, carryOver)
                 FamilyGroup(null, buildList {
                     add { place -> FamilyRow(place, "Enter schedule manually", "Paste a post or enter time ranges",
                         onClick = { route = ScheduleRoute.EDIT }) }
@@ -136,7 +140,7 @@ internal fun ScheduleApp(
 }
 
 @Composable
-private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSchedule?) {
+private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSchedule?, carryOver: List<OutageInterval>) {
     GroupTitle(date.format(dayFormat))
     if (row == null) {
         val message = when {
@@ -145,6 +149,7 @@ private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSche
             else -> "Khmelnytskoblenergo has not published a schedule for this day."
         }
         FamilyRow(RowPlace.Alone, "Schedule unavailable", message)
+        if (carryOver.isNotEmpty()) OutageWindows(date, carryOver)
         return
     }
 
@@ -157,12 +162,18 @@ private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSche
         else -> "Last checked $updated"
     }
     FamilyRow(RowPlace.Alone, title, summary)
-    if (row.intervals.isEmpty()) {
+    val windows = mergeOutages(carryOver + row.intervals)
+    if (windows.isEmpty()) {
         FamilyRow(RowPlace.Alone, "No outages scheduled", if (row.manual) "From your manual schedule" else null)
-        return
+    } else {
+        OutageWindows(date, windows)
     }
-    DayTimeline(date, row.intervals)
-    FamilyGroup("Outage windows", row.intervals.map { interval ->
+}
+
+@Composable
+private fun OutageWindows(date: LocalDate, windows: List<OutageInterval>) {
+    DayTimeline(date, windows)
+    FamilyGroup("Outage windows", windows.map { interval ->
         { place ->
             val label = if (interval.kind == OutageKind.PLANNED) "Planned outage" else "Possible outage"
             FamilyRow(place, interval.label(date), label)
