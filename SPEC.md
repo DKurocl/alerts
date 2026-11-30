@@ -84,8 +84,7 @@ Bottom navigation: **Now**, **Map**, **Schedule**, **History**. Settings from th
 
 ## 6. Design
 
-Exactly the family style in [docs/FAMILY-STYLE.md](docs/FAMILY-STYLE.md). Reuse DKurocl/music code:
-`Family.kt`, `Symbols.kt`, `MotionGlyph.kt`, `Theme.kt`, `SplashHandoff.kt`, haptics. Alert colours
+Exactly the family style in [docs/FAMILY-STYLE.md](docs/FAMILY-STYLE.md). Build every screen from the `:family` kit. Alert colours
 come from the dynamic scheme's error and tertiary roles, so they follow the wallpaper and stay legible
 in dark theme.
 
