@@ -85,6 +85,7 @@ internal fun ScheduleApp(
     actions: ScheduleActions,
     modifier: Modifier = Modifier,
     initialRoute: ScheduleRoute = ScheduleRoute.SCHEDULE,
+    onAirAlerts: (() -> Unit)? = null,
 ) {
     var route by rememberSaveable(initialRoute) { mutableStateOf(initialRoute) }
     var day by rememberSaveable { mutableIntStateOf(0) }
@@ -118,6 +119,9 @@ internal fun ScheduleApp(
                 HeaderAction(Glyph.SETTINGS, "Reminder settings", { route = ScheduleRoute.REMINDERS })
             },
         ) {
+            if (onAirAlerts != null) {
+                FamilyRow(RowPlace.Alone, "Air alerts", "Khmelnytska oblast", onClick = onAirAlerts)
+            }
             FamilyRow(RowPlace.Alone, "Outage subqueue", queue?.toString() ?: "Choose your subqueue",
                 enabled = state.settings != null, onClick = { route = ScheduleRoute.QUEUE })
             if (queue == null) {
@@ -252,8 +256,10 @@ private fun RemindersPage(state: ScheduleState, actions: ScheduleActions, onBack
                 if (state.access.exactAlarms) "Allowed" else "Allow exact reminders",
                 onClick = actions.onExact) },
         ))
-        SwitchRow(RowPlace.Alone, "Refresh in the background", "Keep published schedules up to date",
-            checked = state.settings?.mode == PollMode.SAVER, enabled = state.settings != null,
+        val live = state.settings?.mode == PollMode.LIVE
+        SwitchRow(RowPlace.Alone, "Refresh in the background",
+            if (live) "Already enabled by Live air monitoring" else "Keep published schedules up to date",
+            checked = live || state.settings?.mode == PollMode.SAVER, enabled = state.settings != null && !live,
             onChange = actions.onBackgroundRefresh)
         val detail = if (state.access.notifications && state.access.exactAlarms)
             "Reminders are scheduled 30 and 10 minutes before planned outages for your subqueue."

@@ -58,7 +58,9 @@ internal object AlertPolling {
         val (previous, current) = repository.refreshAir() ?: return
         val value = current.states[KH_MELNYTSKA_UID] ?: AirAlertState.UNKNOWN
         val prefs = repository.preferences.snapshot()
-        val prior = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states?.get(KH_MELNYTSKA_UID)
+        if (prefs.mode == PollMode.OFF) return
+        val prior = previous?.states?.get(KH_MELNYTSKA_UID)
+        if (value == AirAlertState.NO_ALERT_REPORTED && previous?.isFresh(current.checkedAt, prefs.mode) != true) return
         AlertNotifications(context).air(prior, value, prefs.alarmStream)
     }
 

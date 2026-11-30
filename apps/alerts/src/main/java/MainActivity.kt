@@ -18,9 +18,11 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.data.PollMode
@@ -47,6 +49,12 @@ class MainActivity : ComponentActivity() {
     private var access by mutableStateOf(ReminderAccess())
     private var refreshJob: Job? = null
     private var mutationJob: Job? = null
+    private var showAir by mutableStateOf(false)
+    private var airStatus by mutableStateOf(SourceStatus.CHECKING)
+    private var airSnapshot by mutableStateOf<AirSnapshot?>(null)
+    private var airRefreshJob: Job? = null
+    private var updatingToken by mutableStateOf(false)
+    private var tokenError by mutableStateOf(false)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         readAccess()
@@ -55,6 +63,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        showAir = savedInstanceState?.getBoolean("showAir") ?: false
         val reveal = RevealState(start = if (savedInstanceState == null) 0f else 1f)
         SplashHandoff.install(this, reveal)
         window.decorView.postDelayed({ if (reveal.value < 1f) reveal.value = 1f }, 1500)
@@ -62,6 +71,13 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { repository.preferences.settings.collect { settings = it } }
                 launch { repository.scheduleStatus.collect { source = it } }
+                launch { repository.alertStatus.collect { airStatus = it } }
+                launch {
+                    repository.currentAir.collect {
+                        now = Instant.now()
+                        airSnapshot = it
+                    }
+                }
                 launch {
                     var observedDay: LocalDate? = null
                     var subscription: Job? = null
@@ -81,7 +97,26 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             FamilyTheme {
-                ScheduleApp(
+                if (showAir) {
+                    AirAlertsScreen(
+                        state = AirScreenState(now, settings, airStatus, airSnapshot, access.notifications,
+                            updatingToken, tokenError),
+                        actions = AirScreenActions(
+                            refresh = ::refreshAir,
+                            token = ::updateToken,
+                            mode = { mode -> change {
+                                if (repository.preferences.snapshot().hasToken) {
+                                    repository.preferences.setMode(mode)
+                                    AlertPolling.applyMode(this, mode)
+                                }
+                            } },
+                            alarmSound = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
+                            notifications = ::requestNotifications,
+                            requestToken = { openSettings(Intent(Intent.ACTION_VIEW, "https://alerts.in.ua/api-request".toUri())) },
+                        ),
+                        onBack = { showAir = false },
+                    )
+                } else ScheduleApp(
                     state = ScheduleState(now, settings, schedules, source, refreshing, access),
                     actions = ScheduleActions(
                         onRefresh = ::refresh,
@@ -102,6 +137,10 @@ class MainActivity : ComponentActivity() {
                         },
                     ),
                     modifier = Modifier.splashReveal(reveal),
+                    onAirAlerts = {
+                        showAir = true
+                        refreshAir()
+                    },
                 )
             }
         }
@@ -111,6 +150,42 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         readAccess()
         refresh()
+        if (showAir) refreshAir()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("showAir", showAir)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun refreshAir() {
+        if (airRefreshJob?.isActive == true) return
+        airRefreshJob = lifecycleScope.launch {
+            AlertPolling.refreshAir(this@MainActivity, repository)
+        }
+    }
+
+    private fun updateToken(value: String?) {
+        if (updatingToken) return
+        updatingToken = true
+        tokenError = false
+        change {
+            try {
+                repository.updateToken(value)
+                val mode = repository.preferences.snapshot().mode
+                if (value == null && mode == PollMode.LIVE) {
+                    repository.preferences.setMode(PollMode.OFF)
+                }
+                AlertPolling.applyMode(this, repository.preferences.snapshot().mode)
+                if (value != null) AlertPolling.refreshAir(this, repository)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                tokenError = true
+            } finally {
+                updatingToken = false
+            }
+        }
     }
 
     private fun refresh() {

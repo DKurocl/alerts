@@ -29,7 +29,6 @@ internal class AlertNotifications(private val context: Context) {
     }
 
     fun air(previous: AirAlertState?, current: AirAlertState, alarmStream: Boolean) {
-        if (previous == null || previous == AirAlertState.UNKNOWN) return
         val wasAlert = previous == AirAlertState.ACTIVE || previous == AirAlertState.PARTIAL
         val isAlert = current == AirAlertState.ACTIVE || current == AirAlertState.PARTIAL
         if (wasAlert == isAlert || current == AirAlertState.UNKNOWN) return

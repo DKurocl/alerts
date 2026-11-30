@@ -95,8 +95,9 @@ class AlertsRepository private constructor(context: Context) {
         dao.observeAir("history:$oblastUid").map { it?.let(::decodeHistory) }
 
     suspend fun updateToken(token: String?) = airLock.withLock {
-        preferences.setToken(token)
+        alertStatus.value = SourceStatus.CHECKING
         dao.clearAir()
+        preferences.setToken(token)
         lastAirAttempt = null
         retryAirAfter = null
         alertStatus.value = if (token == null) SourceStatus.NO_TOKEN else SourceStatus.CHECKING

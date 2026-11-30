@@ -25,10 +25,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.data.SourceStatus
+import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.ManualSchedule
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.QueueId
@@ -128,6 +130,59 @@ class GalleryTest {
         compose.runOnIdle { assertEquals(Triple(date.plusDays(1), queue, "23:00-24:00"), saved) }
     }
 
+    @Test
+    fun rendersAirAlertScreens() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val base = AirScreenState(now, settings.copy(hasToken = true), SourceStatus.AVAILABLE,
+            AirSnapshot(mapOf("3" to AirAlertState.ACTIVE), now), false, false, false)
+        val noToken = base.copy(settings = settings, source = SourceStatus.NO_TOKEN, snapshot = null)
+        val stale = base.copy(snapshot = AirSnapshot(mapOf("3" to AirAlertState.NO_ALERT_REPORTED), now.minusSeconds(121)))
+        val pages = listOf(
+            AirPage("air-active", AirRoute.STATUS, base, "Air alert reported"),
+            AirPage("air-stale", AirRoute.STATUS, stale, "Current status unavailable"),
+            AirPage("air-token-missing", AirRoute.STATUS, noToken, "Current status unavailable"),
+            AirPage("air-token-editor", AirRoute.TOKEN, noToken, "API token"),
+            AirPage("air-mode", AirRoute.MODE, base, "Monitoring mode"),
+        )
+        val variants = listOf(Variant("light", false, 1f), Variant("dark", true, 1f), Variant("large-font", false, 2f))
+        val index = mutableIntStateOf(0)
+        val airActions = AirScreenActions({}, {}, {}, {}, {}, {})
+        compose.setContent {
+            val page = pages[index.intValue / variants.size]
+            val variant = variants[index.intValue % variants.size]
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, variant.fontScale), LocalInline provides true) {
+                FamilyTheme(dark = variant.dark) {
+                    key(page.name) { AirAlertsScreen(page.state, airActions, {}, initialRoute = page.route) }
+                }
+            }
+        }
+        pages.forEachIndexed { pageIndex, page ->
+            variants.forEachIndexed { variantIndex, variant ->
+                compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
+                compose.onNodeWithText(page.heading).assertIsDisplayed()
+                val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+                output.resolve("${page.name}-${variant.name}.png").outputStream().use {
+                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun hidesQuietStatusWhenTheLastReportIsStaleOrTheSourceFails() {
+        val quiet = AirScreenState(now, settings.copy(hasToken = true), SourceStatus.AVAILABLE,
+            AirSnapshot(mapOf("3" to AirAlertState.NO_ALERT_REPORTED), now), true, false, false)
+        assertEquals(AirAlertState.NO_ALERT_REPORTED, currentAirStatus(quiet))
+        assertEquals(null, currentAirStatus(quiet.copy(now = now.plusSeconds(121))))
+        assertEquals(null, currentAirStatus(quiet.copy(now = now.minusSeconds(1))))
+        assertEquals(null, currentAirStatus(quiet.copy(source = SourceStatus.UNAVAILABLE)))
+        assertEquals(null, currentAirStatus(quiet.copy(source = SourceStatus.RATE_LIMITED)))
+        assertEquals(null, currentAirStatus(quiet.copy(source = SourceStatus.UNAUTHORIZED)))
+        assertEquals(null, currentAirStatus(quiet.copy(settings = settings)))
+    }
+
+    private data class AirPage(val name: String, val route: AirRoute, val state: AirScreenState, val heading: String)
     private data class Variant(val name: String, val dark: Boolean, val fontScale: Float)
     private data class Page(val name: String, val route: ScheduleRoute, val state: ScheduleState, val heading: String)
 }
