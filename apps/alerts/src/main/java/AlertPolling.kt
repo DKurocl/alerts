@@ -50,6 +50,7 @@ internal object AlertPolling {
         if (refreshSchedule) {
             repository.refreshSchedule()
             OutageAlarms(context).reschedule()
+            AlertSurfaces.refresh(context)
         }
         if (refreshAir) refreshAir(context, repository)
     }
@@ -60,6 +61,7 @@ internal object AlertPolling {
         val prefs = repository.preferences.snapshot()
         val prior = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states?.get(KH_MELNYTSKA_UID)
         AlertNotifications(context).air(prior, value, prefs.alarmStream)
+        if (prior != value) AlertSurfaces.refresh(context)
     }
 
     const val KH_MELNYTSKA_UID = "3"

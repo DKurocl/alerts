@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android)
     alias(libs.plugins.compose)
+    alias(libs.plugins.baselineprofile)
 }
 android {
     namespace = "ua.olex.alerts"
@@ -39,6 +40,8 @@ dependencies {
     implementation(project(":core:model"))
     implementation(libs.work.runtime)
     implementation(libs.coroutines)
+    implementation(libs.profileinstaller)
+    baselineProfile(project(":benchmark"))
     implementation(platform(libs.compose.bom))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
@@ -46,4 +49,10 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
+}
+
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    filter { include("ua.olex.alerts.**") }
 }

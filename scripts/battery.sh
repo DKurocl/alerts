@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# The M6 measurement, on the CI emulator: the debug build with a made-up token, Live then Saver, each for $MINUTES
+# (default 30), with batterystats reset before each run. A made-up token makes alerts.in.ua answer 401, which costs
+# the same network round trip as a real answer, so the request count and the wake locks are what a real run would see.
+# Emulator numbers: it has no real power profile, so milliamp hours are not reported, only counts and times.
+set -euo pipefail
+MINUTES="${MINUTES:-30}"
+mkdir -p emulator-evidence
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+./gradlew :app:installDebug
+adb shell pm grant ua.olex.alerts android.permission.POST_NOTIFICATIONS || true
+adb shell dumpsys battery unplug
+adb shell dumpsys deviceidle disable all >/dev/null 2>&1 || true
+
+measure() {
+    mode="$1"
+    adb shell am force-stop ua.olex.alerts
+    adb shell dumpsys batterystats --reset >/dev/null
+    adb logcat -c
+    adb shell am start -n ua.olex.alerts/.MeasureActivity --es mode "$mode" --es token "measurement-token-401"
+    sleep 5
+    adb shell input keyevent KEYCODE_HOME
+    adb shell input keyevent KEYCODE_SLEEP
+    sleep "$((MINUTES * 60))"
+    stats="emulator-evidence/batterystats-$mode.txt"
+    adb shell dumpsys batterystats --charged ua.olex.alerts > "$stats"
+    adb logcat -d -s AlertsPoll:I > "emulator-evidence/polls-$mode.txt"
+    adb shell dumpsys activity services ua.olex.alerts > "emulator-evidence/services-$mode.txt"
+    air=$(grep -c "air request" "emulator-evidence/polls-$mode.txt" || true)
+    schedule=$(grep -c "schedule request" "emulator-evidence/polls-$mode.txt" || true)
+    locks=$(grep -E "Wake lock .*source-request" "$stats" | head -3 | tr -s ' ' | tr '\n' ';' || true)
+    net=$(grep -iE "(Wi-Fi|Mobile) network:" "$stats" | head -2 | tr -s ' ' | tr '\n' ';' || true)
+    echo "ALERTS_BATTERY mode=$mode minutes=$MINUTES air_requests=$air schedule_requests=$schedule wake_locks=[$locks] network=[$net]"
+}
+measure LIVE
+measure SAVER
+adb shell am start -n ua.olex.alerts/.MeasureActivity --es mode OFF >/dev/null || true

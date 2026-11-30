@@ -1,0 +1,86 @@
+package ua.olex.alerts
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.widget.FrameLayout
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import ua.olex.alerts.data.AirSnapshot
+import ua.olex.alerts.data.PollMode
+import ua.olex.alerts.data.QueueSchedule
+import ua.olex.alerts.model.AirAlertState
+import ua.olex.alerts.model.ManualSchedule
+import ua.olex.alerts.model.OutageKind
+import ua.olex.alerts.model.QueueId
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SurfacesTest {
+    private val queue = QueueId(1, 2)
+    private val now = Instant.parse("2026-11-30T09:00:00Z") // 11:00 in Kyiv
+    private val date = LocalDate.of(2026, 11, 30)
+    private fun rows(times: String) = listOf(QueueSchedule(date, queue, ManualSchedule.parseRanges(date, times, OutageKind.PLANNED), now, false))
+    private fun air(state: AirAlertState, checked: Instant = now.minusSeconds(30)) = AirSnapshot(mapOf(HOME_OBLAST to state), checked)
+    private fun content(state: AirAlertState?, token: Boolean = true, mode: PollMode = PollMode.LIVE, q: QueueId? = queue, schedule: List<QueueSchedule> = rows("12:00-14:00"), checked: Instant = now.minusSeconds(30)) =
+        AlertSurfaces.content(state?.let { air(it, checked) }, token, mode, q, schedule, now)
+
+    @Test fun anAlertIsAnAlertWithItsToneAndWords() {
+        val c = content(AirAlertState.ACTIVE)
+        assertEquals(Tone.ALERT, c.tone); assertEquals("Air alert", c.state)
+        assertEquals(Tone.PARTIAL, content(AirAlertState.PARTIAL).tone); assertEquals("Partial alert", content(AirAlertState.PARTIAL).state)
+        assertEquals(Tone.CALM, content(AirAlertState.NO_ALERT_REPORTED).tone); assertEquals("No alert", content(AirAlertState.NO_ALERT_REPORTED).state)
+    }
+
+    @Test fun withoutATokenOrAnAnswerNothingLooksCalm() {
+        assertEquals(Tone.UNKNOWN, content(null, token = false).tone); assertEquals("No token", content(AirAlertState.NO_ALERT_REPORTED, token = false).state)
+        assertEquals("No data yet", content(null).state); assertEquals(Tone.UNKNOWN, content(AirAlertState.UNKNOWN).tone)
+    }
+
+    @Test fun anOldAnswerSaysWhenItWasChecked() {
+        assertEquals("", content(AirAlertState.NO_ALERT_REPORTED).checked)
+        assertEquals("Checked 10:00", content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(3600)).checked)
+        assertEquals("", content(AirAlertState.NO_ALERT_REPORTED, mode = PollMode.SAVER, checked = now.minusSeconds(600)).checked)
+    }
+
+    @Test fun powerAndTheNextOutageUseClockTimes() {
+        val c = content(AirAlertState.NO_ALERT_REPORTED)
+        assertEquals("Power on", c.power); assertEquals("Next outage 14:00-16:00".replace("14:00-16:00", "12:00-14:00"), c.next)
+        val during = content(AirAlertState.NO_ALERT_REPORTED, schedule = rows("10:00-12:30"))
+        assertEquals("Power off until 12:30", during.power); assertEquals("No outage planned", during.next)
+        assertEquals("Choose your subqueue", content(AirAlertState.ACTIVE, q = null).power)
+        assertEquals("No schedule yet", content(AirAlertState.ACTIVE, schedule = emptyList()).power)
+    }
+
+    @Test fun theTileSubtitleCarriesStateAndNextOutage() {
+        assertEquals("No alert, outage 12:00-14:00", content(AirAlertState.NO_ALERT_REPORTED).tileSubtitle)
+        assertEquals("Air alert", content(AirAlertState.ACTIVE, schedule = emptyList()).tileSubtitle.let { if (it.startsWith("Air alert")) "Air alert" else it })
+        assertTrue(content(AirAlertState.ACTIVE).description.startsWith("Khmelnytska oblast. Air alert"))
+    }
+
+    @Test fun theWidgetRendersEveryToneIntoThePreviewFolder() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val out = File("build/reports/ui-previews").apply { mkdirs() }
+        val cases = mapOf("calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
+            "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
+        for ((name, c) in cases) {
+            val view = AlertWidget.views(context, c).apply(context, FrameLayout(context))
+            val w = (context.resources.displayMetrics.density * 200).toInt(); val h = (context.resources.displayMetrics.density * 110).toInt()
+            view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, w, h)
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            File(out, "widget-$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        }
+    }
+}

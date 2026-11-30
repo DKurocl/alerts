@@ -1,0 +1,11 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/alert_widget"
+    android:previewLayout="@layout/alert_widget"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
+    android:minWidth="180dp"
+    android:minHeight="96dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen|keyguard" />

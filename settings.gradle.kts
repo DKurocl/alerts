@@ -12,5 +12,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Alerts"
-include(":app", ":family", ":core:model", ":core:sources", ":core:data")
+include(":app", ":benchmark", ":family", ":core:model", ":core:sources", ":core:data")
 project(":app").projectDir = file("apps/alerts")
