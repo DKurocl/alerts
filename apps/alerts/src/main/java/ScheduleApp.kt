@@ -85,7 +85,8 @@ internal fun ScheduleApp(
     actions: ScheduleActions,
     modifier: Modifier = Modifier,
     initialRoute: ScheduleRoute = ScheduleRoute.SCHEDULE,
-    onAirAlerts: (() -> Unit)? = null,
+    bottomBar: @Composable () -> Unit = {},
+    title: String = "Alerts",
 ) {
     var route by rememberSaveable(initialRoute) { mutableStateOf(initialRoute) }
     var day by rememberSaveable { mutableIntStateOf(0) }
@@ -111,17 +112,15 @@ internal fun ScheduleApp(
         }
         ScheduleRoute.REMINDERS -> RemindersPage(state, actions, back)
         ScheduleRoute.SCHEDULE -> PageScaffold(
-            title = "Alerts",
+            title = title,
             onBack = null,
             modifier = modifier,
+            bottomBar = bottomBar,
             actions = {
                 HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
                 HeaderAction(Glyph.SETTINGS, "Reminder settings", { route = ScheduleRoute.REMINDERS })
             },
         ) {
-            if (onAirAlerts != null) {
-                FamilyRow(RowPlace.Alone, "Air alerts", "Khmelnytska oblast", onClick = onAirAlerts)
-            }
             FamilyRow(RowPlace.Alone, "Outage subqueue", queue?.toString() ?: "Choose your subqueue",
                 enabled = state.settings != null, onClick = { route = ScheduleRoute.QUEUE })
             if (queue == null) {

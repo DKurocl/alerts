@@ -1,6 +1,7 @@
 package ua.olex.alerts.data
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.room.Room
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,9 +37,10 @@ data class QueueSchedule(
 )
 
 data class AirSnapshot(val states: Map<String, AirAlertState>, val checkedAt: Instant) {
-    fun isFresh(now: Instant, mode: PollMode): Boolean =
-        now >= checkedAt && Duration.between(checkedAt, now) <=
-            if (mode == PollMode.SAVER) Duration.ofMinutes(20) else Duration.ofMinutes(2)
+    fun expiresAt(mode: PollMode): Instant =
+        checkedAt.plus(if (mode == PollMode.SAVER) Duration.ofMinutes(20) else Duration.ofMinutes(2))
+
+    fun isFresh(now: Instant, mode: PollMode): Boolean = now >= checkedAt && now < expiresAt(mode)
 }
 
 data class AlertHistory(val periods: List<AirAlertPeriod>, val fetchedAt: Instant)
@@ -56,9 +58,13 @@ class AlertsRepository private constructor(context: Context) {
     val alertStatus = MutableStateFlow(SourceStatus.CHECKING)
     private var lastAirAttempt: Instant? = null
     private var retryAirAfter: Instant? = null
+    private var lastHistoryAttempt: Long? = null
 
     fun schedules(today: LocalDate): Flow<List<QueueSchedule>> =
         dao.observeSchedule(today.minusDays(1).toString(), today.plusDays(1).toString()).map(::selectSchedules)
+
+    fun outageHistory(today: LocalDate): Flow<List<QueueSchedule>> =
+        dao.observeSchedule(today.minusDays(30).toString(), today.minusDays(1).toString()).map(::selectSchedules)
 
     suspend fun scheduleNow(today: LocalDate): List<QueueSchedule> =
         selectSchedules(dao.schedule(today.minusDays(1).toString(), today.plusDays(1).toString()))
@@ -99,6 +105,7 @@ class AlertsRepository private constructor(context: Context) {
         dao.clearAir()
         preferences.setToken(token)
         lastAirAttempt = null
+        lastHistoryAttempt = null
         retryAirAfter = null
         alertStatus.value = if (token == null) SourceStatus.NO_TOKEN else SourceStatus.CHECKING
     }
@@ -147,6 +154,9 @@ class AlertsRepository private constructor(context: Context) {
         if (retryAirAfter?.let { now < it } == true) return@withLock false
         try {
             val token = preferences.token() ?: return@withLock false
+            val elapsed = SystemClock.elapsedRealtime()
+            if (lastHistoryAttempt?.let { elapsed - it < 31_000L } == true) return@withLock false
+            lastHistoryAttempt = elapsed
             val records = withContext(Dispatchers.IO) { air.history(token, oblastUid) }
             dao.saveAir(AirRow(key, encodeHistory(records), now.toEpochMilli(), null))
             true

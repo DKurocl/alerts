@@ -1,0 +1,14 @@
+Ukraine ADM1 map boundaries
+
+Copyright OpenStreetMap contributors. Data from OpenStreetMap and Wambacher,
+distributed by geoBoundaries under the Open Data Commons Open Database License 1.0.
+The bundled simplified geometry database is available under that same license.
+
+Attribution and license: https://www.openstreetmap.org/copyright
+License text: https://opendatacommons.org/licenses/odbl/1-0/
+Source: https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/UKR/ADM1/geoBoundaries-UKR-ADM1_simplified.geojson
+Boundary ID: UKR-ADM1-14850775
+
+Transformations: mapped ISO division codes to alerts.in.ua IDs, projected
+longitude by a constant factor, simplified rings, and quantized them to a
+1000-unit-wide local coordinate grid. No tiles are downloaded.

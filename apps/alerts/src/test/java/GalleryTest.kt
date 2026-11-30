@@ -19,22 +19,27 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import ua.olex.alerts.data.AirSnapshot
+import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.data.SourceStatus
+import ua.olex.alerts.model.AirAlertPeriod
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.ManualSchedule
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.QueueId
 import ua.olex.family.FamilyTheme
+import ua.olex.family.FamilyNavBar
 import ua.olex.family.LocalInline
 import java.io.File
 import java.time.Instant
@@ -137,12 +142,19 @@ class GalleryTest {
             AirSnapshot(mapOf("3" to AirAlertState.ACTIVE), now), false, false, false)
         val noToken = base.copy(settings = settings, source = SourceStatus.NO_TOKEN, snapshot = null)
         val stale = base.copy(snapshot = AirSnapshot(mapOf("3" to AirAlertState.NO_ALERT_REPORTED), now.minusSeconds(121)))
+        val history = AlertHistory(listOf(
+            AirAlertPeriod("1", "3", "3", now.minusSeconds(7200), now.minusSeconds(3600), null),
+            AirAlertPeriod("2", "3", "84", now.minusSeconds(4500), now.minusSeconds(1800), null),
+        ), now)
         val pages = listOf(
             AirPage("air-active", AirRoute.STATUS, base, "Air alert reported"),
             AirPage("air-stale", AirRoute.STATUS, stale, "Current status unavailable"),
             AirPage("air-token-missing", AirRoute.STATUS, noToken, "Current status unavailable"),
             AirPage("air-token-editor", AirRoute.TOKEN, noToken, "API token"),
             AirPage("air-mode", AirRoute.MODE, base, "Monitoring mode"),
+            AirPage("air-history", AirRoute.HISTORY, base.copy(history = history), "Air alert history"),
+            AirPage("air-map", AirRoute.MAP, base, "Air alert map"),
+            AirPage("air-settings", AirRoute.SETTINGS, base, "Alert settings"),
         )
         val variants = listOf(Variant("light", false, 1f), Variant("dark", true, 1f), Variant("large-font", false, 2f))
         val index = mutableIntStateOf(0)
@@ -153,7 +165,10 @@ class GalleryTest {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, variant.fontScale), LocalInline provides true) {
                 FamilyTheme(dark = variant.dark) {
-                    key(page.name) { AirAlertsScreen(page.state, airActions, {}, initialRoute = page.route) }
+                    key(page.name) {
+                        AirAlertsScreen(page.state, airActions, {}, initialRoute = page.route,
+                            bottomBar = { FamilyNavBar(AlertsTab.items, 0, {}) })
+                    }
                 }
             }
         }
@@ -174,12 +189,30 @@ class GalleryTest {
         val quiet = AirScreenState(now, settings.copy(hasToken = true), SourceStatus.AVAILABLE,
             AirSnapshot(mapOf("3" to AirAlertState.NO_ALERT_REPORTED), now), true, false, false)
         assertEquals(AirAlertState.NO_ALERT_REPORTED, currentAirStatus(quiet))
-        assertEquals(null, currentAirStatus(quiet.copy(now = now.plusSeconds(121))))
+        assertEquals(null, currentAirStatus(quiet.copy(now = now.plusSeconds(120))))
         assertEquals(null, currentAirStatus(quiet.copy(now = now.minusSeconds(1))))
         assertEquals(null, currentAirStatus(quiet.copy(source = SourceStatus.UNAVAILABLE)))
         assertEquals(null, currentAirStatus(quiet.copy(source = SourceStatus.RATE_LIMITED)))
         assertEquals(null, currentAirStatus(quiet.copy(source = SourceStatus.UNAUTHORIZED)))
         assertEquals(null, currentAirStatus(quiet.copy(settings = settings)))
+    }
+
+    @Test
+    fun choosesAKnownRegionOnTheOfflineMap() {
+        val regions = RuntimeEnvironment.getApplication().assets.readAirMap().regions
+        assertEquals(27, regions.size)
+        assertTrue(regions.all { it.rings.isNotEmpty() && it.rings.all { ring -> ring.size >= 3 } })
+        val mapState = AirScreenState(now, settings.copy(hasToken = true), SourceStatus.AVAILABLE,
+            AirSnapshot(mapOf("29" to AirAlertState.PARTIAL), now), false, false, false)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme { AirMapScreen(mapState, onBack = {}) }
+            }
+        }
+        compose.onNodeWithText("Choose region").performClick()
+        compose.onNodeWithText("Autonomous Republic of Crimea").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Partial air alert reported").assertIsDisplayed()
     }
 
     private data class AirPage(val name: String, val route: AirRoute, val state: AirScreenState, val heading: String)

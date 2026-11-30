@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import ua.olex.alerts.data.AirSnapshot
+import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.SourceStatus
@@ -46,6 +47,8 @@ internal data class AirScreenState(
     val notifications: Boolean,
     val updatingToken: Boolean,
     val tokenError: Boolean,
+    val history: AlertHistory? = null,
+    val historyState: HistoryState = HistoryState.WAITING,
 )
 
 internal class AirScreenActions(
@@ -55,32 +58,53 @@ internal class AirScreenActions(
     val alarmSound: (Boolean) -> Unit,
     val notifications: () -> Unit,
     val requestToken: () -> Unit,
+    val refreshHistory: () -> Unit = {},
 )
 
-internal enum class AirRoute { STATUS, TOKEN, MODE }
+internal enum class AirRoute { STATUS, TOKEN, MODE, HISTORY, MAP, SETTINGS }
 
 @Composable
 internal fun AirAlertsScreen(
     state: AirScreenState,
     actions: AirScreenActions,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     initialRoute: AirRoute = AirRoute.STATUS,
+    bottomBar: @Composable () -> Unit = {},
+    powerSummary: String? = null,
+    nextOutage: Instant? = null,
 ) {
     var route by rememberSaveable { mutableStateOf(initialRoute) }
     val backToStatus = { route = AirRoute.STATUS }
+    val backToSettings = { route = AirRoute.SETTINGS }
     val preferences = state.settings
     when (route) {
-        AirRoute.TOKEN -> TokenPage(state, actions, backToStatus)
+        AirRoute.TOKEN -> TokenPage(state, actions, backToSettings)
+        AirRoute.HISTORY -> AirHistoryScreen(state, actions.refreshHistory, backToStatus)
+        AirRoute.MAP -> AirMapScreen(state, backToStatus)
         AirRoute.MODE -> ChoicePage(
             "Monitoring mode", PollMode.entries.map(::modeTitle), preferences?.mode?.ordinal ?: -1,
-            onDismiss = backToStatus,
+            onDismiss = backToSettings,
             footer = "Live monitors in the background. Saver checks periodically. Off fetches only when you open or refresh this page.",
             onSelect = { actions.mode(PollMode.entries[it]) },
         )
-        AirRoute.STATUS -> PageScaffold("Air alerts", onBack, actions = {
+        AirRoute.SETTINGS -> PageScaffold("Alert settings", backToStatus) {
+            FamilyGroup("Air monitoring", listOf(
+                { place -> FamilyRow(place, "API token", if (preferences?.hasToken == true) "Configured" else "Add token",
+                    enabled = preferences != null, onClick = { route = AirRoute.TOKEN }) },
+                { place -> FamilyRow(place, "Mode", preferences?.mode?.let(::modeTitle),
+                    enabled = preferences?.hasToken == true, onClick = { route = AirRoute.MODE }) },
+                { place -> FamilyRow(place, "Notifications", if (state.notifications) "Allowed" else "Allow notifications",
+                    onClick = actions.notifications) },
+                { place -> SwitchRow(place, "Use alarm sound", "Use the device's alarm audio for air alerts",
+                    checked = preferences?.alarmStream == true, enabled = preferences?.hasToken == true,
+                    onChange = actions.alarmSound) },
+            ))
+        }
+        AirRoute.STATUS -> PageScaffold("Alerts", onBack, bottomBar = bottomBar, actions = {
             if (preferences?.hasToken == true) {
                 HeaderAction(Glyph.REFRESH, "Refresh air alerts", actions.refresh)
             }
+            HeaderAction(Glyph.SETTINGS, "Alert settings", { route = AirRoute.SETTINGS })
         }) {
             val checked = state.snapshot?.checkedAt?.atZone(outageZone)?.format(checkTime)
             val current = currentAirStatus(state)
@@ -105,28 +129,27 @@ internal fun AirAlertsScreen(
                 { place -> FamilyRow(place, "alerts.in.ua", if (current == null && checked != null && preferences?.hasToken == true)
                     "Last checked $checked" else null) },
             ))
-            FamilyGroup("Monitoring", listOf(
-                { place -> FamilyRow(place, "API token", if (preferences?.hasToken == true) "Configured" else "Add token",
-                    enabled = preferences != null, onClick = { route = AirRoute.TOKEN }) },
-                { place -> FamilyRow(place, "Mode", preferences?.mode?.let(::modeTitle),
-                    enabled = preferences?.hasToken == true, onClick = { route = AirRoute.MODE }) },
-                { place -> FamilyRow(place, "Notifications", if (state.notifications) "Allowed" else "Allow notifications",
-                    onClick = actions.notifications) },
-                { place -> SwitchRow(place, "Use alarm sound", "Use the device's alarm audio for air alerts",
-                    checked = preferences?.alarmStream == true, enabled = preferences?.hasToken == true,
-                    onChange = actions.alarmSound) },
-            ))
+            if (powerSummary != null) {
+                FamilyRow(RowPlace.Alone, "Scheduled power", powerSummary)
+            }
+            if (nextOutage != null) {
+                FamilyRow(RowPlace.Alone, "Next scheduled outage", nextOutage.atZone(outageZone).format(checkTime))
+            }
+            if (preferences?.hasToken != true || state.source == SourceStatus.UNAUTHORIZED) {
+                FamilyRow(RowPlace.Alone, "Set up air alerts", "Manage your alerts.in.ua token",
+                    enabled = preferences != null, onClick = { route = AirRoute.TOKEN })
+            }
             Text("Follow official warnings and local instructions.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
-internal fun currentAirStatus(state: AirScreenState): AirAlertState? {
+internal fun currentAirStatus(state: AirScreenState, oblastUid: String = AlertPolling.KH_MELNYTSKA_UID): AirAlertState? {
     val settings = state.settings ?: return null
     val snapshot = state.snapshot ?: return null
-    if (!settings.hasToken || state.source != SourceStatus.AVAILABLE || !snapshot.isFresh(state.now, settings.mode)) return null
-    return snapshot.states[AlertPolling.KH_MELNYTSKA_UID]?.takeUnless { it == AirAlertState.UNKNOWN }
+    if (state.updatingToken || !settings.hasToken || state.source != SourceStatus.AVAILABLE || !snapshot.isFresh(state.now, settings.mode)) return null
+    return snapshot.states[oblastUid]?.takeUnless { it == AirAlertState.UNKNOWN }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
