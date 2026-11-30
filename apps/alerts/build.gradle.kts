@@ -1,0 +1,39 @@
+plugins {
+    alias(libs.plugins.android)
+    alias(libs.plugins.compose)
+}
+android {
+    namespace = "ua.olex.alerts"
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
+    defaultConfig {
+        applicationId = "ua.olex.alerts"
+        minSdk = 35
+        targetSdk = 37
+        ndk { abiFilters += "arm64-v8a" }
+        val code = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toLong() + 0
+        require(code in 1..2100000000)
+        versionCode = code.toInt()
+        versionName = code.toString()
+    }
+    buildFeatures { compose = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+    lint { warningsAsErrors = true }
+}
+dependencies {
+    implementation(project(":family"))
+    implementation(project(":core:data"))
+    implementation(platform(libs.compose.bom))
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
+}
+
