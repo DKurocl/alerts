@@ -24,7 +24,11 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
-    lint { warningsAsErrors = true }
+    lint {
+        warningsAsErrors = true
+        // Builds use the canonical dependency pins and target the owner's arm64 Pixel.
+        disable += setOf("NewerVersionAvailable", "ChromeOsAbiSupport")
+    }
 }
 dependencies {
     implementation(project(":family"))
@@ -36,4 +40,3 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
-
