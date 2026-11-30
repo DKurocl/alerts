@@ -40,7 +40,7 @@ internal class AlertNotifications(private val context: Context) {
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
         manager.createNotificationChannel(channel)
         notifyIfAllowed(AIR_ID, notification(channelId,
-            if (isAlert) "Air alert reported" else "Air alert ended",
+            if (isAlert) "Air alert reported" else "Air alert no longer reported",
             "Khmelnytska oblast").setCategory(Notification.CATEGORY_ALARM).build())
     }
 
