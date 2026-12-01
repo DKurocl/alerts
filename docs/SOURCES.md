@@ -15,6 +15,10 @@ Research date: 2026-11-30, Europe/Kyiv. HTTP observations are from this research
 
 The API documents a per-IP soft limit of 8 to 10 requests/minute and a hard limit of 12. History is capped at 2 requests/minute. A 30-second IoT poll uses two requests/minute before details, manual refreshes and retries. Share that budget and back off after HTTP 429. Use `If-Modified-Since` with the response's `Last-Modified` where available. HTTP 304 confirms the prior representation only when a matching cache already exists. Treat 401, invalid payloads and stale cache independently. An outage of the API or an unfamiliar IoT code never represents an all-clear.
 
+## ubilling.net.ua aerial alerts
+
+`GET https://ubilling.net.ua/aerialalerts/` returned HTTP 200 JSON with no key on 2026-12-01: `{"states": {"<oblast name>": {"alertnow": bool, "changed": "yyyy-MM-dd HH:mm:ss"}}}` for 26 entries (Crimea is absent, Sevastopol is listed without the "м." prefix). It is the default source when no alerts.in.ua token is saved. It reports only whole-oblast alerts. A fixture is in `testdata/ubilling/`.
+
 ## Ukraine Alarm fallback
 
 [Access request](https://api.ukrainealarm.com/) and [official API client documentation](https://github.com/UkraineAlarm/UkraineAlarm-javascript/blob/master/docs/AlertsApi.md). Apply for separate access. The SDK documents the key directly in the `Authorization` header. Relevant endpoints are `GET /api/v3/regions` for the service's own region IDs, `GET /api/v3/alerts` for active alerts, `GET /api/v3/alerts/{regionId}` for a region, and `GET /api/v3/alerts/status` for a change counter. `GET /api/v3/alerts/regionHistory` covers the last 25 events and cannot stand in for a full month.

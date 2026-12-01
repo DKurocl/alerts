@@ -115,6 +115,18 @@ internal class AlertNotifications(private val context: Context) {
         notifyIfAllowed(OUTAGE_ID + reminder.kind.ordinal, notification(channel, title, detail).build())
     }
 
+    /** Ten minutes before a class: what, where, and whether an air alert is on right now. */
+    fun classSoon(slot: ua.olex.alerts.model.ClassSlot, alert: Boolean) {
+        manager.createNotificationChannel(NotificationChannel(CLASS_CHANNEL, "Classes", NotificationManager.IMPORTANCE_DEFAULT))
+        val lesson = slot.lesson
+        val time = timeFormat.format(slot.start.atZone(outageZone))
+        val where = if (lesson.room.isEmpty()) "room not announced" else "room ${lesson.room}"
+        val text = "${lesson.kind.label}, $where, ${lesson.teacher}" + if (alert) ". Air alert in the oblast now" else ""
+        notifyIfAllowed(CLASS_ID, notification(CLASS_CHANNEL, "$time ${lesson.subject}", text)
+            .setStyle(Notification.BigTextStyle().bigText(text)).setCategory(Notification.CATEGORY_REMINDER)
+            .setTimeoutAfter(java.time.Duration.between(java.time.Instant.now(), slot.end).toMillis().coerceAtLeast(60_000)).build())
+    }
+
     private fun notification(channel: String, title: String, text: String): Notification.Builder =
         Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_status_alert)
@@ -138,6 +150,8 @@ internal class AlertNotifications(private val context: Context) {
         private const val SCHEDULE_CHANNEL = "schedule_changes"
         private const val NEIGHBOUR_CHANNEL = "neighbour_alerts"
         private const val OUTAGE_ID = 810
+        private const val CLASS_ID = 840
+        private const val CLASS_CHANNEL = "classes"
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     }
 }

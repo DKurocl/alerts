@@ -58,9 +58,16 @@ class GalleryTest {
             ManualSchedule.parseRanges(date, "17:00-18:00", OutageKind.POSSIBLE),
         now, false,
     )
-    private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published), SourceStatus.AVAILABLE, false, ReminderAccess(true, false))
+    /** The other eleven subqueues, from the Khmelnytskoblenergo schedule published for 1 December 2026. */
+    private val others = listOf("06:00-08:00; 14:00-18:00; 21:00-23:00", "", "08:00-10:00; 13:00-17:00; 20:00-23:00",
+        "08:00-10:00; 13:00-17:00; 21:00-24:00", "10:00-13:00; 17:00-20:00", "10:00-14:00; 17:00-20:00",
+        "11:00-14:00; 18:00-22:00", "11:00-14:00; 18:00-22:00", "08:00-11:00; 14:00-18:00; 23:00-24:00",
+        "08:00-11:00; 14:00-18:00; 23:00-24:00", "06:00-08:00; 18:00-21:00", "06:00-08:00; 11:00-14:00; 18:00-21:00")
+        .zip(QueueId.all).filter { it.second != queue }
+        .map { (ranges, q) -> QueueSchedule(date, q, ManualSchedule.parseRanges(date, ranges, OutageKind.PLANNED), now, false) }
+    private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published) + others, SourceStatus.AVAILABLE, false, ReminderAccess(true, false))
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {})
-    private val appActions = AppActions(actions, {}, { null }, {}, {}, {}, {}, {}, {}, {}, {})
+    private val appActions = AppActions(actions, {}, { null }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     private fun air(value: AirAlertState, others: Map<String, AirAlertState> = emptyMap(), checked: Instant = now.minusSeconds(40)): AirSnapshot {
         val base = oblastNames.keys.associateWith { AirAlertState.NO_ALERT_REPORTED }
@@ -90,9 +97,10 @@ class GalleryTest {
             Page("now-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Alerts"),
             Page("map", alert, "Map", tab = Tab.MAP),
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
-            Page("schedule", app, "Schedule", tab = Tab.SCHEDULE),
-            Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Schedule", tab = Tab.SCHEDULE),
-            Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, rows = emptyList())), "Schedule", tab = Tab.SCHEDULE),
+            Page("schedule", app, "Power", tab = Tab.SCHEDULE),
+            Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Power", tab = Tab.SCHEDULE),
+            Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, rows = emptyList())), "Power", tab = Tab.SCHEDULE),
+            Page("classes", app, "Classes", tab = Tab.CLASSES),
             Page("history", app, "History", tab = Tab.HISTORY),
             Page("history-loading", app.copy(history = null), "History", tab = Tab.HISTORY),
             Page("history-no-token", noToken, "History", tab = Tab.HISTORY),
@@ -147,7 +155,7 @@ class GalleryTest {
         )
         compose.setContent {
             CompositionLocalProvider(LocalInline provides true) {
-                FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActions.let { AppActions(interactions, {}, { null }, {}, {}, {}, {}, {}, {}, {}, {}) }, initialTab = Tab.SCHEDULE) }
+                FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActions.let { AppActions(interactions, {}, { null }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }, initialTab = Tab.SCHEDULE) }
             }
         }
         compose.onNodeWithText("Outage subqueue").performClick()

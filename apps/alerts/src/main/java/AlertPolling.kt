@@ -123,7 +123,7 @@ class LiveAlertService : Service() {
                     val settings = repository.preferences.snapshot()
                     if (settings.mode != PollMode.LIVE) break
                     val began = android.os.SystemClock.elapsedRealtime()
-                    if (settings.hasToken) {
+                    run {
                         val wake = getSystemService(PowerManager::class.java)
                             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ua.olex.alerts:source-request")
                         wake.acquire(10_000)

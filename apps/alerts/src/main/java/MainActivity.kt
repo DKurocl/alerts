@@ -117,6 +117,9 @@ class MainActivity : ComponentActivity() {
                         onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                         onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
                         onNeighbours = { enabled -> change { repository.preferences.setNeighbours(enabled) } },
+                        onWeekShift = { shift -> change { repository.preferences.setWeekShift(shift) } },
+                        onFridayOffset = { offset -> change { repository.preferences.setFridayOffset(offset) } },
+                        onClassReminders = { enabled -> change { repository.preferences.setClassReminders(enabled) } },
                         onTestAlert = { if (!access.notifications) requestNotifications() else AlertNotifications(this).test(settings?.alarmStream == true) },
                         onBattery = ::requestUnrestricted,
                         onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
@@ -172,6 +175,7 @@ class MainActivity : ComponentActivity() {
             previous?.join()
             block()
             OutageAlarms(this@MainActivity).reschedule()
+            ClassAlarms(this@MainActivity).reschedule()
         }
     }
 

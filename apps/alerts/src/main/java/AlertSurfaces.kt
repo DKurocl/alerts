@@ -27,10 +27,9 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
 }
 
 internal object AlertSurfaces {
-    fun content(air: AirSnapshot?, hasToken: Boolean, mode: PollMode, queue: QueueId?, rows: List<QueueSchedule>, now: Instant): SurfaceContent {
+    fun content(air: AirSnapshot?, mode: PollMode, queue: QueueId?, rows: List<QueueSchedule>, now: Instant): SurfaceContent {
         val value = air?.states?.get(HOME_OBLAST)
         val (tone, state) = when {
-            !hasToken -> Tone.UNKNOWN to "No token"
             air == null -> Tone.UNKNOWN to "No data yet"
             value == AirAlertState.ACTIVE -> Tone.ALERT to "Air alert"
             value == AirAlertState.PARTIAL -> Tone.PARTIAL to "Partial alert"
@@ -59,7 +58,7 @@ internal object AlertSurfaces {
         val settings = repository.preferences.snapshot()
         val now = Instant.now()
         val rows = repository.scheduleNow(now.atZone(outageZone).toLocalDate())
-        return content(repository.currentAir.first(), settings.hasToken, settings.mode, settings.queue, rows, now)
+        return content(repository.currentAir.first(), settings.mode, settings.queue, rows, now)
     }
 
     /** Called when the poller sees a change or a schedule changes: redraws the widgets and asks the tile to read again. */

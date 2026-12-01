@@ -31,6 +31,11 @@ data class AlertSettings(
     val chargeThreshold: Int,
     val alarmStream: Boolean,
     val neighbours: Boolean = false,
+    /** Swaps numerator and denominator weeks when the faculty announces it. */
+    val weekShift: Boolean = false,
+    /** Moves which weekday a Friday repeats, when the cycle is reset. */
+    val fridayOffset: Int = 0,
+    val classReminders: Boolean = true,
 )
 
 private val Context.alertPreferences by preferencesDataStore("alerts_settings")
@@ -49,6 +54,9 @@ class AlertPreferences internal constructor(context: Context) {
     }
     suspend fun setAlarmStream(enabled: Boolean) { store.edit { it[ALARM_STREAM] = enabled } }
     suspend fun setNeighbours(enabled: Boolean) { store.edit { it[NEIGHBOURS] = enabled } }
+    suspend fun setWeekShift(shift: Boolean) { store.edit { it[WEEK_SHIFT] = shift } }
+    suspend fun setFridayOffset(offset: Int) { store.edit { it[FRIDAY_OFFSET] = Math.floorMod(offset, 4) } }
+    suspend fun setClassReminders(enabled: Boolean) { store.edit { it[CLASS_REMINDERS] = enabled } }
 
     internal suspend fun token(): String? = withContext(Dispatchers.IO) {
         store.data.first()[TOKEN]?.let(credentials::decrypt)
@@ -68,10 +76,11 @@ class AlertPreferences internal constructor(context: Context) {
     private fun read(values: Preferences): AlertSettings {
         val hasToken = values[TOKEN] != null
         val mode = PollMode.entries.firstOrNull { it.name == values[MODE] }
-            ?: if (hasToken) PollMode.LIVE else PollMode.OFF
+            ?: PollMode.LIVE
         return AlertSettings(
             mode, values[QUEUE]?.let(QueueId::parse), hasToken, values[CHARGE] ?: 50,
             values[ALARM_STREAM] ?: false, values[NEIGHBOURS] ?: false,
+            values[WEEK_SHIFT] ?: false, values[FRIDAY_OFFSET] ?: 0, values[CLASS_REMINDERS] ?: true,
         )
     }
 
@@ -82,6 +91,9 @@ class AlertPreferences internal constructor(context: Context) {
         val CHARGE = intPreferencesKey("charge_threshold")
         val ALARM_STREAM = booleanPreferencesKey("alarm_stream")
         val NEIGHBOURS = booleanPreferencesKey("neighbours")
+        val WEEK_SHIFT = booleanPreferencesKey("week_shift")
+        val FRIDAY_OFFSET = intPreferencesKey("friday_offset")
+        val CLASS_REMINDERS = booleanPreferencesKey("class_reminders")
     }
 }
 

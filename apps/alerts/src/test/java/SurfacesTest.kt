@@ -32,8 +32,8 @@ class SurfacesTest {
     private val date = LocalDate.of(2026, 11, 30)
     private fun rows(times: String) = listOf(QueueSchedule(date, queue, ManualSchedule.parseRanges(date, times, OutageKind.PLANNED), now, false))
     private fun air(state: AirAlertState, checked: Instant = now.minusSeconds(30)) = AirSnapshot(mapOf(HOME_OBLAST to state), checked)
-    private fun content(state: AirAlertState?, token: Boolean = true, mode: PollMode = PollMode.LIVE, q: QueueId? = queue, schedule: List<QueueSchedule> = rows("12:00-14:00"), checked: Instant = now.minusSeconds(30)) =
-        AlertSurfaces.content(state?.let { air(it, checked) }, token, mode, q, schedule, now)
+    private fun content(state: AirAlertState?, mode: PollMode = PollMode.LIVE, q: QueueId? = queue, schedule: List<QueueSchedule> = rows("12:00-14:00"), checked: Instant = now.minusSeconds(30)) =
+        AlertSurfaces.content(state?.let { air(it, checked) }, mode, q, schedule, now)
 
     @Test fun anAlertIsAnAlertWithItsToneAndWords() {
         val c = content(AirAlertState.ACTIVE)
@@ -43,7 +43,6 @@ class SurfacesTest {
     }
 
     @Test fun withoutATokenOrAnAnswerNothingLooksCalm() {
-        assertEquals(Tone.UNKNOWN, content(null, token = false).tone); assertEquals("No token", content(AirAlertState.NO_ALERT_REPORTED, token = false).state)
         assertEquals("No data yet", content(null).state); assertEquals(Tone.UNKNOWN, content(AirAlertState.UNKNOWN).tone)
     }
 

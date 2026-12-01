@@ -24,6 +24,8 @@ object AlertsInUaParser {
         "Чернігівська область",
     ).zip(oblastUids).toMap()
 
+    fun oblastUid(name: String): String? = oblastNames[name]
+
     fun parseIot(body: String, withLevels: Boolean = false): Map<String, OblastAlert> {
         val json = parseJson(body)
         if (!json.isJsonPrimitive || !json.asJsonPrimitive.isString || json.asString.length != oblastUids.size) {
