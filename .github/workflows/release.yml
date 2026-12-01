@@ -39,7 +39,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/gallery"
           "$RUNNER_TEMP/gallery/bin/pip" install Pillow
-          "$RUNNER_TEMP/gallery/bin/python" .agents/skills/pixel-apk/scripts/gallery_sheet.py . design-gallery.png
+          "$RUNNER_TEMP/gallery/bin/python" scripts/gallery_sheet.py . design-gallery.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

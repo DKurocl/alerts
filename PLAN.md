@@ -16,7 +16,7 @@ Rules: nothing outside `:core:sources` knows a URL or a response format; every p
 
 ## M0. Scaffold and delivery
 
-- Copy the pixel-apk skill from DKurocl/pixel-apk into `.agents/skills/pixel-apk/`, scaffold with
+- Scaffold from the owner's pixel-apk template (DKurocl/pixel-apk) with
   `new_app.py`, package `ua.olex.alerts`, modules above, owner's pins.
 - The scaffold already contains the `:family` kit; do not copy parts from other apps.
 - CI: build, tests, lint, R8 release, owner-key signing and certificate check, publish `alerts-v<versionCode>`.
