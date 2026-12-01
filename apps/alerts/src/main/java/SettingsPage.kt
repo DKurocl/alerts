@@ -32,8 +32,9 @@ import ua.olex.family.SwitchRow
 
 /** What each monitoring mode costs, as measured (see docs/BATTERY.md). Null until a measurement is committed: nothing is guessed. */
 internal object MeasuredCost {
-    val live: String? = null
-    val saver: String? = null
+    /** From docs/BATTERY.md: 30 minute emulator runs, CI run 46534377677. */
+    val live: String? = "Emulator: 60 checks, 3.7 s of CPU per 30 min."
+    val saver: String? = "Emulator: 2 checks, 2 s of CPU per 30 min."
 }
 
 private fun costLine(value: String?) = value ?: "Battery cost not measured yet"
