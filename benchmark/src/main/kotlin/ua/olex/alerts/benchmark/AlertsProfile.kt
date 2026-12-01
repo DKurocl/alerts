@@ -44,7 +44,7 @@ class AlertsProfile {
             pressHome()
             startActivityAndWait()
             nowShown()
-            for (name in listOf("Map", "Schedule", "History", "Now")) {
+            for (name in listOf("Classes", "Map", "Power", "History", "Now")) {
                 device.tab(name)
                 device.waitForIdle()
             }
