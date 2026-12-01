@@ -36,20 +36,23 @@ internal class AppActions(
     val onCharge: (Int) -> Unit,
     val onAlarmStream: (Boolean) -> Unit,
     val onNeighbours: (Boolean) -> Unit,
+    val onWeekShift: (Boolean) -> Unit,
+    val onFridayOffset: (Int) -> Unit,
+    val onClassReminders: (Boolean) -> Unit,
     val onTestAlert: () -> Unit,
     val onBattery: () -> Unit,
     val onOpenUrl: (String) -> Unit,
 )
 
-internal enum class Tab { NOW, MAP, SCHEDULE, HISTORY }
+internal enum class Tab { NOW, CLASSES, MAP, SCHEDULE, HISTORY }
 internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE }
 
-/** The four tabs and the settings pages above them. */
+/** The five tabs and the settings pages above them. */
 @Composable
 internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
-    val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Map", "map"), NavItem("Schedule", "schedule"), NavItem("History", "history")) }
+    val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
     val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
     val back = { overlay = if (overlay == Overlay.TOKEN || overlay == Overlay.MODE || overlay == Overlay.CHARGE || overlay == Overlay.QUEUE) Overlay.SETTINGS else null }
     when (overlay) {
@@ -63,7 +66,8 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]) }
         }
         null -> when (Tab.entries[tab]) {
-            Tab.NOW -> NowScreen(state, actions, nav, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, modifier)
+            Tab.NOW -> NowScreen(state, actions, nav, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, modifier)
+            Tab.CLASSES -> ClassesScreen(state, actions, nav, modifier)
             Tab.MAP -> MapScreen(state, nav, modifier)
             Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, modifier, bottomBar = nav)
             Tab.HISTORY -> HistoryScreen(state, nav, { overlay = Overlay.SETTINGS }, modifier)

@@ -43,7 +43,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (state.schedule.settings?.hasToken == false) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Alert history needs the token", "Add your alerts.in.ua token in Settings.", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = onSettings) })
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "Alert history needs the alerts.in.ua token", "The free token from alerts.in.ua adds the last 30 days. Tap to add it.", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = onSettings) })
         } else if (history == null) {
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "alerts.in.ua allows two history requests a minute, so this can take a moment.", leading = { EntryIcon(Glyph.HISTORY) }) })
         } else {

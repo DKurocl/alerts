@@ -58,15 +58,15 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
         status == SourceStatus.NO_TOKEN -> null
         status == SourceStatus.UNAUTHORIZED -> "alerts.in.ua refused the token. Check it in Settings."
         status == SourceStatus.RATE_LIMITED -> "alerts.in.ua asked Alerts to slow down. Showing the last answer."
-        status == SourceStatus.UNAVAILABLE && age != null -> "alerts.in.ua is unreachable. Last known ${age.words()} ago, so this may be out of date."
-        status == SourceStatus.UNAVAILABLE -> "alerts.in.ua is unreachable and nothing is stored yet."
+        status == SourceStatus.UNAVAILABLE && age != null -> "The alert source is unreachable. Last known ${age.words()} ago, so this may be out of date."
+        status == SourceStatus.UNAVAILABLE -> "The alert source is unreachable and nothing is stored yet."
         stale && age != null -> "Last checked ${age.words()} ago. Open the app or switch to Live monitoring for fresher answers."
         else -> null
     }
 }
 
 @Composable
-internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, modifier: Modifier = Modifier) {
+internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier) {
     val settings = state.schedule.settings
     val now = state.schedule.now
     LaunchedEffect(Unit) { actions.onRefreshAir() }
@@ -79,12 +79,15 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val hasAnswer = state.air != null
         val stale = state.air != null && (state.airStatus == SourceStatus.UNAVAILABLE || state.airStatus == SourceStatus.UNAUTHORIZED ||
             settings?.mode?.let { !state.air.isFresh(now, it) } == true)
-        StatusCard(value.takeIf { hasAnswer }, since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.checkedAt(now), noToken = settings?.hasToken == false, stale = stale)
+        StatusCard(value.takeIf { hasAnswer }, since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.checkedAt(now), stale = stale, source = if (settings?.hasToken == true) "alerts.in.ua" else "ubilling.net.ua")
         airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem, leading = { EntryIcon(Glyph.WARNING) }) })
         }
-        if (settings?.hasToken == false) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Add your alerts.in.ua token", "Alerts needs the free token to read alerts. Tap to add it.", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = onSettings) })
+        settings?.let { s -> ua.olex.alerts.model.Timetable.upcoming(now, s.weekShift, s.fridayOffset) }?.let { slot ->
+            val live = now in slot
+            FamilyGroup(null, listOf { place -> FamilyRow(place, (if (live) "Now: " else "Next: ") + slot.lesson.subject,
+                "${classWhen(slot, now)}. ${slot.lesson.kind.label}" + (if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}"),
+                leading = { EntryIcon(Glyph.SCHEDULE) }, highlighted = live, onClick = onClasses) })
         }
         PowerGroup(state, onSchedule)
         val queue = settings?.queue
@@ -108,7 +111,7 @@ private fun sinceText(state: AppState, value: AirAlertState?): String? {
 }
 
 @Composable
-private fun StatusCard(value: AirAlertState?, since: String?, checked: String?, noToken: Boolean, stale: Boolean) {
+private fun StatusCard(value: AirAlertState?, since: String?, checked: String?, stale: Boolean, source: String) {
     val cs = MaterialTheme.colorScheme
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
     val dark = cs.surface.luminance() < 0.5f
@@ -123,23 +126,22 @@ private fun StatusCard(value: AirAlertState?, since: String?, checked: String?, 
     }
     val paper by animateColorAsState(container, spec, label = "Alert paper")
     val ink by animateColorAsState(content, spec, label = "Alert ink")
-    val look = look(if (noToken) null else value)
+    val look = look(value)
     val headline = when {
-        noToken -> "Alerts are off"
         stale && value != null && value != AirAlertState.UNKNOWN -> "Last known: " + look.headline.replaceFirstChar { it.lowercase() }
         else -> look.headline
     }
-    val detail = if (noToken) "Add a token to see alerts" else look.detail
+    val detail = look.detail
     Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$headline. $detail. Khmelnytska oblast" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Symbol(if (noToken) Glyph.LOCK else if (stale) Glyph.HISTORY else look.glyph, size = 40.dp, color = ink, filled = true)
+                Symbol(if (stale) Glyph.HISTORY else look.glyph, size = 40.dp, color = ink, filled = true)
                 Text("Khmelnytska oblast", style = MaterialTheme.typography.titleMedium)
             }
             Text(headline, style = MaterialTheme.typography.displaySmall)
             Text(detail, style = MaterialTheme.typography.bodyLarge)
             if (since != null) Text(since, style = MaterialTheme.typography.titleMedium)
-            if (checked != null) Text("alerts.in.ua, checked $checked", style = MaterialTheme.typography.bodyMedium)
+            if (checked != null) Text("$source, checked $checked", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

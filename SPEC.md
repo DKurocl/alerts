@@ -27,6 +27,7 @@ It shows a map of alerts across Ukraine, today's and tomorrow's outage schedule,
 | Data | Primary source | Notes |
 |---|---|---|
 | Air raid alerts | alerts.in.ua API (`/v1/iot/active_air_raid_alerts_by_oblast.json` for cheap polling, `/v1/alerts/active.json` for detail, history per region) | Needs the owner's free token, entered in Settings and kept in Keystore-encrypted storage. Respect its rate limits. |
+| Alerts without a token | ubilling.net.ua/aerialalerts (public JSON, `alertnow` per oblast) | The default, so alerts work from the first launch. No partial alerts, no history. With a token, alerts.in.ua is used instead. |
 | Alerts fallback | ukrainealarm.com API | Only if alerts.in.ua is unreachable; also needs a key. |
 | Outage schedule | Khmelnytskoblenergo (hoe.com.ua): the schedule by queue and sub-queue for today and tomorrow | M1 must find a machine-readable form (JSON, HTML table). If the supplier publishes only images, do not OCR-guess: use the manual schedule (below) and report it. |
 | Queue lookup | hoe.com.ua "find your queue" by address | If it cannot be called reliably, the owner picks his queue from a list. |
@@ -61,7 +62,7 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 
 ## 4. Screens
 
-Bottom navigation: **Now**, **Map**, **Schedule**, **History**. Settings from the Now header.
+Bottom navigation: **Now**, **Classes**, **Map**, **Power** (the outage schedule), **History**. Settings from the Now header.
 
 - **Now**: the oblast's alert state in large words and colour (never colour alone) with how long it has
   lasted; the next outage for the owner's queue with a countdown; power is on or off now according
@@ -69,10 +70,11 @@ Bottom navigation: **Now**, **Map**, **Schedule**, **History**. Settings from th
 - **Map**: Ukraine's oblasts drawn from a bundled simplified boundary file (public-domain or OSM-derived;
   licence recorded in `assets/licenses`), coloured by alert state, tap an oblast for its state and
   duration. No map SDK, no tiles, no network for the map itself.
-- **Schedule**: today and tomorrow for the chosen queue as a 24 hour bar and a list of intervals;
+- **Power** (outage schedule): today and tomorrow for the chosen queue as a 24 hour bar and a list of intervals;
   switch queue; edit manually; "Possible outages" shown differently from "Planned".
 - **History**: alerts in the oblast for the last 30 days (count, total time, longest), and outages that
   were scheduled.
+- **Classes**: the owner's group timetable (KI2-23-4) with numerator and denominator weeks and Fridays that repeat Monday to Thursday in turn; the class now or next with its room, a reminder 10 minutes before, and a note when an air alert is on. The Now screen shows the next class.
 - **Settings**: region and queue (with lookup if available), alert mode with its measured cost, token,
   notification sounds, alarm stream opt-in, charge reminder threshold.
 

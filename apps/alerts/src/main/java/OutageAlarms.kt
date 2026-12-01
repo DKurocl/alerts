@@ -98,8 +98,12 @@ class OutageAlarmReceiver : BroadcastReceiver() {
                     val kind = ReminderKind.entries.firstOrNull { it.name == intent.getStringExtra(OutageAlarms.EXTRA_KIND) }
                     val start = intent.getLongExtra(OutageAlarms.EXTRA_START, 0)
                     if (kind != null && start > 0) alarms.deliver(kind, Instant.ofEpochMilli(start))
+                } else if (action == ClassAlarms.ACTION) {
+                    val start = intent.getLongExtra(OutageAlarms.EXTRA_START, 0)
+                    if (start > 0) ClassAlarms(application).deliver(Instant.ofEpochMilli(start))
                 } else {
                     alarms.reschedule()
+                    ClassAlarms(application).reschedule()
                 }
             } finally {
                 outgoing.finish()

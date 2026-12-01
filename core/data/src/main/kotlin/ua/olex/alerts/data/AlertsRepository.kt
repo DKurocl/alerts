@@ -20,9 +20,11 @@ import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.QueueId
 import ua.olex.alerts.model.ScheduleDay
 import ua.olex.alerts.model.outageZone
+import ua.olex.alerts.sources.AirAlertFetch
 import ua.olex.alerts.sources.AlertsInUaSource
 import ua.olex.alerts.sources.HoeOutageSource
 import ua.olex.alerts.sources.SourceHttpException
+import ua.olex.alerts.sources.UbillingAlertSource
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -50,6 +52,7 @@ class AlertsRepository private constructor(context: Context) {
     val preferences = AlertPreferences(context)
     private val outages = HoeOutageSource()
     private val air = AlertsInUaSource()
+    private val keyless = UbillingAlertSource()
     private val scheduleLock = Mutex()
     private val airLock = Mutex()
     val scheduleStatus = MutableStateFlow(SourceStatus.CHECKING)
@@ -107,7 +110,7 @@ class AlertsRepository private constructor(context: Context) {
         dao.clearAir()
         lastAirAttempt = null
         retryAirAfter = null
-        alertStatus.value = if (token == null) SourceStatus.NO_TOKEN else SourceStatus.CHECKING
+        alertStatus.value = SourceStatus.CHECKING
     }
 
     suspend fun refreshAir(): Pair<AirSnapshot?, AirSnapshot>? = airLock.withLock {
@@ -117,14 +120,14 @@ class AlertsRepository private constructor(context: Context) {
         }
         try {
             val token = preferences.token()
-            if (token == null) {
-                alertStatus.value = SourceStatus.NO_TOKEN
-                return@withLock null
-            }
             lastAirAttempt = now
             android.util.Log.i("AlertsPoll", "air request")
             val previous = dao.air(CURRENT)
-            val response = withContext(Dispatchers.IO) { air.current(token, previous?.lastModified) }
+            // With the owner's token, alerts.in.ua (partial alerts, history); without it, the keyless public feed.
+            val response = withContext(Dispatchers.IO) {
+                if (token != null) air.current(token, previous?.lastModified)
+                else AirAlertFetch(keyless.current(), null)
+            }
             val payload = response.states?.let { current ->
                 JSONObject().apply { current.forEach { (id, alert) -> put(id, alert.state.name) } }.toString()
             } ?: checkNotNull(previous?.payload) { "Missing cached alert response." }

@@ -64,7 +64,7 @@ internal fun MapScreen(state: AppState, bottomBar: @Composable () -> Unit, modif
     val home = cs.primary
     PageScaffold("Map", onBack = null, modifier = modifier, bottomBar = bottomBar) {
         if (air == null) {
-            EmptyState(Glyph.MAP, "No alert data yet", if (state.schedule.settings?.hasToken == false) "Add your alerts.in.ua token in Settings to colour the map." else "The map fills in as soon as the first answer arrives.")
+            EmptyState(Glyph.MAP, "No alert data yet", "The map fills in as soon as the first answer arrives.")
             return@PageScaffold
         }
         val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys

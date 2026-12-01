@@ -28,6 +28,22 @@ class SourceFixtureTest {
         assertEquals(LocalTime.of(17, 0), queue.first().end.atZone(outageZone).toLocalTime())
     }
 
+    @Test fun readsTheLateNightAdditionsAboveTheSchedule() {
+        val schedule = HoeScheduleParser.parse(fixture("hoe/schedule-2026-12-01-update.html"))
+        assertEquals(LocalDate.of(2026, 12, 1), schedule.date)
+        val queue = schedule.queues.getValue(QueueId(4, 1))
+        assertEquals(LocalTime.of(2, 0), queue.first().start.atZone(outageZone).toLocalTime())
+        assertEquals(LocalTime.of(5, 0), queue.first().end.atZone(outageZone).toLocalTime())
+    }
+
+    @Test fun readsTheKeylessAlertFeed() {
+        val states = UbillingParser.parse(fixture("ubilling/aerialalerts-2026-12-01.json"))
+        assertEquals(AirAlertState.NO_ALERT_REPORTED, states.getValue("3").state)
+        assertEquals(AirAlertState.ACTIVE, states.getValue("10").state)
+        assertEquals(26, states.size)
+        assertThrows(SourceFormatException::class.java) { UbillingParser.parse("{\"states\":{}}") }
+    }
+
     @Test fun rejectsChangedOrIncompleteScheduleMarkup() {
         val html = fixture("hoe/schedule-2026-11-30.html")
         listOf(

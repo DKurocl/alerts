@@ -1,6 +1,11 @@
 package ua.olex.alerts
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -113,7 +118,7 @@ internal fun ScheduleApp(
             EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }
         }
         ScheduleRoute.SCHEDULE -> PageScaffold(
-            title = "Schedule",
+            title = "Power",
             onBack = null,
             modifier = modifier,
             bottomBar = bottomBar,
@@ -130,11 +135,12 @@ internal fun ScheduleApp(
         ) {
             FamilyRow(RowPlace.Alone, "Outage subqueue", queue?.toString() ?: "Choose your subqueue",
                 enabled = state.settings != null, onClick = { route = ScheduleRoute.QUEUE })
+            ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
             if (queue == null) {
+                AllQueues(state, date, null, actions.onQueue)
                 FamilyRow(RowPlace.Alone, "Find your subqueue", "Khmelnytskoblenergo address lookup",
                     onClick = actions.onOfficialQueue)
             } else {
-                ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
                 ScheduleForDay(state, date, row, carryOver)
                 FamilyGroup(null, buildList {
                     add { place -> FamilyRow(place, "Enter schedule manually", "Paste a post or enter time ranges",
@@ -144,6 +150,7 @@ internal fun ScheduleApp(
                             onClick = { actions.onClearManual(date, queue) })
                     }
                 })
+                AllQueues(state, date, queue, actions.onQueue)
             }
         }
     }
@@ -191,35 +198,84 @@ private fun OutageWindows(date: LocalDate, windows: List<OutageInterval>, now: I
     })
 }
 
+/** Every subqueue of [date] as one bar each, so the whole oblast's day reads at a glance; tap a row to make it yours. */
 @Composable
-internal fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>, now: Instant? = null) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+private fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?, onPick: (QueueId) -> Unit) {
+    val midnight = date.atStartOfDay(outageZone).toInstant()
+    val byQueue = QueueId.all.associateWith { queue ->
+        val day = state.rows.firstOrNull { it.date == date && it.queue == queue } ?: return@associateWith null
+        val carry = state.rows.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }
+            ?.intervals.orEmpty().filter { it.end > midnight }.map { it.copy(start = midnight) }
+        mergeOutages(carry + day.intervals)
+    }
+    if (byQueue.values.all { it == null }) {
+        if (selected == null) ScheduleForDay(state, date, null, emptyList())
+        return
+    }
+    GroupTitle(if (selected == null) "All subqueues, ${date.format(dayFormat)}" else "All subqueues")
+    val cs = MaterialTheme.colorScheme
+    Surface(color = Surfaces.card, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 12.dp)) {
+            byQueue.forEach { (queue, windows) ->
+                val mine = queue == selected
+                val words = when {
+                    windows == null -> "not published"
+                    windows.isEmpty() -> "no outages"
+                    else -> windows.joinToString(", ") { it.label(date) }
+                }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .clickable(onClickLabel = "Use subqueue $queue") { onPick(queue) }
+                        .background(if (mine) cs.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(horizontal = 16.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = "Subqueue $queue: $words" + if (mine) ", yours" else "" },
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(queue.toString(), style = MaterialTheme.typography.titleSmall,
+                        color = if (mine) cs.onSecondaryContainer else cs.onSurface, modifier = Modifier.width(28.dp))
+                    DayBar(date, windows.orEmpty(), state.now, Modifier.weight(1f).height(10.dp))
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("00", "06", "12", "18", "24").forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayBar(date: LocalDate, intervals: List<OutageInterval>, now: Instant?, modifier: Modifier) {
+    val track = MaterialTheme.colorScheme.outlineVariant
     val planned = MaterialTheme.colorScheme.primary
     val possible = MaterialTheme.colorScheme.tertiary
     val marker = MaterialTheme.colorScheme.onSurface
     val start = date.atStartOfDay(outageZone).toInstant()
     val end = date.plusDays(1).atStartOfDay(outageZone).toInstant()
     val millis = Duration.between(start, end).toMillis().toFloat()
+    Canvas(modifier.clip(RoundedCornerShape(50))) {
+        drawRect(track)
+        listOf(OutageKind.POSSIBLE, OutageKind.PLANNED).forEach { kind ->
+            intervals.filter { it.kind == kind }.forEach { interval ->
+                val left = (Duration.between(start, interval.start).toMillis() / millis).coerceIn(0f, 1f)
+                val right = (Duration.between(start, interval.end).toMillis() / millis).coerceIn(0f, 1f)
+                if (right > left) drawRect(if (kind == OutageKind.PLANNED) planned else possible,
+                    Offset(size.width * left, 0f), Size(size.width * (right - left), size.height))
+            }
+        }
+        // Where we are in the day: a 3 dp mark in the ink colour, over the bars.
+        if (now != null && now >= start && now < end) {
+            val x = size.width * (Duration.between(start, now).toMillis() / millis)
+            drawRect(marker, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
+        }
+    }
+}
+
+@Composable
+internal fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>, now: Instant? = null) {
     Surface(color = Surfaces.card, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Canvas(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))) {
-                drawRect(track)
-                listOf(OutageKind.POSSIBLE, OutageKind.PLANNED).forEach { kind ->
-                    intervals.filter { it.kind == kind }.forEach { interval ->
-                        val left = (Duration.between(start, interval.start).toMillis() / millis).coerceIn(0f, 1f)
-                        val right = (Duration.between(start, interval.end).toMillis() / millis).coerceIn(0f, 1f)
-                        if (right > left) {
-                            drawRect(if (kind == OutageKind.PLANNED) planned else possible,
-                                Offset(size.width * left, 0f), Size(size.width * (right - left), size.height))
-                        }
-                    }
-                }
-                // Where we are in the day: a 3 dp mark in the ink colour, over the bars.
-                if (now != null && now >= start && now < end) {
-                    val x = size.width * (Duration.between(start, now).toMillis() / millis)
-                    drawRect(marker, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
-                }
-            }
+            DayBar(date, intervals, now, Modifier.fillMaxWidth().height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf("00", "06", "12", "18", "24").forEach {
                     Text(it, style = MaterialTheme.typography.labelSmall)

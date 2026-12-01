@@ -52,7 +52,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
             { p -> FamilyRow(p, "Find your subqueue", "Khmelnytskoblenergo address lookup", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = actions.schedule.onOfficialQueue) },
         ))
         FamilyGroup("Air alerts", listOf(
-            { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved on this phone, encrypted" else "Not added. Alerts cannot read alerts without it.", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
+            { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved on this phone, encrypted. Adds partial alerts and history" else "Optional. Adds partial alerts and the 30 day history", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
             { p -> FamilyRow(p, "Monitoring", modeSummary(settings?.mode ?: PollMode.OFF), leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
             { p -> SwitchRow(p, "Alert sound on the alarm stream", "Sounds in silent mode. Off by default.", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
             { p -> SwitchRow(p, "Neighbouring oblasts", "Early notice when Rivne, Ternopil, Chernivtsi, Vinnytsia or Zhytomyr report an alert. Off by default.", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
@@ -66,7 +66,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
         ))
         FamilyGroup("About", listOf(
             { p -> FamilyRow(p, "Version", state.versionName) },
-            { p -> FamilyRow(p, "Sources", "alerts.in.ua for alerts, hoe.com.ua for outage schedules. Alerts has no server of its own.", leading = { EntryIcon(Glyph.CLOUD) }) },
+            { p -> FamilyRow(p, "Sources", "ubilling.net.ua for alerts, or alerts.in.ua with your token; hoe.com.ua for outage schedules. Alerts has no server of its own.", leading = { EntryIcon(Glyph.CLOUD) }) },
             { p -> FamilyRow(p, "Please note", "Alerts is a convenience, not a replacement for official warning systems.", leading = { EntryIcon(Glyph.INFO) }) },
         ))
     }
@@ -85,7 +85,7 @@ internal fun ModePage(mode: PollMode, onMode: (PollMode) -> Unit, onBack: () -> 
         "Live. Alerts within a minute. One quiet notification stays on. ${costLine(MeasuredCost.live)}",
         "Saver. A check every 15 minutes, no notification. ${costLine(MeasuredCost.saver)}",
         "Off. Only while the app is open.",
-    ), modes.indexOf(mode), onBack, footer = "Live needs the alerts.in.ua token. Outage reminders do not need polling in any mode.") { onMode(modes[it]) }
+    ), modes.indexOf(mode), onBack, footer = "Outage reminders do not need polling in any mode.") { onMode(modes[it]) }
 }
 
 @Composable
