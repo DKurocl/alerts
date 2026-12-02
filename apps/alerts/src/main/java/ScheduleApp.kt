@@ -20,7 +20,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +48,7 @@ import ua.olex.alerts.model.mergeOutages
 import ua.olex.alerts.model.outageZone
 import ua.olex.family.ChoicePage
 import ua.olex.family.ConnectedChoice
+import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
@@ -90,9 +91,10 @@ internal class ScheduleActions(
     /** Draws the card, copies it to the clipboard and opens the share sheet. */
     val onShareImage: (ShareCard) -> Unit,
     val onOpenUrl: (String) -> Unit = {},
+    val address: AddressLookup = NoAddressLookup,
 )
 
-internal enum class ScheduleRoute { SCHEDULE, QUEUE, EDIT }
+internal enum class ScheduleRoute { SCHEDULE, QUEUE, LIST, EDIT }
 
 @Composable
 internal fun ScheduleApp(
@@ -113,13 +115,14 @@ internal fun ScheduleApp(
         ?.intervals.orEmpty().filter { it.end > midnight }.map { it.copy(start = midnight) }
     val back = { route = ScheduleRoute.SCHEDULE }
     when (route) {
-        ScheduleRoute.QUEUE -> ChoicePage(
+        ScheduleRoute.QUEUE -> QueuePage(queue, actions.address, actions.onQueue, { route = ScheduleRoute.LIST }, back)
+        ScheduleRoute.LIST -> ChoicePage(
             title = "Outage subqueue",
             options = QueueId.all.map(QueueId::toString),
             selected = queue?.let { QueueId.all.indexOf(it) } ?: -1,
-            onDismiss = back,
+            onDismiss = { route = ScheduleRoute.QUEUE },
             footer = "As shown by Khmelnytskoblenergo for your address.",
-            onSelect = { actions.onQueue(QueueId.all[it]) },
+            onSelect = { actions.onQueue(QueueId.all[it]); route = ScheduleRoute.SCHEDULE },
         )
         ScheduleRoute.EDIT -> if (queue != null) {
             EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }
@@ -134,65 +137,53 @@ internal fun ScheduleApp(
                 HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
             },
         ) {
-            FamilyRow(RowPlace.Alone, "Outage subqueue", queue?.toString() ?: "Choose your subqueue",
-                enabled = state.settings != null, onClick = { route = ScheduleRoute.QUEUE })
             ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
             if (queue == null) {
+                NoQueue(enabled = state.settings != null, onAddress = { route = ScheduleRoute.QUEUE }, onList = { route = ScheduleRoute.LIST })
                 AllQueues(state, date, null, actions.onQueue)
-                FamilyRow(RowPlace.Alone, "Find your subqueue", "Look up by address",
-                    onClick = actions.onOfficialQueue)
             } else {
-                state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
-                ScheduleForDay(state, date, row, carryOver)
-                if (row != null) PowerNumbers(state, queue, date)
-                FamilyGroup(null, buildList {
-                    add { place -> FamilyRow(place, "Enter schedule manually", "Paste a post or enter time ranges",
-                        onClick = { route = ScheduleRoute.EDIT }) }
-                    if (row?.manual == true) add { place ->
-                        FamilyRow(place, "Use provider schedule", "Remove the manual schedule for this day",
-                            onClick = { actions.onClearManual(date, queue) })
+                if (row == null) {
+                    GroupTitle(date.format(dayFormat))
+                    NoSchedule(state, carryOver, date)
+                } else {
+                    val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
+                    val note = when {
+                        row.manual -> "Manual schedule, saved $updated"
+                        state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
+                        else -> null
                     }
-                })
-                AllQueues(state, date, queue, actions.onQueue)
+                    PowerHero(date, queue, windowsOf(state, date, queue), state.now, day == 0, note) { route = ScheduleRoute.QUEUE }
+                    DayStats(state, queue, date)
+                }
+                state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
+                AllQueues(state, date, queue, null)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { route = ScheduleRoute.EDIT }) { Text("Enter schedule manually") }
+                    if (row?.manual == true) TextButton(onClick = { actions.onClearManual(date, queue) }) { Text("Use provider schedule") }
+                }
             }
         }
     }
 }
 
+/** No subqueue chosen yet: the two ways to choose one, and nothing else on the page asking for it. */
 @Composable
-private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSchedule?, carryOver: List<OutageInterval>) {
-    GroupTitle(date.format(dayFormat))
-    if (row == null) {
-        val message = when {
-            state.refreshing || state.source == SourceStatus.CHECKING -> "Checking for a published schedule."
-            state.source == SourceStatus.UNAVAILABLE -> "The schedule source is unavailable. You can enter it manually."
-            else -> "No schedule published for this day."
-        }
-        FamilyRow(RowPlace.Alone, "Schedule unavailable", message)
-        if (carryOver.isNotEmpty()) OutageWindows(date, carryOver, state.now)
-        return
-    }
-
-    val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
-    val title = if (row.manual) "Manual schedule" else "Published schedule"
-    val summary = when {
-        row.manual -> "Saved $updated"
-        state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
-        else -> null
-    }
-    if (summary != null) FamilyRow(RowPlace.Alone, title, summary)
-    val windows = mergeOutages(carryOver + row.intervals)
-    if (windows.isEmpty()) {
-        FamilyRow(RowPlace.Alone, "No outages scheduled", if (row.manual) "From your manual schedule" else null)
-    } else {
-        OutageWindows(date, windows, state.now)
-    }
+private fun NoQueue(enabled: Boolean, onAddress: () -> Unit, onList: () -> Unit) {
+    FamilyGroup(null, listOf(
+        { p -> FamilyRow(p, "Find your subqueue", "By address, as Khmelnytskoblenergo does", leading = { EntryIcon(Glyph.LOCATION_ON) }, enabled = enabled, onClick = onAddress) },
+        { p -> FamilyRow(p, "Choose from the list", "All twelve subqueues", leading = { EntryIcon(Glyph.TUNE) }, enabled = enabled, onClick = onList) },
+    ))
 }
 
 @Composable
-private fun OutageWindows(date: LocalDate, windows: List<OutageInterval>, now: Instant) {
-    DayTimeline(date, windows, now)
-    if (windows.any { it.kind == OutageKind.POSSIBLE }) Text("Lighter blocks are possible outages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+private fun NoSchedule(state: ScheduleState, carryOver: List<OutageInterval>, date: LocalDate) {
+    val message = when {
+        state.refreshing || state.source == SourceStatus.CHECKING -> "Checking for a published schedule."
+        state.source == SourceStatus.UNAVAILABLE -> "The schedule source is unavailable. You can enter it manually."
+        else -> "No schedule published for this day."
+    }
+    FamilyRow(RowPlace.Alone, "Schedule unavailable", message)
+    if (carryOver.isNotEmpty()) DayTimeline(date, carryOver, state.now)
 }
 
 /** Each subqueue's outages on [date], with what runs over midnight from the day before; null where nothing is published. */
@@ -226,73 +217,6 @@ internal fun powerCard(state: ScheduleState, date: LocalDate, queue: QueueId?): 
     val now = state.now.takeIf { it >= start && it < date.plusDays(1).atStartOfDay(outageZone).toInstant() }?.let(::share)
     return ShareCard.Power("Power outages", date.format(dayFormat), rows, windows, now,
         "Khmelnytskoblenergo" + (published?.let { ", checked " + it.atZone(outageZone).format(updateFormat) } ?: "") + ". Via Alerts")
-}
-
-/** Every subqueue of [date] as one bar each, so the whole oblast's day reads at a glance; tap a row to make it yours. */
-@Composable
-private fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?, onPick: (QueueId) -> Unit) {
-    val byQueue = queueDay(state, date)
-    if (byQueue.values.all { it == null }) {
-        if (selected == null) ScheduleForDay(state, date, null, emptyList())
-        return
-    }
-    GroupTitle(if (selected == null) "All subqueues, ${date.format(dayFormat)}" else "All subqueues")
-    val cs = MaterialTheme.colorScheme
-    Surface(color = Surfaces.card, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 12.dp)) {
-            byQueue.forEach { (queue, windows) ->
-                val mine = queue == selected
-                val words = when {
-                    windows == null -> "not published"
-                    windows.isEmpty() -> "no outages"
-                    else -> windows.joinToString(", ") { it.label(date) }
-                }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(onClickLabel = "Use subqueue $queue") { onPick(queue) }
-                        .background(if (mine) cs.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                        .padding(horizontal = 16.dp)
-                        .semantics(mergeDescendants = true) { contentDescription = "Subqueue $queue: $words" + if (mine) ", yours" else "" },
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(queue.toString(), style = MaterialTheme.typography.titleSmall,
-                        color = if (mine) cs.onSecondaryContainer else cs.onSurface, modifier = Modifier.width(28.dp))
-                    DayBar(date, windows.orEmpty(), state.now, Modifier.weight(1f).height(10.dp))
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp, top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("00", "06", "12", "18", "24").forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DayBar(date: LocalDate, intervals: List<OutageInterval>, now: Instant?, modifier: Modifier) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val planned = MaterialTheme.colorScheme.primary
-    val possible = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
-    val marker = MaterialTheme.colorScheme.onSurface
-    val start = date.atStartOfDay(outageZone).toInstant()
-    val end = date.plusDays(1).atStartOfDay(outageZone).toInstant()
-    val millis = Duration.between(start, end).toMillis().toFloat()
-    Canvas(modifier.clip(RoundedCornerShape(50))) {
-        drawRect(track)
-        listOf(OutageKind.POSSIBLE, OutageKind.PLANNED).forEach { kind ->
-            intervals.filter { it.kind == kind }.forEach { interval ->
-                val left = (Duration.between(start, interval.start).toMillis() / millis).coerceIn(0f, 1f)
-                val right = (Duration.between(start, interval.end).toMillis() / millis).coerceIn(0f, 1f)
-                if (right > left) drawRect(if (kind == OutageKind.PLANNED) planned else possible,
-                    Offset(size.width * left, 0f), Size(size.width * (right - left), size.height))
-            }
-        }
-        // Where we are in the day: a 3 dp mark in the ink colour, over the bars.
-        if (now != null && now >= start && now < end) {
-            val x = size.width * (Duration.between(start, now).toMillis() / millis)
-            drawRect(marker, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

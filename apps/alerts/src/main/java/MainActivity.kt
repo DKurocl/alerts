@@ -72,6 +72,15 @@ class MainActivity : ComponentActivity() {
     private var threats by mutableStateOf(emptyList<ua.olex.alerts.model.Threat>())
     private var battery by mutableStateOf(ua.olex.alerts.model.BatteryLog())
     private val gazetteer by lazy { Places.get(this) }
+
+    /** The operator's address form, called off the main thread; a failure reaches the page as an exception it shows in words. */
+    private val operatorAddress = object : AddressLookup {
+        private val source = ua.olex.alerts.sources.HoeAddressSource()
+        override suspend fun settlements(term: String) = withContext(Dispatchers.IO) { source.settlements(term) }
+        override suspend fun streets(settlementId: String, term: String) = withContext(Dispatchers.IO) { source.streets(settlementId, term) }
+        override suspend fun houses(streetId: String) = withContext(Dispatchers.IO) { source.houses(streetId) }
+        override suspend fun queues(streetId: String, house: String) = withContext(Dispatchers.IO) { source.queues(streetId, house).queues }
+    }
     private var refreshJob: Job? = null
     private var mutationJob: Job? = null
 
@@ -99,7 +108,7 @@ class MainActivity : ComponentActivity() {
             val file = withContext(Dispatchers.Default) {
                 val dir = File(cacheDir, "shared").apply { mkdirs(); listFiles()?.forEach(File::delete) }
                 File(dir, "alerts-${card.slug}.png").also { target ->
-                    val bitmap = ShareImage.render(card)
+                    val bitmap = ShareImage.render(card, SharePalette.of(this@MainActivity))
                     target.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                     bitmap.recycle()
                 }
@@ -181,6 +190,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onShareImage = ::shareImage,
                             onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
+                            address = operatorAddress,
                             onOfficialQueue = { openSettings(Intent(Intent.ACTION_VIEW, "https://hoe.com.ua/shutdown/queue".toUri())) },
                         ),
                         onRefreshAir = ::refreshAir,

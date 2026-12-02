@@ -64,7 +64,7 @@ internal class AppActions(
 )
 
 internal enum class Tab { NOW, CLASSES, MAP, SCHEDULE, HISTORY }
-internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK }
+internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK }
 
 /** The five tabs and the settings pages above them. */
 @Composable
@@ -73,7 +73,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
     val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
-    val back = { overlay = when (overlay) { Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE, Overlay.RAION -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
+    val back = { overlay = when (overlay) { Overlay.QUEUE_LIST -> Overlay.QUEUE; Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE, Overlay.RAION -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
     when (overlay) {
         Overlay.SETTINGS -> SettingsPage(state, actions, { overlay = it }, { overlay = null })
         Overlay.TIMETABLE -> TimetablePage(state, actions, { overlay = it }, back)
@@ -87,10 +87,11 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         Overlay.TOKEN -> TokenPage(state.schedule.settings?.hasToken == true, actions, back)
         Overlay.MODE -> ModePage(state, { actions.onMode(it) }, actions.onSmartPolling, back)
         Overlay.CHARGE -> ChargePage(state.schedule.settings?.chargeThreshold ?: 50, { actions.onCharge(it) }, back)
-        Overlay.QUEUE -> androidx.compose.runtime.key("queue") {
+        Overlay.QUEUE -> QueuePage(state.schedule.settings?.queue, actions.schedule.address, actions.schedule.onQueue, { overlay = Overlay.QUEUE_LIST }, back)
+        Overlay.QUEUE_LIST -> androidx.compose.runtime.key("queue") {
             val queues = ua.olex.alerts.model.QueueId.all
             ua.olex.family.ChoicePage("Outage subqueue", queues.map { it.toString() }, state.schedule.settings?.queue?.let { queues.indexOf(it) } ?: -1, back,
-                "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]) }
+                "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]); overlay = Overlay.SETTINGS }
         }
         null -> when (Tab.entries[tab]) {
             Tab.NOW -> NowScreen(state, actions, nav, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, { overlay = Overlay.OUTLOOK }, modifier)

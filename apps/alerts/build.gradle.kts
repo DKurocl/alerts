@@ -38,6 +38,7 @@ dependencies {
     implementation(project(":family"))
     implementation(project(":core:data"))
     implementation(project(":core:model"))
+    implementation(project(":core:sources"))
     implementation(libs.work.runtime)
     implementation(libs.coroutines)
     implementation(libs.profileinstaller)

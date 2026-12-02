@@ -144,7 +144,8 @@ class GalleryTest {
             Page("mode", app, "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
-            Page("queue", app, "Outage subqueue", overlay = Overlay.QUEUE),
+            Page("queue", app, "Subqueue", overlay = Overlay.QUEUE),
+            Page("queue-list", app, "Outage subqueue", overlay = Overlay.QUEUE_LIST),
         )
         val variants = listOf(Variant("light", false, 1f), Variant("dark", true, 1f), Variant("large-font", false, 2f))
         val index = mutableIntStateOf(0)
@@ -186,7 +187,7 @@ class GalleryTest {
             "share-power" to powerCard(data, date, queue),
             "share-map" to mapCard(ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText()), air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), now),
         ).forEach { (name, card) ->
-            output.resolve("$name.png").outputStream().use { check(ShareImage.render(card).compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            output.resolve("$name.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.lightColorScheme(), dark = false)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 
@@ -254,9 +255,8 @@ class GalleryTest {
                 FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActionsFor(interactions), initialTab = Tab.SCHEDULE) }
             }
         }
-        compose.onNodeWithText("Outage subqueue").performClick()
+        compose.onNodeWithText("Choose from the list").performClick()
         compose.onNodeWithText(queue.toString()).performClick()
-        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Tomorrow").performClick()
         compose.onNodeWithText("Enter schedule manually").performScrollTo().performClick()
         compose.onNode(hasSetTextAction()).performTextInput("23:00-24:00")

@@ -46,7 +46,6 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
             { p -> FamilyRow(p, "Khmelnytska oblast", "Khmelnytskyi", leading = { EntryIcon(Glyph.LOCATION_ON) }) },
             { p -> FamilyRow(p, "Your raion", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion", leading = { EntryIcon(Glyph.LOCATION_ON) }, onClick = { go(Overlay.RAION) }) },
             { p -> FamilyRow(p, "Outage subqueue", settings?.queue?.toString() ?: "Not chosen", leading = { EntryIcon(Glyph.BOLT) }, onClick = { go(Overlay.QUEUE) }) },
-            { p -> FamilyRow(p, "Find your subqueue", "Look up by address", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = actions.schedule.onOfficialQueue) },
         ))
         FamilyGroup("Air alerts", listOf(
             { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved. Adds history and a backup source" else "Optional. Adds history and a backup source", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },

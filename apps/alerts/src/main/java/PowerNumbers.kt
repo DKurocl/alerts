@@ -45,31 +45,3 @@ internal fun loadByHour(state: ScheduleState, date: LocalDate): IntArray? {
         days.values.count { windows -> windows?.any { it.kind == OutageKind.PLANNED && middle >= it.start && middle < it.end } == true }
     }
 }
-
-@Composable
-internal fun PowerNumbers(state: ScheduleState, queue: QueueId, date: LocalDate) {
-    val today = daySummary(date, queueDay(state, date)[queue].orEmpty())
-    val load = loadByHour(state, date)
-    val others = (1..7).map { date.minusDays(it.toLong()) }.mapNotNull { d ->
-        state.past.firstOrNull { it.date == d && it.queue == queue }?.let { daySummary(d, it.intervals) }
-    }
-    val yesterday = state.past.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }?.let { daySummary(it.date, it.intervals) }
-    FamilyGroup("The day in numbers", buildList<@Composable (ua.olex.family.RowPlace) -> Unit> {
-        add { p -> FamilyRow(p, if (today.outages == 0) "No planned outages" else "Without power ${today.off.hm()}",
-            if (today.outages == 0) "Nothing planned for subqueue $queue" else "${today.outages} outage" + (if (today.outages > 1) "s" else "") + today.longestOff?.let { ", longest ${Duration.between(it.start, it.end).hm()} (${it.label(date)})" }.orEmpty(),
-            leading = { EntryIcon(Glyph.BOLT) }) }
-        if (today.bestFrom != null && today.outages > 0) add { p ->
-            val from = today.bestFrom.atZone(outageZone).format(timeFormat); val to = today.bestTo!!.atZone(outageZone).let { if (it.toLocalDate() > date) "24:00" else it.format(timeFormat) }
-            FamilyRow(p, "Longest time with power ${today.best.hm()}", "$from to $to", leading = { EntryIcon(Glyph.BATTERY_CHARGING_FULL) })
-        }
-        if (yesterday != null || others.isNotEmpty()) add { p ->
-            val average = if (others.isEmpty()) null else Duration.ofMinutes(others.map { it.off.toMinutes() }.average().toLong())
-            FamilyRow(p, "Compared with other days", listOfNotNull(yesterday?.let { "Yesterday ${it.off.hm()}" }, average?.takeIf { others.size > 1 }?.let { "average of the last ${others.size} days ${it.hm()}" }).joinToString(", "),
-                leading = { EntryIcon(Glyph.HISTORY) })
-        }
-        if (load != null) add { p ->
-            val peak = load.indices.maxByOrNull { load[it] } ?: 0
-            FamilyRow(p, "Busiest hour ${"%02d".format(peak)}:00", "${load[peak]} of 12 subqueues off at once", leading = { EntryIcon(Glyph.SPEED) })
-        }
-    })
-}

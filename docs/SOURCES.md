@@ -47,13 +47,13 @@ The [current schedule page](https://hoe.com.ua/page/pogodinni-vidkljuchennja) re
 
 The [public queue form](https://hoe.com.ua/shutdown/queue) exposes same-origin requests in its own JavaScript. The settlement and street pickers returned HTTP 200 JSON for public city and street searches. The form advertises `GET /settlements/`, `GET /streets/{settlementId}`, `GET /houses/{streetId}`, and `POST /shutdown-queues` with form fields `streetId` and `house`. The first two are search lists; the house list is JSON and the final response is HTML according to the JavaScript. The published form is a website interface with no public API stability promise.
 
-A building can map to more than one subqueue. The site's apartment-specific method uses its own bot or personal account. Keep manual queue selection and the official form link. A direct lookup should only be enabled after the full chain has a recorded successful result and ambiguous results can be presented without automatically choosing a queue. No owner address was requested or recorded. The final POST was not sent because it would submit a specific building address to the operator.
+The full chain was run end to end against a public street (a city-centre street, house 1, then 5А) with the `X-Requested-With: XMLHttpRequest` header the page's own script sends: `GET /settlements?term=`, `GET /streets/{settlementId}?term=`, `GET /houses/{streetId}` and `POST /shutdown-queues` returned HTTP 200. The answer is an HTML notice with the hourly-outage subqueues in a `<strong>` element: one building answered `3.1`, another `3.1, 6.1, 6.2`. A house the operator does not know answers with an error page. The app asks the same four questions from the Subqueue page, sends only what the owner types, stores nothing, and when a building has several subqueues it asks which one is the owner's instead of choosing. Manual selection stays. Fixtures: `testdata/hoe/houses-heroiv-maidanu.json`, `testdata/hoe/shutdown-queues-multiple.html`.
 
 ## Capture status
 
-- Real HTTP fixtures: unauthorized alerts.in.ua response, official SDK excerpt from a captured active-alert response, public schedule and update excerpts, and public settlement and street search responses.
+- Real HTTP fixtures: unauthorized alerts.in.ua response, official SDK excerpt from a captured active-alert response, public schedule and update excerpts, and public settlement, street, house and queue responses.
 - Documented examples: IoT v1 and v2 payloads for shape tests only.
-- Pending: successful authenticated alerts.in.ua IoT and history payloads, a successful Ukraine Alarm payload, and a verified end-to-end address-to-queue response.
+- Pending: successful authenticated alerts.in.ua IoT and history payloads, a successful Ukraine Alarm payload.
 - No warnings, notification delivery, or physical device behavior was tested in M1.
 
 ## Town names on the map

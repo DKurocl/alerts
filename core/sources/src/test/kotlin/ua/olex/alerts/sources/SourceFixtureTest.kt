@@ -151,6 +151,12 @@ class SourceFixtureTest {
         assertEquals("26499", HoeAddressParser.parseOptions(fixture("hoe/settlements-khmelnytskyi.json")).single().id)
         assertEquals("280439", HoeAddressParser.parseOptions(fixture("hoe/streets-khmelnytskyi.json")).single().id)
         assertThrows(SourceFormatException::class.java) { HoeAddressParser.parseOptions("""{"options":[]}""") }
+        assertEquals("1", HoeAddressParser.parseHouses(fixture("hoe/houses-heroiv-maidanu.json")).first())
+    }
+
+    @Test fun readsEverySubqueueOfOneBuilding() {
+        assertEquals(listOf(QueueId(3, 1), QueueId(6, 1), QueueId(6, 2)), HoeAddressParser.parseQueues(fixture("hoe/shutdown-queues-multiple.html")).queues)
+        assertThrows(SourceFormatException::class.java) { HoeAddressParser.parseQueues("<div>Помилка</div>") }
     }
 
     private fun fixture(name: String): String =
