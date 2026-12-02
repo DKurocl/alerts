@@ -44,6 +44,28 @@ class SourceFixtureTest {
         assertThrows(SourceFormatException::class.java) { UbillingParser.parse("{\"states\":{}}") }
     }
 
+    @Test fun importsTheOwnersTimetablePage() {
+        val data = TimetableImport.parse(fixture("timetable/rozklad-2026-autumn.html"))
+        assertEquals(17, data.lessons.size)
+        assertEquals(listOf(1, 2, 3, 4), data.fridayCycle)
+        assertEquals(LocalDate.of(2026, 9, 14), data.numeratorMonday)
+        assertEquals(LocalDate.of(2026, 12, 20), data.termEnd)
+        val tuesday = ua.olex.alerts.model.Timetable(data).slots(LocalDate.of(2026, 12, 1))
+        assertEquals(listOf(5, 6), tuesday.map { it.lesson.pair })
+        assertEquals(ua.olex.alerts.model.Timetable.builtIn.slots(LocalDate.of(2026, 12, 4)).map { it.lesson },
+            ua.olex.alerts.model.Timetable(data).slots(LocalDate.of(2026, 12, 4)).map { it.lesson })
+    }
+
+    @Test fun timetableJsonRoundTripsAndRejectsBadData() {
+        val built = ua.olex.alerts.model.Timetable.builtIn.data
+        assertEquals(built, TimetableImport.parse(TimetableImport.toJson(built)))
+        val json = TimetableImport.toJson(built)
+        listOf(
+            json.replace("\"pair\":2", "\"pair\":9"), json.replace("\"weeks\":\"every\"", "\"weeks\":\"sometimes\""),
+            json.replace("2026-12-20", "2026-08-20"), "[]", "<html>no script</html>",
+        ).forEach { assertThrows(SourceFormatException::class.java) { TimetableImport.parse(it) } }
+    }
+
     @Test fun rejectsChangedOrIncompleteScheduleMarkup() {
         val html = fixture("hoe/schedule-2026-11-30.html")
         listOf(

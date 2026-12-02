@@ -36,6 +36,8 @@ data class AlertSettings(
     /** Moves which weekday a Friday repeats, when the cycle is reset. */
     val fridayOffset: Int = 0,
     val classReminders: Boolean = true,
+    /** The imported timetable as the app's JSON; null while the built-in one is used. */
+    val timetableJson: String? = null,
 )
 
 private val Context.alertPreferences by preferencesDataStore("alerts_settings")
@@ -57,6 +59,7 @@ class AlertPreferences internal constructor(context: Context) {
     suspend fun setWeekShift(shift: Boolean) { store.edit { it[WEEK_SHIFT] = shift } }
     suspend fun setFridayOffset(offset: Int) { store.edit { it[FRIDAY_OFFSET] = Math.floorMod(offset, 4) } }
     suspend fun setClassReminders(enabled: Boolean) { store.edit { it[CLASS_REMINDERS] = enabled } }
+    suspend fun setTimetable(json: String?) { store.edit { if (json == null) it.remove(TIMETABLE) else it[TIMETABLE] = json } }
 
     internal suspend fun token(): String? = withContext(Dispatchers.IO) {
         store.data.first()[TOKEN]?.let(credentials::decrypt)
@@ -80,7 +83,7 @@ class AlertPreferences internal constructor(context: Context) {
         return AlertSettings(
             mode, values[QUEUE]?.let(QueueId::parse), hasToken, values[CHARGE] ?: 50,
             values[ALARM_STREAM] ?: false, values[NEIGHBOURS] ?: false,
-            values[WEEK_SHIFT] ?: false, values[FRIDAY_OFFSET] ?: 0, values[CLASS_REMINDERS] ?: true,
+            values[WEEK_SHIFT] ?: false, values[FRIDAY_OFFSET] ?: 0, values[CLASS_REMINDERS] ?: true, values[TIMETABLE],
         )
     }
 
@@ -94,6 +97,7 @@ class AlertPreferences internal constructor(context: Context) {
         val WEEK_SHIFT = booleanPreferencesKey("week_shift")
         val FRIDAY_OFFSET = intPreferencesKey("friday_offset")
         val CLASS_REMINDERS = booleanPreferencesKey("class_reminders")
+        val TIMETABLE = stringPreferencesKey("timetable_json")
     }
 }
 
@@ -131,4 +135,27 @@ private class TokenCipher {
     private companion object {
         const val ALIAS = "alerts_api_token"
     }
+}
+
+/** The imported timetable, or the built-in one while none is imported or the stored one cannot be read. */
+fun parseTimetable(json: String?): ua.olex.alerts.model.Timetable =
+    json?.let { runCatching { ua.olex.alerts.model.Timetable(ua.olex.alerts.sources.TimetableImport.parse(it)) }.getOrNull() }
+        ?: ua.olex.alerts.model.Timetable.builtIn
+
+/** Why [text] is not a usable timetable, in words for the owner; null when it is one. */
+fun timetableError(text: String): String? = try {
+    ua.olex.alerts.sources.TimetableImport.parse(text); null
+} catch (error: IllegalArgumentException) {
+    error.message ?: "That timetable could not be read."
+}
+
+/** Parses [text] (the app's JSON or a timetable page) and stores it; returns a message for the owner when it cannot be used. */
+suspend fun AlertPreferences.importTimetable(text: String): String? {
+    val data = try {
+        ua.olex.alerts.sources.TimetableImport.parse(text)
+    } catch (error: IllegalArgumentException) {
+        return error.message ?: "That timetable could not be read."
+    }
+    setTimetable(ua.olex.alerts.sources.TimetableImport.toJson(data))
+    return null
 }

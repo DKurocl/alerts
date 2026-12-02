@@ -83,7 +83,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem, leading = { EntryIcon(Glyph.WARNING) }) })
         }
-        settings?.let { s -> ua.olex.alerts.model.Timetable.upcoming(now, s.weekShift, s.fridayOffset) }?.let { slot ->
+        settings?.let { s -> state.timetable.upcoming(now, s.weekShift, s.fridayOffset) }?.let { slot ->
             val live = now in slot
             FamilyGroup(null, listOf { place -> FamilyRow(place, (if (live) "Now: " else "Next: ") + slot.lesson.subject,
                 "${classWhen(slot, now)}. ${slot.lesson.kind.label}" + (if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}"),

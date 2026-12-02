@@ -83,6 +83,8 @@ internal class ScheduleActions(
     val onExact: () -> Unit,
     val onBackgroundRefresh: (Boolean) -> Unit,
     val onOfficialQueue: () -> Unit,
+    /** Draws the card, copies it to the clipboard and opens the share sheet. */
+    val onShareImage: (ShareCard) -> Unit,
 )
 
 internal enum class ScheduleRoute { SCHEDULE, QUEUE, EDIT }
@@ -123,13 +125,7 @@ internal fun ScheduleApp(
             modifier = modifier,
             bottomBar = bottomBar,
             actions = {
-                if (queue != null) {
-                    val context = LocalContext.current
-                    HeaderAction(Glyph.SHARE, "Share schedule", {
-                        val text = shareText(state, queue, today)
-                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-                    })
-                }
+                HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onShareImage(powerCard(state, date, queue)) })
                 HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
             },
         ) {
@@ -198,16 +194,43 @@ private fun OutageWindows(date: LocalDate, windows: List<OutageInterval>, now: I
     })
 }
 
-/** Every subqueue of [date] as one bar each, so the whole oblast's day reads at a glance; tap a row to make it yours. */
-@Composable
-private fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?, onPick: (QueueId) -> Unit) {
+/** Each subqueue's outages on [date], with what runs over midnight from the day before; null where nothing is published. */
+internal fun queueDay(state: ScheduleState, date: LocalDate): Map<QueueId, List<OutageInterval>?> {
     val midnight = date.atStartOfDay(outageZone).toInstant()
-    val byQueue = QueueId.all.associateWith { queue ->
+    return QueueId.all.associateWith { queue ->
         val day = state.rows.firstOrNull { it.date == date && it.queue == queue } ?: return@associateWith null
         val carry = state.rows.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }
             ?.intervals.orEmpty().filter { it.end > midnight }.map { it.copy(start = midnight) }
         mergeOutages(carry + day.intervals)
     }
+}
+
+/** The picture for sharing: all twelve subqueues as bars for [date], the owner's one marked and spelled out in times. */
+internal fun powerCard(state: ScheduleState, date: LocalDate, queue: QueueId?): ShareCard.Power {
+    val start = date.atStartOfDay(outageZone).toInstant()
+    val span = Duration.between(start, date.plusDays(1).atStartOfDay(outageZone).toInstant()).toMillis().toFloat()
+    fun share(at: Instant) = (Duration.between(start, at).toMillis() / span).coerceIn(0f, 1f)
+    val days = queueDay(state, date)
+    val rows = days.map { (q, windows) ->
+        ShareCard.Power.Row(q.toString(), windows.orEmpty().filter { it.kind == OutageKind.PLANNED }.map { share(it.start)..share(it.end) }, q == queue)
+    }
+    val mine = queue?.let { days[it] }
+    val windows = when {
+        queue == null -> null
+        mine == null -> "Subqueue $queue: not published yet"
+        mine.isEmpty() -> "Subqueue $queue: no outages"
+        else -> "Subqueue $queue: " + mine.joinToString(", ") { it.label(date) + if (it.kind == OutageKind.POSSIBLE) " (possible)" else "" }
+    }
+    val published = state.rows.filter { it.date == date && !it.manual }.maxOfOrNull { it.fetchedAt }
+    val now = state.now.takeIf { it >= start && it < date.plusDays(1).atStartOfDay(outageZone).toInstant() }?.let(::share)
+    return ShareCard.Power("Power outages", date.format(dayFormat), rows, windows, now,
+        "Khmelnytskoblenergo" + (published?.let { ", checked " + it.atZone(outageZone).format(updateFormat) } ?: "") + ". Via Alerts")
+}
+
+/** Every subqueue of [date] as one bar each, so the whole oblast's day reads at a glance; tap a row to make it yours. */
+@Composable
+private fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?, onPick: (QueueId) -> Unit) {
+    val byQueue = queueDay(state, date)
     if (byQueue.values.all { it == null }) {
         if (selected == null) ScheduleForDay(state, date, null, emptyList())
         return
@@ -333,16 +356,4 @@ private fun QueueSchedule.editorText(): String {
         val heading = if (kind == OutageKind.POSSIBLE) "Possible outages" else "Planned outages"
         "$heading:\nSubqueue $queue - " + windows.joinToString("; ") { it.label(date) }
     }
-}
-
-/** Today and tomorrow for one subqueue, as plain text for a message to family. */
-internal fun shareText(state: ScheduleState, queue: QueueId, today: LocalDate): String = buildString {
-    append("Outage schedule, subqueue ").append(queue)
-    for ((name, date) in listOf("Today" to today, "Tomorrow" to today.plusDays(1))) {
-        val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
-        val windows = row?.let { mergeOutages(it.intervals).filter { i -> i.kind == OutageKind.PLANNED }.sortedBy { i -> i.start } }
-        append("\n").append(name).append(", ").append(date.format(dayFormat)).append(": ")
-        append(when { windows == null -> "not published yet"; windows.isEmpty() -> "no outages planned"; else -> windows.joinToString(", ") { it.label(date) } })
-    }
-    append("\nKhmelnytskoblenergo, via Alerts")
 }

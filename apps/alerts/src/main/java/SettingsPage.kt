@@ -59,6 +59,9 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
             { p -> FamilyRow(p, "Test the alert", "Sends a sample alert on the real channel, with its sound", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
             { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted. Alerts arrive on time." else "Restricted by Android. Tap to lift it, or alerts can arrive late.", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = if (access.unrestricted) null else actions.onBattery) },
         ))
+        FamilyGroup("Classes", listOf(
+            { p -> FamilyRow(p, "Timetable", state.timetable.group.ifEmpty { "Built in" } + ", import a new one, week order, reminders", leading = { EntryIcon(Glyph.SCHEDULE) }, onClick = { go(Overlay.TIMETABLE) }) },
+        ))
         FamilyGroup("Reminders", listOf(
             { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow.", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
             { p -> FamilyRow(p, "Exact alarms", if (access.exactAlarms) "Allowed. Outage reminders come 30 and 10 minutes before." else "Not allowed. Tap to allow the 30 and 10 minute reminders.", leading = { EntryIcon(Glyph.TIMER) }, onClick = actions.schedule.onExact) },

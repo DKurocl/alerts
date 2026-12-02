@@ -7,7 +7,7 @@ import android.content.Intent
 import kotlinx.coroutines.flow.first
 import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.model.AirAlertState
-import ua.olex.alerts.model.Timetable
+import ua.olex.alerts.data.parseTimetable
 import java.time.Duration
 import java.time.Instant
 
@@ -34,7 +34,7 @@ internal class ClassAlarms(private val context: Context) {
     suspend fun deliver(start: Instant) {
         val settings = repository.preferences.snapshot()
         val now = Instant.now()
-        val slot = Timetable.upcoming(now, settings.weekShift, settings.fridayOffset)
+        val slot = parseTimetable(settings.timetableJson).upcoming(now, settings.weekShift, settings.fridayOffset)
         // Only the class this alarm was set for, and only while it has not started yet (a late alarm stays quiet).
         if (settings.classReminders && slot != null && slot.start == start && now < start) {
             val air = repository.currentAir.first()?.states?.get(HOME_OBLAST)
@@ -45,7 +45,7 @@ internal class ClassAlarms(private val context: Context) {
 
     private suspend fun nextAfter(now: Instant): Instant? {
         val settings = repository.preferences.snapshot()
-        return Timetable.upcoming(now.plus(LEAD), settings.weekShift, settings.fridayOffset)
+        return parseTimetable(settings.timetableJson).upcoming(now.plus(LEAD), settings.weekShift, settings.fridayOffset)
             ?.start?.takeIf { it.minus(LEAD) > now }
     }
 

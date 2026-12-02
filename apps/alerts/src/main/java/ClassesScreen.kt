@@ -3,10 +3,14 @@ package ua.olex.alerts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -16,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -27,14 +32,14 @@ import ua.olex.alerts.model.WeekKind
 import ua.olex.alerts.model.outageZone
 import ua.olex.family.ConnectedChoice
 import ua.olex.family.EmptyState
-import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import ua.olex.family.GroupTitle
+import ua.olex.family.HeaderAction
 import ua.olex.family.PageScaffold
 import ua.olex.family.RowPlace
-import ua.olex.family.SwitchRow
+import ua.olex.family.Symbol
 import ua.olex.family.UiTokens
 import java.time.DayOfWeek
 import java.time.Duration
@@ -42,73 +47,84 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.TemporalAdjusters
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
 private fun DayOfWeek.word() = getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-private fun weekdayWord(day: Int) = DayOfWeek.of(day).word()
 private fun WeekKind.word() = if (this == WeekKind.NUMERATOR) "Numerator" else "Denominator"
 private fun ClassSlot.hours() = "${timeFormat.format(start.atZone(outageZone))}-${timeFormat.format(end.atZone(outageZone))}"
-private fun ClassSlot.place() = lesson.room.ifEmpty { "room not announced" }.let { if (lesson.room.isEmpty()) it else "room $it" }
+private fun ClassSlot.place() = if (lesson.room.isEmpty()) "room not announced" else "room ${lesson.room}"
 
 /** "35 min left", "in 40 min", "today at 11:10", "tomorrow at 08:00", "Thursday, 3 Dec at 11:10". */
 internal fun classWhen(slot: ClassSlot, now: Instant): String {
-    val zone = now.atZone(outageZone)
+    val today = now.atZone(outageZone).toLocalDate()
     val at = timeFormat.format(slot.start.atZone(outageZone))
     return when {
         now in slot -> "${Duration.between(now, slot.end).toMinutes().coerceAtLeast(1)} min left, until ${timeFormat.format(slot.end.atZone(outageZone))}"
-        slot.date == zone.toLocalDate() && Duration.between(now, slot.start) < Duration.ofMinutes(90) ->
-            "in ${Duration.between(now, slot.start).toMinutes().coerceAtLeast(1)} min"
-        slot.date == zone.toLocalDate() -> "today at $at"
-        slot.date == zone.toLocalDate().plusDays(1) -> "tomorrow at $at"
+        slot.date == today && Duration.between(now, slot.start) < Duration.ofMinutes(90) -> "in ${Duration.between(now, slot.start).toMinutes().coerceAtLeast(1)} min"
+        slot.date == today -> "today at $at"
+        slot.date == today.plusDays(1) -> "tomorrow at $at"
         else -> "${slot.date.dayOfWeek.word()}, ${slot.date.format(shortDate)} at $at"
     }
 }
 
+/** A day's classes as a picture-ready block; Friday says which weekday it follows. */
+private fun dayBlock(timetable: Timetable, date: LocalDate, shift: Boolean, offset: Int, label: String): ShareCard.Classes.Day {
+    val slots = timetable.slots(date, shift, offset)
+    val follows = if (date.dayOfWeek == DayOfWeek.FRIDAY) timetable.fridayRepeats(date, offset)?.let { "Follows ${DayOfWeek.of(it).word()}" } else null
+    return ShareCard.Classes.Day("$label, ${date.format(shortDate)}", follows ?: if (slots.isEmpty()) "No classes" else null,
+        slots.map { ShareCard.Classes.Row(timeFormat.format(it.start.atZone(outageZone)), it.lesson.subject, "${it.lesson.kind.label}, ${it.place()}, ${it.lesson.teacher}".trimEnd(',', ' ')) })
+}
+
+internal fun classesCard(timetable: Timetable, dates: List<LocalDate>, shift: Boolean, offset: Int, title: String): ShareCard.Classes {
+    val first = dates.first()
+    val subtitle = (if (dates.size == 1) "${first.dayOfWeek.word()}, ${first.format(shortDate)}"
+        else "${first.format(shortDate)} to ${dates.last().format(shortDate)}") +
+        ", ${timetable.week(first, shift).word().lowercase()} week" + if (timetable.group.isEmpty()) "" else ", group ${timetable.group}"
+    return ShareCard.Classes(title, subtitle, dates.map { dayBlock(timetable, it, shift, offset, it.dayOfWeek.word()) })
+}
+
 @Composable
-internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, modifier: Modifier = Modifier) {
+internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onTimetable: () -> Unit, modifier: Modifier = Modifier) {
     val settings = state.schedule.settings
+    val timetable = state.timetable
     val shift = settings?.weekShift == true
     val offset = settings?.fridayOffset ?: 0
     val now = state.schedule.now
     val today = now.atZone(outageZone).toLocalDate()
-    val week = Timetable.week(today, shift)
     var view by rememberSaveable { mutableIntStateOf(0) }
-    PageScaffold("Classes", onBack = null, modifier = modifier, bottomBar = bottomBar) {
-        GroupTitle("${today.dayOfWeek.word()}, ${today.format(shortDate)}. ${week.word()} week")
-        if (today > Timetable.termEnd) {
-            EmptyState(Glyph.SCHEDULE, "The term is over", "The autumn term ended on ${Timetable.termEnd.format(shortDate)}.")
+    var weekIndex by rememberSaveable { mutableIntStateOf(0) }
+    val monday = today.with(DayOfWeek.MONDAY).plusWeeks(weekIndex.toLong())
+    val inWeek = timetable.weekDays(monday)
+    PageScaffold("Classes", onBack = null, modifier = modifier, bottomBar = bottomBar, actions = {
+        HeaderAction(Glyph.SHARE, "Share as a picture", {
+            actions.schedule.onShareImage(if (view == 0) classesCard(timetable, listOf(today), shift, offset, "Classes today")
+                else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, "Classes this week"))
+        })
+        HeaderAction(Glyph.SETTINGS, "Timetable settings", onTimetable)
+    }) {
+        if (today > timetable.termEnd && view == 0) {
+            EmptyState(Glyph.SCHEDULE, "The term is over", "It ended on ${timetable.termEnd.format(shortDate)}. Import the new timetable in the timetable settings.", action = "Timetable settings", onAction = onTimetable)
             return@PageScaffold
         }
         val alert = state.air?.states?.get(HOME_OBLAST).let { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }
-        NextClass(Timetable.upcoming(now, shift, offset), now, if (view == 0) week else if (view == 1) WeekKind.NUMERATOR else WeekKind.DENOMINATOR, alert, offset)
-        ConnectedChoice(listOf("Today", "Numerator", "Denominator"), view, { view = it }, Modifier.fillMaxWidth())
-        when (view) {
-            0 -> Today(today, now, shift, offset)
-            else -> Week(if (view == 1) WeekKind.NUMERATOR else WeekKind.DENOMINATOR, today, shift, offset)
-        }
-        FridayChoice(today, shift, offset, actions.onFridayOffset)
-        FamilyGroup("Settings", listOf(
-            { p -> SwitchRow(p, "Class reminders", "10 minutes before, with the room and any air alert", settings?.classReminders != false, onChange = actions.onClassReminders) },
-            { p -> SwitchRow(p, "Swap numerator and denominator", "When the faculty changes the week order", shift, onChange = actions.onWeekShift) },
-        ))
+        NextClass(timetable, timetable.upcoming(now, shift, offset), now, timetable.week(today, shift), alert, offset)
+        ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
+        if (view == 0) Today(timetable, today, now, shift, offset) else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it })
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NextClass(slot: ClassSlot?, now: Instant, week: WeekKind, alert: Boolean, offset: Int) {
+private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week: WeekKind, alert: Boolean, offset: Int) {
     val cs = MaterialTheme.colorScheme
     val paper by animateColorAsState(if (week == WeekKind.NUMERATOR) cs.primaryContainer else cs.tertiaryContainer, label = "Week paper")
     val ink by animateColorAsState(if (week == WeekKind.NUMERATOR) cs.onPrimaryContainer else cs.onTertiaryContainer, label = "Week ink")
     val live = slot != null && now in slot
-    val lede = when {
-        slot == null -> "Next"
-        live -> "Now"
-        else -> "Next"
-    } + if (slot != null && slot.date.dayOfWeek == DayOfWeek.FRIDAY) ". Friday as ${weekdayWord(Timetable.fridayRepeats(slot.date, offset))}" else ""
+    val follows = slot?.date?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }?.let { timetable.fridayRepeats(it, offset) }
+    val lede = (if (live) "Now" else "Next") + (follows?.let { ". Friday as ${DayOfWeek.of(it).word()}" } ?: "")
     val headline = slot?.lesson?.subject ?: "No more classes this term"
     val words = slot?.let { "${it.lesson.kind.label}, ${it.place()}, ${it.lesson.teacher}" }
     Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner),
@@ -117,7 +133,7 @@ private fun NextClass(slot: ClassSlot?, now: Instant, week: WeekKind, alert: Boo
         }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(lede, style = MaterialTheme.typography.labelLarge)
-            Text(headline, style = MaterialTheme.typography.headlineSmall)
+            Text(headline, style = MaterialTheme.typography.titleLarge)
             if (slot != null) {
                 Text(words!!, style = MaterialTheme.typography.bodyMedium)
                 Text(classWhen(slot, now), style = MaterialTheme.typography.titleMedium)
@@ -134,60 +150,63 @@ private fun NextClass(slot: ClassSlot?, now: Instant, week: WeekKind, alert: Boo
     }
 }
 
-@Composable
-private fun SlotRows(title: String?, slots: List<ClassSlot>, now: Instant?) {
-    FamilyGroup(title, slots.map { slot ->
-        { place ->
-            FamilyRow(place, slot.lesson.subject, "${slot.hours()}. ${slot.lesson.kind.label}, ${slot.place()}, ${slot.lesson.teacher}",
-                enabled = now == null || slot.end > now, highlighted = now != null && now in slot,
-                leading = { EntryIcon(Glyph.SCHEDULE) })
-        }
-    })
-}
-
-@Composable
-private fun Today(today: LocalDate, now: Instant, shift: Boolean, offset: Int) {
-    val slots = Timetable.slots(today, shift, offset)
-    if (today.dayOfWeek == DayOfWeek.FRIDAY && Timetable.inTerm(today)) GroupTitle("Friday follows ${weekdayWord(Timetable.fridayRepeats(today, offset))}")
-    if (slots.isEmpty()) {
-        FamilyRow(RowPlace.Alone, "No classes today", if (Timetable.inTerm(today)) "Enjoy the free day" else "Outside the term")
-    } else {
-        SlotRows(null, slots, now)
+/** One row per class: the start and end time in a narrow column, then the subject and its details. */
+private fun slotRows(slots: List<ClassSlot>, now: Instant?): List<@Composable (RowPlace) -> Unit> = slots.map { slot ->
+    { place ->
+        FamilyRow(place, slot.lesson.subject, "${slot.lesson.kind.label}, ${slot.place()}, ${slot.lesson.teacher}".trimEnd(',', ' '),
+            enabled = now == null || slot.end > now, highlighted = now != null && now in slot,
+            leading = {
+                Column(Modifier.width(52.dp), horizontalAlignment = Alignment.Start) {
+                    Text(timeFormat.format(slot.start.atZone(outageZone)), style = MaterialTheme.typography.titleSmall)
+                    Text(timeFormat.format(slot.end.atZone(outageZone)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            })
     }
 }
 
 @Composable
-private fun Week(kind: WeekKind, today: LocalDate, shift: Boolean, offset: Int) {
-    // Any Monday of the requested week kind inside the term shows its Monday to Thursday.
-    val monday = generateSequence(Timetable.termStart.with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))) { it.plusWeeks(1) }
-        .first { Timetable.week(it, shift) == kind }
-    for (day in 0L until 4L) {
-        val date = monday.plusDays(day)
-        val slots = Timetable.slots(date, shift, offset)
-        if (slots.isEmpty()) {
-            FamilyGroup(date.dayOfWeek.word(), listOf { p -> FamilyRow(p, "Free day", null) })
-        } else {
-            SlotRows(date.dayOfWeek.word(), slots, null)
+private fun Today(timetable: Timetable, today: LocalDate, now: Instant, shift: Boolean, offset: Int) {
+    val todays = timetable.slots(today, shift, offset)
+    val rest = todays.filter { it.end > now }
+    GroupTitle(buildString {
+        append(today.dayOfWeek.word()).append(", ").append(today.format(shortDate))
+        if (today.dayOfWeek == DayOfWeek.FRIDAY) timetable.fridayRepeats(today, offset)?.let { append(". Follows ").append(DayOfWeek.of(it).word()) }
+    })
+    if (todays.isEmpty()) FamilyRow(RowPlace.Alone, "No classes today", if (timetable.inTerm(today)) "A free day" else "Outside the term")
+    else FamilyGroup(null, slotRows(todays, now))
+    if (rest.isEmpty()) {
+        // Nothing left today: show the next day with classes so the answer to "what is tomorrow" is here.
+        val next = (1L..14L).map { today.plusDays(it) }.firstOrNull { timetable.slots(it, shift, offset).isNotEmpty() }
+        if (next != null) {
+            GroupTitle(if (next == today.plusDays(1)) "Tomorrow, ${next.format(shortDate)}" else "${next.dayOfWeek.word()}, ${next.format(shortDate)}")
+            FamilyGroup(null, slotRows(timetable.slots(next, shift, offset), null))
         }
     }
-    val fridays = generateSequence(today.with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))) { it.plusWeeks(1) }
-        .takeWhile { it <= Timetable.termEnd }.take(4).toList()
-    if (fridays.isNotEmpty()) FamilyGroup("Fridays", fridays.map { friday ->
-        { p ->
-            val count = Timetable.slots(friday, shift, offset).size
-            FamilyRow(p, "${friday.format(shortDate)} as ${weekdayWord(Timetable.fridayRepeats(friday, offset))}",
-                "${Timetable.week(friday, shift).word()}, " + if (count == 1) "1 class" else "$count classes")
-        }
-    })
 }
 
-/** Which weekday the coming Friday follows; picking another moves the whole cycle. */
 @Composable
-private fun FridayChoice(today: LocalDate, shift: Boolean, offset: Int, onOffset: (Int) -> Unit) {
-    val friday = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY)).takeIf { Timetable.inTerm(it) } ?: return
-    val current = Timetable.fridayRepeats(friday, offset)
-    GroupTitle("Friday ${friday.format(shortDate)} follows")
-    ConnectedChoice(listOf("Mon", "Tue", "Wed", "Thu"), current - 1, { picked -> onOffset(offset + (picked + 1 - current)) }, Modifier.fillMaxWidth())
-    Text("${Timetable.week(friday, shift).word()} week, group ${Timetable.GROUP}", style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+private fun Week(timetable: Timetable, monday: LocalDate, today: LocalDate, now: Instant, shift: Boolean, offset: Int, weekIndex: Int, onWeek: (Int) -> Unit) {
+    val first = timetable.termStart.with(DayOfWeek.MONDAY)
+    val last = timetable.termEnd.with(DayOfWeek.MONDAY)
+    val here = today.with(DayOfWeek.MONDAY)
+    val canBack = monday > first
+    val canForward = monday < last
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FilledTonalIconButton(onClick = { onWeek(weekIndex - 1) }, enabled = canBack, shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.semantics { contentDescription = "Previous week" }) { Symbol(Glyph.CHEVRON_LEFT) }
+        Column(Modifier.weight(1f)) {
+            Text("${monday.format(shortDate)} to ${monday.plusDays(4).format(shortDate)}", style = MaterialTheme.typography.titleMedium)
+            Text(timetable.week(monday, shift).word() + if (monday == here) ", this week" else if (monday == here.plusWeeks(1)) ", next week" else "",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FilledTonalIconButton(onClick = { onWeek(weekIndex + 1) }, enabled = canForward, shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.semantics { contentDescription = "Next week" }) { Symbol(Glyph.CHEVRON_RIGHT) }
+    }
+    timetable.weekDays(monday).forEach { date ->
+        val slots = timetable.slots(date, shift, offset)
+        val follows = if (date.dayOfWeek == DayOfWeek.FRIDAY) timetable.fridayRepeats(date, offset)?.let { ". Follows ${DayOfWeek.of(it).word()}" }.orEmpty() else ""
+        val title = buildString { append(date.dayOfWeek.word()).append(", ").append(date.format(shortDate)); if (date == today) append(" (today)"); append(follows) }
+        if (slots.isEmpty()) FamilyGroup(title, listOf { p -> FamilyRow(p, if (timetable.inTerm(date)) "No classes" else "Outside the term", null, enabled = false) })
+        else FamilyGroup(title, slotRows(slots, if (date == today) now else if (date < today) Instant.MAX else null))
+    }
 }

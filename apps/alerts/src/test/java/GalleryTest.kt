@@ -66,8 +66,11 @@ class GalleryTest {
         .zip(QueueId.all).filter { it.second != queue }
         .map { (ranges, q) -> QueueSchedule(date, q, ManualSchedule.parseRanges(date, ranges, OutageKind.PLANNED), now, false) }
     private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published) + others, SourceStatus.AVAILABLE, false, ReminderAccess(true, false))
-    private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {})
-    private val appActions = AppActions(actions, {}, { null }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
+    private fun appActionsFor(schedule: ScheduleActions) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
+        onAlarmStream = {}, onNeighbours = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
+        onResetTimetable = {}, onTestAlert = {}, onBattery = {}, onOpenUrl = {})
+    private val appActions = appActionsFor(actions)
 
     private fun air(value: AirAlertState, others: Map<String, AirAlertState> = emptyMap(), checked: Instant = now.minusSeconds(40)): AirSnapshot {
         val base = oblastNames.keys.associateWith { AirAlertState.NO_ALERT_REPORTED }
@@ -136,6 +139,24 @@ class GalleryTest {
     }
 
     @Test
+    fun rendersTheWeekViewAndTheSharePictures() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(app, appActions, initialTab = Tab.CLASSES) } } }
+        compose.onNodeWithText("Week").performClick()
+        compose.waitForIdle()
+        output.resolve("classes-week-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        val timetable = ua.olex.alerts.model.Timetable.builtIn
+        val tuesday = LocalDate.of(2026, 12, 1)
+        listOf(
+            "share-classes-today" to classesCard(timetable, listOf(tuesday), false, 0, "Classes today"),
+            "share-classes-week" to classesCard(timetable, timetable.weekDays(tuesday), false, 0, "Classes this week"),
+            "share-power" to powerCard(data, date, queue),
+        ).forEach { (name, card) ->
+            output.resolve("$name.png").outputStream().use { check(ShareImage.render(card).compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        }
+    }
+
+    @Test
     fun showsAnOutageContinuingPastMidnightOnTomorrow() {
         val overnight = published.copy(intervals =
             ManualSchedule.parseRanges(date, "23:00-01:00", OutageKind.PLANNED))
@@ -151,11 +172,11 @@ class GalleryTest {
         val interactions = ScheduleActions(
             {}, { state.value = state.value.copy(settings = settings.copy(queue = it)) },
             { day, queue, times -> saved = Triple(day, queue, times); null },
-            { _, _ -> }, {}, {}, {}, {},
+            { _, _ -> }, {}, {}, {}, {}, {},
         )
         compose.setContent {
             CompositionLocalProvider(LocalInline provides true) {
-                FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActions.let { AppActions(interactions, {}, { null }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) }, initialTab = Tab.SCHEDULE) }
+                FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActionsFor(interactions), initialTab = Tab.SCHEDULE) }
             }
         }
         compose.onNodeWithText("Outage subqueue").performClick()

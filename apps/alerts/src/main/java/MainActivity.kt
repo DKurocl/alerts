@@ -2,7 +2,15 @@ package ua.olex.alerts
 
 import android.Manifest
 import android.app.AlarmManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
@@ -26,6 +34,9 @@ import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.data.SourceStatus
+import ua.olex.alerts.data.importTimetable
+import ua.olex.alerts.data.parseTimetable
+import ua.olex.alerts.data.timetableError
 import ua.olex.alerts.model.ManualSchedule
 import ua.olex.alerts.model.QueueId
 import ua.olex.alerts.model.ScheduleFormatException
@@ -51,6 +62,47 @@ class MainActivity : ComponentActivity() {
     private var pastSchedules by mutableStateOf(emptyList<QueueSchedule>())
     private var refreshJob: Job? = null
     private var mutationJob: Job? = null
+
+    private val pickTimetable = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().take(2_000_000).toByteArray().decodeToString() } }.getOrNull()
+            }
+            val message = if (text == null) "That file could not be opened." else saveTimetable(text)
+            Toast.makeText(this@MainActivity, message ?: "Timetable imported", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Validates first so a bad file never replaces a good timetable; returns the problem in words, or null once saved. */
+    private fun saveTimetable(text: String): String? {
+        val problem = timetableError(text)
+        if (problem == null) change { repository.preferences.importTimetable(text) }
+        return problem
+    }
+
+    /** Draws the card, puts it on the clipboard, and opens the share sheet with it. */
+    private fun shareImage(card: ShareCard) {
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.Default) {
+                val dir = File(cacheDir, "shared").apply { mkdirs(); listFiles()?.forEach(File::delete) }
+                File(dir, "alerts-${card.slug}.png").also { target ->
+                    val bitmap = ShareImage.render(card)
+                    target.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    bitmap.recycle()
+                }
+            }
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.share", file)
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(contentResolver, "Alerts", uri))
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, "Alerts", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, null))
+        }
+    }
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         readAccess()
@@ -92,7 +144,8 @@ class MainActivity : ComponentActivity() {
                 AlertsApp(
                     initialTab = intent.getStringExtra("tab")?.let { name -> Tab.entries.firstOrNull { it.name == name } } ?: Tab.NOW,
                     state = AppState(ScheduleState(now, settings, schedules, source, refreshing, access), air, airStatus, history, pastSchedules,
-                        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()),
+                        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+                        androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }),
                     actions = AppActions(
                         schedule = ScheduleActions(
                             onRefresh = ::refresh,
@@ -108,6 +161,7 @@ class MainActivity : ComponentActivity() {
                                     AlertPolling.applyMode(this, mode)
                                 }
                             },
+                            onShareImage = ::shareImage,
                             onOfficialQueue = { openSettings(Intent(Intent.ACTION_VIEW, "https://hoe.com.ua/shutdown/queue".toUri())) },
                         ),
                         onRefreshAir = ::refreshAir,
@@ -120,6 +174,9 @@ class MainActivity : ComponentActivity() {
                         onWeekShift = { shift -> change { repository.preferences.setWeekShift(shift) } },
                         onFridayOffset = { offset -> change { repository.preferences.setFridayOffset(offset) } },
                         onClassReminders = { enabled -> change { repository.preferences.setClassReminders(enabled) } },
+                        onPickTimetable = { pickTimetable.launch(arrayOf("application/json", "text/html", "text/plain", "*/*")) },
+                        onImportTimetable = ::saveTimetable,
+                        onResetTimetable = { change { repository.preferences.setTimetable(null) } },
                         onTestAlert = { if (!access.notifications) requestNotifications() else AlertNotifications(this).test(settings?.alarmStream == true) },
                         onBattery = ::requestUnrestricted,
                         onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },

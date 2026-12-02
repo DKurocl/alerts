@@ -24,6 +24,7 @@ internal data class AppState(
     val history: AlertHistory? = null,
     val pastSchedules: List<QueueSchedule> = emptyList(),
     val versionName: String = "",
+    val timetable: ua.olex.alerts.model.Timetable = ua.olex.alerts.model.Timetable.builtIn,
 )
 
 internal class AppActions(
@@ -39,13 +40,18 @@ internal class AppActions(
     val onWeekShift: (Boolean) -> Unit,
     val onFridayOffset: (Int) -> Unit,
     val onClassReminders: (Boolean) -> Unit,
+    /** Opens the system file picker for a timetable file. */
+    val onPickTimetable: () -> Unit,
+    /** Returns a message when the text is not a usable timetable, null once it is saved. */
+    val onImportTimetable: (String) -> String?,
+    val onResetTimetable: () -> Unit,
     val onTestAlert: () -> Unit,
     val onBattery: () -> Unit,
     val onOpenUrl: (String) -> Unit,
 )
 
 internal enum class Tab { NOW, CLASSES, MAP, SCHEDULE, HISTORY }
-internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE }
+internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, TIMETABLE, IMPORT_TIMETABLE }
 
 /** The five tabs and the settings pages above them. */
 @Composable
@@ -54,9 +60,11 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
     val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
-    val back = { overlay = if (overlay == Overlay.TOKEN || overlay == Overlay.MODE || overlay == Overlay.CHARGE || overlay == Overlay.QUEUE) Overlay.SETTINGS else null }
+    val back = { overlay = when (overlay) { Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE -> Overlay.SETTINGS; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
     when (overlay) {
         Overlay.SETTINGS -> SettingsPage(state, actions, { overlay = it }, { overlay = null })
+        Overlay.TIMETABLE -> TimetablePage(state, actions, { overlay = it }, back)
+        Overlay.IMPORT_TIMETABLE -> ImportTimetablePage(actions, back)
         Overlay.TOKEN -> TokenPage(state.schedule.settings?.hasToken == true, actions, back)
         Overlay.MODE -> ModePage(state.schedule.settings?.mode ?: PollMode.OFF, { actions.onMode(it) }, back)
         Overlay.CHARGE -> ChargePage(state.schedule.settings?.chargeThreshold ?: 50, { actions.onCharge(it) }, back)
@@ -67,7 +75,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         }
         null -> when (Tab.entries[tab]) {
             Tab.NOW -> NowScreen(state, actions, nav, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, modifier)
-            Tab.CLASSES -> ClassesScreen(state, actions, nav, modifier)
+            Tab.CLASSES -> ClassesScreen(state, actions, nav, { overlay = Overlay.TIMETABLE }, modifier)
             Tab.MAP -> MapScreen(state, nav, modifier)
             Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, modifier, bottomBar = nav)
             Tab.HISTORY -> HistoryScreen(state, nav, { overlay = Overlay.SETTINGS }, modifier)
