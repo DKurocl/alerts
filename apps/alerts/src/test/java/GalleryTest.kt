@@ -86,7 +86,7 @@ class GalleryTest {
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
     private fun appActionsFor(schedule: ScheduleActions) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
         onAlarmStream = {}, onNeighbours = {}, onSmartPolling = {}, onRaion = {}, onRefreshThreats = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
-        onResetTimetable = {}, onTestAlert = {}, onBattery = {}, onOpenUrl = {})
+        onResetTimetable = {}, onTestAlert = {}, onDoNotDisturb = {}, onBattery = {}, onOpenUrl = {})
     private val appActions = appActionsFor(actions)
 
     /** The feed's raions for a test state: the owner's raion under alert for ACTIVE, a neighbouring one for PARTIAL, plus Kharkiv and Kyiv oblasts in alert. */

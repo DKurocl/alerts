@@ -56,6 +56,8 @@ internal class AppActions(
     val onImportTimetable: (String) -> String?,
     val onResetTimetable: () -> Unit,
     val onTestAlert: () -> Unit,
+    /** Opens the alert channel's settings, where Do Not Disturb can be overridden. */
+    val onDoNotDisturb: () -> Unit,
     val onBattery: () -> Unit,
     val onOpenUrl: (String) -> Unit,
 )
@@ -79,7 +81,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         Overlay.RAION -> androidx.compose.runtime.key("raion") {
             val raions = HOME_RAIONS
             ua.olex.family.ChoicePage("Your raion", raions.map { it.raionShort() + " raion" }, raions.indexOf(state.schedule.settings?.raion).takeIf { it >= 0 } ?: 0, back,
-                "An alert in your raion is the full alert. An alert in another raion of the oblast is a quiet notice.") { actions.onRaion(raions[it]) }
+                "An alert in your raion is the full alert. Another raion is a quiet notice.") { actions.onRaion(raions[it]) }
         }
         Overlay.TOKEN -> TokenPage(state.schedule.settings?.hasToken == true, actions, back)
         Overlay.MODE -> ModePage(state, { actions.onMode(it) }, actions.onSmartPolling, back)

@@ -140,10 +140,11 @@ private class MapColors(cs: androidx.compose.material3.ColorScheme) {
 private class ThreatMarker(val threat: Threat, val points: List<Offset>, val region: Boolean)
 
 /** What the dots mean, only for the kinds on the map now, and where they come from. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun TargetsNote(threats: List<Threat>) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         threats.map { it.type }.distinct().forEach { type ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 ThreatGlyph(type, 18.dp, halo = cs.surface)
@@ -151,7 +152,7 @@ private fun TargetsNote(threats: List<Threat>) {
             }
         }
     }
-    Text("Targets are read from the Air Force channel and are approximate. Only the official signal is a warning.", style = MaterialTheme.typography.labelSmall,
+    Text("Targets are approximate, read from the Air Force channel.", style = MaterialTheme.typography.labelSmall,
         color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
 }
 
@@ -212,7 +213,9 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     var offset by remember { mutableStateOf(Offset.Zero) }
     val spring = remember { Animatable(0f) }
     val still = ua.olex.family.LocalPowerSave.current
-    val pulse = if (still) 1f else rememberInfiniteTransition(label = "Alert pulse").animateFloat(0.78f, 1f,
+    // The pulse redraws the map every frame, so it runs only while something is actually under alert, and never in power save.
+    val anyAlert = air.states.values.any { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }
+    val pulse = if (still || !anyAlert) 1f else rememberInfiniteTransition(label = "Alert pulse").animateFloat(0.78f, 1f,
         infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "Alert pulse value").value
     val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys
 
@@ -449,21 +452,23 @@ private fun Selection(g: MapGeometry, air: AirSnapshot, state: AppState, selecte
         val on = air.activeRaions?.keys?.count { it.startsWith("$id/") }
         val all = g.map.raionNames(id).size
         FamilyRow(p, oblastNames[id] ?: id, when { air.states[id] == AirAlertState.ACTIVE -> "The whole oblast"; on != null && all > 0 -> "$on of $all raions"; else -> "Part of the oblast" },
-            leading = { EntryIcon(Glyph.WARNING) }, onClick = { onSelect(id) })
+            onClick = { onSelect(id) })
     } }) else FamilyGroup(null, listOf { p -> FamilyRow(p, "Quiet everywhere", "No oblast reports an alert", leading = { EntryIcon(Glyph.CHECK_CIRCLE) }) })
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Legend(colours: MapColors, checked: String) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    // Wraps instead of squeezing: at a large system font the legend takes two lines.
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(colours.alert to "Alert", colours.land to "Calm", colours.unknown to "Unknown", cs.primary to "You").forEach { (c, label) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(12.dp).clip(CircleShape).background(c))
                 Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             }
         }
-        Text(checked, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Text(checked, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
     }
 }
 

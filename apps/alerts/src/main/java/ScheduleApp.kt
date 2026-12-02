@@ -118,7 +118,7 @@ internal fun ScheduleApp(
             options = QueueId.all.map(QueueId::toString),
             selected = queue?.let { QueueId.all.indexOf(it) } ?: -1,
             onDismiss = back,
-            footer = "Match the subqueue shown by Khmelnytskoblenergo for your address.",
+            footer = "As shown by Khmelnytskoblenergo for your address.",
             onSelect = { actions.onQueue(QueueId.all[it]) },
         )
         ScheduleRoute.EDIT -> if (queue != null) {
@@ -139,7 +139,7 @@ internal fun ScheduleApp(
             ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
             if (queue == null) {
                 AllQueues(state, date, null, actions.onQueue)
-                FamilyRow(RowPlace.Alone, "Find your subqueue", "Khmelnytskoblenergo address lookup",
+                FamilyRow(RowPlace.Alone, "Find your subqueue", "Look up by address",
                     onClick = actions.onOfficialQueue)
             } else {
                 state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
@@ -165,8 +165,8 @@ private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSche
     if (row == null) {
         val message = when {
             state.refreshing || state.source == SourceStatus.CHECKING -> "Checking for a published schedule."
-            state.source == SourceStatus.UNAVAILABLE -> "Khmelnytskoblenergo is unavailable. You can enter the schedule manually."
-            else -> "Khmelnytskoblenergo has not published a schedule for this day."
+            state.source == SourceStatus.UNAVAILABLE -> "The schedule source is unavailable. You can enter it manually."
+            else -> "No schedule published for this day."
         }
         FamilyRow(RowPlace.Alone, "Schedule unavailable", message)
         if (carryOver.isNotEmpty()) OutageWindows(date, carryOver, state.now)
@@ -174,12 +174,12 @@ private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSche
     }
 
     val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
-    val title = if (row.manual) "Manual schedule" else "Khmelnytskoblenergo"
+    val title = if (row.manual) "Manual schedule" else "Published schedule"
     val summary = when {
         row.manual -> "Saved $updated"
-        state.refreshing -> "Refreshing. Last checked $updated"
-        state.source == SourceStatus.UNAVAILABLE -> "Source unavailable. Last checked $updated"
-        else -> "Last checked $updated"
+        state.refreshing -> "Refreshing, checked $updated"
+        state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
+        else -> "Checked $updated"
     }
     FamilyRow(RowPlace.Alone, title, summary)
     val windows = mergeOutages(carryOver + row.intervals)

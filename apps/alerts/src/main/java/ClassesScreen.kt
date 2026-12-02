@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -106,7 +106,7 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         HeaderAction(Glyph.SETTINGS, "Timetable settings", onTimetable)
     }) {
         if (today > timetable.termEnd && view == 0) {
-            EmptyState(Glyph.SCHEDULE, "The term is over", "It ended on ${timetable.termEnd.format(shortDate)}. Import the new timetable in the timetable settings.", action = "Timetable settings", onAction = onTimetable)
+            EmptyState(Glyph.SCHEDULE, "The term is over", "It ended on ${timetable.termEnd.format(shortDate)}. Import the next one.", action = "Timetable settings", onAction = onTimetable)
             return@PageScaffold
         }
         val alert = state.home == AirAlertState.ACTIVE
@@ -156,9 +156,10 @@ private fun slotRows(slots: List<ClassSlot>, now: Instant?): List<@Composable (R
         FamilyRow(place, slot.lesson.subject, "${slot.lesson.kind.label}, ${slot.place()}, ${slot.lesson.teacher}".trimEnd(',', ' '),
             enabled = now == null || slot.end > now, highlighted = now != null && now in slot,
             leading = {
-                Column(Modifier.width(52.dp), horizontalAlignment = Alignment.Start) {
-                    Text(timeFormat.format(slot.start.atZone(outageZone)), style = MaterialTheme.typography.titleSmall)
-                    Text(timeFormat.format(slot.end.atZone(outageZone)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // The times never wrap: the column grows with the system font instead.
+                Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.Start) {
+                    Text(timeFormat.format(slot.start.atZone(outageZone)), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                    Text(timeFormat.format(slot.end.atZone(outageZone)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 }
             })
     }

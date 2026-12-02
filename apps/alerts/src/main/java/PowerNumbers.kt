@@ -60,7 +60,7 @@ internal fun PowerNumbers(state: ScheduleState, queue: QueueId, date: LocalDate)
             leading = { EntryIcon(Glyph.BOLT) }) }
         if (today.bestFrom != null && today.outages > 0) add { p ->
             val from = today.bestFrom.atZone(outageZone).format(timeFormat); val to = today.bestTo!!.atZone(outageZone).let { if (it.toLocalDate() > date) "24:00" else it.format(timeFormat) }
-            FamilyRow(p, "Longest time with power ${today.best.hm()}", "$from to $to. A good window to charge things and run the washing machine.", leading = { EntryIcon(Glyph.BATTERY_CHARGING_FULL) })
+            FamilyRow(p, "Longest time with power ${today.best.hm()}", "$from to $to", leading = { EntryIcon(Glyph.BATTERY_CHARGING_FULL) })
         }
         if (yesterday != null || others.isNotEmpty()) add { p ->
             val average = if (others.isEmpty()) null else Duration.ofMinutes(others.map { it.off.toMinutes() }.average().toLong())
@@ -69,7 +69,7 @@ internal fun PowerNumbers(state: ScheduleState, queue: QueueId, date: LocalDate)
         }
         if (load != null) add { p ->
             val peak = load.indices.maxByOrNull { load[it] } ?: 0
-            FamilyRow(p, "Busiest hour ${"%02d".format(peak)}:00", "${load[peak]} of 12 subqueues are off at once. The lightest hours have ${load.min()}.", leading = { EntryIcon(Glyph.SPEED) })
+            FamilyRow(p, "Busiest hour ${"%02d".format(peak)}:00", "${load[peak]} of 12 subqueues off at once", leading = { EntryIcon(Glyph.SPEED) })
         }
     })
 }

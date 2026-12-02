@@ -21,12 +21,17 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ua.olex.alerts.model.OutlookModel
 import ua.olex.alerts.model.outageZone
 import ua.olex.family.Surfaces
 import ua.olex.family.UiTokens
 import java.time.Duration
 import java.time.LocalDate
+
+/** A text size that ignores the system font scale, for the labels of a chart that has a fixed height. */
+@Composable
+internal fun fixedSp(size: Float): androidx.compose.ui.unit.TextUnit = (size / androidx.compose.ui.platform.LocalDensity.current.fontScale).sp
 
 /** When alerts happen: the share of the time an alert was on in the oblast, by weekday and hour, over the last 12 months of the official history. */
 @Composable
@@ -38,14 +43,14 @@ internal fun AlertRhythm(model: OutlookModel) {
     val peak = grid.maxOf { it.max() }.coerceAtLeast(0.0001)
     val cs = MaterialTheme.colorScheme
     val low = cs.secondaryContainer.copy(alpha = 0.55f); val high = cs.error
-    val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
     val description = "Share of time with an alert, by weekday and hour. Busiest around %02d:00, quietest from %02d:00 for four hours.".format(busiest, quietFrom)
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("When alerts happen", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth().semantics { contentDescription = description }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Column(Modifier.width(30.dp).height(112.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    days.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant) }
+                // Chart labels keep their size whatever the system font, so they stay on their rows.
+                Column(Modifier.width(16.dp).height(112.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    "MTWTFSS".forEach { Text(it.toString(), style = MaterialTheme.typography.labelSmall.copy(fontSize = fixedSp(10f)), color = cs.onSurfaceVariant) }
                 }
                 Canvas(Modifier.weight(1f).height(112.dp)) {
                     val cw = size.width / 24f; val ch = size.height / 7f; val gap = 1.5.dp.toPx()
@@ -54,10 +59,10 @@ internal fun AlertRhythm(model: OutlookModel) {
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(start = 36.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("00", "06", "12", "18", "24").forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant) }
+            Row(Modifier.fillMaxWidth().padding(start = 22.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("00", "06", "12", "18", "24").forEach { Text(it, style = MaterialTheme.typography.labelSmall.copy(fontSize = fixedSp(10f)), color = cs.onSurfaceVariant) }
             }
-            Text("Busiest around %02d:00, quietest from %02d:00 to %02d:00. Share of the time an alert was on in the oblast, official history to ${model.trainedThrough}."
+            Text("Busiest around %02d:00, quietest %02d:00 to %02d:00. Official history to ${model.trainedThrough}."
                 .format(busiest, quietFrom, (quietFrom + 4) % 24), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
     }
@@ -89,9 +94,9 @@ internal fun PowerWeeks(state: AppState) {
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                days.forEachIndexed { i, d -> if (i % 3 == 1 || i == days.lastIndex) Text(d.dayOfMonth.toString(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant) }
+                days.forEachIndexed { i, d -> if (i % 3 == 1 || i == days.lastIndex) Text(d.dayOfMonth.toString(), style = MaterialTheme.typography.labelSmall.copy(fontSize = fixedSp(10f)), color = cs.onSurfaceVariant) }
             }
-            Text("Last 7 days ${Duration.ofMinutes((thisWeek * 60).toLong()).hm()}" + (if (lastWeek > 0) ", the 7 days before ${Duration.ofMinutes((lastWeek * 60).toLong()).hm()}" else "") + ". Planned outages from the published schedules.",
+            Text("Last 7 days ${Duration.ofMinutes((thisWeek * 60).toLong()).hm()}" + (if (lastWeek > 0) ", the 7 before ${Duration.ofMinutes((lastWeek * 60).toLong()).hm()}" else ""),
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
     }

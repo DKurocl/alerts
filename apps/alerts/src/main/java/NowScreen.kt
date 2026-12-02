@@ -79,7 +79,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val hasAnswer = state.air != null
         val stale = state.air != null && (state.airStatus == SourceStatus.UNAVAILABLE || state.airStatus == SourceStatus.UNAUTHORIZED ||
             settings?.mode?.let { !state.air.isFresh(now, it) } == true)
-        StatusCard(value.takeIf { hasAnswer }, state.homeLook() ?: look(null), since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.checkedAt(now), stale = stale, source = "vadimklimenko.com")
+        StatusCard(value.takeIf { hasAnswer }, state.homeLook() ?: look(null), since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.checkedAt(now), stale = stale, source = "")
         airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem, leading = { EntryIcon(Glyph.WARNING) }) })
         }
@@ -144,7 +144,7 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
             Text(headline, style = MaterialTheme.typography.displaySmall)
             Text(detail, style = MaterialTheme.typography.bodyLarge)
             if (since != null) Text(since, style = MaterialTheme.typography.titleMedium)
-            if (checked != null) Text("$source, checked $checked", style = MaterialTheme.typography.bodyMedium)
+            if (checked != null) Text("Checked $checked", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -154,21 +154,20 @@ private fun PowerGroup(state: AppState, onSchedule: () -> Unit) {
     val queue = state.schedule.settings?.queue
     val now = state.schedule.now
     if (queue == null) {
-        FamilyGroup("Power", listOf { place -> FamilyRow(place, "Choose your subqueue", "Outage times need your Khmelnytskoblenergo subqueue", leading = { EntryIcon(Glyph.BOLT) }, onClick = onSchedule) })
+        FamilyGroup("Power", listOf { place -> FamilyRow(place, "Choose your subqueue", "Needed for outage times", leading = { EntryIcon(Glyph.BOLT) }, onClick = onSchedule) })
         return
     }
     val rows = state.schedule.rows
     val power = scheduledPowerAt(rows.toDays(), queue, now)
     val (current, next) = outagesAround(rows, queue, now)
-    val source = rows.filter { it.queue == queue }.maxByOrNull { it.fetchedAt }
-    val where = source?.let { (if (it.manual) "Your manual schedule" else "Khmelnytskoblenergo") + ", ${it.fetchedAt.checkedAt(now)}" }
+    val where = if (rows.filter { it.queue == queue }.any { it.manual }) "Your manual schedule" else null
     FamilyGroup("Power, subqueue $queue", listOf(
         { place ->
             val (title, line) = when (power) {
                 ScheduledPower.PLANNED_OUTAGE -> "Power is off" to listOfNotNull("Planned outage" + (current?.let { " until ${it.end.clock()}" } ?: ""), where).joinToString(". ")
-                ScheduledPower.POSSIBLE_OUTAGE -> "Power may be off" to listOfNotNull("A possible outage is scheduled now", where).joinToString(". ")
+                ScheduledPower.POSSIBLE_OUTAGE -> "Power may be off" to listOfNotNull("A possible outage now", where).joinToString(". ")
                 ScheduledPower.NO_SCHEDULED_OUTAGE -> "Power is on" to listOfNotNull("No outage scheduled now", where).joinToString(". ")
-                ScheduledPower.UNKNOWN -> "Power unknown" to "No schedule for today yet. Tap to open the schedule."
+                ScheduledPower.UNKNOWN -> "Power unknown" to "No schedule for today yet"
             }
             FamilyRow(place, title, line, leading = { EntryIcon(if (power == ScheduledPower.PLANNED_OUTAGE) Glyph.POWER_SETTINGS_NEW else Glyph.BOLT) }, onClick = onSchedule)
         },
@@ -177,7 +176,7 @@ private fun PowerGroup(state: AppState, onSchedule: () -> Unit) {
                 val wait = Duration.between(now, next.start)
                 FamilyRow(place, "Next outage in ${wait.words()}", "${next.start.clock()} to ${next.end.clock()}" + if (next.start.atZone(ua.olex.alerts.model.outageZone).toLocalDate() != now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()) ", tomorrow" else "",
                     leading = { EntryIcon(Glyph.TIMER) }, onClick = onSchedule)
-            } else FamilyRow(place, "No outage scheduled", "Nothing planned in the schedules Alerts has", leading = { EntryIcon(Glyph.TIMER) }, onClick = onSchedule)
+            } else FamilyRow(place, "No outage scheduled", null, leading = { EntryIcon(Glyph.TIMER) }, onClick = onSchedule)
         },
     ))
 }

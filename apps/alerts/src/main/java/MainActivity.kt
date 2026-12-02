@@ -191,6 +191,10 @@ class MainActivity : ComponentActivity() {
                         onPickTimetable = { pickTimetable.launch(arrayOf("application/json", "text/html", "text/plain", "*/*")) },
                         onImportTimetable = ::saveTimetable,
                         onResetTimetable = { change { repository.preferences.setTimetable(null) } },
+                        onDoNotDisturb = {
+                            val channel = AlertNotifications(this).airChannel(settings?.alarmStream == true)
+                            openSettings(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, channel))
+                        },
                         onTestAlert = { if (!access.notifications) requestNotifications() else AlertNotifications(this).test(settings?.alarmStream == true) },
                         onBattery = ::requestUnrestricted,
                         onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },

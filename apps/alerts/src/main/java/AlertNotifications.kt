@@ -57,13 +57,17 @@ internal class AlertNotifications(private val context: Context) {
     /** The real alert notification, on the real channel, marked as a test: it proves the sound and the Live Update work. */
     fun test(alarmStream: Boolean) = alertStarted("Khmelnytskyi", alarmStream = alarmStream, test = true)
 
-    private fun alertStarted(where: String, alarmStream: Boolean, test: Boolean) {
+    /** Creates the alert channel (idempotent) and returns its id, so its settings page exists before the first alert: that page is where Do Not Disturb is overridden. */
+    fun airChannel(alarmStream: Boolean): String {
         val channelId = if (alarmStream) "air_alarm" else "air_alerts"
-        val channel = NotificationChannel(channelId, if (alarmStream) "Air alerts (alarm sound)" else "Air alerts",
-            NotificationManager.IMPORTANCE_HIGH)
-        if (alarmStream) channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+        val channel = NotificationChannel(channelId, if (alarmStream) "Air alerts (alarm sound)" else "Air alerts", NotificationManager.IMPORTANCE_HIGH)
+        if (alarmStream) channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
         manager.createNotificationChannel(channel)
+        return channelId
+    }
+
+    private fun alertStarted(where: String, alarmStream: Boolean, test: Boolean) {
+        val channelId = airChannel(alarmStream)
         val shelters = PendingIntent.getActivity(context, 1,
             Intent(Intent.ACTION_VIEW, "geo:0,0?q=${Uri.encode("укриття")}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE)

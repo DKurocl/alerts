@@ -54,7 +54,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
             if (periods.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts in 30 days", "Nothing reported for Khmelnytska oblast.")
             else FamilyGroup("Alerts", periods.sortedByDescending { it.startedAt }.take(60).map { p -> { place ->
                 val length = Duration.between(p.startedAt, p.finishedAt ?: now)
-                FamilyRow(place, p.startedAt.dayClock(), if (p.finishedAt == null) "Still active, ${length.words()} so far" else "${length.words()}, until ${p.finishedAt!!.clock()}", leading = { EntryIcon(Glyph.WARNING) })
+                FamilyRow(place, p.startedAt.dayClock(), if (p.finishedAt == null) "Still active, ${length.words()} so far" else "${length.words()}, until ${p.finishedAt!!.clock()}")
             } })
         }
         val outages = state.pastSchedules.filter { it.queue == queue }.sortedByDescending { it.date }

@@ -135,6 +135,10 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
             MorphSymbol(item.icon, selected, size = 24.dp, color = ink)
         }
         Spacer(Modifier.height(4.dp))
-        Text(item.label, style = MaterialTheme.typography.labelMedium, color = lerp(cs.onSurfaceVariant, cs.onSurface, progress), maxLines = 1)
+        // Five destinations fit only with a label that does not grow with the system font past one and a fifth.
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, minOf(density.fontScale, 1.2f))) {
+            Text(item.label, style = MaterialTheme.typography.labelMedium, color = lerp(cs.onSurfaceVariant, cs.onSurface, progress), maxLines = 1)
+        }
     }
 }

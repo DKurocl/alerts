@@ -45,16 +45,16 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
     PageScaffold("Timetable", onBack) {
         FamilyGroup("Current", listOf(
             { p -> FamilyRow(p, timetable.group.ifEmpty { "Timetable" },
-                "${timetable.termStart.format(termDate)} to ${timetable.termEnd.format(termDate)}, ${timetable.data.lessons.size} classes. " + if (imported) "Imported" else "Built in",
+                "${timetable.termStart.format(termDate)} to ${timetable.termEnd.format(termDate)}. " + if (imported) "Imported" else "Built in",
                 leading = { EntryIcon(Glyph.SCHEDULE) }) },
         ))
         FamilyGroup("Import a new timetable", buildList<@Composable (RowPlace) -> Unit> {
-            add { p -> FamilyRow(p, "From a file", "A timetable JSON or the timetable page", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = actions.onPickTimetable) }
-            add { p -> FamilyRow(p, "Paste text", "For a message you copied", leading = { EntryIcon(Glyph.EDIT) }, onClick = { go(Overlay.IMPORT_TIMETABLE) }) }
+            add { p -> FamilyRow(p, "From a file", "JSON or the timetable page", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = actions.onPickTimetable) }
+            add { p -> FamilyRow(p, "Paste text", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { go(Overlay.IMPORT_TIMETABLE) }) }
             if (imported) add { p -> FamilyRow(p, "Use the built-in timetable", "Forget the imported one", leading = { EntryIcon(Glyph.REFRESH) }, onClick = actions.onResetTimetable) }
         })
         FamilyGroup("Weeks", listOf(
-            { p -> SwitchRow(p, "Swap numerator and denominator", "When the faculty changes the week order", settings?.weekShift == true, enabled = settings != null, onChange = actions.onWeekShift) },
+            { p -> SwitchRow(p, "Swap numerator and denominator", "If the faculty changes the order", settings?.weekShift == true, enabled = settings != null, onChange = actions.onWeekShift) },
         ))
         if (timetable.cycles) {
             val friday = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.FRIDAY))
@@ -67,7 +67,7 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
             }
         }
         FamilyGroup("Reminders", listOf(
-            { p -> SwitchRow(p, "Class reminders", "10 minutes before, with the room and any air alert", settings?.classReminders != false, enabled = settings != null, onChange = actions.onClassReminders) },
+            { p -> SwitchRow(p, "Class reminders", "10 minutes before", settings?.classReminders != false, enabled = settings != null, onChange = actions.onClassReminders) },
         ))
     }
 }
@@ -81,7 +81,7 @@ internal fun ImportTimetablePage(actions: AppActions, onBack: () -> Unit) {
         OutlinedTextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
             label = { Text("Timetable JSON or page") }, minLines = 8, isError = error != null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-            supportingText = { Text(error ?: "The format is described in docs/TIMETABLE.md in the repository. Any assistant can turn a schedule into it.") })
+            supportingText = { Text(error ?: "Format: docs/TIMETABLE.md") })
         Button(onClick = { error = actions.onImportTimetable(input); if (error == null) onBack() }, enabled = input.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text("Import") }
         OutlinedButton(onClick = actions.onPickTimetable, shapes = ButtonDefaults.shapes()) { Text("Choose a file instead") }
     }
