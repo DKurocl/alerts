@@ -54,8 +54,10 @@ class AlertsProfile {
 }
 
 private fun UiDevice.clickWhenSettings() {
-    val gear = wait(Until.findObject(By.desc("Settings")), 5_000) ?: return
-    gear.click()
-    wait(Until.hasObject(By.text("Region")), 8_000)
-    pressBack()
+    // The page is still animating after the last tab, so the node can go stale between find and click: look it up again.
+    repeat(5) {
+        waitForIdle()
+        val gear = wait(Until.findObject(By.desc("Settings")), 5_000) ?: return
+        try { gear.click(); wait(Until.hasObject(By.text("Region")), 8_000); pressBack(); return } catch (_: StaleObjectException) { }
+    }
 }
