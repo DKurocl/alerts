@@ -30,14 +30,10 @@ import ua.olex.family.PageScaffold
 import ua.olex.family.RowPlace
 import ua.olex.family.SwitchRow
 
-/** What each monitoring mode costs, as measured (see docs/BATTERY.md). Null until a measurement is committed: nothing is guessed. */
-internal object MeasuredCost {
-    /** From docs/BATTERY.md: 30 minute emulator runs, CI run 46534377677. */
-    val live: String? = "Emulator: 60 checks, 3.7 s of CPU per 30 min."
-    val saver: String? = "Emulator: 2 checks, 2 s of CPU per 30 min."
+/** What a mode has cost on this phone, from its own readings while the screen was off; empty until there are a few hours of them. */
+internal fun drainLine(state: AppState, mode: PollMode): String? = state.battery.drains()[mode.name]?.let {
+    "%.0f mA with the screen off, %.1f%% of the battery an hour (measured here over %.0f h)".format(it.milliAmps, it.percentPerHour, it.hours)
 }
-
-private fun costLine(value: String?) = value ?: "Battery cost not measured yet"
 
 private val chargeChoices = listOf(20, 30, 40, 50, 60, 70, 80)
 
@@ -54,7 +50,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
         ))
         FamilyGroup("Air alerts", listOf(
             { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved on this phone, encrypted. Adds partial alerts and history" else "Optional. Adds partial alerts and the 30 day history", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
-            { p -> FamilyRow(p, "Monitoring", modeSummary(settings?.mode ?: PollMode.OFF), leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
+            { p -> FamilyRow(p, "Monitoring", modeSummary(state, settings?.mode ?: PollMode.OFF), leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
             { p -> SwitchRow(p, "Alert sound on the alarm stream", "Sounds in silent mode. Off by default.", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
             { p -> SwitchRow(p, "Neighbouring oblasts", "Early notice when Rivne, Ternopil, Chernivtsi, Vinnytsia or Zhytomyr report an alert. Off by default.", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
             { p -> FamilyRow(p, "Test the alert", "Sends a sample alert on the real channel, with its sound", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
@@ -76,20 +72,30 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
     }
 }
 
-private fun modeSummary(mode: PollMode) = when (mode) {
-    PollMode.LIVE -> "Live: every 30 seconds. " + costLine(MeasuredCost.live)
-    PollMode.SAVER -> "Saver: every 15 minutes. " + costLine(MeasuredCost.saver)
+private fun modeSummary(state: AppState, mode: PollMode) = when (mode) {
+    PollMode.LIVE -> "Live: every 30 to 45 seconds. " + (drainLine(state, mode) ?: "Cost not measured on this phone yet")
+    PollMode.SAVER -> "Saver: every 15 minutes. " + (drainLine(state, mode) ?: "Cost not measured on this phone yet")
     PollMode.OFF -> "Off: only while the app is open"
 }
 
 @Composable
-internal fun ModePage(mode: PollMode, onMode: (PollMode) -> Unit, onBack: () -> Unit) {
+internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boolean) -> Unit, onBack: () -> Unit) {
+    val mode = state.schedule.settings?.mode ?: PollMode.OFF
     val modes = listOf(PollMode.LIVE, PollMode.SAVER, PollMode.OFF)
-    ChoicePage("Monitoring", listOf(
-        "Live. Alerts within a minute. One quiet notification stays on. ${costLine(MeasuredCost.live)}",
-        "Saver. A check every 15 minutes, no notification. ${costLine(MeasuredCost.saver)}",
-        "Off. Only while the app is open.",
-    ), modes.indexOf(mode), onBack, footer = "Outage reminders do not need polling in any mode.") { onMode(modes[it]) }
+    val titles = listOf("Live" to "Alerts within a minute. One quiet notification stays on.", "Saver" to "A check every 15 minutes, no notification.", "Off" to "Only while the app is open.")
+    PageScaffold("Monitoring", onBack) {
+        FamilyGroup(null, modes.mapIndexed { i, m -> { p: ua.olex.family.RowPlace ->
+            FamilyRow(p, titles[i].first, titles[i].second + (if (m != PollMode.OFF) " " + (drainLine(state, m) ?: "Not measured on this phone yet.") else ""), selected = m == mode,
+                leading = { androidx.compose.material3.RadioButton(selected = m == mode, onClick = null) }, onClick = { if (m != mode) onMode(m) })
+        } })
+        FamilyGroup("Live", listOf { p -> SwitchRow(p, "Smart interval", "Checks every 45 seconds while it is calm and nothing is happening near, every 30 otherwise. Fewer radio wakeups for most of the day.",
+            state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null, onChange = onSmart) })
+        FamilyGroup("Battery", listOf(
+            { p -> FamilyRow(p, "Measured on this phone", "The app notes the battery every few minutes while a mode runs, and counts only the time the phone was unplugged with the screen off. After a few nights Live and Saver can be compared here.", leading = { EntryIcon(Glyph.BATTERY_FULL) }) },
+            { p -> FamilyRow(p, "What costs the most", "The radio, not the processor: every check wakes the mobile connection for a few seconds. That is why the interval, not the work per check, decides the cost.", leading = { EntryIcon(Glyph.SPEED) }) },
+        ))
+        Text("Outage reminders do not need polling in any mode.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+    }
 }
 
 @Composable

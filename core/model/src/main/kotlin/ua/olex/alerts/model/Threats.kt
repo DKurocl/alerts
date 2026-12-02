@@ -8,7 +8,11 @@ enum class ThreatType(val label: String) { DRONE("Attack drone"), JET_DRONE("Jet
 class ThreatPoint(val name: String, val lon: Double?, val lat: Double?, val uid: String?, val from: Boolean)
 
 /** One line from the Air Force channel, read into a type and the places it names, in the order they were written. [text] is the post itself. */
-class Threat(val id: String, val at: Instant, val type: ThreatType, val points: List<ThreatPoint>, val text: String)
+class Threat(
+    val id: String, val at: Instant, val type: ThreatType, val points: List<ThreatPoint>, val text: String,
+    /** Where it is heading, in degrees clockwise from north, when the post says ("курс на захід" is 270); null when it does not. */
+    val heading: Double? = null,
+)
 
 class Place(val name: String, val lon: Double, val lat: Double)
 

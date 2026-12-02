@@ -15,9 +15,21 @@ Research date: 2026-11-30, Europe/Kyiv. HTTP observations are from this research
 
 The API documents a per-IP soft limit of 8 to 10 requests/minute and a hard limit of 12. History is capped at 2 requests/minute. A 30-second IoT poll uses two requests/minute before details, manual refreshes and retries. Share that budget and back off after HTTP 429. Use `If-Modified-Since` with the response's `Last-Modified` where available. HTTP 304 confirms the prior representation only when a matching cache already exists. Treat 401, invalid payloads and stale cache independently. An outage of the API or an unfamiliar IoT code never represents an all-clear.
 
-## ubilling.net.ua aerial alerts
+## Public map feed (vadimklimenko.com)
 
-`GET https://ubilling.net.ua/aerialalerts/` returned HTTP 200 JSON with no key on 2026-12-01: `{"states": {"<oblast name>": {"alertnow": bool, "changed": "yyyy-MM-dd HH:mm:ss"}}}` for 26 entries (Crimea is absent, Sevastopol is listed without the "м." prefix). It is the default source when no alerts.in.ua token is saved. It reports only whole-oblast alerts. A fixture is in `testdata/ubilling/`.
+`GET https://vadimklimenko.com/map/statuses.json` answered HTTP 200 JSON with no key on 2026-12-02: `{"version":10,"states":{"<oblast name>":{"enabled":bool,"districts":{"<raion name>":{"enabled":bool,"enabled_at":"...Z","alert_level":"red|yellow|null"}},"enabled_at":...}}}`.
+27 entries and 126 raions (Crimea and Sevastopol have none). It is the default source. About 2 KB compressed, and it answers `If-Modified-Since` (Cloudflare, `Last-Modified`, ETag), so an unchanged state costs no body. An oblast is under alert in whole when its own `enabled` is true or every raion is; partial when some raion is. Luhansk, Crimea and Sevastopol are permanently on and are not events. `alert_level` is not interpreted. The page asks anyone with questions to write to its author; the app reads one small file and never faster than every 30 seconds. A fixture is in `testdata/klymenko/`.
+
+## Ukrenergo and the Air Force channel previews
+
+`https://t.me/s/<channel>` is the public web preview of a Telegram channel: HTML, no login, no cookies needed, about 100 KB for the last twenty posts. Used for two institutional channels only: `ukrenergo` (grid) and `kpszsu` (the Air Force). Posts are read with Jsoup (`TelegramParser`).
+
+- **Ukrenergo** posts are structured: announcements of hourly schedules with a date and a range of queues (`від 0.5 до 3.5 черг`), emergency outages with the oblasts named (written as `Київській`, `Кіровоградщині`, `у Харкові`), and state-of-the-grid summaries. `GridParser` reads them into findings; `OblastText` matches oblasts by stem. Fixture: `testdata/telegram/ukrenergo-2026-12-02.html`.
+- **The Air Force** posts one short line per movement: an emoji and a word for the type, the places named, a direction (`Реактивний БпЛА з Чернігівщини на Київщину у напрямку Броварів`). `ThreatParser` reads the type, the places it can find in the settlement list (`assets/places.txt`, about 1,900 raion and hromada centres), the oblasts named, and a heading when one is written. A line with no findable place is not drawn. This is a reading of text, not a feed of positions; it is labelled approximate and never drives a notification. Fixture: `testdata/telegram/kpszsu-2026-12-02.html`.
+
+## OCHA boundaries and the alert history
+
+Oblast and raion boundaries and the settlement centres are from the OCHA Common Operational Dataset for Ukraine (COD-AB), CC BY-IGO, from the Humanitarian Data Exchange. `scripts/make_map.py` and `scripts/make_places.py` build the assets. The outlook model is trained on the official alert history in [Vadimkin/ukrainian-air-raid-sirens-dataset](https://github.com/Vadimkin/ukrainian-air-raid-sirens-dataset) (`scripts/train_model.py`); the data is used at build time only.
 
 ## Ukraine Alarm fallback
 

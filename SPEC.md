@@ -27,7 +27,8 @@ It shows a map of alerts across Ukraine, today's and tomorrow's outage schedule,
 | Data | Primary source | Notes |
 |---|---|---|
 | Air raid alerts | alerts.in.ua API (`/v1/iot/active_air_raid_alerts_by_oblast.json` for cheap polling, `/v1/alerts/active.json` for detail, history per region) | Needs the owner's free token, entered in Settings and kept in Keystore-encrypted storage. Respect its rate limits. |
-| Alerts without a token | ubilling.net.ua/aerialalerts (public JSON, `alertnow` per oblast) | The default, so alerts work from the first launch. No partial alerts, no history. With a token, alerts.in.ua is used instead. |
+| Alerts and raions | vadimklimenko.com/map (public JSON, 126 raions) | The default, so alerts work from the first launch. alerts.in.ua with the owner's token is the backup, and gives the 30 day history. |
+| Grid and targets | Ukrenergo and the Air Force public channel previews | Read as text; targets are approximate and never drive a notification. |
 | Alerts fallback | ukrainealarm.com API | Only if alerts.in.ua is unreachable; also needs a key. |
 | Outage schedule | Khmelnytskoblenergo (hoe.com.ua): the schedule by queue and sub-queue for today and tomorrow | M1 must find a machine-readable form (JSON, HTML table). If the supplier publishes only images, do not OCR-guess: use the manual schedule (below) and report it. |
 | Queue lookup | hoe.com.ua "find your queue" by address | If it cannot be called reliably, the owner picks his queue from a list. |
@@ -67,7 +68,7 @@ Bottom navigation: **Now**, **Classes**, **Map**, **Power** (the outage schedule
 - **Now**: the oblast's alert state in large words and colour (never colour alone) with how long it has
   lasted; the next outage for the owner's queue with a countdown; power is on or off now according
   to the schedule; source and fetch time in small text.
-- **Map**: Ukraine's oblasts drawn from a bundled simplified boundary file (public-domain or OSM-derived;
+- **Map**: all 126 raions and 27 oblasts drawn from a bundled simplified boundary file (OCHA, CC BY-IGO), zoomable, with targets read from the Air Force channel (public-domain or OSM-derived;
   licence recorded in `assets/licenses`), coloured by alert state, tap an oblast for its state and
   duration. No map SDK, no tiles, no network for the map itself.
 - **Power** (outage schedule): today and tomorrow for the chosen queue as a 24 hour bar and a list of intervals;

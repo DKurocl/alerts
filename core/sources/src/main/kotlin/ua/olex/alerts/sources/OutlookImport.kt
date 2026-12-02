@@ -30,6 +30,7 @@ object OutlookImport {
         }
         val through = try { LocalDate.parse(root.requiredText("trainedThrough")) } catch (e: DateTimeParseException) { throw SourceFormatException("Bad trainedThrough.", e) }
         return OutlookModel(through, root.get("band").asDouble, root.get("holdoutDays").asInt, heads, remaining,
-            root.get("alertsLastYear").asInt, root.get("medianLength").asInt)
+            root.get("alertsLastYear").asInt, root.get("medianLength").asInt,
+            root.get("onShare")?.takeIf { it.isJsonArray }?.asJsonArray?.map { row -> row.asJsonArray.map { it.asDouble } }.orEmpty())
     }
 }

@@ -10,11 +10,16 @@ import ua.olex.family.Glyph
 import java.time.Duration
 import java.time.Instant
 
-/** What Ukrenergo says about the grid, only when it says something that touches the owner: emergencies, cuts, schedules or a fresh attack. */
-@Composable
-internal fun GridCard(status: GridStatus, now: Instant, onOpen: () -> Unit) {
-    if (status.level == GridLevel.CALM) return
+/** What Ukrenergo says about the grid, as one row, only when it says something that touches the owner: emergencies, cuts, schedules or a fresh attack. */
+internal fun gridRow(status: GridStatus, now: Instant, onOpen: () -> Unit): (@Composable (ua.olex.family.RowPlace) -> Unit)? {
+    if (status.level == GridLevel.CALM) return null
     val ago = status.at?.let { "Ukrenergo, ${Duration.between(it, now).coerceAtLeast(Duration.ZERO).words()} ago. " }.orEmpty()
     val glyph = when (status.level) { GridLevel.EMERGENCY_HERE, GridLevel.CUTS_HERE -> Glyph.WARNING; GridLevel.SCHEDULES -> Glyph.BOLT; else -> Glyph.INFO }
-    FamilyGroup(null, listOf { p -> FamilyRow(p, status.title, ago + status.detail, leading = { EntryIcon(glyph) }, highlighted = status.level == GridLevel.EMERGENCY_HERE, onClick = onOpen) })
+    return { p -> FamilyRow(p, status.title, ago + status.detail, leading = { EntryIcon(glyph) }, highlighted = status.level == GridLevel.EMERGENCY_HERE, onClick = onOpen) }
+}
+
+/** The grid as a card of its own (the Power page). */
+@Composable
+internal fun GridCard(status: GridStatus, now: Instant, onOpen: () -> Unit) {
+    gridRow(status, now, onOpen)?.let { row -> FamilyGroup(null, listOf(row)) }
 }

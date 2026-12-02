@@ -29,6 +29,7 @@ internal data class AppState(
     val observed: ua.olex.alerts.model.ObservedLog = ua.olex.alerts.model.ObservedLog(),
     val gridEvents: List<ua.olex.alerts.model.GridEvent> = emptyList(),
     val threats: List<ua.olex.alerts.model.Threat> = emptyList(),
+    val battery: ua.olex.alerts.model.BatteryLog = ua.olex.alerts.model.BatteryLog(),
 )
 
 internal class AppActions(
@@ -41,6 +42,7 @@ internal class AppActions(
     val onCharge: (Int) -> Unit,
     val onAlarmStream: (Boolean) -> Unit,
     val onNeighbours: (Boolean) -> Unit,
+    val onSmartPolling: (Boolean) -> Unit,
     /** Reads the Air Force channel for the map (called while the map is open). */
     val onRefreshThreats: () -> Unit,
     /** The raion of the home oblast the owner is in. */
@@ -80,7 +82,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 "An alert in your raion is the full alert. An alert in another raion of the oblast is a quiet notice.") { actions.onRaion(raions[it]) }
         }
         Overlay.TOKEN -> TokenPage(state.schedule.settings?.hasToken == true, actions, back)
-        Overlay.MODE -> ModePage(state.schedule.settings?.mode ?: PollMode.OFF, { actions.onMode(it) }, back)
+        Overlay.MODE -> ModePage(state, { actions.onMode(it) }, actions.onSmartPolling, back)
         Overlay.CHARGE -> ChargePage(state.schedule.settings?.chargeThreshold ?: 50, { actions.onCharge(it) }, back)
         Overlay.QUEUE -> androidx.compose.runtime.key("queue") {
             val queues = ua.olex.alerts.model.QueueId.all

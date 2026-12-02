@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ua.olex.alerts.data.AlertsRepository
@@ -105,6 +106,19 @@ internal object AlertPolling {
         }
     }
 
+    /**
+     * How long Live waits before the next check: 30 seconds, or 45 while nothing is happening near (no alert at home or in the neighbouring
+     * oblasts, and the outlook model sees a quiet hour). Fewer radio wakeups for most of the day, and any sign of activity brings back 30.
+     */
+    suspend fun pollDelay(context: Context, repository: AlertsRepository, settings: ua.olex.alerts.data.AlertSettings): Long {
+        if (!settings.smartPolling) return 30_000
+        val air = repository.currentAir.first() ?: return 30_000
+        if (air.home(settings.raion) != AirAlertState.NO_ALERT_REPORTED) return 30_000
+        val quiet = (NEIGHBOURS + ua.olex.alerts.model.OutlookModel.RING2).none { air.states[it].isAlert() != false }
+        val low = OutlookStore.get(context)?.forReading(air, settings.raion)?.band == ua.olex.alerts.model.RiskBand.LOW
+        return if (quiet && low) 45_000 else 30_000
+    }
+
     /** Keeps the phone's own record of alerts and how the forecasts turned out; every poll feeds it, so it learns without a server. */
     private suspend fun learn(context: Context, repository: AlertsRepository, reading: ua.olex.alerts.data.AirSnapshot, raion: String, home: AirAlertState) {
         val band = if (home == AirAlertState.ACTIVE) null else OutlookStore.get(context)?.forReading(reading, raion)?.band
@@ -129,6 +143,7 @@ class SaverAlertWorker(context: Context, parameters: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         if (AlertsRepository.Provider.get(applicationContext).preferences.snapshot().mode == PollMode.SAVER) {
             AlertPolling.refresh(applicationContext, refreshSchedule = true)
+            BatteryStore.sample(applicationContext, AlertsRepository.Provider.get(applicationContext), PollMode.SAVER)
         }
         return Result.success()
     }
@@ -162,7 +177,8 @@ class LiveAlertService : Service() {
                         }
                         watchdog.check(repository.alertStatus.value, repository.lastAirSuccess)
                     }
-                    delay((30_000 - (android.os.SystemClock.elapsedRealtime() - began)).coerceAtLeast(1L))
+                    BatteryStore.sample(this@LiveAlertService, repository, settings.mode)
+                    delay((AlertPolling.pollDelay(this@LiveAlertService, repository, settings) - (android.os.SystemClock.elapsedRealtime() - began)).coerceAtLeast(1L))
                 }
                 stopSelf()
             }

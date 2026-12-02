@@ -139,11 +139,6 @@ private class MapColors(cs: androidx.compose.material3.ColorScheme) {
 /** A threat in map units: [points] in the order the post names them, [region] when the last one is only an oblast. */
 private class ThreatMarker(val threat: Threat, val points: List<Offset>, val region: Boolean)
 
-private fun threatColour(type: ThreatType): Color = when (type) {
-    ThreatType.DRONE -> Color(0xFFF9A825); ThreatType.JET_DRONE -> Color(0xFFE65100); ThreatType.MISSILE -> Color(0xFFB71C1C)
-    ThreatType.BOMB -> Color(0xFF7B1FA2); ThreatType.AIRCRAFT -> Color(0xFF1565C0); ThreatType.RECON -> Color(0xFF2E7D32)
-}
-
 /** What the dots mean, only for the kinds on the map now, and where they come from. */
 @Composable
 private fun TargetsNote(threats: List<Threat>) {
@@ -151,7 +146,7 @@ private fun TargetsNote(threats: List<Threat>) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         threats.map { it.type }.distinct().forEach { type ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(threatColour(type)))
+                ThreatGlyph(type, 18.dp, halo = cs.surface)
                 Text(type.label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
         }
@@ -364,19 +359,19 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     val colour = threatColour(m.threat.type).copy(alpha = (1f - 0.55f * age).coerceIn(0.4f, 1f))
                     val pts = m.points.map { it * total + o }
                     val tip = pts.last()
+                    // Where it came from: a faint dashed trail; where it is heading: the silhouette itself turns that way.
+                    var heading = m.threat.heading?.toFloat() ?: 0f
                     if (pts.size >= 2) {
                         val tail = pts.first()
-                        drawLine(colour, tail, tip, strokeWidth = 2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
-                        val d = (tip - tail); val len = d.getDistance()
-                        if (len > 1f) {
-                            val u = d / len; val n = Offset(-u.y, u.x); val s = 8.dp.toPx()
-                            drawPath(Path().apply { moveTo(tip.x + u.x * s, tip.y + u.y * s); lineTo(tip.x - u.x * s * 0.4f + n.x * s * 0.8f, tip.y - u.y * s * 0.4f + n.y * s * 0.8f); lineTo(tip.x - u.x * s * 0.4f - n.x * s * 0.8f, tip.y - u.y * s * 0.4f - n.y * s * 0.8f); close() }, colour)
-                        }
+                        drawLine(colour.copy(alpha = colour.alpha * 0.7f), tail, tip, strokeWidth = 1.8.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
+                        val d = tip - tail
+                        if (d.getDistance() > 1f) heading = Math.toDegrees(Math.atan2(d.x.toDouble(), -d.y.toDouble())).toFloat()
                     }
-                    if (m.region) drawCircle(colour.copy(alpha = colour.alpha * 0.2f), 20.dp.toPx(), tip)
-                    drawCircle(Color.White.copy(alpha = colour.alpha), 6.8.dp.toPx(), tip); drawCircle(colour, 5.dp.toPx(), tip)
-                    if (selected == "t:" + m.threat.id) drawCircle(colours.ink, 11.dp.toPx(), tip, style = Stroke(width = 1.6.dp.toPx()))
+                    if (m.region) drawCircle(colour.copy(alpha = colour.alpha * 0.16f), 22.dp.toPx(), tip)
+                    val selectedNow = selected == "t:" + m.threat.id
+                    if (selectedNow) drawCircle(colours.ink.copy(alpha = 0.9f), 17.dp.toPx(), tip, style = Stroke(width = 1.6.dp.toPx()))
+                    drawThreat(m.threat.type, tip, 11.dp.toPx(), heading, colour, colours.halo.copy(alpha = colour.alpha))
                 }
                 // The owner's place: a ring and a dot at the centre of the raion.
                 g.centres[homeKey]?.let { c ->
@@ -404,7 +399,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             if (selected.isNotEmpty()) Surface(color = cs.surface.copy(alpha = 0.93f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp,
                 modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).fillMaxWidth(0.72f)) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (threat != null) threatColour(threat.type) else if (chosenState == AirAlertState.ACTIVE) colours.alert else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
+                    if (threat != null) ThreatGlyph(threat.type, 26.dp, threat.heading?.toFloat() ?: 0f, cs.surface)
+                    else Box(Modifier.size(10.dp).clip(CircleShape).background(if (chosenState == AirAlertState.ACTIVE) colours.alert else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
                     Column {
                         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                         Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2)

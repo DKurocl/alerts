@@ -20,3 +20,9 @@ What this does not show:
 - Doze. It was disabled for the run. On the phone Saver jobs will be batched into maintenance windows.
 
 The raw `dumpsys batterystats`, poll logs and service dumps are in the run's `alerts-battery` artifact.
+
+## Measured on the phone
+
+The emulator run above counts requests and wake locks, not milliamps. The app measures its own cost where it matters: while a monitoring mode runs it notes the battery charge counter, percent, mode, whether the phone is plugged in and whether the screen is on, every five minutes at most, and keeps two weeks of them (`BatteryLog`). Only stretches where the phone was unplugged with the screen off at both ends, with no change of mode, are counted, so a night on Live and a night on Saver can be compared on the same phone. The result is shown on Settings, Monitoring, once there are two hours of such time.
+
+Live also checks every 45 seconds instead of 30 while nothing is happening near (no alert at home or in the eleven oblasts around, and the outlook model sees a quiet hour); any sign of activity brings back 30 seconds. The cost of a check is the radio, not the processor.

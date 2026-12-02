@@ -28,7 +28,22 @@ object ThreatParser {
                 points += ThreatPoint(word, null, null, regions.first(), from)
             } else gazetteer.find(word)?.let { points += ThreatPoint(it.name, it.lon, it.lat, null, from) }
         }
-        if (points.isEmpty()) null else Threat(post.id, post.at, type, points.distinctBy { it.name }, post.text.lineSequence().first().trim())
+        if (points.isEmpty()) null else Threat(post.id, post.at, type, points.distinctBy { it.name }, post.text.lineSequence().first().trim(), headingOf(lower))
+    }
+
+    /** "західним курсом", "курс на південь", "з півночі" (coming from the north, so heading south). Null when no direction is given. */
+    private val directions = listOf(
+        "північно-східн" to 45.0, "північно-західн" to 315.0, "південно-східн" to 135.0, "південно-західн" to 225.0,
+        "північн" to 0.0, "східн" to 90.0, "південн" to 180.0, "західн" to 270.0,
+    )
+    private val nouns = listOf("північний схід" to 45.0, "північний захід" to 315.0, "південний схід" to 135.0, "південний захід" to 225.0, "північ" to 0.0, "схід" to 90.0, "південь" to 180.0, "захід" to 270.0)
+
+    internal fun headingOf(lower: String): Double? {
+        directions.firstOrNull { (stem, _) -> Regex("${stem}\\w*\\s+курс").containsMatchIn(lower) }?.let { return it.second }
+        nouns.firstOrNull { (noun, _) -> Regex("курс\\s+на\\s+$noun").containsMatchIn(lower) }?.let { return it.second }
+        val from = mapOf("півночі" to 180.0, "сходу" to 270.0, "півдня" to 0.0, "заходу" to 90.0)
+        Regex("(?:з|зі|із)\\s+(півночі|сходу|півдня|заходу)").find(lower)?.let { return from.getValue(it.groupValues[1]) }
+        return null
     }
 
     private fun typeOf(text: String, lower: String): ThreatType? = when {

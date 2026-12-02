@@ -1,6 +1,7 @@
 package ua.olex.alerts
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -68,8 +70,8 @@ class GalleryTest {
         .map { (ranges, q) -> QueueSchedule(date, q, ManualSchedule.parseRanges(date, ranges, OutageKind.PLANNED), now, false) }
     private fun point(name: String, lon: Double?, lat: Double?, uid: String? = null, from: Boolean = false) = ua.olex.alerts.model.ThreatPoint(name, lon, lat, uid, from)
     private val threats = listOf(
-        ua.olex.alerts.model.Threat("t1", now.minusSeconds(240), ua.olex.alerts.model.ThreatType.JET_DRONE, listOf(point("Чернігівщини", null, null, "25", true), point("Бровари", 31.2, 50.5)), "🏍 Реактивний БпЛА з Чернігівщини на Київщину у напрямку Броварів"),
-        ua.olex.alerts.model.Threat("t2", now.minusSeconds(600), ua.olex.alerts.model.ThreatType.DRONE, listOf(point("Суми", 34.8, 50.9)), "🛵 БпЛА на Суми з півночі."),
+        ua.olex.alerts.model.Threat("t1", now.minusSeconds(240), ua.olex.alerts.model.ThreatType.JET_DRONE, listOf(point("Чернігівщини", null, null, "25", true), point("Бровари", 31.2, 50.5)), "🏍 Реактивний БпЛА з Чернігівщини на Київщину у напрямку Броварів", 190.0),
+        ua.olex.alerts.model.Threat("t2", now.minusSeconds(600), ua.olex.alerts.model.ThreatType.DRONE, listOf(point("Суми", 34.8, 50.9)), "🛵 БпЛА на Суми з півночі.", 180.0),
         ua.olex.alerts.model.Threat("t3", now.minusSeconds(1500), ua.olex.alerts.model.ThreatType.MISSILE, listOf(point("Харківщини", null, null, "22", true), point("Полтава", 34.55, 49.59)), "🚀 Ракета з Харківщини у напрямку Полтави"),
         ua.olex.alerts.model.Threat("t4", now.minusSeconds(1900), ua.olex.alerts.model.ThreatType.DRONE, listOf(point("Черкащини", null, null, "24")), "🛵 БпЛА на Черкащині"),
     )
@@ -83,7 +85,7 @@ class GalleryTest {
         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, date, "3") { oblastNames[it] ?: it })
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
     private fun appActionsFor(schedule: ScheduleActions) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
-        onAlarmStream = {}, onNeighbours = {}, onRaion = {}, onRefreshThreats = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
+        onAlarmStream = {}, onNeighbours = {}, onSmartPolling = {}, onRaion = {}, onRefreshThreats = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
         onResetTimetable = {}, onTestAlert = {}, onBattery = {}, onOpenUrl = {})
     private val appActions = appActionsFor(actions)
 
@@ -107,7 +109,7 @@ class GalleryTest {
         period("2026-11-30T08:10:00Z", null), period("2026-11-29T19:00:00Z", "2026-11-29T21:40:00Z"),
         period("2026-11-27T02:20:00Z", "2026-11-27T04:05:00Z"), period("2026-11-20T10:00:00Z", "2026-11-20T10:50:00Z"),
     ), now.minusSeconds(600))
-    private val past = listOf(QueueSchedule(date.minusDays(1), queue, ManualSchedule.parseRanges(date.minusDays(1), "06:00-09:00; 18:00-21:00", OutageKind.PLANNED), now, false))
+    private val past = (1..13).map { d -> QueueSchedule(date.minusDays(d.toLong()), queue, ManualSchedule.parseRanges(date.minusDays(d.toLong()), listOf("06:00-09:00; 18:00-21:00", "08:00-12:00; 16:00-18:00", "10:00-14:00", "02:00-06:00; 14:00-18:00; 22:00-24:00")[d % 4], OutageKind.PLANNED), now, false) }
     private val outlookModel = ua.olex.alerts.data.parseOutlook(File("src/main/assets/predictor.json").readText())
     private val seen = ua.olex.alerts.model.ObservedLog(listOf(1L to 2L, 3L to 4L, 5L to 6L, 7L to 8L), 0,
         mapOf(ua.olex.alerts.model.RiskBand.LOW to ua.olex.alerts.model.BandCount(212, 3), ua.olex.alerts.model.RiskBand.RAISED to ua.olex.alerts.model.BandCount(41, 5)))
@@ -198,6 +200,23 @@ class GalleryTest {
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
         output.resolve("map-zoomed-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    @Test
+    fun rendersEveryThreatSilhouette() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        compose.setContent {
+            FamilyTheme {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp)) {
+                    listOf(0f, 135f).forEach { heading ->
+                        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                            ua.olex.alerts.model.ThreatType.entries.forEach { ThreatGlyph(it, 52.dp, heading, androidx.compose.ui.graphics.Color.White) }
+                        }
+                    }
+                }
+            }
+        }
+        output.resolve("threat-icons.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test

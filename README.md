@@ -1,59 +1,69 @@
 # Alerts
 
-A small, private Android app for one person in Khmelnytskyi: air raid alerts for Khmelnytska oblast, the power outage schedule from Khmelnytskoblenergo, and the owner's university timetable, on one screen.
+A private Android app for one person in Khmelnytskyi: air raid alerts down to the raion, the power outage schedule, what Ukrenergo says about the grid, and the university timetable, on one screen.
 
 It runs on the owner's Pixel and has no accounts, no analytics, no ads and no server of its own. Everything is fetched by the phone itself and kept on the phone.
 
 <p>
-  <img src="docs/screenshots/now-alert-light.png" width="200" alt="Now: air alert in Khmelnytska oblast">
-  <img src="docs/screenshots/now-calm-dark.png" width="200" alt="Now: no alert, next class and power status, dark theme">
-  <img src="docs/screenshots/map-light.png" width="200" alt="Map of Ukraine coloured by alert state">
+  <img src="docs/screenshots/now.png" width="190" alt="Now: next hour, grid, class, power">
+  <img src="docs/screenshots/map.png" width="190" alt="Map of all 126 raions with alerts and targets">
+  <img src="docs/screenshots/map-zoomed-dark.png" width="190" alt="Zoomed to the oblast, dark theme">
+  <img src="docs/screenshots/history.png" width="190" alt="When alerts happen and power by day">
 </p>
 <p>
-  <img src="docs/screenshots/schedule-no-queue-light.png" width="200" alt="Outage schedule for all twelve subqueues">
-  <img src="docs/screenshots/classes-light.png" width="200" alt="Classes: the next class with room and time">
-  <img src="docs/screenshots/history-light.png" width="200" alt="Alert history for the last 30 days">
+  <img src="docs/screenshots/power.png" width="190" alt="Power with the day in numbers">
+  <img src="docs/screenshots/classes.png" width="190" alt="Classes">
+  <img src="docs/screenshots/outlook.png" width="190" alt="How the outlook works and how well">
+  <img src="docs/screenshots/threats.png" width="190" alt="One silhouette for each kind of target">
 </p>
 
 ## What it does
 
-- **Now.** The alert state of Khmelnytska oblast in large words and colour (never colour alone), how long it has lasted, when it was last checked, the next class and whether the power is on according to the schedule.
-- **Notifications.** An alert start and the all clear, optionally on the alarm stream so they sound in silent mode. A notice when the data is out of date, instead of a calm screen that might be wrong. An Android 16 Live Update while an alert is on.
-- **Map.** Every oblast coloured by its state, drawn from a bundled boundary file. No map tiles, no map SDK.
-- **Power.** Today and tomorrow for all twelve subqueues at a glance, the owner's subqueue highlighted. Reminders 30 and 10 minutes before an outage, a charge reminder when the battery is low, and a notice when a schedule is published or changed.
-- **Classes.** The group timetable with numerator and denominator weeks, the class now or next with its room, and a reminder 10 minutes before.
-- **History.** Alerts in the oblast over the last 30 days: count, total time, longest, and the busiest hours.
-- **Widget and Quick Settings tile** with the same state.
+- **Alerts to the raion.** All 126 raions on a map you can zoom, coloured by the live state. An alert in your raion is the full alert; one in another raion of the oblast is a quiet notice. An unknown or unreachable source is shown as a problem, never as calm.
+- **Targets.** Drones, jet drones, missiles, guided bombs, aircraft and recon drones as their own silhouettes, turned to where they are heading, with a trail from where they came. Read from the Air Force's public channel and drawn only when a place or oblast in the post can be found. Approximate, labelled so, and never used for a notification.
+- **Outlook.** Whether the next hour looks quieter or busier than usual, and how long an alert in progress usually lasts. A small model trained on the official history and checked on days it never saw; its numbers, and its weak points, are in [docs/MODEL.md](docs/MODEL.md). It learns on the phone from what the phone observes.
+- **Grid.** What Ukrenergo reports: schedules announced for tomorrow with how many queues, emergency outages or cuts naming the oblast, and a note after attacks, since schedules change in the hours that follow.
+- **Power.** All twelve subqueues for today and tomorrow, yours marked; the day in numbers (hours without power, the longest time with it, the busiest hour); reminders 30 and 10 minutes before an outage, a charge reminder, and a notice when a schedule is published or changes.
+- **Classes.** The group timetable for today and for the whole week, numerator and denominator weeks, rotating Fridays, a reminder 10 minutes before, and an import for the next semester.
+- **Share as a picture.** The map, the schedule or the timetable drawn to a picture, copied to the clipboard and opened in the share sheet in one tap.
+- **History.** When alerts happen by weekday and hour, hours without power per day, and the 30 days of alerts with an alerts.in.ua token.
+- **Notifications and surfaces.** Alert start and all clear, optionally on the alarm stream; an Android 16 Live Update while an alert is on; a notice when data is out of date; a widget and a Quick Settings tile.
 
-## How it uses the alerts.in.ua API
+## Compared with other apps
 
-Alerts is a single-user client. It reads only what one phone needs and is careful with the shared API:
+Checked against the public listings and builds of the air alert and outage apps most used in Ukraine on 2026-11-30, in general terms:
 
-| Request | When | Why |
+| | Typical air alert app | Typical outage app | Alerts |
+|---|---|---|---|
+| Alerts down to the raion, no account | usually behind an account or a key | | yes, from a public feed, with a key as backup |
+| Targets with a type and a heading | some, with people moderating | | yes, read automatically and labelled as approximate |
+| Says how long an alert usually lasts | rarely | | yes, with the hit rate it had on unseen days |
+| Outage schedule with the day in numbers | | schedule only | schedule, longest time with power, busiest hour, week by week |
+| What Ukrenergo says, before the schedule moves | | rarely | yes, and a notice when tomorrow's schedules are announced |
+| Share as a picture | | some | map, schedule and timetable |
+| Battery cost shown | no | no | measured on the phone itself, Live against Saver |
+| Alerts, outages and classes in one place | | | yes |
+| Ads, accounts, analytics | common | common | none |
+
+What others have that Alerts does not: push from a server (so the check is not every 30 seconds), family circles, crowdsourced reports, a shelter map, an iPhone version. Alerts has no server by design.
+
+## Sources
+
+| What | From | Notes |
 |---|---|---|
-| `GET /v1/iot/active_air_raid_alerts_by_oblast.json` | Every 30 s in Live mode, every 15 min in Saver mode, or only while the app is open | The cheapest endpoint: one 27 character string for the whole country. |
-| `GET /v1/regions/3/alerts/month_ago.json` | At most once an hour, only while the app is open | The 30 day history for Khmelnytska oblast. |
+| Alerts by raion | [vadimklimenko.com/map](https://vadimklimenko.com/map) | about 2 KB compressed, answers `If-Modified-Since`; the feed other alert apps build on |
+| Alerts backup, 30 day history | alerts.in.ua API with the owner's token | the cheap country endpoint and a monthly history, never closer than 30 seconds apart; on HTTP 429 it waits for `Retry-After` |
+| Grid | Ukrenergo's public channel preview | read at most every 20 minutes |
+| Targets | the Air Force's public channel preview | read every 45 seconds, only while the map is open |
+| Outage schedule | [Khmelnytskoblenergo](https://hoe.com.ua/page/pogodinni-vidkljuchennja) | parsed from HTML, including late updates added above the schedule |
+| Boundaries and places | OCHA COD-AB Ukraine, CC BY-IGO | simplified to about half a kilometre |
+| History for the outlook | [Vadimkin's dataset](https://github.com/Vadimkin/ukrainian-air-raid-sirens-dataset) | used at build time only |
 
-- The token is sent only in the `Authorization: Bearer` header, never in a URL, and is stored encrypted with the Android Keystore.
-- `If-Modified-Since` with the last `Last-Modified` value, so an unchanged state costs no body.
-- Air checks are never closer than 30 seconds apart, however often the user taps refresh. On HTTP 429 the app waits for `Retry-After` (30 s to 1 h) before trying again.
-- An unreachable API, a 401 or an unknown code is shown as a problem, never as "no alert".
-
-Without a token the app falls back to the public feed at ubilling.net.ua, which has no partial alerts and no history.
-
-## Other sources
-
-- **Outage schedule:** the public schedule page and the daily forecast posts of [Khmelnytskoblenergo](https://hoe.com.ua/page/pogodinni-vidkljuchennja), parsed from HTML, including the late updates added above the schedule. A manual schedule can be entered or pasted when the site is down.
-- Every source has recorded sample responses in [`testdata/`](testdata) and parser tests against them, so a changed format fails the build instead of showing wrong data. Details in [docs/SOURCES.md](docs/SOURCES.md).
+Every source has recorded sample responses in [`testdata/`](testdata) and parser tests against them, so a changed format fails the build instead of showing wrong data. Details in [docs/SOURCES.md](docs/SOURCES.md). The channel previews are public web pages; nothing is sent about the reader.
 
 ## Battery
 
-Measured on the CI emulator over 30 minutes with the screen off ([docs/BATTERY.md](docs/BATTERY.md)):
-
-| Mode | Air checks | App CPU | Wake locks |
-|---|---:|---:|---|
-| Live | 60 | 3.7 s | 6.2 s over 59 short holds |
-| Saver | 2 | 2.0 s | 7.0 s over 2 jobs |
+Live checks every 30 seconds, or every 45 while it is calm and nothing is happening near (the outlook model decides). The cost is the radio, not the processor, so the interval decides it. The app measures its own cost on the phone: it notes the battery every few minutes while a mode runs and counts only unplugged time with the screen off, so Live and Saver can be compared after a few nights. The emulator run in [docs/BATTERY.md](docs/BATTERY.md) counts requests and wake locks, not milliamps.
 
 ## Build
 
@@ -63,6 +73,4 @@ Kotlin, Jetpack Compose with Material 3 Expressive, Room, DataStore, WorkManager
 ./gradlew :core:model:test :core:sources:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-GitHub Actions builds every push, runs the tests and lint, renders every screen in light, dark and large font, and signs the release APK. Releases are published as `alerts-v<N>` and installed with Obtainium.
-
-The product spec is in [SPEC.md](SPEC.md).
+GitHub Actions builds every push, runs the tests and lint, renders every screen in light, dark and large font, and signs the release APK. Releases are published as `alerts-v<N>` and installed with Obtainium. The map, the places and the model are generated by [`scripts/`](scripts); the product spec is in [SPEC.md](SPEC.md).

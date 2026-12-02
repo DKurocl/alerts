@@ -40,6 +40,8 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
     val now = state.schedule.now
     val queue = state.schedule.settings?.queue
     PageScaffold("History", onBack = null, modifier = modifier, bottomBar = bottomBar, actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) }) {
+        state.outlook?.let { AlertRhythm(it) }
+        PowerWeeks(state)
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (state.schedule.settings?.hasToken == false) {

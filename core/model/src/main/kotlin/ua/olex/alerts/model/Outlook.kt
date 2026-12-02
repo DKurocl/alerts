@@ -30,6 +30,8 @@ class Remaining(val median: Int, val p25: Int, val p80: Int, val samples: Int)
 class OutlookModel(
     val trainedThrough: LocalDate, val band: Double, val holdoutDays: Int, val heads: Map<String, OutlookHead>,
     val remaining: Map<Int, Remaining>, val alertsLastYear: Int, val medianLength: Int,
+    /** Share of the time an alert was on in the oblast, by weekday (Monday first) and hour of the day, over the last 12 months of the data. */
+    val onShare: List<List<Double>> = emptyList(),
 ) {
     fun outlook(head: String, input: OutlookInput): Outlook? {
         val h = heads[head] ?: return null

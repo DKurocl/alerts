@@ -42,6 +42,8 @@ data class AlertSettings(
     val timetableJson: String? = null,
     /** The raion of Khmelnytska oblast the owner is in; an alert in it is the full alert, one in another raion is a quiet notice. */
     val raion: String = DEFAULT_RAION,
+    /** Live checks every 45 seconds while nothing is happening near, 30 otherwise; off means 30 seconds always. */
+    val smartPolling: Boolean = true,
 )
 
 private val Context.alertPreferences by preferencesDataStore("alerts_settings")
@@ -63,6 +65,7 @@ class AlertPreferences internal constructor(context: Context) {
     suspend fun setWeekShift(shift: Boolean) { store.edit { it[WEEK_SHIFT] = shift } }
     suspend fun setFridayOffset(offset: Int) { store.edit { it[FRIDAY_OFFSET] = Math.floorMod(offset, 4) } }
     suspend fun setClassReminders(enabled: Boolean) { store.edit { it[CLASS_REMINDERS] = enabled } }
+    suspend fun setSmartPolling(enabled: Boolean) { store.edit { it[SMART] = enabled } }
     suspend fun setRaion(name: String) { store.edit { it[RAION] = name } }
     suspend fun setTimetable(json: String?) { store.edit { if (json == null) it.remove(TIMETABLE) else it[TIMETABLE] = json } }
 
@@ -88,7 +91,7 @@ class AlertPreferences internal constructor(context: Context) {
         return AlertSettings(
             mode, values[QUEUE]?.let(QueueId::parse), hasToken, values[CHARGE] ?: 50,
             values[ALARM_STREAM] ?: false, values[NEIGHBOURS] ?: false,
-            values[WEEK_SHIFT] ?: false, values[FRIDAY_OFFSET] ?: 0, values[CLASS_REMINDERS] ?: true, values[TIMETABLE], values[RAION] ?: DEFAULT_RAION,
+            values[WEEK_SHIFT] ?: false, values[FRIDAY_OFFSET] ?: 0, values[CLASS_REMINDERS] ?: true, values[TIMETABLE], values[RAION] ?: DEFAULT_RAION, values[SMART] ?: true,
         )
     }
 
@@ -104,6 +107,7 @@ class AlertPreferences internal constructor(context: Context) {
         val CLASS_REMINDERS = booleanPreferencesKey("class_reminders")
         val TIMETABLE = stringPreferencesKey("timetable_json")
         val RAION = stringPreferencesKey("raion")
+        val SMART = booleanPreferencesKey("smart_polling")
     }
 }
 

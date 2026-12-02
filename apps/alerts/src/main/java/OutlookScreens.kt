@@ -15,29 +15,26 @@ import kotlin.math.roundToInt
 /** "1 in 100", from a rate: the way a person holds a small chance. */
 internal fun oneIn(rate: Double): String = "1 in ${(1 / rate.coerceAtLeast(0.002)).roundToInt()}"
 
-/** The outlook on Now: the next hour while calm, how long it usually lasts while an alert runs in the owner's raion. */
-@Composable
-internal fun OutlookGroup(state: AppState, onOpen: () -> Unit) {
-    val model = state.outlook ?: return
-    val air = state.air ?: return
-    val settings = state.schedule.settings ?: return
-    if (!air.isFresh(state.schedule.now, settings.mode) || state.airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE) return
-    val home = state.home
-    if (home == AirAlertState.ACTIVE) {
-        val since = state.raionSince() ?: return
+/** The outlook for Now as one row: the next hour while calm, how long it usually lasts while an alert runs in the owner's raion. Null when there is nothing honest to say. */
+internal fun outlookRow(state: AppState, onOpen: () -> Unit): (@Composable (ua.olex.family.RowPlace) -> Unit)? {
+    val model = state.outlook ?: return null
+    val air = state.air ?: return null
+    val settings = state.schedule.settings ?: return null
+    if (!air.isFresh(state.schedule.now, settings.mode) || state.airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE) return null
+    if (state.home == AirAlertState.ACTIVE) {
+        val since = state.raionSince() ?: return null
         val minutes = Duration.between(since, state.schedule.now).toMinutes().toInt().coerceAtLeast(0)
-        val rest = model.remaining(minutes) ?: return
-        FamilyGroup(null, listOf { p -> FamilyRow(p, "Usually about ${rest.median} more minutes",
-            "Typically ${rest.p25} to ${rest.p80} minutes more, from ${rest.samples} alerts in the last year", leading = { EntryIcon(Glyph.TIMER) }, onClick = onOpen) })
-        return
+        val rest = model.remaining(minutes) ?: return null
+        return { p -> FamilyRow(p, "Usually about ${rest.median} more minutes",
+            "Typically ${rest.p25} to ${rest.p80} minutes more, from ${rest.samples} alerts in the last year", leading = { EntryIcon(Glyph.TIMER) }, onClick = onOpen) }
     }
-    val outlook = model.forReading(air, settings.raion) ?: return
-    val head = model.heads[settings.raion] ?: model.heads["oblast"] ?: return
+    val outlook = model.forReading(air, settings.raion) ?: return null
+    val head = model.heads[settings.raion] ?: model.heads["oblast"] ?: return null
     val counts = state.observed.counts[outlook.band] ?: BandCount()
     val rate = counts.rate(if (outlook.band == RiskBand.RAISED) head.raisedRate else head.lowRate)
     val because = if (outlook.band == RiskBand.LOW || outlook.reasons.isEmpty()) "" else ", mostly because of " + outlook.reasons.first()
     val title = if (outlook.band == RiskBand.RAISED) "Next hour: raised risk" else "Next hour: low risk"
-    FamilyGroup(null, listOf { p -> FamilyRow(p, title, "About ${oneIn(rate)} such hours was followed by an alert$because", leading = { EntryIcon(if (outlook.band == RiskBand.RAISED) Glyph.WARNING else Glyph.CHECK_CIRCLE) }, onClick = onOpen) })
+    return { p -> FamilyRow(p, title, "About ${oneIn(rate)} such hours was followed by an alert$because", leading = { EntryIcon(if (outlook.band == RiskBand.RAISED) Glyph.WARNING else Glyph.CHECK_CIRCLE) }, onClick = onOpen) }
 }
 
 /** How the outlook works and how well, with the numbers it was checked against. */
