@@ -59,6 +59,13 @@ class MainActivity : ComponentActivity() {
     private var air by mutableStateOf<ua.olex.alerts.data.AirSnapshot?>(null)
     private var airStatus by mutableStateOf(SourceStatus.CHECKING)
     private var history by mutableStateOf<ua.olex.alerts.data.AlertHistory?>(null)
+    private var tokenHistory: ua.olex.alerts.data.AlertHistory? = null
+    private var ownHistory = ua.olex.alerts.model.OwnHistory()
+
+    /** The 30 days from alerts.in.ua when there is a token, else what this phone has recorded itself. */
+    private fun pickHistory() {
+        history = tokenHistory ?: ownHistory.takeIf { it.spans.isNotEmpty() }?.let { ua.olex.alerts.data.AlertHistory(it.periods(HOME_OBLAST, HOME_OBLAST), java.time.Instant.now()) }
+    }
     private var pastSchedules by mutableStateOf(emptyList<QueueSchedule>())
     private var observed by mutableStateOf(ua.olex.alerts.model.ObservedLog())
     private var gridEvents by mutableStateOf(emptyList<ua.olex.alerts.model.GridEvent>())
@@ -129,7 +136,8 @@ class MainActivity : ComponentActivity() {
                 launch { repository.threats.collect { threats = it } }
                 launch { repository.noteFlow(BatteryStore.KEY).collect { battery = BatteryStore.decode(it) } }
                 launch { repository.noteFlow(ObservedStore.KEY).collect { observed = ObservedStore.decode(it) } }
-                launch { repository.history(AlertPolling.KH_MELNYTSKA_UID).collect { history = it } }
+                launch { repository.history(AlertPolling.KH_MELNYTSKA_UID).collect { tokenHistory = it; pickHistory() } }
+                launch { repository.noteFlow(AlertPolling.OWN_HISTORY).collect { ownHistory = ua.olex.alerts.model.OwnHistory.decode(it); pickHistory() } }
                 launch { repository.scheduleHistory(LocalDate.now(outageZone)).collect { pastSchedules = it } }
                 launch {
                     var observedDay: LocalDate? = null

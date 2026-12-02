@@ -177,7 +177,6 @@ private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSche
     val title = if (row.manual) "Manual schedule" else "Published schedule"
     val summary = when {
         row.manual -> "Saved $updated"
-        state.refreshing -> "Refreshing, checked $updated"
         state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
         else -> null
     }

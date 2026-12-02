@@ -127,6 +127,11 @@ internal object AlertPolling {
         val band = if (home == AirAlertState.ACTIVE) null else OutlookStore.get(context)?.forReading(reading, raion)?.band
         // A read, a change and a write: polls from the service, the worker and the screen must not interleave, or one overwrites the other.
         learnLock.withLock {
+            if (home != AirAlertState.UNKNOWN) {
+                val before = ua.olex.alerts.model.OwnHistory.decode(repository.note(OWN_HISTORY))
+                val after = before.update(reading.checkedAt.toEpochMilli(), home == AirAlertState.ACTIVE, reading.activeRaions?.get("$HOME_OBLAST/$raion")?.toEpochMilli())
+                if (after != before) repository.putNote(OWN_HISTORY, after.encode())
+            }
             val log = ObservedStore.decode(repository.note(ObservedStore.KEY))
             val next = log.update(reading.checkedAt.toEpochMilli(), home == AirAlertState.ACTIVE, reading.activeRaions?.get("$HOME_OBLAST/$raion")?.toEpochMilli(), band)
             if (next != log) repository.putNote(ObservedStore.KEY, ObservedStore.encode(next))
@@ -134,6 +139,9 @@ internal object AlertPolling {
     }
 
     private val learnLock = kotlinx.coroutines.sync.Mutex()
+
+    /** The alerts this phone has seen at home, for the statistics that need no token. */
+    const val OWN_HISTORY = "history_own"
 
     const val KH_MELNYTSKA_UID = "3"
     /** Rivne, Ternopil, Chernivtsi, Vinnytsia, Zhytomyr: the oblasts that border Khmelnytska. */

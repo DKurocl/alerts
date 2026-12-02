@@ -44,13 +44,13 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
         PowerWeeks(state)
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
-        if (state.schedule.settings?.hasToken == false) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Alert history needs the alerts.in.ua token", "The free token from alerts.in.ua adds the last 30 days. Tap to add it.", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = onSettings) })
+        if (history == null && state.schedule.settings?.hasToken != true) {
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "No alerts recorded yet", "Alerts at home are saved on this phone from now on, and the statistics appear here.", leading = { EntryIcon(Glyph.HISTORY) }) })
         } else if (history == null) {
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "alerts.in.ua allows two history requests a minute, so this can take a moment.", leading = { EntryIcon(Glyph.HISTORY) }) })
         } else {
             val stats = AlertStats.of(periods, now)
-            StatsCard(stats, history.fetchedAt.checkedAt(now), alertsByHour(periods, now))
+            StatsCard(stats, if (periods.firstOrNull()?.id?.startsWith("own-") == true) "Recorded by this phone since " + (periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))) else "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now), alertsByHour(periods, now))
             if (periods.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts in 30 days", "Nothing reported for Khmelnytska oblast.")
             else FamilyGroup("Alerts", periods.sortedByDescending { it.startedAt }.take(60).map { p -> { place ->
                 val length = Duration.between(p.startedAt, p.finishedAt ?: now)
@@ -67,7 +67,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
 
 @Composable
 private fun StatsCard(stats: AlertStats, checked: String, hours: IntArray) {
-    ua.olex.family.GroupTitle("Alerts, last 30 days")
+    ua.olex.family.GroupTitle("Alerts at home")
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -76,7 +76,7 @@ private fun StatsCard(stats: AlertStats, checked: String, hours: IntArray) {
                 Stat(if (stats.count == 0) "0" else stats.longest.words(), "longest")
             }
             if (stats.count > 0) HoursChart(hours)
-            Text("alerts.in.ua, checked $checked", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(checked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -78,7 +78,18 @@ import java.time.Duration
 import java.time.Instant
 
 /** Every outline as a smoothed Compose path in map units, plus where its name goes (the centre of its largest ring) and how big it is. */
-private class MapGeometry(val map: UkraineMap) {
+/** A city or town to name on the map: [tier] 1 is an oblast capital, 2 a raion capital, 3 the place a hromada is named after. [x], [y] are in map units. */
+private class Town(val tier: Int, val x: Float, val y: Float, val name: String)
+
+private fun parseTowns(text: String, map: UkraineMap): List<Town> = text.lineSequence().mapNotNull { line ->
+    val f = line.split('|')
+    if (f.size < 4) return@mapNotNull null
+    val at = map.project(f[1].toDouble(), f[2].toDouble())
+    Town(f[0].toInt(), at.first, at.second, f[3])
+}.toList()
+
+private class MapGeometry(val map: UkraineMap, townsText: String = "") {
+    val towns: List<Town> = parseTowns(townsText, map)
     /** Rounded through the midpoints of the segments, so the simplified outlines read as a coastline and not as a polygon. */
     private fun MapOutline.path() = Path().apply {
         val n = xs.size
@@ -156,7 +167,7 @@ private fun AirSnapshot.stateOf(key: String): AirAlertState {
 internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val geometry by produceState<MapGeometry?>(null) {
-        value = withContext(Dispatchers.Default) { MapGeometry(UkraineMap.parse(context.assets.open("map.txt").bufferedReader().use { it.readText() })) }
+        value = withContext(Dispatchers.Default) { MapGeometry(UkraineMap.parse(context.assets.open("map.txt").bufferedReader().use { it.readText() }), context.assets.open("towns.txt").bufferedReader().use { it.readText() }) }
     }
     val air = state.air
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
@@ -189,6 +200,11 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     val density = LocalDensity.current.density
     val measurer = rememberTextMeasurer()
     val map = g.map
+    // The owner's neighbourhood is named first, so a far city never takes the place of the nearest one.
+    val townOrder = remember(g, homeKey) {
+        val home = g.centres[homeKey]
+        g.towns.sortedWith(compareBy({ it.tier }, { t -> home?.let { (it.x - t.x) * (it.x - t.x) + (it.y - t.y) * (it.y - t.y) } ?: 0f }))
+    }
     var box by remember { mutableStateOf(IntSize.Zero) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -305,37 +321,29 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         drawPath(it, colours.ink, style = Stroke(width = 1.5.dp.toPx() / total, join = StrokeJoin.Round))
                     }
                 }
-                // Names: biggest areas first, alerts before calm, and none that would sit on another; each with a halo so it reads on any fill.
-                // Names only appear once the map is zoomed far enough for raions to be big; at the default zoom there is no text on it.
-                val showRaions = scale >= 3.2f
-                val candidates = (if (!showRaions) emptyList() else map.raions).distinctBy { it.key }.mapNotNull { r ->
-                    val b = g.bounds(r.key) ?: return@mapNotNull null
-                    val c = g.centres[r.key] ?: return@mapNotNull null
-                    val p = Offset(c.x * total + o.x, c.y * total + o.y)
-                    if (p.x < 6 || p.y < 6 || p.x > size.width - 6 || p.y > size.height - 6) return@mapNotNull null
-                    if (b.width * total < (if (showRaions) 52 else 56) * density) return@mapNotNull null
-                    Triple(r, p, b.width * b.height * (if (air.stateOf(r.key) == AirAlertState.ACTIVE) 4f else 1f))
-                }.sortedByDescending { it.third }
-                // The floating controls and the info card are reserved, so no name is drawn under them.
+                // Cities and towns, not raions: the capitals of oblasts at the default zoom, raion capitals once zoomed, then every town a hromada is named after.
+                // A name never sits on another or under the controls, and each has a halo so it reads on any fill.
+                val tierShown = if (scale >= 3.4f) 3 else if (scale >= 1.7f) 2 else 1
                 val taken = arrayListOf(
                     Rect(size.width - 146 * density, 0f, size.width, 62 * density),
-                    Rect(0f, size.height - 78 * density, size.width * 0.74f, size.height),
                 )
-                for ((r, p, _) in candidates) {
-                    if (r.key == homeKey) continue // the marker is the label
-                    val text = if (showRaions) ua.olex.alerts.model.Translit.latin(r.raion.orEmpty().removeSuffix(" район")) else oblastNames[r.uid] ?: continue
-                    val onAlert = air.stateOf(r.key) == AirAlertState.ACTIVE
-                    val ink = if (onAlert) Color.White else colours.ink
-                    val halo = if (onAlert) colours.alertEdge else colours.halo
-                    val size12 = if (onAlert || r.key == selected) 12.sp else 11.sp
-                    val weight = if (onAlert || r.key == selected) FontWeight.SemiBold else FontWeight.Medium
-                    val fill = measurer.measure(text, TextStyle(color = ink, fontSize = size12, fontWeight = weight), maxLines = 1)
-                    val rect = Rect(p.x - fill.size.width / 2f - 3, p.y - fill.size.height / 2f - 2, p.x + fill.size.width / 2f + 3, p.y + fill.size.height / 2f + 2)
-                    if (rect.left < 4 || rect.right > size.width - 4 || rect.top < 4 || rect.bottom > size.height - 4) continue
-                    if (taken.any { it.overlaps(rect) }) continue
+                if (selected.isNotEmpty()) taken += Rect(0f, size.height - 78 * density, size.width * 0.74f, size.height)
+                for (town in townOrder) {
+                    if (town.tier > tierShown) break
+                    val p = Offset(town.x * total + o.x, town.y * total + o.y)
+                    if (p.x < 8 || p.y < 8 || p.x > size.width - 8 || p.y > size.height - 8) continue
+                    val big = town.tier == 1
+                    val fontSize = if (big) 12.sp else 11.sp
+                    val fill = measurer.measure(town.name, TextStyle(color = colours.ink, fontSize = fontSize, fontWeight = if (big) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
+                    val dot = if (big) 3.dp.toPx() else 2.dp.toPx()
+                    // To the right of the dot, or to the left when the name would run off the map.
+                    val right = Rect(p.x + dot + 2, p.y - fill.size.height / 2f - 2, p.x + dot + 2 + fill.size.width + 6, p.y + fill.size.height / 2f + 2)
+                    val left = Rect(p.x - dot - 2 - fill.size.width - 6, right.top, p.x - dot - 2, right.bottom)
+                    val rect = listOf(right, left).firstOrNull { it.left >= 4 && it.right <= size.width - 4 && it.top >= 4 && it.bottom <= size.height - 4 && taken.none { t -> t.overlaps(it) } } ?: continue
                     taken += rect
+                    drawCircle(colours.halo, dot + 1.5.dp.toPx(), p); drawCircle(colours.ink, dot, p)
                     // A halo from the same text shifted a pixel and a half every way: reliable on every renderer, unlike stroked text.
-                    val edge = measurer.measure(text, TextStyle(color = halo, fontSize = size12, fontWeight = weight), maxLines = 1)
+                    val edge = measurer.measure(town.name, TextStyle(color = colours.halo, fontSize = fontSize, fontWeight = if (big) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                     val spread = 1.5f * density / 2.6f
                     for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(rect.left + 3 + dx * spread, rect.top + 2 + dy * spread))
                     drawText(fill, topLeft = Offset(rect.left + 3, rect.top + 2))
