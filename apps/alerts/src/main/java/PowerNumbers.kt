@@ -64,7 +64,7 @@ internal fun PowerNumbers(state: ScheduleState, queue: QueueId, date: LocalDate)
         }
         if (yesterday != null || others.isNotEmpty()) add { p ->
             val average = if (others.isEmpty()) null else Duration.ofMinutes(others.map { it.off.toMinutes() }.average().toLong())
-            FamilyRow(p, "Compared with other days", listOfNotNull(yesterday?.let { "Yesterday ${it.off.hm()}" }, average?.let { "average of the last ${others.size} days ${it.hm()}" }).joinToString(", "),
+            FamilyRow(p, "Compared with other days", listOfNotNull(yesterday?.let { "Yesterday ${it.off.hm()}" }, average?.takeIf { others.size > 1 }?.let { "average of the last ${others.size} days ${it.hm()}" }).joinToString(", "),
                 leading = { EntryIcon(Glyph.HISTORY) })
         }
         if (load != null) add { p ->

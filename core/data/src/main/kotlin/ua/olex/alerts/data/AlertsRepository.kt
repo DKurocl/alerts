@@ -47,9 +47,9 @@ data class AirSnapshot(val states: Map<String, AirAlertState>, val checkedAt: In
     /** Whether the raion "<oblast uid>/<name>" is under alert; null when this reading cannot say. */
     fun raionActive(key: String): Boolean? = activeRaions?.let { key in it }
 
+    /** The screen's clock ticks once a minute, so a reading taken since the last tick is a little "in the future": that is fresh, not stale. */
     fun isFresh(now: Instant, mode: PollMode): Boolean =
-        now >= checkedAt && Duration.between(checkedAt, now) <=
-            if (mode == PollMode.SAVER) Duration.ofMinutes(20) else Duration.ofMinutes(4)
+        Duration.between(checkedAt, now) in Duration.ofMinutes(-2)..(if (mode == PollMode.SAVER) Duration.ofMinutes(20) else Duration.ofMinutes(4))
 }
 
 data class AlertHistory(val periods: List<AirAlertPeriod>, val fetchedAt: Instant)

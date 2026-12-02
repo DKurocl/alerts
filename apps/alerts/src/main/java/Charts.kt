@@ -32,6 +32,7 @@ import ua.olex.alerts.model.OutageInterval
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.OutlookModel
 import ua.olex.alerts.model.outageZone
+import ua.olex.family.GroupTitle
 import ua.olex.family.Surfaces
 import ua.olex.family.UiTokens
 import java.time.Duration
@@ -73,7 +74,7 @@ internal fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>, now: 
         Canvas(Modifier.padding(16.dp).fillMaxWidth().height(82.dp).semantics { contentDescription = description }) {
             val barTop = 20.dp.toPx(); val barHeight = 36.dp.toPx(); val axisY = barTop + barHeight + 6.dp.toPx()
             fun at(t: Instant) = size.width * (Duration.between(start, t).toMillis() / total).coerceIn(0f, 1f)
-            drawRoundRect(cs.surfaceContainerHighest, Offset(0f, barTop), Size(size.width, barHeight), CornerRadius(12.dp.toPx()))
+            drawRoundRect(cs.onSurface.copy(alpha = 0.1f), Offset(0f, barTop), Size(size.width, barHeight), CornerRadius(12.dp.toPx()))
             val taken = mutableListOf<Rect>()
             for (hour in 0..24 step 3) {
                 val x = size.width * hour / 24f
@@ -87,7 +88,7 @@ internal fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>, now: 
                 val planned = block.kind == OutageKind.PLANNED
                 drawRoundRect(if (planned) cs.primary else cs.primary.copy(alpha = 0.32f), Offset(left + 1.dp.toPx(), barTop), Size((right - left - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()), barHeight), CornerRadius(8.dp.toPx()))
                 val minutes = Duration.between(maxOf(block.start, start), minOf(block.end, end)).toMinutes()
-                if (right - left > 34.dp.toPx()) chartText(measurer, hoursWord(minutes), (left + right) / 2, barTop + barHeight / 2 - 7.dp.toPx(), 0.5f, if (planned) cs.onPrimary else cs.onSurface, 11f, weight = FontWeight.Medium)
+                if (right - left > 24.dp.toPx()) chartText(measurer, hoursWord(minutes), (left + right) / 2, barTop + barHeight / 2 - 7.dp.toPx(), 0.5f, if (planned) cs.onPrimary else cs.onSurface, 11f, weight = FontWeight.Medium)
                 chartText(measurer, block.label(date), (left + right) / 2, 0f, 0.5f, cs.onSurface, 10f, taken)
             }
             if (now != null && now >= start && now < end) {
@@ -129,11 +130,11 @@ internal fun AlertRhythm(model: OutlookModel) {
     val peak = grid.maxOf { it.max() }.coerceAtLeast(0.0001)
     val cs = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
-    val low = cs.surfaceContainerHighest; val high = cs.error
+    val low = cs.onSurface.copy(alpha = 0.1f); val high = cs.error
     val description = "Share of time with an alert, by weekday and hour. Busiest around %02d:00, quietest from %02d:00 for four hours.".format(busiest, quietFrom)
+    GroupTitle("When alerts happen")
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("When alerts happen", style = MaterialTheme.typography.titleMedium)
             Canvas(Modifier.fillMaxWidth().height(136.dp).semantics { contentDescription = description }) {
                 val left = 28.dp.toPx(); val rows = 7; val rowHeight = 16.dp.toPx(); val cw = (size.width - left) / 24f; val gap = 1.5.dp.toPx()
                 val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -164,9 +165,9 @@ internal fun PowerWeeks(state: AppState) {
     val thisWeek = days.indices.filter { days[it] > today.minusDays(7) }.mapNotNull { hours[it] }.sum()
     val lastWeek = days.indices.filter { days[it] <= today.minusDays(7) }.mapNotNull { hours[it] }.sum()
     val description = "Planned hours without power per day, last two weeks. Last 7 days ${"%.0f".format(thisWeek)} hours, the 7 before ${"%.0f".format(lastWeek)}."
+    GroupTitle("Hours without power, subqueue $queue")
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Hours without power, subqueue $queue", style = MaterialTheme.typography.titleMedium)
             Canvas(Modifier.fillMaxWidth().height(104.dp).semantics { contentDescription = description }) {
                 val top = 16.dp.toPx(); val bottom = size.height - 20.dp.toPx(); val slot = size.width / 14f; val gap = 4.dp.toPx()
                 drawLine(cs.outlineVariant, Offset(0f, bottom), Offset(size.width, bottom), 1.dp.toPx())

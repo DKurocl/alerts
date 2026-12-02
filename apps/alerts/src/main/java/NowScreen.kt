@@ -170,7 +170,7 @@ private fun PowerGroup(state: AppState, onSchedule: () -> Unit) {
                 ScheduledPower.NO_SCHEDULED_OUTAGE -> "Power is on" to where.orEmpty()
                 ScheduledPower.UNKNOWN -> "Power unknown" to "No schedule for today yet"
             }
-            FamilyRow(place, title, line, leading = { EntryIcon(if (power == ScheduledPower.PLANNED_OUTAGE) Glyph.POWER_SETTINGS_NEW else Glyph.BOLT) }, onClick = onSchedule)
+            FamilyRow(place, title, line.ifEmpty { null }, leading = { EntryIcon(if (power == ScheduledPower.PLANNED_OUTAGE) Glyph.POWER_SETTINGS_NEW else Glyph.BOLT) }, onClick = onSchedule)
         },
         { place ->
             if (next != null) {

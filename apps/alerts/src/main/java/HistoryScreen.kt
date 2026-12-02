@@ -67,6 +67,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
 
 @Composable
 private fun StatsCard(stats: AlertStats, checked: String, hours: IntArray) {
+    ua.olex.family.GroupTitle("Alerts, last 30 days")
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -75,7 +76,7 @@ private fun StatsCard(stats: AlertStats, checked: String, hours: IntArray) {
                 Stat(if (stats.count == 0) "0" else stats.longest.words(), "longest")
             }
             if (stats.count > 0) HoursChart(hours)
-            Text("Last 30 days. alerts.in.ua, checked $checked", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("alerts.in.ua, checked $checked", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
