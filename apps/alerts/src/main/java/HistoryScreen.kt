@@ -88,26 +88,3 @@ private fun Stat(value: String, label: String) {
     }
 }
 
-/** Alerts per hour of the day over 30 days, one bar per hour, the busiest hour in the accent colour. */
-@Composable
-private fun HoursChart(hours: IntArray) {
-    val peak = hours.max().coerceAtLeast(1)
-    val busiest = hours.indexOf(hours.max())
-    val bar = MaterialTheme.colorScheme.primary
-    val rest = MaterialTheme.colorScheme.secondaryContainer
-    val description = "Alerts by hour of the day. Busiest at %02d:00 with %d alerts in 30 days.".format(busiest, hours[busiest])
-    Column(Modifier.semantics { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(48.dp)) {
-            val slot = size.width / 24f
-            val gap = 2.dp.toPx()
-            for (hour in 0 until 24) {
-                val h = size.height * hours[hour] / peak
-                if (hours[hour] > 0) drawRoundRect(if (hour == busiest) bar else rest, Offset(hour * slot + gap / 2, size.height - h), Size(slot - gap, h), CornerRadius(3.dp.toPx()))
-                else drawRoundRect(rest.copy(alpha = 0.4f), Offset(hour * slot + gap / 2, size.height - 2.dp.toPx()), Size(slot - gap, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            for (label in listOf("00", "06", "12", "18", "24")) Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}

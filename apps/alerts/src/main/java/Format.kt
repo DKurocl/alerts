@@ -34,7 +34,7 @@ internal data class AlertLook(val headline: String, val detail: String, val glyp
 internal fun look(state: AirAlertState?): AlertLook = when (state) {
     AirAlertState.ACTIVE -> AlertLook("Air alert", "In the whole oblast", Glyph.WARNING)
     AirAlertState.PARTIAL -> AlertLook("Alert in part of the oblast", "Some districts", Glyph.WARNING)
-    AirAlertState.NO_ALERT_REPORTED -> AlertLook("No alert reported", "Nothing active in the oblast", Glyph.CHECK_CIRCLE)
+    AirAlertState.NO_ALERT_REPORTED -> AlertLook("No alert reported", "", Glyph.CHECK_CIRCLE)
     AirAlertState.UNKNOWN, null -> AlertLook("Alert status unknown", "Not checked yet", Glyph.HELP)
 }
 

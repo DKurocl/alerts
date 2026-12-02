@@ -49,7 +49,7 @@ data class AirSnapshot(val states: Map<String, AirAlertState>, val checkedAt: In
 
     fun isFresh(now: Instant, mode: PollMode): Boolean =
         now >= checkedAt && Duration.between(checkedAt, now) <=
-            if (mode == PollMode.SAVER) Duration.ofMinutes(20) else Duration.ofMinutes(2)
+            if (mode == PollMode.SAVER) Duration.ofMinutes(20) else Duration.ofMinutes(4)
 }
 
 data class AlertHistory(val periods: List<AirAlertPeriod>, val fetchedAt: Instant)

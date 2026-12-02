@@ -179,9 +179,9 @@ private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSche
         row.manual -> "Saved $updated"
         state.refreshing -> "Refreshing, checked $updated"
         state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
-        else -> "Checked $updated"
+        else -> null
     }
-    FamilyRow(RowPlace.Alone, title, summary)
+    if (summary != null) FamilyRow(RowPlace.Alone, title, summary)
     val windows = mergeOutages(carryOver + row.intervals)
     if (windows.isEmpty()) {
         FamilyRow(RowPlace.Alone, "No outages scheduled", if (row.manual) "From your manual schedule" else null)
@@ -193,12 +193,7 @@ private fun ScheduleForDay(state: ScheduleState, date: LocalDate, row: QueueSche
 @Composable
 private fun OutageWindows(date: LocalDate, windows: List<OutageInterval>, now: Instant) {
     DayTimeline(date, windows, now)
-    FamilyGroup("Outage windows", windows.map { interval ->
-        { place ->
-            val label = if (interval.kind == OutageKind.PLANNED) "Planned outage" else "Possible outage"
-            FamilyRow(place, interval.label(date), label)
-        }
-    })
+    if (windows.any { it.kind == OutageKind.POSSIBLE }) Text("Lighter blocks are possible outages.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
 }
 
 /** Each subqueue's outages on [date], with what runs over midnight from the day before; null where nothing is published. */
@@ -276,9 +271,9 @@ private fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?,
 
 @Composable
 private fun DayBar(date: LocalDate, intervals: List<OutageInterval>, now: Instant?, modifier: Modifier) {
-    val track = MaterialTheme.colorScheme.outlineVariant
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val planned = MaterialTheme.colorScheme.primary
-    val possible = MaterialTheme.colorScheme.tertiary
+    val possible = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
     val marker = MaterialTheme.colorScheme.onSurface
     val start = date.atStartOfDay(outageZone).toInstant()
     val end = date.plusDays(1).atStartOfDay(outageZone).toInstant()
@@ -297,20 +292,6 @@ private fun DayBar(date: LocalDate, intervals: List<OutageInterval>, now: Instan
         if (now != null && now >= start && now < end) {
             val x = size.width * (Duration.between(start, now).toMillis() / millis)
             drawRect(marker, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
-        }
-    }
-}
-
-@Composable
-internal fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>, now: Instant? = null) {
-    Surface(color = Surfaces.card, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            DayBar(date, intervals, now, Modifier.fillMaxWidth().height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("00", "06", "12", "18", "24").forEach {
-                    Text(it, style = MaterialTheme.typography.labelSmall)
-                }
-            }
         }
     }
 }

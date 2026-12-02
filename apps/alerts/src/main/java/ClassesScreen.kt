@@ -111,6 +111,12 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         }
         val alert = state.home == AirAlertState.ACTIVE
         NextClass(timetable, timetable.upcoming(now, shift, offset), now, timetable.week(today, shift), alert, offset)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((name, url) in listOf("Timetable site" to "https://isu1.khmnu.edu.ua/isu/", "Student portal" to "https://msn.khmnu.edu.ua/")) {
+                androidx.compose.material3.AssistChip(onClick = { actions.schedule.onOpenUrl(url) }, label = { Text(name, maxLines = 1) },
+                    leadingIcon = { Symbol(Glyph.OPEN_IN_NEW, size = 18.dp) }, modifier = Modifier.weight(1f))
+            }
+        }
         ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
         if (view == 0) Today(timetable, today, now, shift, offset) else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it })
     }
@@ -170,7 +176,7 @@ private fun Today(timetable: Timetable, today: LocalDate, now: Instant, shift: B
     val todays = timetable.slots(today, shift, offset)
     val rest = todays.filter { it.end > now }
     GroupTitle(buildString {
-        append(today.dayOfWeek.word()).append(", ").append(today.format(shortDate))
+        append("Today, ").append(today.format(shortDate))
         if (today.dayOfWeek == DayOfWeek.FRIDAY) timetable.fridayRepeats(today, offset)?.let { append(". Follows ").append(DayOfWeek.of(it).word()) }
     })
     if (todays.isEmpty()) FamilyRow(RowPlace.Alone, "No classes today", if (timetable.inTerm(today)) "A free day" else "Outside the term")

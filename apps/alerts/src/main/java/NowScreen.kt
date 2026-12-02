@@ -60,7 +60,7 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
         status == SourceStatus.RATE_LIMITED -> "alerts.in.ua asked Alerts to slow down. Showing the last answer."
         status == SourceStatus.UNAVAILABLE && age != null -> "The alert source is unreachable. Last known ${age.words()} ago, so this may be out of date."
         status == SourceStatus.UNAVAILABLE -> "The alert source is unreachable and nothing is stored yet."
-        stale && age != null -> "Last checked ${age.words()} ago. Open the app or switch to Live monitoring for fresher answers."
+        stale && age != null -> "Last checked ${age.words()} ago." + if (mode == PollMode.SAVER) " Switch to Live monitoring for fresher answers." else " Check the connection."
         else -> null
     }
 }
@@ -69,7 +69,8 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
 internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
     val settings = state.schedule.settings
     val now = state.schedule.now
-    LaunchedEffect(Unit) { actions.onRefreshAir() }
+    // While the screen is open the answer is kept current without a tap; the source is about 2 KB and answers "not modified".
+    LaunchedEffect(Unit) { while (true) { actions.onRefreshAir(); kotlinx.coroutines.delay(30_000) } }
     PageScaffold("Alerts", onBack = null, modifier = modifier, bottomBar = bottomBar,
         actions = {
             HeaderAction(Glyph.REFRESH, "Refresh", { actions.onRefreshAir(); actions.schedule.onRefresh() })
@@ -135,14 +136,14 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
         else -> look.headline
     }
     val detail = look.detail
-    Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$headline. $detail. Khmelnytska oblast" }) {
+    Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$headline. $detail Khmelnytska oblast" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Symbol(if (stale) Glyph.HISTORY else look.glyph, size = 40.dp, color = ink, filled = true)
                 Text("Khmelnytska oblast", style = MaterialTheme.typography.titleMedium)
             }
             Text(headline, style = MaterialTheme.typography.displaySmall)
-            Text(detail, style = MaterialTheme.typography.bodyLarge)
+            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge)
             if (since != null) Text(since, style = MaterialTheme.typography.titleMedium)
             if (checked != null) Text("Checked $checked", style = MaterialTheme.typography.bodyMedium)
         }
@@ -166,7 +167,7 @@ private fun PowerGroup(state: AppState, onSchedule: () -> Unit) {
             val (title, line) = when (power) {
                 ScheduledPower.PLANNED_OUTAGE -> "Power is off" to listOfNotNull("Planned outage" + (current?.let { " until ${it.end.clock()}" } ?: ""), where).joinToString(". ")
                 ScheduledPower.POSSIBLE_OUTAGE -> "Power may be off" to listOfNotNull("A possible outage now", where).joinToString(". ")
-                ScheduledPower.NO_SCHEDULED_OUTAGE -> "Power is on" to listOfNotNull("No outage scheduled now", where).joinToString(". ")
+                ScheduledPower.NO_SCHEDULED_OUTAGE -> "Power is on" to where.orEmpty()
                 ScheduledPower.UNKNOWN -> "Power unknown" to "No schedule for today yet"
             }
             FamilyRow(place, title, line, leading = { EntryIcon(if (power == ScheduledPower.PLANNED_OUTAGE) Glyph.POWER_SETTINGS_NEW else Glyph.BOLT) }, onClick = onSchedule)

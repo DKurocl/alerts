@@ -237,7 +237,7 @@ class GalleryTest {
             ManualSchedule.parseRanges(date, "23:00-01:00", OutageKind.PLANNED))
         compose.setContent { FamilyTheme { AlertsApp(app.copy(schedule = data.copy(rows = listOf(overnight))), appActions, initialTab = Tab.SCHEDULE) } }
         compose.onNodeWithText("Tomorrow").performClick()
-        compose.onNodeWithText("00:00-01:00").assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasContentDescription("00:00-01:00", substring = true)).assertIsDisplayed()
     }
 
     @Test

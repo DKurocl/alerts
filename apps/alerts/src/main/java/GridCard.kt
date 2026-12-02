@@ -13,7 +13,7 @@ import java.time.Instant
 /** What Ukrenergo says about the grid, as one row, only when it says something that touches the owner: emergencies, cuts, schedules or a fresh attack. */
 internal fun gridRow(status: GridStatus, now: Instant, onOpen: () -> Unit): (@Composable (ua.olex.family.RowPlace) -> Unit)? {
     if (status.level == GridLevel.CALM) return null
-    val ago = status.at?.let { " Ukrenergo, ${Duration.between(it, now).coerceAtLeast(Duration.ZERO).words()} ago." }.orEmpty()
+    val ago = status.at?.let { " ${Duration.between(it, now).coerceAtLeast(Duration.ZERO).words()} ago." }.orEmpty()
     val glyph = when (status.level) { GridLevel.EMERGENCY_HERE, GridLevel.CUTS_HERE -> Glyph.WARNING; GridLevel.SCHEDULES -> Glyph.BOLT; else -> Glyph.INFO }
     return { p -> FamilyRow(p, status.title, status.detail + ago, leading = { EntryIcon(glyph) }, highlighted = status.level == GridLevel.EMERGENCY_HERE, onClick = onOpen) }
 }
