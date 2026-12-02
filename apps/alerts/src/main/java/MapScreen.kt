@@ -358,7 +358,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     if (m.region) drawCircle(colour.copy(alpha = colour.alpha * 0.16f), 22.dp.toPx(), tip)
                     val selectedNow = selected == "t:" + m.threat.id
                     if (selectedNow) drawCircle(colours.ink.copy(alpha = 0.9f), 17.dp.toPx(), tip, style = Stroke(width = 1.6.dp.toPx()))
-                    drawThreat(m.threat.type, tip, 10.dp.toPx(), heading, colour, colours.halo.copy(alpha = colour.alpha))
+                    drawThreat(m.threat.type, tip, 12.dp.toPx(), heading, colour, colours.halo.copy(alpha = colour.alpha))
                 }
                 // The owner's place: a ring and a dot at the centre of the raion.
                 g.centres[homeKey]?.let { c ->
