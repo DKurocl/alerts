@@ -37,7 +37,7 @@ internal class ClassAlarms(private val context: Context) {
         val slot = parseTimetable(settings.timetableJson).upcoming(now, settings.weekShift, settings.fridayOffset)
         // Only the class this alarm was set for, and only while it has not started yet (a late alarm stays quiet).
         if (settings.classReminders && slot != null && slot.start == start && now < start) {
-            val air = repository.currentAir.first()?.home(settings.raion)
+            val air = repository.currentAir.first()?.home(settings.raion, settings.nearbyFull)
             AlertNotifications(context).classSoon(slot, air == AirAlertState.ACTIVE)
         }
         reschedule(maxOf(now, start))

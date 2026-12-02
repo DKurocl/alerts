@@ -11,7 +11,8 @@ seen = set()
 out = []
 for f in json.load(open(sys.argv[1]))["features"]:
     p = f["properties"]
-    if p.get("admin_level") not in (2, 3):
+    # Raion and hromada centres, plus the two cities that are oblasts of their own (they have no raion or hromada centre of their own).
+    if p.get("admin_level") not in (2, 3) and not (p.get("admin_level") == 1 and p.get("name1") in ("Київ", "Севастополь")):
         continue
     name = (p.get("name1") or "").strip()
     lon, lat = p.get("x_coord"), p.get("y_coord")

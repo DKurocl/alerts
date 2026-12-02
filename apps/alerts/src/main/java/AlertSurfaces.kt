@@ -27,8 +27,8 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
 }
 
 internal object AlertSurfaces {
-    fun content(air: AirSnapshot?, mode: PollMode, queue: QueueId?, rows: List<QueueSchedule>, now: Instant, raion: String = ua.olex.alerts.data.DEFAULT_RAION): SurfaceContent {
-        val value = air?.home(raion)
+    fun content(air: AirSnapshot?, mode: PollMode, queue: QueueId?, rows: List<QueueSchedule>, now: Instant, raion: String = ua.olex.alerts.data.DEFAULT_RAION, nearbyFull: Boolean = false): SurfaceContent {
+        val value = air?.home(raion, nearbyFull)
         val (tone, state) = when {
             air == null -> Tone.UNKNOWN to "No data yet"
             value == AirAlertState.ACTIVE -> Tone.ALERT to "Air alert"
@@ -58,7 +58,7 @@ internal object AlertSurfaces {
         val settings = repository.preferences.snapshot()
         val now = Instant.now()
         val rows = repository.scheduleNow(now.atZone(outageZone).toLocalDate())
-        return content(repository.currentAir.first(), settings.mode, settings.queue, rows, now, settings.raion)
+        return content(repository.currentAir.first(), settings.mode, settings.queue, rows, now, settings.raion, settings.nearbyFull)
     }
 
     /** Called when the poller sees a change or a schedule changes: redraws the widgets and asks the tile to read again. */

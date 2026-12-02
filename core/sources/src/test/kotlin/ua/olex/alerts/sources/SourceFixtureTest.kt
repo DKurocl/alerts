@@ -94,6 +94,7 @@ class SourceFixtureTest {
         assertTrue(brovary.points.first().from && brovary.points.first().uid == "25")
         assertTrue(brovary.points.any { it.name.startsWith("Бровар") && it.lon != null })
         assertTrue(byText("над Черніговом").points.any { it.name.startsWith("Черніг") })
+        assertTrue("Kyiv is placed", byText("центру Києва").points.any { it.name.startsWith("Київ") })
         assertEquals(ua.olex.alerts.model.ThreatType.MISSILE, byText("Бандероль").type)
         assertEquals(ua.olex.alerts.model.ThreatType.DRONE, byText("БпЛА на Суми").type)
         assertTrue(byText("БпЛА на Суми").points.any { it.name.startsWith("Сум") })

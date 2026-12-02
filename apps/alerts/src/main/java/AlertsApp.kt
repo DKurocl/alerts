@@ -43,6 +43,7 @@ internal class AppActions(
     val onAlarmStream: (Boolean) -> Unit,
     val onNeighbours: (Boolean) -> Unit,
     val onSmartPolling: (Boolean) -> Unit,
+    val onNearbyFull: (Boolean) -> Unit,
     /** Reads the Air Force channel for the map (called while the map is open). */
     val onRefreshThreats: () -> Unit,
     /** The raion of the home oblast the owner is in. */

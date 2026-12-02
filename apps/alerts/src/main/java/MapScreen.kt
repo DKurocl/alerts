@@ -259,7 +259,10 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     var request by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     LaunchedEffect(request) { request?.invoke() }
 
-    val summary = if (under.isEmpty()) "No oblast reports an alert" else "Alerts in ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}"
+    val targetWords = if (showTargets) markers.take(5).joinToString(". ", prefix = if (markers.isEmpty()) "" else ". Targets: ") { m ->
+        m.threat.type.label + " near " + (m.threat.points.last().name.let { n -> if (m.threat.points.last().uid != null) n else ua.olex.alerts.model.Translit.latin(n) }) + ", " + Duration.between(m.threat.at, now).words() + " ago"
+    } else ""
+    val summary = (if (under.isEmpty()) "No oblast reports an alert" else "Alerts in ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}") + targetWords
     val chosenState = if (selected.startsWith("t:")) AirAlertState.NO_ALERT_REPORTED else air.stateOf(selected)
     Surface(color = colours.water, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Box {
@@ -339,7 +342,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 )
                 for ((r, p, _) in candidates) {
                     if (r.key == homeKey) continue // the marker is the label
-                    val text = if (showRaions) r.raion.orEmpty().removeSuffix(" район") else oblastNames[r.uid] ?: continue
+                    val text = if (showRaions) ua.olex.alerts.model.Translit.latin(r.raion.orEmpty().removeSuffix(" район")) else oblastNames[r.uid] ?: continue
                     val onAlert = air.stateOf(r.key) == AirAlertState.ACTIVE
                     val ink = if (onAlert) Color.White else colours.ink
                     val halo = if (onAlert) colours.alertEdge else colours.halo
@@ -395,7 +398,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             }
             // What is selected, floating over the foot of the map.
             val threat = markers.firstOrNull { selected == "t:" + it.threat.id }?.threat
-            val title = if (threat != null) threat.type.label else if ('/' in selected) selected.substringAfter('/') else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
+            val title = if (threat != null) threat.type.label else if ('/' in selected) selected.substringAfter('/').raionShort() + " raion" else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
             val since = air.activeRaions?.get(selected)
             val line = if (threat != null) Duration.between(threat.at, now).words() + " ago. " + threat.text.dropWhile { !it.isLetter() && it != '"' }
                 else if (chosenState == AirAlertState.ACTIVE) "Alert" + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") else look(chosenState).headline

@@ -33,6 +33,12 @@ class ObservedLogTest {
         assertEquals(true, log.pending.size <= 4)
     }
 
+    @Test fun aForecastJudgedLongAfterItsHourIsDroppedNotCountedAsAMiss() {
+        val log = ObservedLog().update(0, false, null, RiskBand.LOW).update(300 * min, false, null, null)
+        assertEquals(emptyMap<RiskBand, BandCount>(), log.counts)
+        assertEquals(0, log.pending.size)
+    }
+
     @Test fun theLogForgetsAlertsOlderThanFourMonths() {
         val day = 24 * 60 * min
         var log = ObservedLog().update(0, true, null, null).update(1 * min, false, null, null)

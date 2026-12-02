@@ -52,6 +52,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
             { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved. Adds history and a backup source" else "Optional. Adds history and a backup source", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
             { p -> FamilyRow(p, "Monitoring", modeSummary(state, settings?.mode ?: PollMode.OFF), leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
             { p -> SwitchRow(p, "Alert sound on the alarm stream", "Sounds in silent mode", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
+            { p -> SwitchRow(p, "Other raions as full alert", "Sound the full alert for any raion of the oblast", settings?.nearbyFull == true, enabled = settings != null, onChange = actions.onNearbyFull) },
             { p -> SwitchRow(p, "Neighbouring oblasts", "A notice when a neighbouring oblast reports an alert", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
             { p -> FamilyRow(p, "Alerts in Do Not Disturb", "So a night alert still sounds", leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = actions.onDoNotDisturb) },
             { p -> FamilyRow(p, "Test the alert", "A sample alert, with its sound", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },

@@ -59,7 +59,8 @@ class Gazetteer(places: List<Place>) {
             return ov(s)
         }
 
-        private fun ov(s: String) = if (s.endsWith("ів")) s.dropLast(2) + "ов" else s
+        // Kyiv is Києва in every case but the plain one.
+        private fun ov(s: String) = when { s.endsWith("ів") -> s.dropLast(2) + "ов"; s.endsWith("їв") -> s.dropLast(2) + "єв"; else -> s }
 
         /** The stem of a hromada or raion name: the adjective ("Решетилівська") reduced to its root. */
         private fun root(name: String): String {

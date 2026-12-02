@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ua.olex.alerts.data.AlertsRepository
@@ -76,9 +77,11 @@ internal object AlertPolling {
     suspend fun refreshAir(context: Context, repository: AlertsRepository) {
         val (previous, current) = repository.refreshAir() ?: return
         val prefs = repository.preferences.snapshot()
-        val value = current.home(prefs.raion)
-        val prior = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.home(prefs.raion)
-        val where = if (current.states[HOME_OBLAST] == AirAlertState.ACTIVE || current.raionActive("$HOME_OBLAST/${prefs.raion}") == null) "Khmelnytska oblast" else "${prefs.raion.raionShort()} raion"
+        val value = current.home(prefs.raion, prefs.nearbyFull)
+        val prior = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.home(prefs.raion, prefs.nearbyFull)
+        val where = if (current.states[HOME_OBLAST] == AirAlertState.ACTIVE || current.raionActive("$HOME_OBLAST/${prefs.raion}") == null) "Khmelnytska oblast"
+            else if (current.raionActive("$HOME_OBLAST/${prefs.raion}") == false) current.homeRaions().joinToString(", ") { it.raionShort() } + " raion"
+            else "${prefs.raion.raionShort()} raion"
         AlertNotifications(context).air(prior, value, prefs.alarmStream, where, current.homeRaions().filter { it != prefs.raion })
         if (prefs.neighbours) {
             val earlier = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states
@@ -113,7 +116,7 @@ internal object AlertPolling {
     suspend fun pollDelay(context: Context, repository: AlertsRepository, settings: ua.olex.alerts.data.AlertSettings): Long {
         if (!settings.smartPolling) return 30_000
         val air = repository.currentAir.first() ?: return 30_000
-        if (air.home(settings.raion) != AirAlertState.NO_ALERT_REPORTED) return 30_000
+        if (air.home(settings.raion, settings.nearbyFull) != AirAlertState.NO_ALERT_REPORTED) return 30_000
         val quiet = (NEIGHBOURS + ua.olex.alerts.model.OutlookModel.RING2).none { air.states[it].isAlert() != false }
         val low = OutlookStore.get(context)?.forReading(air, settings.raion)?.band == ua.olex.alerts.model.RiskBand.LOW
         return if (quiet && low) 45_000 else 30_000
@@ -122,10 +125,15 @@ internal object AlertPolling {
     /** Keeps the phone's own record of alerts and how the forecasts turned out; every poll feeds it, so it learns without a server. */
     private suspend fun learn(context: Context, repository: AlertsRepository, reading: ua.olex.alerts.data.AirSnapshot, raion: String, home: AirAlertState) {
         val band = if (home == AirAlertState.ACTIVE) null else OutlookStore.get(context)?.forReading(reading, raion)?.band
-        val log = ObservedStore.decode(repository.note(ObservedStore.KEY))
-        val next = log.update(reading.checkedAt.toEpochMilli(), home == AirAlertState.ACTIVE, reading.activeRaions?.get("$HOME_OBLAST/$raion")?.toEpochMilli(), band)
-        if (next != log) repository.putNote(ObservedStore.KEY, ObservedStore.encode(next))
+        // A read, a change and a write: polls from the service, the worker and the screen must not interleave, or one overwrites the other.
+        learnLock.withLock {
+            val log = ObservedStore.decode(repository.note(ObservedStore.KEY))
+            val next = log.update(reading.checkedAt.toEpochMilli(), home == AirAlertState.ACTIVE, reading.activeRaions?.get("$HOME_OBLAST/$raion")?.toEpochMilli(), band)
+            if (next != log) repository.putNote(ObservedStore.KEY, ObservedStore.encode(next))
+        }
     }
+
+    private val learnLock = kotlinx.coroutines.sync.Mutex()
 
     const val KH_MELNYTSKA_UID = "3"
     /** Rivne, Ternopil, Chernivtsi, Vinnytsia, Zhytomyr: the oblasts that border Khmelnytska. */

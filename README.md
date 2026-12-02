@@ -29,23 +29,20 @@ It runs on the owner's Pixel and has no accounts, no analytics, no ads and no se
 - **History.** When alerts happen by weekday and hour, hours without power per day, and the 30 days of alerts with an alerts.in.ua token.
 - **Notifications and surfaces.** Alert start and all clear, optionally on the alarm stream; an Android 16 Live Update while an alert is on; a notice when data is out of date; a widget and a Quick Settings tile.
 
-## Compared with other apps
+## What it is, and what it is not
 
-Checked against the public listings and builds of the air alert and outage apps most used in Ukraine on 2026-11-30, in general terms:
+What Alerts puts in one place, for one person: alerts to the raion without an account, targets with a type and a heading, how long an alert usually lasts with the hit rate that estimate had on unseen days, the outage schedule with the day in numbers, what Ukrenergo says about the grid, the timetable, share as a picture, and the battery cost measured on the phone itself. No ads, accounts or analytics.
 
-| | Typical air alert app | Typical outage app | Alerts |
-|---|---|---|---|
-| Alerts down to the raion, no account | usually behind an account or a key | | yes, from a public feed, with a key as backup |
-| Targets with a type and a heading | some, with people moderating | | yes, read automatically and labelled as approximate |
-| Says how long an alert usually lasts | rarely | | yes, with the hit rate it had on unseen days |
-| Outage schedule with the day in numbers | | schedule only | schedule, longest time with power, busiest hour, week by week |
-| What Ukrenergo says, before the schedule moves | | rarely | yes, and a notice when tomorrow's schedules are announced |
-| Share as a picture | | some | map, schedule and timetable |
-| Battery cost shown | no | no | measured on the phone itself, Live against Saver |
-| Alerts, outages and classes in one place | | | yes |
-| Ads, accounts, analytics | common | common | none |
+What other apps have that Alerts does not: push from a server (Alerts checks every 30 or 45 seconds instead), family circles, crowdsourced reports, a shelter map, an iPhone version. Alerts has no server by design, so it cannot do these.
 
-What others have that Alerts does not: push from a server (so the check is not every 30 seconds), family circles, crowdsourced reports, a shelter map, an iPhone version. Alerts has no server by design.
+I looked at the other air alert and outage apps once, on 2026-11-30, to decide what to build; this page does not claim anything about how they compare today.
+
+## Known limits
+
+- **Targets are text, not positions.** They come from short lines in a public channel and are placed only when a settlement or oblast in the line is found in a list of about 1,900 places. Misses and wrong matches happen. They never drive a notification.
+- **The outlook is a guide.** Ranked well on unseen days, but its percentages drifted: the busiest bins promised 25% to 40% and about 10% happened. Only two bands are shown. See [docs/MODEL.md](docs/MODEL.md).
+- **Public sources can change or go away.** The alert feed and the two channel previews are public pages that nobody promised to keep stable. Parsers fail loudly in tests when a format changes, and the app says "out of date" rather than showing calm. The alert feed asks anyone with questions to write to its author; this is one small request no faster than every 30 seconds.
+- **Not checked on a phone for every screen.** Screens are rendered in tests, in light, dark and large font; the baseline profile run on an emulator in CI opens every tab. The battery figures appear only after the phone has measured itself for a few nights.
 
 ## Sources
 

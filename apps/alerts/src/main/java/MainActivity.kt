@@ -183,6 +183,7 @@ class MainActivity : ComponentActivity() {
                         onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
                         onRefreshThreats = { lifecycleScope.launch { repository.refreshThreats(gazetteer) } },
                         onRaion = { name -> change { repository.preferences.setRaion(name) } },
+                        onNearbyFull = { enabled -> change { repository.preferences.setNearbyFull(enabled) } },
                         onSmartPolling = { enabled -> change { repository.preferences.setSmartPolling(enabled) } },
                         onNeighbours = { enabled -> change { repository.preferences.setNeighbours(enabled) } },
                         onWeekShift = { shift -> change { repository.preferences.setWeekShift(shift) } },

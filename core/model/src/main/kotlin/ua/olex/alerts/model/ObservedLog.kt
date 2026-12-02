@@ -34,6 +34,9 @@ data class ObservedLog(
         val still = ArrayList<Pair<Long, RiskBand>>()
         for ((t, b) in pending) {
             if (now < t + HOUR_MS) { still += t to b; continue }
+            // Judged long after its hour ended means the phone was not watching in between (off, no network): an alert could have come and gone
+            // unseen, so counting it as a miss would make every band look safer than it is. Such a forecast is dropped.
+            if (now > t + HOUR_MS + LATE_MS) continue
             val hit = periods.any { it.first <= t + HOUR_MS && it.second > t } || (open != 0L && open <= t + HOUR_MS)
             val c = counts[b] ?: BandCount()
             counts = counts + (b to BandCount(c.tries + 1, c.hits + if (hit) 1 else 0))
@@ -49,6 +52,7 @@ data class ObservedLog(
     companion object {
         const val HOUR_MS = 3_600_000L
         const val SAMPLE_MS = 900_000L
+        const val LATE_MS = 20L * 60_000
         const val KEEP_MS = 120L * 24 * 3_600_000L
     }
 }
