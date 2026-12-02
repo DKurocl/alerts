@@ -16,11 +16,11 @@ class HoeOutageSource : OutageSource {
     private val http = SourceHttp()
 
     override fun schedule(today: LocalDate): List<ScheduleDay> {
-        val current = runCatching { HoeScheduleParser.parse(http.get(CURRENT).body) }
+        val current = runCatching { HoeScheduleParser.parseAll(http.get(CURRENT).body) }
         val published = current.getOrNull()
         val requested = listOf(today, today.plusDays(1))
         val result = mutableMapOf<LocalDate, ScheduleDay>()
-        if (published != null && published.date in requested) result[published.date] = published
+        published?.filter { it.date in requested }?.forEach { result[it.date] = it }
 
         val news = runCatching { http.get(NEWS).body }.getOrElse { error ->
             if (published == null) throw error

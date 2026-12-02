@@ -19,10 +19,38 @@ object HoeScheduleParser {
     private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu", Locale.ROOT)
         .withResolverStyle(ResolverStyle.STRICT)
 
-    fun parse(html: String): ScheduleDay {
+    /** The newest day on the page. */
+    fun parse(html: String): ScheduleDay = parseAll(html).first()
+
+    /**
+     * Every day on the page, newest first. The page stacks one block per day, separated by rules; a block with only
+     * additions or revisions belongs to the day whose full schedule follows it.
+     */
+    fun parseAll(html: String): List<ScheduleDay> {
         val content = Jsoup.parse(html).selectFirst(".content-main .post")
             ?: throw ScheduleFormatException("Missing schedule article.")
-        val lines = content.select("p").flatMap(::paragraphLines)
+        val groups = mutableListOf<MutableList<String>>(mutableListOf())
+        for (element in content.children()) {
+            if (element.tagName() == "hr") groups.add(mutableListOf()) else if (element.tagName() == "p") groups.last().addAll(paragraphLines(element))
+        }
+        val days = mutableListOf<ScheduleDay>()
+        var failure: ScheduleFormatException? = null
+        var pending = mutableListOf<String>()
+        for (group in groups) {
+            pending.addAll(group)
+            if (pending.none { datePattern.containsMatchIn(it) }) continue
+            try {
+                days.add(parseDay(pending))
+            } catch (error: ScheduleFormatException) {
+                if (failure == null) failure = error
+            }
+            pending = mutableListOf()
+        }
+        if (days.isEmpty()) throw failure ?: ScheduleFormatException("Missing schedule article.")
+        return days.distinctBy(ScheduleDay::date).sortedByDescending(ScheduleDay::date)
+    }
+
+    private fun parseDay(lines: List<String>): ScheduleDay {
         val dates = lines.flatMap { line -> datePattern.findAll(line).map { it.value }.toList() }.distinct()
         if (dates.size != 1) throw ScheduleFormatException("Expected a single schedule date.")
         val date = try {

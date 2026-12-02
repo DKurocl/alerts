@@ -37,6 +37,17 @@ class SourceFixtureTest {
         assertEquals(LocalTime.of(5, 0), queue.first().end.atZone(outageZone).toLocalTime())
     }
 
+    @Test fun readsEveryDayStackedOnTheCurrentPage() {
+        val days = HoeScheduleParser.parseAll(fixture("hoe/page-2026-12-02-three-days.html"))
+        assertEquals(listOf(LocalDate.of(2026, 12, 3), LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 1)), days.map { it.date }.take(3))
+        val tomorrow = days.first().queues.getValue(QueueId(1, 2))
+        assertEquals(2, tomorrow.size)
+        assertEquals(LocalTime.of(8, 0), tomorrow.first().start.atZone(outageZone).toLocalTime())
+        // The additions posted above the first of December belong to that day, not to the next one.
+        val first = days.first { it.date == LocalDate.of(2026, 12, 1) }.queues.getValue(QueueId(4, 1))
+        assertEquals(LocalTime.of(2, 0), first.first().start.atZone(outageZone).toLocalTime())
+    }
+
     @Test fun readsTheRaionAlertFeed() {
         val feed = KlymenkoParser.parse(fixture("klymenko/statuses-2026-12-02.json"))
         assertEquals(AirAlertState.NO_ALERT_REPORTED, feed.oblasts.getValue("3").state)
