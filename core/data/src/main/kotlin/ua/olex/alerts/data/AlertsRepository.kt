@@ -111,6 +111,11 @@ class AlertsRepository private constructor(context: Context) {
     fun history(oblastUid: String): Flow<AlertHistory?> =
         dao.observeAir("history:$oblastUid").map { it?.let(::decodeHistory) }
 
+    /** Small things the app keeps for itself, such as what this phone has observed. */
+    suspend fun note(key: String): String? = dao.air("note:$key")?.payload
+    suspend fun putNote(key: String, payload: String) = dao.saveAir(AirRow("note:$key", payload, Instant.now().toEpochMilli(), null))
+    fun noteFlow(key: String): Flow<String?> = dao.observeAir("note:$key").map { it?.payload }
+
     suspend fun updateToken(token: String?) = airLock.withLock {
         preferences.setToken(token)
         dao.clearAir()

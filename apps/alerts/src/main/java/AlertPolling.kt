@@ -84,6 +84,15 @@ internal object AlertPolling {
             if (started.isNotEmpty() && value.isAlert() != true) AlertNotifications(context).neighbours(started)
         }
         if (prior != value) AlertSurfaces.refresh(context)
+        learn(context, repository, current, prefs.raion, value)
+    }
+
+    /** Keeps the phone's own record of alerts and how the forecasts turned out; every poll feeds it, so it learns without a server. */
+    private suspend fun learn(context: Context, repository: AlertsRepository, reading: ua.olex.alerts.data.AirSnapshot, raion: String, home: AirAlertState) {
+        val band = if (home == AirAlertState.ACTIVE) null else OutlookStore.get(context)?.forReading(reading, raion)?.band
+        val log = ObservedStore.decode(repository.note(ObservedStore.KEY))
+        val next = log.update(reading.checkedAt.toEpochMilli(), home == AirAlertState.ACTIVE, reading.activeRaions?.get("$HOME_OBLAST/$raion")?.toEpochMilli(), band)
+        if (next != log) repository.putNote(ObservedStore.KEY, ObservedStore.encode(next))
     }
 
     const val KH_MELNYTSKA_UID = "3"

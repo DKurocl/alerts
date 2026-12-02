@@ -156,7 +156,8 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val air = state.air
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     val homeKey = "$HOME_OBLAST/$home"
-    var selected by rememberSaveable { mutableStateOf(homeKey) }
+    // Nothing is selected until the owner taps: the map starts as a clean picture, with no names and no card.
+    var selected by rememberSaveable { mutableStateOf("") }
     PageScaffold("Map", onBack = null, modifier = modifier, bottomBar = bottomBar, actions = {
         val g = geometry
         if (air != null && g != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", { actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now)) })
@@ -241,7 +242,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         },
                         onTap = { tap ->
                             val o = clamp(offset, scale); val total = base() * scale
-                            map.at((tap.x - o.x) / total, (tap.y - o.y) / total)?.let { onSelect(it.key); haptics.tick() }
+                            val hit = map.at((tap.x - o.x) / total, (tap.y - o.y) / total)
+                            onSelect(if (hit == null || hit.key == selected) "" else hit.key); haptics.tick()
                         },
                     )
                 }) {
@@ -266,7 +268,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     map.raions.forEachIndexed { i, r -> if (air.stateOf(r.key) == AirAlertState.ACTIVE) drawPath(g.raionPaths[i], colours.alertEdge.copy(alpha = 0.7f), style = Stroke(width = 1.2.dp.toPx() / total, join = StrokeJoin.Round)) }
                     map.oblasts.forEachIndexed { i, ob -> if (!g.hasRaions(ob.uid) && air.stateOf(ob.key) == AirAlertState.ACTIVE) drawPath(g.oblastPaths[i], colours.alertEdge.copy(alpha = 0.7f), style = Stroke(width = 1.2.dp.toPx() / total, join = StrokeJoin.Round)) }
                     // The selected area: a white halo under a dark line, like a sticker.
-                    val chosen = if ('/' in selected) map.raions.indices.filter { map.raions[it].key == selected }.map { g.raionPaths[it] }
+                    val chosen = if (selected.isEmpty()) emptyList() else if ('/' in selected) map.raions.indices.filter { map.raions[it].key == selected }.map { g.raionPaths[it] }
                     else map.oblasts.indices.filter { map.oblasts[it].key == selected }.map { g.oblastPaths[it] }
                     chosen.forEach {
                         drawPath(it, colours.halo, style = Stroke(width = 3.4.dp.toPx() / total, join = StrokeJoin.Round))
@@ -274,8 +276,9 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     }
                 }
                 // Names: biggest areas first, alerts before calm, and none that would sit on another; each with a halo so it reads on any fill.
-                val showRaions = scale >= 2.3f
-                val candidates = (if (showRaions) map.raions else map.oblasts).distinctBy { it.key }.mapNotNull { r ->
+                // Names only appear once the map is zoomed far enough for raions to be big; at the default zoom there is no text on it.
+                val showRaions = scale >= 3.2f
+                val candidates = (if (!showRaions) emptyList() else map.raions).distinctBy { it.key }.mapNotNull { r ->
                     val b = g.bounds(r.key) ?: return@mapNotNull null
                     val c = g.centres[r.key] ?: return@mapNotNull null
                     val p = Offset(c.x * total + o.x, c.y * total + o.y)
@@ -310,21 +313,24 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 // The owner's place: a ring and a dot at the centre of the raion.
                 g.centres[homeKey]?.let { c ->
                     val p = Offset(c.x * total + o.x, c.y * total + o.y)
-                    drawCircle(Color.Black.copy(alpha = 0.18f), 10.dp.toPx(), p + Offset(0f, 1.5.dp.toPx()))
-                    drawCircle(Color.White, 8.dp.toPx(), p); drawCircle(cs.primary, 5.6.dp.toPx(), p); drawCircle(Color.White, 1.9.dp.toPx(), p)
+                    drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
                 }
             }
             // Zoom controls along the top edge, above the country, so they never sit on it at the default zoom.
             Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MapButton(Glyph.ADD, "Zoom in") { request = { val s = (scale * 1.9f).coerceAtMost(9f); animateTo(s, clamp(Offset(box.width / 2f - (box.width / 2f - clamp(offset, scale).x) * (s / scale), box.height / 2f - (box.height / 2f - clamp(offset, scale).y) * (s / scale)), s)) } }
-                MapButton(Glyph.REMOVE, "Zoom out") { request = { val s = (scale / 1.9f).coerceAtLeast(1f); animateTo(s, clamp(Offset(box.width / 2f - (box.width / 2f - clamp(offset, scale).x) * (s / scale), box.height / 2f - (box.height / 2f - clamp(offset, scale).y) * (s / scale)), s)) } }
-                MapButton(Glyph.LOCATION_ON, "Zoom to my oblast") { request = { g.oblastBounds(HOME_OBLAST)?.let { val (s, off) = viewOf(it); animateTo(s, off) }; onSelect(homeKey) } }
+                // One button: to my oblast, and back to the whole country once there.
+                MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my oblast") {
+                    request = {
+                        if (scale > 1.5f) animateTo(1f, clamp(Offset.Zero, 1f))
+                        else g.oblastBounds(HOME_OBLAST)?.let { val (s, off) = viewOf(it); animateTo(s, off) }
+                    }
+                }
             }
             // What is selected, floating over the foot of the map.
             val title = if ('/' in selected) selected.substringAfter('/') else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
             val since = air.activeRaions?.get(selected)
             val line = if (chosenState == AirAlertState.ACTIVE) "Alert" + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") else look(chosenState).headline
-            Surface(color = cs.surface.copy(alpha = 0.93f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp,
+            if (selected.isNotEmpty()) Surface(color = cs.surface.copy(alpha = 0.93f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp,
                 modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).fillMaxWidth(0.72f)) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(if (chosenState == AirAlertState.ACTIVE) colours.alert else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
@@ -362,7 +368,7 @@ private fun Selection(g: MapGeometry, air: AirSnapshot, state: AppState, selecte
         chosen == AirAlertState.ACTIVE && since != null -> "Alert for ${Duration.between(since, now).words()}, since ${since.clock()}"
         else -> look(chosen).headline
     }
-    FamilyGroup(null, buildList<@Composable (ua.olex.family.RowPlace) -> Unit> {
+    if (selected.isNotEmpty()) FamilyGroup(null, buildList<@Composable (ua.olex.family.RowPlace) -> Unit> {
         if (raion != null && total > 1) add { p ->
             FamilyRow(p, "${oblastNames[uid] ?: uid} oblast", if (raionsOf.isEmpty()) look(oblastState).headline else "${raionsOf.size} of $total raions under alert",
                 leading = { EntryIcon(Glyph.MAP) }, onClick = { onSelect(uid) })

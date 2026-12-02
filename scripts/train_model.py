@@ -8,8 +8,8 @@ since 2022 by oblast and raion. Needs numpy and pandas only.
 What is predicted, for each of the owner's possible raions and for the oblast as a whole: the chance that an alert is
 running at some moment in the next 60 minutes, given that none is running now. Inputs are what the app can read at any
 time from the live map and the clock, so there is no cold start and no gap between training and use:
-hour and weekday, how many neighbouring oblasts are under alert and how many started in the last half hour, and how
-many oblasts in the country are. A second table gives how long an alert lasts, by how long it has already lasted.
+hour and weekday, how many neighbouring oblasts are under alert, how many second-ring oblasts are, and how many oblasts in
+the country are. A second table gives how long an alert lasts, by how long it has already lasted.
 
 The split is by time: the model never sees the last 90 days, which are used for the numbers in the report. The same
 three baselines are scored on the same days: a constant rate, the rate for that hour of the day, and the rate for that
@@ -21,6 +21,7 @@ import pandas as pd
 
 BIN = 15  # minutes
 HORIZON = 4  # bins, 60 minutes
+BAND = 0.05  # model output at or above this is a raised risk
 START = pd.Timestamp("2025-01-01", tz="UTC")
 HOLDOUT_DAYS = 90
 HOME = "Хмельницька область"
@@ -52,19 +53,14 @@ def features(index, state, n):
     weekend = (t.dayofweek.values >= 5).astype(float)
     ring1 = np.sum([state[o] for o in RING1], axis=0).astype(float)
     ring2 = np.sum([state[o] for o in RING2], axis=0).astype(float)
-    nation = np.sum([state[o] for o in state], axis=0).astype(float)
-    # Oblasts of the first ring that went into alert during the last 30 minutes (two bins).
-    fresh = np.zeros(n)
-    for o in RING1:
-        s = state[o]
-        began = s & ~np.roll(s, 1)
-        fresh += np.convolve(began.astype(float), np.ones(2), mode="full")[:n]
+    # Luhansk, Crimea and Sevastopol are under alert all the time in the live feed and are not events, so they are not counted.
+    nation = np.sum([state[o] for o in state if o != "Луганська область"], axis=0).astype(float)
     cols = [np.sin(angle), np.cos(angle), np.sin(2 * angle), np.cos(2 * angle), weekend,
-            ring1, (ring1 > 0).astype(float), ring2, nation / 10, fresh]
+            ring1, (ring1 > 0).astype(float), ring2, nation / 10]
     return np.stack(cols, axis=1)
 
 
-FEATURES = ["sin hour", "cos hour", "sin 2 hour", "cos 2 hour", "weekend", "ring 1 count", "ring 1 any", "ring 2 count", "nation / 10", "ring 1 fresh"]
+FEATURES = ["sin hour", "cos hour", "sin 2 hour", "cos 2 hour", "weekend", "ring 1 count", "ring 1 any", "ring 2 count", "nation / 10"]
 
 
 def target(series, n):
@@ -75,14 +71,19 @@ def target(series, n):
     return ahead
 
 
-def fit(x, y, steps=4000, l2=1e-3):
+HALF_LIFE_DAYS = 75  # the war changes: a month ago counts for more than a year ago
+
+
+def fit(x, y, age_days, steps=4000, l2=1e-3):
+    sw = 0.5 ** (age_days / HALF_LIFE_DAYS); sw = sw / sw.mean()
     mean, std = x.mean(0), x.std(0) + 1e-9
     z = (x - mean) / std
-    w = np.zeros(z.shape[1]); b = math.log(max(y.mean(), 1e-6) / (1 - min(y.mean(), 1 - 1e-6)))
+    rate = float((sw * y).sum() / sw.sum())
+    w = np.zeros(z.shape[1]); b = math.log(max(rate, 1e-6) / (1 - min(rate, 1 - 1e-6)))
     mw = np.zeros_like(w); vw = np.zeros_like(w); mb = vb = 0.0
     for i in range(1, steps + 1):
         p = 1 / (1 + np.exp(-(z @ w + b)))
-        gw = z.T @ (p - y) / len(y) + l2 * w; gb = float(np.mean(p - y))
+        gw = z.T @ (sw * (p - y)) / len(y) + l2 * w; gb = float(np.mean(sw * (p - y)))
         mw = 0.9 * mw + 0.1 * gw; vw = 0.999 * vw + 0.001 * gw ** 2; mb = 0.9 * mb + 0.1 * gb; vb = 0.999 * vb + 0.001 * gb ** 2
         w -= 0.05 * (mw / (1 - 0.9 ** i)) / (np.sqrt(vw / (1 - 0.999 ** i)) + 1e-8)
         b -= 0.05 * (mb / (1 - 0.9 ** i)) / (math.sqrt(vb / (1 - 0.999 ** i)) + 1e-8)
@@ -131,7 +132,7 @@ def main():
     index = pd.date_range(START, periods=n, freq=f"{BIN}min")
     x = features(index, state, n)
     cut = n - HOLDOUT_DAYS * 24 * 60 // BIN
-    out = {"trainedThrough": str(end.date()), "holdoutDays": HOLDOUT_DAYS, "features": FEATURES, "heads": {}}
+    out = {"trainedThrough": str(end.date()), "holdoutDays": HOLDOUT_DAYS, "band": BAND, "features": FEATURES, "heads": {}}
     lines = []
     targets = {"oblast": state[HOME], **{r.replace("’", "'"): raion[r] for r in RAIONS}}
     local = index.tz_convert("Europe/Kyiv")
@@ -141,9 +142,10 @@ def main():
         tr = calm.copy(); tr[cut:] = False
         te = calm.copy(); te[:cut] = False
         tr[n - HORIZON:] = False; te[n - HORIZON:] = False
-        w, b, mean, std = fit(x[tr], y[tr])
+        age = (cut - np.arange(n)).clip(min=0) * BIN / 1440.0  # days before the held-out window
+        w, b, mean, std = fit(x[tr], y[tr], age[tr])
         p = predict(x[te], w, b, mean, std); yt = y[te]
-        base = yt.mean() * 0 + y[tr].mean()
+        base = float(np.average(y[tr], weights=0.5 ** (age[tr] / HALF_LIFE_DAYS)))
         hour_rate = np.array([y[tr & (local.hour.values == h)].mean() for h in range(24)])
         hw_rate = np.array([[y[tr & (local.hour.values == h) & (local.dayofweek.values == d)].mean() if (tr & (local.hour.values == h) & (local.dayofweek.values == d)).sum() else base for h in range(24)] for d in range(7)])
         p_const = np.full(len(yt), base)
@@ -156,19 +158,23 @@ def main():
         for k, (bs, a) in scores.items():
             lines.append(f"| {k} | {bs:.4f} | {a:.3f} |")
         lines.append(f"\nBrier skill over the constant rate: {skill:+.1%}.\n")
+        low = p < BAND
+        rates = (float(yt[low].mean()), float(yt[~low].mean()), int(low.sum()), int((~low).sum()))
+        lines.append(f"Below {BAND:.0%} ({rates[2]} moments) an alert followed within the hour {rates[0]:.1%} of the time; at or above it ({rates[3]} moments), {rates[1]:.1%}.\n")
         lines.append("| Said | Moments | Average said | Actually happened |\n|---|---:|---:|---:|")
         for lo, hi, cnt, said, real in calibration(yt, p):
             lines.append(f"| {lo:.0%} to {min(hi, 1):.0%} | {cnt} | {said:.1%} | {real:.1%} |")
         lines.append("")
         # Final head: retrain on everything so the shipped model has seen the newest weeks too.
         full = calm.copy(); full[n - HORIZON:] = False
-        w2, b2, mean2, std2 = fit(x[full], y[full])
+        age2 = (n - np.arange(n)).clip(min=0) * BIN / 1440.0
+        w2, b2, mean2, std2 = fit(x[full], y[full], age2[full])
         out["heads"][name] = {"weights": [round(float(v), 5) for v in w2], "bias": round(float(b2), 5),
                               "mean": [round(float(v), 5) for v in mean2], "std": [round(float(v), 5) for v in std2],
                               "baseRate": round(float(y[full].mean()), 5),
                               "heldOut": {"moments": int(te.sum()), "positives": int(yt.sum()), "brier": round(scores["model"][0], 5),
                                           "brierConstant": round(scores["constant"][0], 5), "brierHour": round(scores["hour of day"][0], 5),
-                                          "auc": round(scores["model"][1], 4), "aucHour": round(scores["hour of day"][1], 4), "skill": round(skill, 4)}}
+                                          "auc": round(scores["model"][1], 4), "lowRate": round(rates[0], 4), "raisedRate": round(rates[1], 4), "lowMoments": rates[2], "raisedMoments": rates[3], "aucHour": round(scores["hour of day"][1], 4), "skill": round(skill, 4)}}
     # How long an alert lasts: remaining minutes by how long it has already run, for the oblast (any raion), last 12 months.
     recent = index >= (end - pd.Timedelta(days=365))
     runs = [(h, m) for (h, m), s in zip(durations(state[HOME], index), range(10 ** 9))]

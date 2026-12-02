@@ -4,6 +4,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import ua.olex.alerts.model.AirAlertLevel
 import ua.olex.alerts.model.AirAlertState
@@ -50,6 +51,21 @@ class SourceFixtureTest {
         assertEquals(true, feed.raions.getValue("16/Сватівський район").active)
         assertThrows(SourceFormatException::class.java) { KlymenkoParser.parse("{\"states\":{}}") }
         assertThrows(SourceFormatException::class.java) { KlymenkoParser.parse("[]") }
+    }
+
+    @Test fun readsTheBundledOutlookModelAndScoresQuietAndBusyMoments() {
+        val text = java.io.File("../../apps/alerts/src/main/assets/predictor.json").readText()
+        val model = OutlookImport.parse(text)
+        assertEquals(4, model.heads.size)
+        assertEquals(60, model.remaining(0)?.median)
+        // A weekday afternoon with nothing under alert nearby is calm; a night with the whole west under alert is not.
+        val calm = model.outlook("Хмельницький район", ua.olex.alerts.model.OutlookInput(14.0, false, 0, 0, 0))!!
+        val busy = model.outlook("Хмельницький район", ua.olex.alerts.model.OutlookInput(2.0, false, 4, 4, 15))!!
+        assertEquals(ua.olex.alerts.model.RiskBand.LOW, calm.band)
+        assertEquals(ua.olex.alerts.model.RiskBand.RAISED, busy.band)
+        assertTrue(busy.probability > 3 * calm.probability)
+        assertTrue(busy.reasons.contains("alerts in neighbouring oblasts"))
+        assertThrows(SourceFormatException::class.java) { OutlookImport.parse("{}") }
     }
 
     @Test fun rejectsChangedOrIncompleteScheduleMarkup() {

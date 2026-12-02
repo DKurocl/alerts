@@ -52,7 +52,8 @@ internal interface AlertsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveAir(row: AirRow)
 
-    @Query("DELETE FROM AirRow")
+    // The notes (what this phone has observed) outlive a change of token; only the alert readings and history go.
+    @Query("DELETE FROM AirRow WHERE `key` NOT LIKE 'note:%'")
     suspend fun clearAir()
 }
 

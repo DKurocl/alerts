@@ -25,6 +25,8 @@ internal data class AppState(
     val pastSchedules: List<QueueSchedule> = emptyList(),
     val versionName: String = "",
     val timetable: ua.olex.alerts.model.Timetable = ua.olex.alerts.model.Timetable.builtIn,
+    val outlook: ua.olex.alerts.model.OutlookModel? = null,
+    val observed: ua.olex.alerts.model.ObservedLog = ua.olex.alerts.model.ObservedLog(),
 )
 
 internal class AppActions(
@@ -53,7 +55,7 @@ internal class AppActions(
 )
 
 internal enum class Tab { NOW, CLASSES, MAP, SCHEDULE, HISTORY }
-internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, TIMETABLE, IMPORT_TIMETABLE, RAION }
+internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK }
 
 /** The five tabs and the settings pages above them. */
 @Composable
@@ -62,11 +64,12 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
     val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
-    val back = { overlay = when (overlay) { Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE, Overlay.RAION -> Overlay.SETTINGS; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
+    val back = { overlay = when (overlay) { Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE, Overlay.RAION -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
     when (overlay) {
         Overlay.SETTINGS -> SettingsPage(state, actions, { overlay = it }, { overlay = null })
         Overlay.TIMETABLE -> TimetablePage(state, actions, { overlay = it }, back)
         Overlay.IMPORT_TIMETABLE -> ImportTimetablePage(actions, back)
+        Overlay.OUTLOOK -> OutlookPage(state, back)
         Overlay.RAION -> androidx.compose.runtime.key("raion") {
             val raions = HOME_RAIONS
             ua.olex.family.ChoicePage("Your raion", raions.map { it.raionShort() + " raion" }, raions.indexOf(state.schedule.settings?.raion).takeIf { it >= 0 } ?: 0, back,
@@ -81,7 +84,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]) }
         }
         null -> when (Tab.entries[tab]) {
-            Tab.NOW -> NowScreen(state, actions, nav, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, modifier)
+            Tab.NOW -> NowScreen(state, actions, nav, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, { overlay = Overlay.OUTLOOK }, modifier)
             Tab.CLASSES -> ClassesScreen(state, actions, nav, { overlay = Overlay.TIMETABLE }, modifier)
             Tab.MAP -> MapScreen(state, actions, nav, modifier)
             Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, modifier, bottomBar = nav)

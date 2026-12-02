@@ -66,7 +66,7 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
 }
 
 @Composable
-internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier) {
+internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
     val settings = state.schedule.settings
     val now = state.schedule.now
     LaunchedEffect(Unit) { actions.onRefreshAir() }
@@ -83,6 +83,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem, leading = { EntryIcon(Glyph.WARNING) }) })
         }
+        OutlookGroup(state, onOutlook)
         settings?.let { s -> state.timetable.upcoming(now, s.weekShift, s.fridayOffset) }?.let { slot ->
             val live = now in slot
             FamilyGroup(null, listOf { place -> FamilyRow(place, (if (live) "Now: " else "Next: ") + slot.lesson.subject,

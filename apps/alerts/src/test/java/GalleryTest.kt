@@ -94,7 +94,10 @@ class GalleryTest {
         period("2026-11-27T02:20:00Z", "2026-11-27T04:05:00Z"), period("2026-11-20T10:00:00Z", "2026-11-20T10:50:00Z"),
     ), now.minusSeconds(600))
     private val past = listOf(QueueSchedule(date.minusDays(1), queue, ManualSchedule.parseRanges(date.minusDays(1), "06:00-09:00; 18:00-21:00", OutageKind.PLANNED), now, false))
-    private val app = AppState(data, air(AirAlertState.NO_ALERT_REPORTED), SourceStatus.AVAILABLE, history, past, "1")
+    private val outlookModel = ua.olex.alerts.data.parseOutlook(File("src/main/assets/predictor.json").readText())
+    private val seen = ua.olex.alerts.model.ObservedLog(listOf(1L to 2L, 3L to 4L, 5L to 6L, 7L to 8L), 0,
+        mapOf(ua.olex.alerts.model.RiskBand.LOW to ua.olex.alerts.model.BandCount(212, 3), ua.olex.alerts.model.RiskBand.RAISED to ua.olex.alerts.model.BandCount(41, 5)))
+    private val app = AppState(data, air(AirAlertState.NO_ALERT_REPORTED), SourceStatus.AVAILABLE, history, past, "1", outlook = outlookModel, observed = seen)
     private val noToken = app.copy(schedule = data.copy(settings = settings), air = null, airStatus = SourceStatus.NO_TOKEN, history = null)
 
     @Test
@@ -104,6 +107,7 @@ class GalleryTest {
         val pages = listOf(
             Page("now-calm", app, "Alerts"),
             Page("now-alert", alert, "Alerts"),
+            Page("now-raised", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, mapOf("5" to AirAlertState.ACTIVE, "10" to AirAlertState.ACTIVE, "4" to AirAlertState.PARTIAL, "27" to AirAlertState.ACTIVE))), "Alerts"),
             Page("now-partial", app.copy(air = air(AirAlertState.PARTIAL)), "Alerts"),
             Page("now-stale", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(3 * 3600)), airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
             Page("now-unauthorized", app.copy(airStatus = SourceStatus.UNAUTHORIZED), "Alerts"),
@@ -123,6 +127,7 @@ class GalleryTest {
             Page("token", app, "alerts.in.ua token", overlay = Overlay.TOKEN),
             Page("mode", app, "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
+            Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
             Page("queue", app, "Outage subqueue", overlay = Overlay.QUEUE),
         )
         val variants = listOf(Variant("light", false, 1f), Variant("dark", true, 1f), Variant("large-font", false, 2f))
@@ -140,7 +145,7 @@ class GalleryTest {
         pages.forEachIndexed { pageIndex, page ->
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
-                if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Zoom in").fetchSemanticsNodes().isNotEmpty() }
+                if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Zoom to my oblast").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
                 output.resolve("${page.name}-${variant.name}.png").outputStream().use {
@@ -174,7 +179,7 @@ class GalleryTest {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Zoom in").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Zoom to my oblast").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Zoom to my oblast").performClick()
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
@@ -186,7 +191,7 @@ class GalleryTest {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme(dark = true) { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Zoom in").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithContentDescription("Zoom in").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Zoom in").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithContentDescription("Zoom to my oblast").fetchSemanticsNodes().isNotEmpty() }
         output.resolve("map-dark-0.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNodeWithContentDescription("Zoom to my oblast").performClick()
         compose.mainClock.advanceTimeBy(1500); compose.waitForIdle()

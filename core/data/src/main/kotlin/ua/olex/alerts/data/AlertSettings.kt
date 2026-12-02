@@ -165,3 +165,6 @@ suspend fun AlertPreferences.importTimetable(text: String): String? {
     setTimetable(ua.olex.alerts.sources.TimetableImport.toJson(data))
     return null
 }
+
+/** The bundled alert outlook model (assets/predictor.json). */
+fun parseOutlook(text: String): ua.olex.alerts.model.OutlookModel = ua.olex.alerts.sources.OutlookImport.parse(text)
