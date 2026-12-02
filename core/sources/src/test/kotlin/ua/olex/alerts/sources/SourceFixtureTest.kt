@@ -68,6 +68,39 @@ class SourceFixtureTest {
         assertThrows(SourceFormatException::class.java) { OutlookImport.parse("{}") }
     }
 
+    @Test fun readsUkrenergoPostsIntoGridFindings() {
+        val posts = TelegramParser.parse(fixture("telegram/ukrenergo-2026-12-02.html"))
+        assertTrue(posts.size >= 8)
+        val events = GridParser.parse(posts)
+        val schedule = events.first { it.kind == ua.olex.alerts.model.GridKind.SCHEDULES && it.date == LocalDate.of(2026, 12, 2) }
+        assertEquals(0.5, schedule.queuesFrom!!, 0.0); assertEquals(3.5, schedule.queuesTo!!, 0.0)
+        val emergency = events.filter { it.kind == ua.olex.alerts.model.GridKind.EMERGENCY }
+        assertTrue(emergency.any { "14" in it.regions && "22" in it.regions })
+        assertTrue(emergency.any { "15" in it.regions }) // Kirovohrad, written "на Кіровоградщині"
+        assertEquals(setOf("14", "31"), OblastText.regionsIn("У Києві та Київській області"))
+        assertThrows(SourceFormatException::class.java) { TelegramParser.parse("<html>no posts</html>") }
+    }
+
+    @Test fun readsTheAirForceChannelIntoThreatsOnTheMap() {
+        val places = java.io.File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map { l ->
+            val (lon, lat, name) = l.split('|', limit = 3); ua.olex.alerts.model.Place(name, lon.toDouble(), lat.toDouble())
+        }
+        val gazetteer = ua.olex.alerts.model.Gazetteer(places)
+        val threats = ThreatParser.parse(TelegramParser.parse(fixture("telegram/kpszsu-2026-12-02.html")), gazetteer)
+        assertTrue("most lines are placed, got ${threats.size}", threats.size >= 14)
+        fun byText(part: String) = threats.first { part in it.text }
+        val brovary = byText("з Чернігівщини на Київщину у напрямку Броварів")
+        assertEquals(ua.olex.alerts.model.ThreatType.JET_DRONE, brovary.type)
+        assertTrue(brovary.points.first().from && brovary.points.first().uid == "25")
+        assertTrue(brovary.points.any { it.name.startsWith("Бровар") && it.lon != null })
+        assertTrue(byText("над Черніговом").points.any { it.name.startsWith("Черніг") })
+        assertEquals(ua.olex.alerts.model.ThreatType.MISSILE, byText("Бандероль").type)
+        assertEquals(ua.olex.alerts.model.ThreatType.DRONE, byText("БпЛА на Суми").type)
+        assertTrue(byText("БпЛА на Суми").points.any { it.name.startsWith("Сум") })
+        // A word that is only a direction or a country is never taken for a place.
+        assertTrue(threats.none { t -> t.points.any { it.name.lowercase().startsWith("захід") || it.name.lowercase().startsWith("рос") } })
+    }
+
     @Test fun rejectsChangedOrIncompleteScheduleMarkup() {
         val html = fixture("hoe/schedule-2026-11-30.html")
         listOf(

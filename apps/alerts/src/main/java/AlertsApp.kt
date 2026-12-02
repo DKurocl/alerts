@@ -27,6 +27,8 @@ internal data class AppState(
     val timetable: ua.olex.alerts.model.Timetable = ua.olex.alerts.model.Timetable.builtIn,
     val outlook: ua.olex.alerts.model.OutlookModel? = null,
     val observed: ua.olex.alerts.model.ObservedLog = ua.olex.alerts.model.ObservedLog(),
+    val gridEvents: List<ua.olex.alerts.model.GridEvent> = emptyList(),
+    val threats: List<ua.olex.alerts.model.Threat> = emptyList(),
 )
 
 internal class AppActions(
@@ -39,6 +41,8 @@ internal class AppActions(
     val onCharge: (Int) -> Unit,
     val onAlarmStream: (Boolean) -> Unit,
     val onNeighbours: (Boolean) -> Unit,
+    /** Reads the Air Force channel for the map (called while the map is open). */
+    val onRefreshThreats: () -> Unit,
     /** The raion of the home oblast the owner is in. */
     val onRaion: (String) -> Unit,
     val onWeekShift: (Boolean) -> Unit,

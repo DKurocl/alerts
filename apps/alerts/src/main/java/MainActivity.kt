@@ -61,6 +61,9 @@ class MainActivity : ComponentActivity() {
     private var history by mutableStateOf<ua.olex.alerts.data.AlertHistory?>(null)
     private var pastSchedules by mutableStateOf(emptyList<QueueSchedule>())
     private var observed by mutableStateOf(ua.olex.alerts.model.ObservedLog())
+    private var gridEvents by mutableStateOf(emptyList<ua.olex.alerts.model.GridEvent>())
+    private var threats by mutableStateOf(emptyList<ua.olex.alerts.model.Threat>())
+    private val gazetteer by lazy { Places.get(this) }
     private var refreshJob: Job? = null
     private var mutationJob: Job? = null
 
@@ -121,6 +124,8 @@ class MainActivity : ComponentActivity() {
                 launch { repository.scheduleStatus.collect { source = it } }
                 launch { repository.currentAir.collect { air = it } }
                 launch { repository.alertStatus.collect { airStatus = it } }
+                launch { repository.grid.collect { gridEvents = it } }
+                launch { repository.threats.collect { threats = it } }
                 launch { repository.noteFlow(ObservedStore.KEY).collect { observed = ObservedStore.decode(it) } }
                 launch { repository.history(AlertPolling.KH_MELNYTSKA_UID).collect { history = it } }
                 launch { repository.scheduleHistory(LocalDate.now(outageZone)).collect { pastSchedules = it } }
@@ -145,9 +150,10 @@ class MainActivity : ComponentActivity() {
             FamilyTheme {
                 AlertsApp(
                     initialTab = intent.getStringExtra("tab")?.let { name -> Tab.entries.firstOrNull { it.name == name } } ?: Tab.NOW,
-                    state = AppState(ScheduleState(now, settings, schedules, source, refreshing, access), air, airStatus, history, pastSchedules,
+                    state = AppState(ScheduleState(now, settings, schedules, source, refreshing, access, pastSchedules,
+                        ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, now.atZone(outageZone).toLocalDate(), HOME_OBLAST) { oblastNames[it] ?: it }), air, airStatus, history, pastSchedules,
                         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
-                        androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }, OutlookStore.get(this), observed),
+                        androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }, OutlookStore.get(this), observed, gridEvents, threats),
                     actions = AppActions(
                         schedule = ScheduleActions(
                             onRefresh = ::refresh,
@@ -164,6 +170,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onShareImage = ::shareImage,
+                            onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
                             onOfficialQueue = { openSettings(Intent(Intent.ACTION_VIEW, "https://hoe.com.ua/shutdown/queue".toUri())) },
                         ),
                         onRefreshAir = ::refreshAir,
@@ -172,6 +179,7 @@ class MainActivity : ComponentActivity() {
                         onMode = { mode -> change { repository.preferences.setMode(mode); AlertPolling.applyMode(this, mode) } },
                         onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                         onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
+                        onRefreshThreats = { lifecycleScope.launch { repository.refreshThreats(gazetteer) } },
                         onRaion = { name -> change { repository.preferences.setRaion(name) } },
                         onNeighbours = { enabled -> change { repository.preferences.setNeighbours(enabled) } },
                         onWeekShift = { shift -> change { repository.preferences.setWeekShift(shift) } },

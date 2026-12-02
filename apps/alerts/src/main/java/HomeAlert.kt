@@ -48,3 +48,9 @@ internal fun AppState.homeLook(): AlertLook? {
 /** When the owner's raion went under alert, if the feed said so. */
 internal fun AppState.raionSince(): java.time.Instant? =
     air?.activeRaions?.get("$HOME_OBLAST/${schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION}")
+
+/** The grid as it matters here, from Ukrenergo's latest posts; CALM when there is nothing to say. */
+internal fun AppState.grid(): ua.olex.alerts.model.GridStatus {
+    val today = schedule.now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
+    return ua.olex.alerts.model.GridAssessment.assess(gridEvents, schedule.now, today, HOME_OBLAST) { oblastNames[it] ?: it }
+}

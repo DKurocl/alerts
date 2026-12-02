@@ -23,7 +23,10 @@ import ua.olex.alerts.model.outageZone
 import ua.olex.alerts.sources.AlertsInUaSource
 import ua.olex.alerts.sources.HoeOutageSource
 import ua.olex.alerts.sources.SourceHttpException
+import ua.olex.alerts.sources.GridParser
 import ua.olex.alerts.sources.KlymenkoSource
+import ua.olex.alerts.sources.TelegramChannel
+import ua.olex.alerts.sources.ThreatParser
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -115,6 +118,47 @@ class AlertsRepository private constructor(context: Context) {
     suspend fun note(key: String): String? = dao.air("note:$key")?.payload
     suspend fun putNote(key: String, payload: String) = dao.saveAir(AirRow("note:$key", payload, Instant.now().toEpochMilli(), null))
     fun noteFlow(key: String): Flow<String?> = dao.observeAir("note:$key").map { it?.payload }
+
+    /** Ukrenergo's latest findings, newest reading kept for two days. Empty until the first successful read. */
+    val grid: Flow<List<ua.olex.alerts.model.GridEvent>> = dao.observeAir("note:grid").map { row -> row?.let { decodeGrid(it.payload) }.orEmpty() }
+
+    /** Recent aerial threats as the Air Force channel words them, read by [refreshThreats]; empty until the first read. */
+    val threats = MutableStateFlow<List<ua.olex.alerts.model.Threat>>(emptyList())
+    private var lastThreats: Instant? = null
+
+    /** Reads the Air Force channel, at most every 30 seconds; keeps what is under 45 minutes old. */
+    suspend fun refreshThreats(gazetteer: ua.olex.alerts.model.Gazetteer): Boolean {
+        val now = Instant.now()
+        if (lastThreats?.let { now < it.plusSeconds(30) } == true) return true
+        lastThreats = now
+        return try {
+            android.util.Log.i("AlertsPoll", "threat request")
+            val posts = withContext(Dispatchers.IO) { TelegramChannel("kpszsu").latest() }
+            threats.value = ThreatParser.parse(posts.filter { it.at > now.minus(Duration.ofMinutes(45)) }, gazetteer)
+            true
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            false
+        }
+    }
+
+    /** Reads Ukrenergo's channel, at most every 20 minutes. Returns the findings that were not known before, or null if nothing was read. */
+    suspend fun refreshGrid(): List<ua.olex.alerts.model.GridEvent>? = try {
+        val previous = dao.air("note:grid")
+        val now = Instant.now()
+        if (previous != null && now.toEpochMilli() - previous.fetchedAt in 0..1_200_000) null
+        else {
+            android.util.Log.i("AlertsPoll", "grid request")
+            val events = GridParser.parse(withContext(Dispatchers.IO) { TelegramChannel("ukrenergo").latest() })
+                .filter { it.at > now.minus(Duration.ofDays(2)) }
+            dao.saveAir(AirRow("note:grid", encodeGrid(events), now.toEpochMilli(), null))
+            val known = previous?.let { decodeGrid(it.payload) }.orEmpty().map { it.id }.toSet()
+            events.filter { it.id !in known }
+        }
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        null
+    }
 
     suspend fun updateToken(token: String?) = airLock.withLock {
         preferences.setToken(token)
@@ -238,6 +282,24 @@ private fun AirRow.toSnapshot(): AirSnapshot {
         .associate { it.removePrefix(RAION_PREFIX) to json.getString(it).toLong().takeIf { millis -> millis > 0 }?.let(Instant::ofEpochMilli) }
     return AirSnapshot(oblasts, Instant.ofEpochMilli(fetchedAt), raions)
 }
+
+private fun encodeGrid(events: List<ua.olex.alerts.model.GridEvent>): String = JSONArray().apply {
+    events.forEach { e ->
+        put(JSONArray().put(e.id).put(e.at.toEpochMilli()).put(e.kind.name).put(JSONArray(e.regions.toList())).put(e.queuesFrom ?: JSONObject.NULL)
+            .put(e.queuesTo ?: JSONObject.NULL).put(e.date?.toString() ?: JSONObject.NULL).put(e.headline))
+    }
+}.toString()
+
+private fun decodeGrid(payload: String): List<ua.olex.alerts.model.GridEvent> = runCatching {
+    JSONArray(payload).let { a ->
+        List(a.length()) { i ->
+            val v = a.getJSONArray(i)
+            ua.olex.alerts.model.GridEvent(v.getString(0), Instant.ofEpochMilli(v.getLong(1)), ua.olex.alerts.model.GridKind.valueOf(v.getString(2)),
+                v.getJSONArray(3).let { r -> List(r.length()) { r.getString(it) }.toSet() }, v.optDouble(4).takeUnless { v.isNull(4) },
+                v.optDouble(5).takeUnless { v.isNull(5) }, v.optString(6).takeUnless { v.isNull(6) }?.let(LocalDate::parse), v.getString(7))
+        }
+    }
+}.getOrDefault(emptyList())
 
 private fun encodeHistory(periods: List<AirAlertPeriod>): String = JSONArray().apply {
     periods.forEach { item ->

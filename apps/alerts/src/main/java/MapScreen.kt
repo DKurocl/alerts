@@ -62,6 +62,8 @@ import kotlinx.coroutines.withContext
 import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.MapOutline
+import ua.olex.alerts.model.Threat
+import ua.olex.alerts.model.ThreatType
 import ua.olex.alerts.model.UkraineMap
 import ua.olex.family.EmptyState
 import ua.olex.family.EntryIcon
@@ -134,6 +136,30 @@ private class MapColors(cs: androidx.compose.material3.ColorScheme) {
     val ink = if (dark) Color(0xFFE3E5EC) else Color(0xFF2A2D35)
 }
 
+/** A threat in map units: [points] in the order the post names them, [region] when the last one is only an oblast. */
+private class ThreatMarker(val threat: Threat, val points: List<Offset>, val region: Boolean)
+
+private fun threatColour(type: ThreatType): Color = when (type) {
+    ThreatType.DRONE -> Color(0xFFF9A825); ThreatType.JET_DRONE -> Color(0xFFE65100); ThreatType.MISSILE -> Color(0xFFB71C1C)
+    ThreatType.BOMB -> Color(0xFF7B1FA2); ThreatType.AIRCRAFT -> Color(0xFF1565C0); ThreatType.RECON -> Color(0xFF2E7D32)
+}
+
+/** What the dots mean, only for the kinds on the map now, and where they come from. */
+@Composable
+private fun TargetsNote(threats: List<Threat>) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        threats.map { it.type }.distinct().forEach { type ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(threatColour(type)))
+                Text(type.label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            }
+        }
+    }
+    Text("Targets are read from the Air Force channel and are approximate. Only the official signal is a warning.", style = MaterialTheme.typography.labelSmall,
+        color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+}
+
 /** What a tap on the map selects: a raion ("<uid>/<name>") or an oblast without raions ("<uid>"). */
 private fun AirSnapshot.stateOf(key: String): AirAlertState {
     val uid = key.substringBefore('/')
@@ -158,6 +184,9 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val homeKey = "$HOME_OBLAST/$home"
     // Nothing is selected until the owner taps: the map starts as a clean picture, with no names and no card.
     var selected by rememberSaveable { mutableStateOf("") }
+    var showTargets by rememberSaveable { mutableStateOf(true) }
+    // While the map is open the Air Force channel is read every 45 seconds; closed, nothing is fetched.
+    LaunchedEffect(Unit) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(45_000) } }
     PageScaffold("Map", onBack = null, modifier = modifier, bottomBar = bottomBar, actions = {
         val g = geometry
         if (air != null && g != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", { actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now)) })
@@ -169,14 +198,15 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         }
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }
-        MapCard(g, air, state.schedule.now, colours, homeKey, selected) { selected = it }
+        MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, showTargets, { showTargets = !showTargets }) { selected = it }
         Legend(colours, "Checked " + air.checkedAt.checkedAt(state.schedule.now))
+        if (showTargets && state.threats.isNotEmpty()) TargetsNote(state.threats)
         Selection(g, air, state, selected, homeKey, onSelect = { selected = it }, onMakeHome = actions.onRaion)
     }
 }
 
 @Composable
-private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, onSelect: (String) -> Unit) {
+private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, showTargets: Boolean, onToggleTargets: () -> Unit, onSelect: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
@@ -216,11 +246,23 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
         return s to clamp(Offset(box.width / 2f - target.center.x * b * s, box.height / 2f - target.center.y * b * s), s)
     }
 
+    /** Each threat in map units: a place by its coordinates, an oblast by its centre. A post that names two places is a movement. */
+    val markers = remember(threats, g) {
+        threats.mapNotNull { t ->
+            val points = t.points.mapNotNull { p ->
+                val lon = p.lon; val lat = p.lat
+                if (lon != null && lat != null) map.project(lon, lat).let { Offset(it.first, it.second) } else p.uid?.let { g.centres[it] }
+            }
+            if (points.isEmpty()) null else ThreatMarker(t, points, t.points.last().lon == null)
+        }
+    }
+    val liveMarkers by androidx.compose.runtime.rememberUpdatedState(if (showTargets) markers else emptyList())
+
     var request by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     LaunchedEffect(request) { request?.invoke() }
 
     val summary = if (under.isEmpty()) "No oblast reports an alert" else "Alerts in ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}"
-    val chosenState = air.stateOf(selected)
+    val chosenState = if (selected.startsWith("t:")) AirAlertState.NO_ALERT_REPORTED else air.stateOf(selected)
     Surface(color = colours.water, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Box {
             Canvas(Modifier.fillMaxWidth().aspectRatio(1.08f).clip(RoundedCornerShape(28.dp)).onSizeChanged { box = it }
@@ -242,8 +284,14 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         },
                         onTap = { tap ->
                             val o = clamp(offset, scale); val total = base() * scale
-                            val hit = map.at((tap.x - o.x) / total, (tap.y - o.y) / total)
-                            onSelect(if (hit == null || hit.key == selected) "" else hit.key); haptics.tick()
+                            val near = liveMarkers.minByOrNull { (it.points.last() * total + o - tap).getDistance() }
+                            if (near != null && (near.points.last() * total + o - tap).getDistance() < 24 * density) {
+                                onSelect("t:" + near.threat.id)
+                            } else {
+                                val hit = map.at((tap.x - o.x) / total, (tap.y - o.y) / total)
+                                onSelect(if (hit == null || hit.key == selected) "" else hit.key)
+                            }
+                            haptics.tick()
                         },
                     )
                 }) {
@@ -310,6 +358,26 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(rect.left + 3 + dx * spread, rect.top + 2 + dy * spread))
                     drawText(fill, topLeft = Offset(rect.left + 3, rect.top + 2))
                 }
+                // Targets as the Air Force channel words them: a dot at the latest place, an arrow when the post gives a movement, fading as it ages.
+                for (m in liveMarkers) {
+                    val age = Duration.between(m.threat.at, now).toMinutes().coerceAtLeast(0) / 45f
+                    val colour = threatColour(m.threat.type).copy(alpha = (1f - 0.55f * age).coerceIn(0.4f, 1f))
+                    val pts = m.points.map { it * total + o }
+                    val tip = pts.last()
+                    if (pts.size >= 2) {
+                        val tail = pts.first()
+                        drawLine(colour, tail, tip, strokeWidth = 2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
+                        val d = (tip - tail); val len = d.getDistance()
+                        if (len > 1f) {
+                            val u = d / len; val n = Offset(-u.y, u.x); val s = 8.dp.toPx()
+                            drawPath(Path().apply { moveTo(tip.x + u.x * s, tip.y + u.y * s); lineTo(tip.x - u.x * s * 0.4f + n.x * s * 0.8f, tip.y - u.y * s * 0.4f + n.y * s * 0.8f); lineTo(tip.x - u.x * s * 0.4f - n.x * s * 0.8f, tip.y - u.y * s * 0.4f - n.y * s * 0.8f); close() }, colour)
+                        }
+                    }
+                    if (m.region) drawCircle(colour.copy(alpha = colour.alpha * 0.2f), 20.dp.toPx(), tip)
+                    drawCircle(Color.White.copy(alpha = colour.alpha), 6.8.dp.toPx(), tip); drawCircle(colour, 5.dp.toPx(), tip)
+                    if (selected == "t:" + m.threat.id) drawCircle(colours.ink, 11.dp.toPx(), tip, style = Stroke(width = 1.6.dp.toPx()))
+                }
                 // The owner's place: a ring and a dot at the centre of the raion.
                 g.centres[homeKey]?.let { c ->
                     val p = Offset(c.x * total + o.x, c.y * total + o.y)
@@ -318,6 +386,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             }
             // Zoom controls along the top edge, above the country, so they never sit on it at the default zoom.
             Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (threats.isNotEmpty()) MapButton(Glyph.TARGET, if (showTargets) "Hide targets" else "Show targets", onToggleTargets)
                 // One button: to my oblast, and back to the whole country once there.
                 MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my oblast") {
                     request = {
@@ -327,16 +396,18 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 }
             }
             // What is selected, floating over the foot of the map.
-            val title = if ('/' in selected) selected.substringAfter('/') else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
+            val threat = markers.firstOrNull { selected == "t:" + it.threat.id }?.threat
+            val title = if (threat != null) threat.type.label else if ('/' in selected) selected.substringAfter('/') else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
             val since = air.activeRaions?.get(selected)
-            val line = if (chosenState == AirAlertState.ACTIVE) "Alert" + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") else look(chosenState).headline
+            val line = if (threat != null) Duration.between(threat.at, now).words() + " ago. " + threat.text.dropWhile { !it.isLetter() && it != '"' }
+                else if (chosenState == AirAlertState.ACTIVE) "Alert" + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") else look(chosenState).headline
             if (selected.isNotEmpty()) Surface(color = cs.surface.copy(alpha = 0.93f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp,
                 modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).fillMaxWidth(0.72f)) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (chosenState == AirAlertState.ACTIVE) colours.alert else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (threat != null) threatColour(threat.type) else if (chosenState == AirAlertState.ACTIVE) colours.alert else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
                     Column {
                         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                        Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
+                        Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2)
                     }
                 }
             }
@@ -368,7 +439,7 @@ private fun Selection(g: MapGeometry, air: AirSnapshot, state: AppState, selecte
         chosen == AirAlertState.ACTIVE && since != null -> "Alert for ${Duration.between(since, now).words()}, since ${since.clock()}"
         else -> look(chosen).headline
     }
-    if (selected.isNotEmpty()) FamilyGroup(null, buildList<@Composable (ua.olex.family.RowPlace) -> Unit> {
+    if (selected.isNotEmpty() && !selected.startsWith("t:")) FamilyGroup(null, buildList<@Composable (ua.olex.family.RowPlace) -> Unit> {
         if (raion != null && total > 1) add { p ->
             FamilyRow(p, "${oblastNames[uid] ?: uid} oblast", if (raionsOf.isEmpty()) look(oblastState).headline else "${raionsOf.size} of $total raions under alert",
                 leading = { EntryIcon(Glyph.MAP) }, onClick = { onSelect(uid) })

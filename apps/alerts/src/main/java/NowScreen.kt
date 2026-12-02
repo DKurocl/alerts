@@ -84,6 +84,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem, leading = { EntryIcon(Glyph.WARNING) }) })
         }
         OutlookGroup(state, onOutlook)
+        GridCard(state.grid(), now) { actions.onOpenUrl("https://t.me/Ukrenergo") }
         settings?.let { s -> state.timetable.upcoming(now, s.weekShift, s.fridayOffset) }?.let { slot ->
             val live = now in slot
             FamilyGroup(null, listOf { place -> FamilyRow(place, (if (live) "Now: " else "Next: ") + slot.lesson.subject,

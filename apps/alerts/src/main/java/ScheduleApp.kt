@@ -72,6 +72,10 @@ internal data class ScheduleState(
     val source: SourceStatus,
     val refreshing: Boolean,
     val access: ReminderAccess,
+    /** Every stored schedule of the last 30 days, for comparing a day with the ones before. */
+    val past: List<QueueSchedule> = emptyList(),
+    /** What Ukrenergo says about the grid, for the card on top. */
+    val grid: ua.olex.alerts.model.GridStatus? = null,
 )
 
 internal class ScheduleActions(
@@ -85,6 +89,7 @@ internal class ScheduleActions(
     val onOfficialQueue: () -> Unit,
     /** Draws the card, copies it to the clipboard and opens the share sheet. */
     val onShareImage: (ShareCard) -> Unit,
+    val onOpenUrl: (String) -> Unit = {},
 )
 
 internal enum class ScheduleRoute { SCHEDULE, QUEUE, EDIT }
@@ -137,7 +142,9 @@ internal fun ScheduleApp(
                 FamilyRow(RowPlace.Alone, "Find your subqueue", "Khmelnytskoblenergo address lookup",
                     onClick = actions.onOfficialQueue)
             } else {
+                state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
                 ScheduleForDay(state, date, row, carryOver)
+                if (row != null) PowerNumbers(state, queue, date)
                 FamilyGroup(null, buildList {
                     add { place -> FamilyRow(place, "Enter schedule manually", "Paste a post or enter time ranges",
                         onClick = { route = ScheduleRoute.EDIT }) }

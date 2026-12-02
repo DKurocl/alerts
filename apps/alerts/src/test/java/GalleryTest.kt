@@ -66,10 +66,24 @@ class GalleryTest {
         "08:00-11:00; 14:00-18:00; 23:00-24:00", "06:00-08:00; 18:00-21:00", "06:00-08:00; 11:00-14:00; 18:00-21:00")
         .zip(QueueId.all).filter { it.second != queue }
         .map { (ranges, q) -> QueueSchedule(date, q, ManualSchedule.parseRanges(date, ranges, OutageKind.PLANNED), now, false) }
-    private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published) + others, SourceStatus.AVAILABLE, false, ReminderAccess(true, false))
+    private fun point(name: String, lon: Double?, lat: Double?, uid: String? = null, from: Boolean = false) = ua.olex.alerts.model.ThreatPoint(name, lon, lat, uid, from)
+    private val threats = listOf(
+        ua.olex.alerts.model.Threat("t1", now.minusSeconds(240), ua.olex.alerts.model.ThreatType.JET_DRONE, listOf(point("Чернігівщини", null, null, "25", true), point("Бровари", 31.2, 50.5)), "🏍 Реактивний БпЛА з Чернігівщини на Київщину у напрямку Броварів"),
+        ua.olex.alerts.model.Threat("t2", now.minusSeconds(600), ua.olex.alerts.model.ThreatType.DRONE, listOf(point("Суми", 34.8, 50.9)), "🛵 БпЛА на Суми з півночі."),
+        ua.olex.alerts.model.Threat("t3", now.minusSeconds(1500), ua.olex.alerts.model.ThreatType.MISSILE, listOf(point("Харківщини", null, null, "22", true), point("Полтава", 34.55, 49.59)), "🚀 Ракета з Харківщини у напрямку Полтави"),
+        ua.olex.alerts.model.Threat("t4", now.minusSeconds(1900), ua.olex.alerts.model.ThreatType.DRONE, listOf(point("Черкащини", null, null, "24")), "🛵 БпЛА на Черкащині"),
+    )
+    private val gridEvents = listOf(
+        ua.olex.alerts.model.GridEvent("s", now.minusSeconds(3 * 3600), ua.olex.alerts.model.GridKind.SCHEDULES, emptySet(), 0.5, 3.5, date.plusDays(1), "Information about consumption limits"),
+        ua.olex.alerts.model.GridEvent("a", now.minusSeconds(5 * 3600), ua.olex.alerts.model.GridKind.ATTACK, setOf("14", "22"), null, null, null, "State of the grid"),
+    )
+    /** The last week of the owner's subqueue, a little lighter than today, for the comparison on the Power page. */
+    private val pastWeek = (1..7).map { d -> QueueSchedule(date.minusDays(d.toLong()), queue, ManualSchedule.parseRanges(date.minusDays(d.toLong()), if (d % 2 == 0) "06:00-09:00; 18:00-21:00" else "08:00-12:00; 16:00-18:00", OutageKind.PLANNED), now, false) }
+    private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published) + others, SourceStatus.AVAILABLE, false, ReminderAccess(true, false), pastWeek,
+        ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, date, "3") { oblastNames[it] ?: it })
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
     private fun appActionsFor(schedule: ScheduleActions) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
-        onAlarmStream = {}, onNeighbours = {}, onRaion = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
+        onAlarmStream = {}, onNeighbours = {}, onRaion = {}, onRefreshThreats = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
         onResetTimetable = {}, onTestAlert = {}, onBattery = {}, onOpenUrl = {})
     private val appActions = appActionsFor(actions)
 
@@ -97,7 +111,7 @@ class GalleryTest {
     private val outlookModel = ua.olex.alerts.data.parseOutlook(File("src/main/assets/predictor.json").readText())
     private val seen = ua.olex.alerts.model.ObservedLog(listOf(1L to 2L, 3L to 4L, 5L to 6L, 7L to 8L), 0,
         mapOf(ua.olex.alerts.model.RiskBand.LOW to ua.olex.alerts.model.BandCount(212, 3), ua.olex.alerts.model.RiskBand.RAISED to ua.olex.alerts.model.BandCount(41, 5)))
-    private val app = AppState(data, air(AirAlertState.NO_ALERT_REPORTED), SourceStatus.AVAILABLE, history, past, "1", outlook = outlookModel, observed = seen)
+    private val app = AppState(data, air(AirAlertState.NO_ALERT_REPORTED), SourceStatus.AVAILABLE, history, past, "1", outlook = outlookModel, observed = seen, gridEvents = gridEvents)
     private val noToken = app.copy(schedule = data.copy(settings = settings), air = null, airStatus = SourceStatus.NO_TOKEN, history = null)
 
     @Test
@@ -113,7 +127,7 @@ class GalleryTest {
             Page("now-unauthorized", app.copy(airStatus = SourceStatus.UNAUTHORIZED), "Alerts"),
             Page("now-no-token", noToken, "Alerts"),
             Page("now-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Alerts"),
-            Page("map", alert, "Map", tab = Tab.MAP),
+            Page("map", alert.copy(threats = threats), "Map", tab = Tab.MAP),
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Power", tab = Tab.SCHEDULE),
@@ -189,7 +203,7 @@ class GalleryTest {
     @Test
     fun rendersTheMapInTheDarkTheme() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
+        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme(dark = true) { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Zoom in").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithContentDescription("Zoom to my oblast").fetchSemanticsNodes().isNotEmpty() }
         output.resolve("map-dark-0.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }

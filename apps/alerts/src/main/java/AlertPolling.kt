@@ -66,6 +66,7 @@ internal object AlertPolling {
                 }
             }
             OutageAlarms(context).reschedule()
+            repository.refreshGrid()?.let { fresh -> gridNotices(context, repository, fresh) }
             AlertSurfaces.refresh(context)
         }
         if (refreshAir) refreshAir(context, repository)
@@ -85,6 +86,23 @@ internal object AlertPolling {
         }
         if (prior != value) AlertSurfaces.refresh(context)
         learn(context, repository, current, prefs.raion, value)
+    }
+
+    /** Ukrenergo announced hourly schedules, or reports emergency outages or cuts in the owner's oblast: one notice per finding. */
+    private suspend fun gridNotices(context: Context, repository: AlertsRepository, fresh: List<ua.olex.alerts.model.GridEvent>) {
+        val today = java.time.LocalDate.now(outageZone)
+        val notices = AlertNotifications(context)
+        for (e in fresh.sortedBy { it.at }) {
+            if (java.time.Duration.between(e.at, Instant.now()) > java.time.Duration.ofHours(6)) continue
+            val date = e.date
+            when {
+                e.kind == ua.olex.alerts.model.GridKind.SCHEDULES && date != null && date >= today -> notices.grid("grid_schedules", 850,
+                    if (date == today) "Hourly outage schedules today" else "Hourly outage schedules tomorrow",
+                    "Ukrenergo: " + (e.queuesTo?.let { "up to ${if (it == it.toLong().toDouble()) it.toLong() else it} queues off at a time. " }.orEmpty()) + "Check your subqueue in Alerts.")
+                e.kind == ua.olex.alerts.model.GridKind.EMERGENCY && KH_MELNYTSKA_UID in e.regions -> notices.grid("grid_emergency", 851, "Emergency outages in your oblast", "Hourly schedules do not apply until the grid recovers.")
+                e.kind == ua.olex.alerts.model.GridKind.OUTAGES && KH_MELNYTSKA_UID in e.regions -> notices.grid("grid_emergency", 852, "Ukrenergo reports power cuts in your oblast", "Caused by attacks. Repairs follow when security allows.")
+            }
+        }
     }
 
     /** Keeps the phone's own record of alerts and how the forecasts turned out; every poll feeds it, so it learns without a server. */

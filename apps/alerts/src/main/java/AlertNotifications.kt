@@ -129,6 +129,12 @@ internal class AlertNotifications(private val context: Context) {
         notifyIfAllowed(OUTAGE_ID + reminder.kind.ordinal, notification(channel, title, detail).build())
     }
 
+    /** A notice about the grid from Ukrenergo, on a channel of its own so it can be silenced without touching alerts. */
+    fun grid(channel: String, id: Int, title: String, text: String) {
+        manager.createNotificationChannel(NotificationChannel(channel, if (channel == "grid_schedules") "Grid schedules" else "Grid emergencies", NotificationManager.IMPORTANCE_DEFAULT))
+        notifyIfAllowed(id, notification(channel, title, text).setStyle(Notification.BigTextStyle().bigText(text)).setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(12 * 60 * 60 * 1000L).build())
+    }
+
     /** Ten minutes before a class: what, where, and whether an air alert is on right now. */
     fun classSoon(slot: ua.olex.alerts.model.ClassSlot, alert: Boolean) {
         manager.createNotificationChannel(NotificationChannel(CLASS_CHANNEL, "Classes", NotificationManager.IMPORTANCE_DEFAULT))
