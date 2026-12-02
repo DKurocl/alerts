@@ -31,14 +31,18 @@ class SurfacesTest {
     private val now = Instant.parse("2026-11-30T09:00:00Z") // 11:00 in Kyiv
     private val date = LocalDate.of(2026, 11, 30)
     private fun rows(times: String) = listOf(QueueSchedule(date, queue, ManualSchedule.parseRanges(date, times, OutageKind.PLANNED), now, false))
-    private fun air(state: AirAlertState, checked: Instant = now.minusSeconds(30)) = AirSnapshot(mapOf(HOME_OBLAST to state), checked)
+    /** A reading with raion detail: the owner's raion under alert for ACTIVE, only a neighbouring raion for PARTIAL. */
+    private fun air(state: AirAlertState, checked: Instant = now.minusSeconds(30)) = AirSnapshot(mapOf(HOME_OBLAST to state), checked,
+        when (state) { AirAlertState.ACTIVE -> mapOf("3/Хмельницький район" to null); AirAlertState.PARTIAL -> mapOf("3/Шепетівський район" to null); else -> emptyMap() })
     private fun content(state: AirAlertState?, mode: PollMode = PollMode.LIVE, q: QueueId? = queue, schedule: List<QueueSchedule> = rows("12:00-14:00"), checked: Instant = now.minusSeconds(30)) =
         AlertSurfaces.content(state?.let { air(it, checked) }, mode, q, schedule, now)
 
     @Test fun anAlertIsAnAlertWithItsToneAndWords() {
         val c = content(AirAlertState.ACTIVE)
         assertEquals(Tone.ALERT, c.tone); assertEquals("Air alert", c.state)
-        assertEquals(Tone.PARTIAL, content(AirAlertState.PARTIAL).tone); assertEquals("Partial alert", content(AirAlertState.PARTIAL).state)
+        assertEquals(Tone.PARTIAL, content(AirAlertState.PARTIAL).tone); assertEquals("Alert nearby", content(AirAlertState.PARTIAL).state)
+        // Without raion detail a partial oblast may include the owner's raion, so it is the full alert.
+        assertEquals(Tone.ALERT, AlertSurfaces.content(AirSnapshot(mapOf(HOME_OBLAST to AirAlertState.PARTIAL), now.minusSeconds(30)), PollMode.LIVE, queue, rows("12:00-14:00"), now).tone)
         assertEquals(Tone.CALM, content(AirAlertState.NO_ALERT_REPORTED).tone); assertEquals("No alert", content(AirAlertState.NO_ALERT_REPORTED).state)
     }
 

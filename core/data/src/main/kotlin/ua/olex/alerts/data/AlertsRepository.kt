@@ -20,11 +20,10 @@ import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.QueueId
 import ua.olex.alerts.model.ScheduleDay
 import ua.olex.alerts.model.outageZone
-import ua.olex.alerts.sources.AirAlertFetch
 import ua.olex.alerts.sources.AlertsInUaSource
 import ua.olex.alerts.sources.HoeOutageSource
 import ua.olex.alerts.sources.SourceHttpException
-import ua.olex.alerts.sources.UbillingAlertSource
+import ua.olex.alerts.sources.KlymenkoSource
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -37,7 +36,14 @@ data class QueueSchedule(
     val manual: Boolean,
 )
 
-data class AirSnapshot(val states: Map<String, AirAlertState>, val checkedAt: Instant) {
+/**
+ * One reading of the alert map. [activeRaions] holds the raions under alert with their start where the feed gives it; null when this
+ * reading had no raion detail (the fallback source), which is different from an empty map: every raion is calm.
+ */
+data class AirSnapshot(val states: Map<String, AirAlertState>, val checkedAt: Instant, val activeRaions: Map<String, Instant?>? = null) {
+    /** Whether the raion "<oblast uid>/<name>" is under alert; null when this reading cannot say. */
+    fun raionActive(key: String): Boolean? = activeRaions?.let { key in it }
+
     fun isFresh(now: Instant, mode: PollMode): Boolean =
         now >= checkedAt && Duration.between(checkedAt, now) <=
             if (mode == PollMode.SAVER) Duration.ofMinutes(20) else Duration.ofMinutes(2)
@@ -52,7 +58,7 @@ class AlertsRepository private constructor(context: Context) {
     val preferences = AlertPreferences(context)
     private val outages = HoeOutageSource()
     private val air = AlertsInUaSource()
-    private val keyless = UbillingAlertSource()
+    private val feed = KlymenkoSource()
     private val scheduleLock = Mutex()
     private val airLock = Mutex()
     val scheduleStatus = MutableStateFlow(SourceStatus.CHECKING)
@@ -123,13 +129,25 @@ class AlertsRepository private constructor(context: Context) {
             lastAirAttempt = now
             android.util.Log.i("AlertsPoll", "air request")
             val previous = dao.air(CURRENT)
-            // With the owner's token, alerts.in.ua (partial alerts, history); without it, the keyless public feed.
+            // The public map feed first: raions, no key, a couple of KB. Only if it fails does the owner's alerts.in.ua token step in,
+            // so a failing source never means a silent app. The fallback's own date is never kept, or the feed could answer 304 wrongly.
             val response = withContext(Dispatchers.IO) {
-                if (token != null) air.current(token, previous?.lastModified)
-                else AirAlertFetch(keyless.current(), null)
+                try {
+                    val fresh = feed.current(previous?.lastModified)
+                    if (fresh == null) Reading(null, null, previous?.lastModified) else Reading(fresh.oblasts.mapValues { it.value.state }, fresh.raions, fresh.lastModified)
+                } catch (error: Exception) {
+                    if (error is CancellationException || token == null) throw error
+                    Reading(air.current(token, null).states?.mapValues { it.value.state }, null, null)
+                }
             }
-            val payload = response.states?.let { current ->
-                JSONObject().apply { current.forEach { (id, alert) -> put(id, alert.state.name) } }.toString()
+            val payload = response.oblasts?.let { current ->
+                JSONObject().apply {
+                    current.forEach { (id, state) -> put(id, state.name) }
+                    response.raions?.let { raions ->
+                        put(RAIONS_KNOWN, AirAlertState.NO_ALERT_REPORTED.name)
+                        raions.forEach { (key, raion) -> if (raion.active) put(RAION_PREFIX + key, (raion.since?.toEpochMilli() ?: 0L).toString()) }
+                    }
+                }.toString()
             } ?: checkNotNull(previous?.payload) { "Missing cached alert response." }
             val saved = AirRow(CURRENT, payload, Instant.now().toEpochMilli(), response.lastModified)
             dao.saveAir(saved)
@@ -171,6 +189,8 @@ class AlertsRepository private constructor(context: Context) {
         }
     }
 
+    private class Reading(val oblasts: Map<String, AirAlertState>?, val raions: Map<String, ua.olex.alerts.model.RaionAlert>?, val lastModified: String?)
+
     private companion object {
         const val CURRENT = "current"
         @Volatile var instance: AlertsRepository? = null
@@ -202,10 +222,16 @@ private fun decodeIntervals(encoded: String): List<OutageInterval> = JSONArray(e
     }
 }
 
+private const val RAION_PREFIX = "r:"
+private const val RAIONS_KNOWN = "r:known"
+
 private fun AirRow.toSnapshot(): AirSnapshot {
     val json = JSONObject(payload)
-    return AirSnapshot(json.keys().asSequence().associateWith { AirAlertState.valueOf(json.getString(it)) },
-        Instant.ofEpochMilli(fetchedAt))
+    val keys = json.keys().asSequence().toList()
+    val oblasts = keys.filterNot { it.startsWith(RAION_PREFIX) }.associateWith { AirAlertState.valueOf(json.getString(it)) }
+    val raions = if (RAIONS_KNOWN !in keys) null else keys.filter { it.startsWith(RAION_PREFIX) && it != RAIONS_KNOWN }
+        .associate { it.removePrefix(RAION_PREFIX) to json.getString(it).toLong().takeIf { millis -> millis > 0 }?.let(Instant::ofEpochMilli) }
+    return AirSnapshot(oblasts, Instant.ofEpochMilli(fetchedAt), raions)
 }
 
 private fun encodeHistory(periods: List<AirAlertPeriod>): String = JSONArray().apply {

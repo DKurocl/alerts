@@ -68,13 +68,23 @@ class GalleryTest {
     private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published) + others, SourceStatus.AVAILABLE, false, ReminderAccess(true, false))
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
     private fun appActionsFor(schedule: ScheduleActions) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
-        onAlarmStream = {}, onNeighbours = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
+        onAlarmStream = {}, onNeighbours = {}, onRaion = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
         onResetTimetable = {}, onTestAlert = {}, onBattery = {}, onOpenUrl = {})
     private val appActions = appActionsFor(actions)
 
+    /** The feed's raions for a test state: the owner's raion under alert for ACTIVE, a neighbouring one for PARTIAL, plus Kharkiv and Kyiv oblasts in alert. */
     private fun air(value: AirAlertState, others: Map<String, AirAlertState> = emptyMap(), checked: Instant = now.minusSeconds(40)): AirSnapshot {
         val base = oblastNames.keys.associateWith { AirAlertState.NO_ALERT_REPORTED }
-        return AirSnapshot(base + others + (HOME_OBLAST to value), checked)
+        val raions = buildMap<String, Instant?> {
+            if (value == AirAlertState.ACTIVE) put("3/Хмельницький район", now.minusSeconds(2400))
+            if (value == AirAlertState.PARTIAL) put("3/Шепетівський район", now.minusSeconds(900))
+            if (others.isNotEmpty()) {
+                listOf("Харківський", "Чугуївський", "Ізюмський", "Куп'янський", "Лозівський", "Богодухівський", "Берестинський").forEach { put("22/$it район", now.minusSeconds(5000)) }
+                listOf("Бучанський", "Броварський", "Фастівський").forEach { put("14/$it район", now.minusSeconds(1200)) }
+            }
+        }
+        // In the feed an oblast is ACTIVE only when the whole oblast is; the owner's raion alone makes it PARTIAL.
+        return AirSnapshot(base + others + (HOME_OBLAST to if (value == AirAlertState.ACTIVE) AirAlertState.PARTIAL else value), checked, raions)
     }
 
     private fun period(start: String, end: String?) = ua.olex.alerts.model.AirAlertPeriod(start + end, "3", "3", Instant.parse(start), end?.let(Instant::parse), null)
@@ -89,7 +99,7 @@ class GalleryTest {
     @Test
     fun rendersEveryScreenAndKeyStates() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "23" to AirAlertState.PARTIAL, "18" to AirAlertState.ACTIVE)))
+        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
         val pages = listOf(
             Page("now-calm", app, "Alerts"),
             Page("now-alert", alert, "Alerts"),
@@ -129,6 +139,7 @@ class GalleryTest {
         pages.forEachIndexed { pageIndex, page ->
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
+                if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithText("My area").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
                 output.resolve("${page.name}-${variant.name}.png").outputStream().use {
@@ -151,9 +162,22 @@ class GalleryTest {
             "share-classes-today" to classesCard(timetable, listOf(tuesday), false, 0, "Classes today"),
             "share-classes-week" to classesCard(timetable, timetable.weekDays(tuesday), false, 0, "Classes this week"),
             "share-power" to powerCard(data, date, queue),
+            "share-map" to mapCard(ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText()), air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), now),
         ).forEach { (name, card) ->
             output.resolve("$name.png").outputStream().use { check(ShareImage.render(card).compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
+    }
+
+    @Test
+    fun zoomsTheMapToTheHomeOblast() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("My area").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("My area").performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        output.resolve("map-zoomed-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test

@@ -73,10 +73,11 @@ internal object AlertPolling {
 
     suspend fun refreshAir(context: Context, repository: AlertsRepository) {
         val (previous, current) = repository.refreshAir() ?: return
-        val value = current.states[KH_MELNYTSKA_UID] ?: AirAlertState.UNKNOWN
         val prefs = repository.preferences.snapshot()
-        val prior = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states?.get(KH_MELNYTSKA_UID)
-        AlertNotifications(context).air(prior, value, prefs.alarmStream)
+        val value = current.home(prefs.raion)
+        val prior = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.home(prefs.raion)
+        val where = if (current.states[HOME_OBLAST] == AirAlertState.ACTIVE || current.raionActive("$HOME_OBLAST/${prefs.raion}") == null) "Khmelnytska oblast" else "${prefs.raion.raionShort()} raion"
+        AlertNotifications(context).air(prior, value, prefs.alarmStream, where, current.homeRaions().filter { it != prefs.raion })
         if (prefs.neighbours) {
             val earlier = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states
             val started = NEIGHBOURS.filter { uid -> earlier != null && earlier[uid].isAlert() == false && current.states[uid].isAlert() == true }

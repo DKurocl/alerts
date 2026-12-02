@@ -1,0 +1,50 @@
+package ua.olex.alerts
+
+import ua.olex.alerts.data.AirSnapshot
+import ua.olex.alerts.model.AirAlertState
+
+/**
+ * The state that matters here: ACTIVE when the owner's raion (or the whole oblast) is under alert, PARTIAL when only other raions of
+ * the oblast are, calm otherwise. A reading without raion detail falls back to the oblast state, and a partial oblast then counts as
+ * ACTIVE, because it cannot be ruled out that it is the owner's raion.
+ */
+internal fun AirSnapshot.home(raion: String): AirAlertState {
+    val oblast = states[HOME_OBLAST] ?: return AirAlertState.UNKNOWN
+    if (oblast == AirAlertState.UNKNOWN) return oblast
+    val mine = raionActive("$HOME_OBLAST/$raion") ?: return if (oblast == AirAlertState.PARTIAL) AirAlertState.ACTIVE else oblast
+    return when {
+        mine || oblast == AirAlertState.ACTIVE -> AirAlertState.ACTIVE
+        oblast == AirAlertState.PARTIAL -> AirAlertState.PARTIAL
+        else -> oblast
+    }
+}
+
+/** The raions of the home oblast that are under alert, by name ("Шепетівський район"), in the feed's order. */
+internal fun AirSnapshot.homeRaions(): List<String> =
+    activeRaions.orEmpty().keys.filter { it.startsWith("$HOME_OBLAST/") }.map { it.removePrefix("$HOME_OBLAST/") }.sorted()
+
+/** "Shepetivskyi raion" style short name for words: the feed's name without the word raion. */
+internal fun String.raionShort(): String = removeSuffix(" район")
+
+internal val AppState.home: AirAlertState?
+    get() = air?.home(schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION)
+
+/** The home status in words, aware of the owner's raion; null before any reading. */
+internal fun AppState.homeLook(): AlertLook? {
+    val air = air ?: return null
+    val raion = schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
+    return when (val state = air.home(raion)) {
+        AirAlertState.ACTIVE -> AlertLook("Air alert", when {
+            air.states[HOME_OBLAST] == AirAlertState.ACTIVE -> "In the whole oblast"
+            air.activeRaions == null -> "Some districts of the oblast"
+            else -> "In your raion, ${raion.raionShort()}"
+        }, ua.olex.family.Glyph.WARNING)
+        AirAlertState.PARTIAL -> AlertLook("Alert nearby", "In ${air.homeRaions().joinToString(", ") { it.raionShort() }}. Not in your raion",
+            ua.olex.family.Glyph.WARNING)
+        else -> look(state)
+    }
+}
+
+/** When the owner's raion went under alert, if the feed said so. */
+internal fun AppState.raionSince(): java.time.Instant? =
+    air?.activeRaions?.get("$HOME_OBLAST/${schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION}")

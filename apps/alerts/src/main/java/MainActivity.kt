@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
                         onMode = { mode -> change { repository.preferences.setMode(mode); AlertPolling.applyMode(this, mode) } },
                         onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                         onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
+                        onRaion = { name -> change { repository.preferences.setRaion(name) } },
                         onNeighbours = { enabled -> change { repository.preferences.setNeighbours(enabled) } },
                         onWeekShift = { shift -> change { repository.preferences.setWeekShift(shift) } },
                         onFridayOffset = { offset -> change { repository.preferences.setFridayOffset(offset) } },

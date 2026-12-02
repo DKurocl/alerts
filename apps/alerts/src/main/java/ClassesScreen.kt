@@ -109,7 +109,7 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
             EmptyState(Glyph.SCHEDULE, "The term is over", "It ended on ${timetable.termEnd.format(shortDate)}. Import the new timetable in the timetable settings.", action = "Timetable settings", onAction = onTimetable)
             return@PageScaffold
         }
-        val alert = state.air?.states?.get(HOME_OBLAST).let { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }
+        val alert = state.home == AirAlertState.ACTIVE
         NextClass(timetable, timetable.upcoming(now, shift, offset), now, timetable.week(today, shift), alert, offset)
         ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
         if (view == 0) Today(timetable, today, now, shift, offset) else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it })

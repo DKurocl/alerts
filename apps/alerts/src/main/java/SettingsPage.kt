@@ -48,6 +48,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
     PageScaffold("Settings", onBack) {
         FamilyGroup("Region", listOf(
             { p -> FamilyRow(p, "Khmelnytska oblast", "Khmelnytskyi, power from Khmelnytskoblenergo", leading = { EntryIcon(Glyph.LOCATION_ON) }) },
+            { p -> FamilyRow(p, "Your raion", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion. An alert here is the full alert", leading = { EntryIcon(Glyph.LOCATION_ON) }, onClick = { go(Overlay.RAION) }) },
             { p -> FamilyRow(p, "Outage subqueue", settings?.queue?.toString() ?: "Not chosen", leading = { EntryIcon(Glyph.BOLT) }, onClick = { go(Overlay.QUEUE) }) },
             { p -> FamilyRow(p, "Find your subqueue", "Khmelnytskoblenergo address lookup", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = actions.schedule.onOfficialQueue) },
         ))
@@ -69,7 +70,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
         ))
         FamilyGroup("About", listOf(
             { p -> FamilyRow(p, "Version", state.versionName) },
-            { p -> FamilyRow(p, "Sources", "ubilling.net.ua for alerts, or alerts.in.ua with your token; hoe.com.ua for outage schedules. Alerts has no server of its own.", leading = { EntryIcon(Glyph.CLOUD) }) },
+            { p -> FamilyRow(p, "Sources", "Alerts and raions: the public map feed of vadimklimenko.com, with alerts.in.ua as the backup if you add a token. Outage schedules: hoe.com.ua. Alerts has no server of its own.", leading = { EntryIcon(Glyph.CLOUD) }) },
             { p -> FamilyRow(p, "Please note", "Alerts is a convenience, not a replacement for official warning systems.", leading = { EntryIcon(Glyph.INFO) }) },
         ))
     }

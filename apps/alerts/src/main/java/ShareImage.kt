@@ -3,6 +3,7 @@ package ua.olex.alerts
 import android.graphics.Bitmap
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withClip
+import androidx.core.graphics.withScale
 import androidx.core.graphics.withTranslation
 import android.graphics.Canvas
 import android.graphics.Color
@@ -22,6 +23,12 @@ internal sealed interface ShareCard {
         override val slug = "classes"
         class Day(val title: String, val note: String?, val rows: List<Row>)
         class Row(val time: String, val subject: String, val detail: String)
+    }
+
+    /** The alert map as it is now, with the oblasts under alert listed under it. Shapes are in map units; raions go over oblasts. */
+    class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>, val lines: List<String>) : ShareCard {
+        override val slug = "map"
+        class Shape(val xs: IntArray, val ys: IntArray, val argb: Int, val raion: Boolean)
     }
 
     /** Outage bars for one or more subqueues on one day. [now] is the share of the day already past, or null for another day. */
@@ -56,6 +63,55 @@ internal object ShareImage {
     fun render(card: ShareCard): Bitmap = when (card) {
         is ShareCard.Classes -> classes(card)
         is ShareCard.Power -> power(card)
+        is ShareCard.Map -> map(card)
+    }
+
+    private fun map(card: ShareCard.Map): Bitmap {
+        val inner = WIDTH - 2 * PAD - 2 * 24f
+        val k = inner / card.mapWidth
+        val mapHeight = card.mapHeight * k
+        val lineHeight = 52f
+        val listHeight = if (card.lines.isEmpty()) 0f else card.lines.size * lineHeight + 36
+        fun pass(canvas: Canvas?): Float {
+            var y = header(canvas, card.title, card.subtitle, PAD)
+            val cardHeight = mapHeight + 48
+            if (canvas != null) {
+                canvas.drawRoundRect(RectF(PAD, y, WIDTH - PAD, y + cardHeight), 44f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD })
+                canvas.withTranslation(PAD + 24, y + 24) {
+                    scale(k, k)
+                    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+                    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = 1.6f / k }
+                    for (shape in card.shapes) {
+                        val path = android.graphics.Path().apply {
+                            moveTo(shape.xs[0].toFloat(), shape.ys[0].toFloat())
+                            for (i in 1 until shape.xs.size) lineTo(shape.xs[i].toFloat(), shape.ys[i].toFloat())
+                            close()
+                        }
+                        fill.color = shape.argb; drawPath(path, fill)
+                        if (shape.raion) drawPath(path, line)
+                    }
+                    val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF5E6168.toInt(); strokeWidth = 2.2f / k }
+                    for (shape in card.shapes.filterNot { it.raion }) {
+                        val path = android.graphics.Path().apply {
+                            moveTo(shape.xs[0].toFloat(), shape.ys[0].toFloat())
+                            for (i in 1 until shape.xs.size) lineTo(shape.xs[i].toFloat(), shape.ys[i].toFloat())
+                            close()
+                        }
+                        drawPath(path, edge)
+                    }
+                }
+            }
+            y += cardHeight + 28
+            if (card.lines.isNotEmpty()) {
+                if (canvas != null) {
+                    canvas.drawRoundRect(RectF(PAD, y, WIDTH - PAD, y + listHeight), 44f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD })
+                    card.lines.forEachIndexed { i, text -> canvas.drawText(text, PAD + 36, y + 18 + (i + 1) * lineHeight - 12, text(38f, INK, medium = true)) }
+                }
+                y += listHeight + 28
+            }
+            return footer(canvas, y, "Alerts. Map feed: vadimklimenko.com")
+        }
+        return draw(pass(null)) { pass(it) }
     }
 
     private fun header(canvas: Canvas?, title: String, subtitle: String, top: Float): Float {

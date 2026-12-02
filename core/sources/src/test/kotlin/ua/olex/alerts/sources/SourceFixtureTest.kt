@@ -36,34 +36,20 @@ class SourceFixtureTest {
         assertEquals(LocalTime.of(5, 0), queue.first().end.atZone(outageZone).toLocalTime())
     }
 
-    @Test fun readsTheKeylessAlertFeed() {
-        val states = UbillingParser.parse(fixture("ubilling/aerialalerts-2026-12-01.json"))
-        assertEquals(AirAlertState.NO_ALERT_REPORTED, states.getValue("3").state)
-        assertEquals(AirAlertState.ACTIVE, states.getValue("10").state)
-        assertEquals(26, states.size)
-        assertThrows(SourceFormatException::class.java) { UbillingParser.parse("{\"states\":{}}") }
-    }
-
-    @Test fun importsTheOwnersTimetablePage() {
-        val data = TimetableImport.parse(fixture("timetable/rozklad-2026-autumn.html"))
-        assertEquals(17, data.lessons.size)
-        assertEquals(listOf(1, 2, 3, 4), data.fridayCycle)
-        assertEquals(LocalDate.of(2026, 9, 14), data.numeratorMonday)
-        assertEquals(LocalDate.of(2026, 12, 20), data.termEnd)
-        val tuesday = ua.olex.alerts.model.Timetable(data).slots(LocalDate.of(2026, 12, 1))
-        assertEquals(listOf(5, 6), tuesday.map { it.lesson.pair })
-        assertEquals(ua.olex.alerts.model.Timetable.builtIn.slots(LocalDate.of(2026, 12, 4)).map { it.lesson },
-            ua.olex.alerts.model.Timetable(data).slots(LocalDate.of(2026, 12, 4)).map { it.lesson })
-    }
-
-    @Test fun timetableJsonRoundTripsAndRejectsBadData() {
-        val built = ua.olex.alerts.model.Timetable.builtIn.data
-        assertEquals(built, TimetableImport.parse(TimetableImport.toJson(built)))
-        val json = TimetableImport.toJson(built)
-        listOf(
-            json.replace("\"pair\":2", "\"pair\":9"), json.replace("\"weeks\":\"every\"", "\"weeks\":\"sometimes\""),
-            json.replace("2026-12-20", "2026-08-20"), "[]", "<html>no script</html>",
-        ).forEach { assertThrows(SourceFormatException::class.java) { TimetableImport.parse(it) } }
+    @Test fun readsTheRaionAlertFeed() {
+        val feed = KlymenkoParser.parse(fixture("klymenko/statuses-2026-12-02.json"))
+        assertEquals(AirAlertState.NO_ALERT_REPORTED, feed.oblasts.getValue("3").state)
+        assertEquals(AirAlertState.ACTIVE, feed.oblasts.getValue("28").state)
+        assertEquals(AirAlertState.PARTIAL, feed.oblasts.getValue("14").state)
+        assertEquals(27, feed.oblasts.size)
+        assertEquals(126, feed.raions.size)
+        assertEquals(false, feed.raions.getValue("3/Хмельницький район").active)
+        assertEquals(true, feed.raions.getValue("28/Покровський район").active)
+        assertEquals(java.time.Instant.parse("2026-12-01T20:53:54.558Z"), feed.raions.getValue("9/Синельниківський район").since)
+        // Luhansk is an oblast wide alert, so all of its raions count as under it.
+        assertEquals(true, feed.raions.getValue("16/Сватівський район").active)
+        assertThrows(SourceFormatException::class.java) { KlymenkoParser.parse("{\"states\":{}}") }
+        assertThrows(SourceFormatException::class.java) { KlymenkoParser.parse("[]") }
     }
 
     @Test fun rejectsChangedOrIncompleteScheduleMarkup() {

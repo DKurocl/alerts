@@ -75,11 +75,11 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             HeaderAction(Glyph.REFRESH, "Refresh", { actions.onRefreshAir(); actions.schedule.onRefresh() })
             HeaderAction(Glyph.SETTINGS, "Settings", onSettings)
         }) {
-        val value = state.air?.states?.get(HOME_OBLAST)
+        val value = state.home
         val hasAnswer = state.air != null
         val stale = state.air != null && (state.airStatus == SourceStatus.UNAVAILABLE || state.airStatus == SourceStatus.UNAUTHORIZED ||
             settings?.mode?.let { !state.air.isFresh(now, it) } == true)
-        StatusCard(value.takeIf { hasAnswer }, since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.checkedAt(now), stale = stale, source = if (settings?.hasToken == true) "alerts.in.ua" else "ubilling.net.ua")
+        StatusCard(value.takeIf { hasAnswer }, state.homeLook() ?: look(null), since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.checkedAt(now), stale = stale, source = "vadimklimenko.com")
         airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem, leading = { EntryIcon(Glyph.WARNING) }) })
         }
@@ -103,6 +103,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
 }
 
 private fun sinceText(state: AppState, value: AirAlertState?): String? {
+    if (value == AirAlertState.ACTIVE) state.raionSince()?.let { since -> return "For ${Duration.between(since, state.schedule.now).words()}, since ${since.clock()}" }
     val periods = state.history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST } ?: return null
     val active = value == AirAlertState.ACTIVE || value == AirAlertState.PARTIAL
     val since = ua.olex.alerts.model.stateSince(periods, active) ?: return null
@@ -111,7 +112,7 @@ private fun sinceText(state: AppState, value: AirAlertState?): String? {
 }
 
 @Composable
-private fun StatusCard(value: AirAlertState?, since: String?, checked: String?, stale: Boolean, source: String) {
+private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, checked: String?, stale: Boolean, source: String) {
     val cs = MaterialTheme.colorScheme
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
     val dark = cs.surface.luminance() < 0.5f
@@ -126,7 +127,6 @@ private fun StatusCard(value: AirAlertState?, since: String?, checked: String?, 
     }
     val paper by animateColorAsState(container, spec, label = "Alert paper")
     val ink by animateColorAsState(content, spec, label = "Alert ink")
-    val look = look(value)
     val headline = when {
         stale && value != null && value != AirAlertState.UNKNOWN -> "Last known: " + look.headline.replaceFirstChar { it.lowercase() }
         else -> look.headline

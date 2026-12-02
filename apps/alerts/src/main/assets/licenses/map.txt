@@ -1,0 +1,6 @@
+Map outlines (assets/map.txt)
+
+Oblast and raion boundaries come from the OCHA Common Operational Dataset for Ukraine (COD-AB), published on the
+Humanitarian Data Exchange: https://data.humdata.org/dataset/cod-ab-ukr
+Licence: Creative Commons Attribution for Intergovernmental Organisations (CC BY-IGO).
+Simplified by scripts/make_map.py to about half a kilometre.

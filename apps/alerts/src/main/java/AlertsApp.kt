@@ -37,6 +37,8 @@ internal class AppActions(
     val onCharge: (Int) -> Unit,
     val onAlarmStream: (Boolean) -> Unit,
     val onNeighbours: (Boolean) -> Unit,
+    /** The raion of the home oblast the owner is in. */
+    val onRaion: (String) -> Unit,
     val onWeekShift: (Boolean) -> Unit,
     val onFridayOffset: (Int) -> Unit,
     val onClassReminders: (Boolean) -> Unit,
@@ -51,7 +53,7 @@ internal class AppActions(
 )
 
 internal enum class Tab { NOW, CLASSES, MAP, SCHEDULE, HISTORY }
-internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, TIMETABLE, IMPORT_TIMETABLE }
+internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, TIMETABLE, IMPORT_TIMETABLE, RAION }
 
 /** The five tabs and the settings pages above them. */
 @Composable
@@ -60,11 +62,16 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
     val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
-    val back = { overlay = when (overlay) { Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE -> Overlay.SETTINGS; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
+    val back = { overlay = when (overlay) { Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE, Overlay.RAION -> Overlay.SETTINGS; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
     when (overlay) {
         Overlay.SETTINGS -> SettingsPage(state, actions, { overlay = it }, { overlay = null })
         Overlay.TIMETABLE -> TimetablePage(state, actions, { overlay = it }, back)
         Overlay.IMPORT_TIMETABLE -> ImportTimetablePage(actions, back)
+        Overlay.RAION -> androidx.compose.runtime.key("raion") {
+            val raions = HOME_RAIONS
+            ua.olex.family.ChoicePage("Your raion", raions.map { it.raionShort() + " raion" }, raions.indexOf(state.schedule.settings?.raion).takeIf { it >= 0 } ?: 0, back,
+                "An alert in your raion is the full alert. An alert in another raion of the oblast is a quiet notice.") { actions.onRaion(raions[it]) }
+        }
         Overlay.TOKEN -> TokenPage(state.schedule.settings?.hasToken == true, actions, back)
         Overlay.MODE -> ModePage(state.schedule.settings?.mode ?: PollMode.OFF, { actions.onMode(it) }, back)
         Overlay.CHARGE -> ChargePage(state.schedule.settings?.chargeThreshold ?: 50, { actions.onCharge(it) }, back)
@@ -76,7 +83,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         null -> when (Tab.entries[tab]) {
             Tab.NOW -> NowScreen(state, actions, nav, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, modifier)
             Tab.CLASSES -> ClassesScreen(state, actions, nav, { overlay = Overlay.TIMETABLE }, modifier)
-            Tab.MAP -> MapScreen(state, nav, modifier)
+            Tab.MAP -> MapScreen(state, actions, nav, modifier)
             Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, modifier, bottomBar = nav)
             Tab.HISTORY -> HistoryScreen(state, nav, { overlay = Overlay.SETTINGS }, modifier)
         }

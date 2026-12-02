@@ -47,3 +47,6 @@ internal val oblastNames: Map<String, String> = mapOf(
 )
 
 internal const val HOME_OBLAST = "3"
+
+/** The raions of the home oblast, as the alert feed names them. */
+internal val HOME_RAIONS = listOf("Кам'янець-Подільський район", "Хмельницький район", "Шепетівський район")

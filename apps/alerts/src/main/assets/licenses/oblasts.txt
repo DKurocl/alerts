@@ -1,7 +1,0 @@
-Oblast outlines (assets/oblasts.txt)
-
-Boundaries come from OpenStreetMap via https://github.com/EugeneBorshch/ukraine_geojson, simplified to about a
-kilometre by scripts/make_oblasts.py. Kyiv and Sevastopol are drawn as small shapes at their centres.
-
-(c) OpenStreetMap contributors, available under the Open Database License (ODbL) 1.0:
-https://www.openstreetmap.org/copyright
