@@ -132,6 +132,7 @@ class GalleryTest {
             Page("map", alert.copy(threats = threats), "Map", tab = Tab.MAP),
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
+            Page("schedule-off", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:30:00Z"))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, rows = emptyList())), "Power", tab = Tab.SCHEDULE),
             Page("classes", app, "Classes", tab = Tab.CLASSES),
