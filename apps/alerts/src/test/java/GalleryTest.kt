@@ -29,6 +29,7 @@ import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.model.AirAlertState
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import ua.olex.alerts.data.PollMode
@@ -139,7 +140,7 @@ class GalleryTest {
         pages.forEachIndexed { pageIndex, page ->
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
-                if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithText("My area").fetchSemanticsNodes().isNotEmpty() }
+                if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Zoom in").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
                 output.resolve("${page.name}-${variant.name}.png").outputStream().use {
@@ -173,11 +174,23 @@ class GalleryTest {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("My area").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("My area").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Zoom in").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Zoom to my oblast").performClick()
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
         output.resolve("map-zoomed-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    @Test
+    fun rendersTheMapInTheDarkTheme() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme(dark = true) { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Zoom in").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithContentDescription("Zoom in").fetchSemanticsNodes().isNotEmpty() }
+        output.resolve("map-dark-0.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.onNodeWithContentDescription("Zoom to my oblast").performClick()
+        compose.mainClock.advanceTimeBy(1500); compose.waitForIdle()
+        output.resolve("map-dark-zoomed.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test

@@ -1,6 +1,15 @@
 package ua.olex.alerts
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -66,11 +75,15 @@ import ua.olex.family.rememberHaptics
 import java.time.Duration
 import java.time.Instant
 
-/** Every outline as a Compose path in map units, plus where its name goes (the centre of its largest ring) and how big it is. */
+/** Every outline as a smoothed Compose path in map units, plus where its name goes (the centre of its largest ring) and how big it is. */
 private class MapGeometry(val map: UkraineMap) {
+    /** Rounded through the midpoints of the segments, so the simplified outlines read as a coastline and not as a polygon. */
     private fun MapOutline.path() = Path().apply {
-        moveTo(xs[0].toFloat(), ys[0].toFloat())
-        for (i in 1 until xs.size) lineTo(xs[i].toFloat(), ys[i].toFloat())
+        val n = xs.size
+        fun mx(i: Int) = (xs[i % n] + xs[(i + 1) % n]) / 2f
+        fun my(i: Int) = (ys[i % n] + ys[(i + 1) % n]) / 2f
+        moveTo(mx(0), my(0))
+        for (i in 1..n) quadraticTo(xs[i % n].toFloat(), ys[i % n].toFloat(), mx(i), my(i))
         close()
     }
 
@@ -107,6 +120,20 @@ private class MapGeometry(val map: UkraineMap) {
     }
 }
 
+/** The map's own colours: a quiet land so that alerts are the only loud thing on it, in both themes. */
+private class MapColors(cs: androidx.compose.material3.ColorScheme) {
+    val dark = cs.surface.luminance() < 0.5f
+    val land = if (dark) Color(0xFF2B2F38) else Color(0xFFE4E7EF)
+    val raionLine = if (dark) Color(0xFF1B1E24) else Color(0xFFF8F9FD)
+    val oblastLine = if (dark) Color(0xFF8E94A3) else Color(0xFF8A90A0)
+    val alert = if (dark) Color(0xFFFF5A52) else Color(0xFFD7261E)
+    val alertEdge = if (dark) Color(0xFFFFB4AB) else Color(0xFF8C0009)
+    val unknown = if (dark) Color(0xFF3A3E49) else Color(0xFFD3D7E2)
+    val water = if (dark) Color(0xFF15171C) else Color(0xFFF4F6FB)
+    val halo = if (dark) Color(0xFF15171C) else Color.White
+    val ink = if (dark) Color(0xFFE3E5EC) else Color(0xFF2A2D35)
+}
+
 /** What a tap on the map selects: a raion ("<uid>/<name>") or an oblast without raions ("<uid>"). */
 private fun AirSnapshot.stateOf(key: String): AirAlertState {
     val uid = key.substringBefore('/')
@@ -139,14 +166,16 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             if (air == null) EmptyState(Glyph.MAP, "No alert data yet", "The map fills in as soon as the first answer arrives.")
             return@PageScaffold
         }
-        MapCard(g, air, homeKey, selected) { selected = it }
-        Legend()
+        val scheme = MaterialTheme.colorScheme
+        val colours = remember(scheme) { MapColors(scheme) }
+        MapCard(g, air, state.schedule.now, colours, homeKey, selected) { selected = it }
+        Legend(colours, "Checked " + air.checkedAt.checkedAt(state.schedule.now))
         Selection(g, air, state, selected, homeKey, onSelect = { selected = it }, onMakeHome = actions.onRaion)
     }
 }
 
 @Composable
-private fun MapCard(g: MapGeometry, air: AirSnapshot, homeKey: String, selected: String, onSelect: (String) -> Unit) {
+private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, onSelect: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
@@ -155,113 +184,165 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, homeKey: String, selected:
     var box by remember { mutableStateOf(IntSize.Zero) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    var focus by remember { mutableStateOf<Rect?>(null) }
-    var focusToken by remember { mutableFloatStateOf(0f) }
-    val progress = remember { Animatable(0f) }
+    val spring = remember { Animatable(0f) }
+    val still = ua.olex.family.LocalPowerSave.current
+    val pulse = if (still) 1f else rememberInfiniteTransition(label = "Alert pulse").animateFloat(0.78f, 1f,
+        infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "Alert pulse value").value
     val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys
 
-    fun clamp(o: Offset, s: Float) = Offset(o.x.coerceIn(box.width * (1 - s), 0f), o.y.coerceIn(box.height * (1 - s), 0f))
+    // The country is fitted inside the card with a margin; zoomed in, the map fills it and cannot be dragged away.
+    fun base() = (box.width * 0.96f) / map.width
+    fun clamp(o: Offset, s: Float): Offset {
+        val cw = map.width * base() * s; val ch = map.height * base() * s
+        val x = if (cw <= box.width) (box.width - cw) / 2 else o.x.coerceIn(box.width - cw, 0f)
+        val y = if (ch <= box.height) (box.height - ch) / 2 else o.y.coerceIn(box.height - ch, 0f)
+        return Offset(x, y)
+    }
 
-    // Zooming to a region: a spring from where the map is now to a view that centres the region with some air around it.
-    LaunchedEffect(focusToken, box) {
-        val target = focus ?: return@LaunchedEffect
-        if (box.width == 0) return@LaunchedEffect
-        val base = box.width / map.width.toFloat()
-        val s1 = minOf(box.width / (target.width * base), box.height / (target.height * base) ).times(0.78f).coerceIn(1f, 8f)
-        val o1 = clamp(Offset(box.width / 2f - target.center.x * base * s1, box.height / 2f - target.center.y * base * s1), s1)
-        val s0 = scale; val o0 = offset
-        progress.snapTo(0f)
-        progress.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 260f)) {
+    suspend fun animateTo(s1: Float, o1: Offset) {
+        val s0 = scale; val o0 = clamp(offset, scale)
+        spring.snapTo(0f)
+        spring.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 300f)) {
             scale = s0 + (s1 - s0) * value
             offset = Offset(o0.x + (o1.x - o0.x) * value, o0.y + (o1.y - o0.y) * value)
         }
     }
 
+    /** A view that centres [target] with some air around it. */
+    fun viewOf(target: Rect): Pair<Float, Offset> {
+        val b = base()
+        val s = minOf(box.width / (target.width * b), box.height / (target.height * b)).times(0.8f).coerceIn(1f, 9f)
+        return s to clamp(Offset(box.width / 2f - target.center.x * b * s, box.height / 2f - target.center.y * b * s), s)
+    }
+
+    var request by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
+    LaunchedEffect(request) { request?.invoke() }
+
     val summary = if (under.isEmpty()) "No oblast reports an alert" else "Alerts in ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}"
-    Surface(color = Surfaces.card, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
+    val chosenState = air.stateOf(selected)
+    Surface(color = colours.water, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Box {
-            Canvas(Modifier.fillMaxWidth().aspectRatio(map.width.toFloat() / map.height).clip(RoundedCornerShape(28.dp)).onSizeChanged { box = it }
+            Canvas(Modifier.fillMaxWidth().aspectRatio(1.08f).clip(RoundedCornerShape(28.dp)).onSizeChanged { box = it }
                 .semantics { contentDescription = "Map of Ukraine by raion. $summary" }
                 .pointerInput(map) {
                     detectTransformGestures { centroid, pan, zoom, _ ->
-                        val s = (scale * zoom).coerceIn(1f, 8f)
-                        offset = clamp((offset - centroid) * (s / scale) + centroid + pan, s)
+                        val o = clamp(offset, scale)
+                        val s = (scale * zoom).coerceIn(1f, 9f)
+                        offset = clamp((o - centroid) * (s / scale) + centroid + pan, s)
                         scale = s
                     }
                 }
                 .pointerInput(map) {
                     detectTapGestures(
                         onDoubleTap = { tap ->
-                            val s = if (scale > 2f) 1f else (scale * 2.6f).coerceAtMost(8f)
-                            offset = clamp((offset - tap) * (s / scale) + tap, s); scale = s
+                            val o = clamp(offset, scale)
+                            val s = if (scale > 2f) 1f else (scale * 2.6f).coerceAtMost(9f)
+                            offset = clamp((o - tap) * (s / scale) + tap, s); scale = s
                         },
                         onTap = { tap ->
-                            val k = (map.width / size.width.toFloat()) / scale
-                            map.at((tap.x - offset.x) * k, (tap.y - offset.y) * k)?.let { onSelect(it.key); haptics.tick() }
+                            val o = clamp(offset, scale); val total = base() * scale
+                            map.at((tap.x - o.x) / total, (tap.y - o.y) / total)?.let { onSelect(it.key); haptics.tick() }
                         },
                     )
                 }) {
-                val base = size.width / map.width
-                val total = base * scale
-                fun colour(o: MapOutline): Color = when (air.stateOf(o.key)) {
-                    AirAlertState.ACTIVE -> cs.error
-                    AirAlertState.PARTIAL -> cs.tertiary
-                    AirAlertState.NO_ALERT_REPORTED -> cs.secondaryContainer
-                    AirAlertState.UNKNOWN -> cs.surfaceContainerHighest
+                val total = base() * scale
+                val o = clamp(offset, scale)
+                fun fill(outline: MapOutline): Color = when (air.stateOf(outline.key)) {
+                    AirAlertState.ACTIVE -> colours.alert.copy(alpha = pulse)
+                    AirAlertState.PARTIAL -> colours.alert.copy(alpha = 0.55f)
+                    AirAlertState.NO_ALERT_REPORTED -> colours.land
+                    AirAlertState.UNKNOWN -> colours.unknown
                 }
-                withTransform({ translate(offset.x, offset.y); scale(total, total, Offset.Zero) }) {
-                    map.oblasts.forEachIndexed { i, o ->
-                        if (!g.hasRaions(o.uid)) drawPath(g.oblastPaths[i], colour(o))
-                        else drawPath(g.oblastPaths[i], cs.secondaryContainer)
+                withTransform({ translate(o.x, o.y); scale(total, total, Offset.Zero) }) {
+                    map.oblasts.forEachIndexed { i, ob -> drawPath(g.oblastPaths[i], if (g.hasRaions(ob.uid)) colours.land else fill(ob)) }
+                    map.raions.forEachIndexed { i, r ->
+                        drawPath(g.raionPaths[i], fill(r))
+                        drawPath(g.raionPaths[i], colours.raionLine, style = Stroke(width = 0.8.dp.toPx() / total, join = StrokeJoin.Round))
                     }
-                    map.raions.forEachIndexed { i, o ->
-                        drawPath(g.raionPaths[i], colour(o))
-                        drawPath(g.raionPaths[i], cs.surface, style = Stroke(width = 0.9.dp.toPx() / total))
+                    map.oblasts.forEachIndexed { i, ob ->
+                        drawPath(g.oblastPaths[i], colours.oblastLine.copy(alpha = 0.75f), style = Stroke(width = 1.05.dp.toPx() / total, join = StrokeJoin.Round))
                     }
-                    map.oblasts.forEachIndexed { i, o ->
-                        drawPath(g.oblastPaths[i], cs.outline, style = Stroke(width = 1.1.dp.toPx() / total))
-                    }
-                    // The selected area and the owner's raion get their own lines on top.
-                    val homePath = map.raions.indexOfFirst { it.key == homeKey }.takeIf { it >= 0 }
-                    if (homePath != null) drawPath(g.raionPaths[homePath], cs.primary, style = Stroke(width = 1.8.dp.toPx() / total))
+                    // Alerts get a darker edge, so the shape reads even at a glance in sunlight.
+                    map.raions.forEachIndexed { i, r -> if (air.stateOf(r.key) == AirAlertState.ACTIVE) drawPath(g.raionPaths[i], colours.alertEdge.copy(alpha = 0.7f), style = Stroke(width = 1.2.dp.toPx() / total, join = StrokeJoin.Round)) }
+                    map.oblasts.forEachIndexed { i, ob -> if (!g.hasRaions(ob.uid) && air.stateOf(ob.key) == AirAlertState.ACTIVE) drawPath(g.oblastPaths[i], colours.alertEdge.copy(alpha = 0.7f), style = Stroke(width = 1.2.dp.toPx() / total, join = StrokeJoin.Round)) }
+                    // The selected area: a white halo under a dark line, like a sticker.
                     val chosen = if ('/' in selected) map.raions.indices.filter { map.raions[it].key == selected }.map { g.raionPaths[it] }
                     else map.oblasts.indices.filter { map.oblasts[it].key == selected }.map { g.oblastPaths[it] }
-                    chosen.forEach { drawPath(it, cs.onSurface, style = Stroke(width = 2.6.dp.toPx() / total)) }
+                    chosen.forEach {
+                        drawPath(it, colours.halo, style = Stroke(width = 3.4.dp.toPx() / total, join = StrokeJoin.Round))
+                        drawPath(it, colours.ink, style = Stroke(width = 1.5.dp.toPx() / total, join = StrokeJoin.Round))
+                    }
                 }
-                // Names stay one size whatever the zoom: oblasts when zoomed out, raions once there is room for them.
-                val style = TextStyle(color = cs.onSurface, fontSize = 11.sp)
-                val showRaions = scale >= 2.4f
-                val labelled = HashSet<String>()
-                for (o in if (showRaions) map.raions else map.oblasts) {
-                    if (!labelled.add(o.key)) continue
-                    val b = g.bounds(o.key) ?: continue
-                    if (b.width * total < 46 * density || (!showRaions && g.hasRaions(o.uid) && b.width * total < 70 * density)) continue
-                    val c = g.centres[o.key] ?: continue
-                    val p = Offset(c.x * total + offset.x, c.y * total + offset.y)
-                    if (p.x < 0 || p.y < 0 || p.x > size.width || p.y > size.height) continue
-                    val text = if (showRaions) o.raion.orEmpty().removeSuffix(" район") else oblastNames[o.uid] ?: continue
-                    val layout = measurer.measure(text, style, maxLines = 1)
-                    drawText(layout, topLeft = Offset(p.x - layout.size.width / 2f, p.y - layout.size.height / 2f))
+                // Names: biggest areas first, alerts before calm, and none that would sit on another; each with a halo so it reads on any fill.
+                val showRaions = scale >= 2.3f
+                val candidates = (if (showRaions) map.raions else map.oblasts).distinctBy { it.key }.mapNotNull { r ->
+                    val b = g.bounds(r.key) ?: return@mapNotNull null
+                    val c = g.centres[r.key] ?: return@mapNotNull null
+                    val p = Offset(c.x * total + o.x, c.y * total + o.y)
+                    if (p.x < 6 || p.y < 6 || p.x > size.width - 6 || p.y > size.height - 6) return@mapNotNull null
+                    if (b.width * total < (if (showRaions) 52 else 56) * density) return@mapNotNull null
+                    Triple(r, p, b.width * b.height * (if (air.stateOf(r.key) == AirAlertState.ACTIVE) 4f else 1f))
+                }.sortedByDescending { it.third }
+                // The floating controls and the info card are reserved, so no name is drawn under them.
+                val taken = arrayListOf(
+                    Rect(size.width - 146 * density, 0f, size.width, 62 * density),
+                    Rect(0f, size.height - 78 * density, size.width * 0.74f, size.height),
+                )
+                for ((r, p, _) in candidates) {
+                    if (r.key == homeKey) continue // the marker is the label
+                    val text = if (showRaions) r.raion.orEmpty().removeSuffix(" район") else oblastNames[r.uid] ?: continue
+                    val onAlert = air.stateOf(r.key) == AirAlertState.ACTIVE
+                    val ink = if (onAlert) Color.White else colours.ink
+                    val halo = if (onAlert) colours.alertEdge else colours.halo
+                    val size12 = if (onAlert || r.key == selected) 12.sp else 11.sp
+                    val weight = if (onAlert || r.key == selected) FontWeight.SemiBold else FontWeight.Medium
+                    val fill = measurer.measure(text, TextStyle(color = ink, fontSize = size12, fontWeight = weight), maxLines = 1)
+                    val rect = Rect(p.x - fill.size.width / 2f - 3, p.y - fill.size.height / 2f - 2, p.x + fill.size.width / 2f + 3, p.y + fill.size.height / 2f + 2)
+                    if (rect.left < 4 || rect.right > size.width - 4 || rect.top < 4 || rect.bottom > size.height - 4) continue
+                    if (taken.any { it.overlaps(rect) }) continue
+                    taken += rect
+                    // A halo from the same text shifted a pixel and a half every way: reliable on every renderer, unlike stroked text.
+                    val edge = measurer.measure(text, TextStyle(color = halo, fontSize = size12, fontWeight = weight), maxLines = 1)
+                    val spread = 1.5f * density / 2.6f
+                    for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(rect.left + 3 + dx * spread, rect.top + 2 + dy * spread))
+                    drawText(fill, topLeft = Offset(rect.left + 3, rect.top + 2))
                 }
                 // The owner's place: a ring and a dot at the centre of the raion.
                 g.centres[homeKey]?.let { c ->
-                    val p = Offset(c.x * total + offset.x, c.y * total + offset.y)
-                    drawCircle(cs.surface, 7.dp.toPx(), p); drawCircle(cs.primary, 5.dp.toPx(), p); drawCircle(cs.onPrimary, 1.8.dp.toPx(), p)
+                    val p = Offset(c.x * total + o.x, c.y * total + o.y)
+                    drawCircle(Color.Black.copy(alpha = 0.18f), 10.dp.toPx(), p + Offset(0f, 1.5.dp.toPx()))
+                    drawCircle(Color.White, 8.dp.toPx(), p); drawCircle(cs.primary, 5.6.dp.toPx(), p); drawCircle(Color.White, 1.9.dp.toPx(), p)
                 }
             }
-            Row(Modifier.align(Alignment.BottomEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MapChip("My area") { focus = g.oblastBounds(HOME_OBLAST); focusToken += 1f; onSelect(homeKey) }
-                MapChip("Ukraine") { focus = Rect(0f, 0f, map.width.toFloat(), map.height.toFloat()); focusToken += 1f }
+            // Zoom controls along the top edge, above the country, so they never sit on it at the default zoom.
+            Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MapButton(Glyph.ADD, "Zoom in") { request = { val s = (scale * 1.9f).coerceAtMost(9f); animateTo(s, clamp(Offset(box.width / 2f - (box.width / 2f - clamp(offset, scale).x) * (s / scale), box.height / 2f - (box.height / 2f - clamp(offset, scale).y) * (s / scale)), s)) } }
+                MapButton(Glyph.REMOVE, "Zoom out") { request = { val s = (scale / 1.9f).coerceAtLeast(1f); animateTo(s, clamp(Offset(box.width / 2f - (box.width / 2f - clamp(offset, scale).x) * (s / scale), box.height / 2f - (box.height / 2f - clamp(offset, scale).y) * (s / scale)), s)) } }
+                MapButton(Glyph.LOCATION_ON, "Zoom to my oblast") { request = { g.oblastBounds(HOME_OBLAST)?.let { val (s, off) = viewOf(it); animateTo(s, off) }; onSelect(homeKey) } }
+            }
+            // What is selected, floating over the foot of the map.
+            val title = if ('/' in selected) selected.substringAfter('/') else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
+            val since = air.activeRaions?.get(selected)
+            val line = if (chosenState == AirAlertState.ACTIVE) "Alert" + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") else look(chosenState).headline
+            Surface(color = cs.surface.copy(alpha = 0.93f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp,
+                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp).fillMaxWidth(0.72f)) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (chosenState == AirAlertState.ACTIVE) colours.alert else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
+                    Column {
+                        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MapChip(label: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f),
-        modifier = Modifier.semantics { contentDescription = "Zoom to $label" }) {
-        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+private fun MapButton(glyph: Glyph, description: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f), shadowElevation = 2.dp,
+        modifier = Modifier.size(40.dp).semantics { contentDescription = description }) {
+        Box(contentAlignment = Alignment.Center) { ua.olex.family.Symbol(glyph, size = 22.dp) }
     }
 }
 
@@ -281,9 +362,7 @@ private fun Selection(g: MapGeometry, air: AirSnapshot, state: AppState, selecte
         chosen == AirAlertState.ACTIVE && since != null -> "Alert for ${Duration.between(since, now).words()}, since ${since.clock()}"
         else -> look(chosen).headline
     }
-    FamilyGroup("Selected", buildList<@Composable (ua.olex.family.RowPlace) -> Unit> {
-        add { p -> FamilyRow(p, name + if (raion != null) ", ${oblastNames[uid] ?: uid}" else "", summary + ". Checked " + air.checkedAt.checkedAt(now),
-            leading = { EntryIcon(look(chosen).glyph) }) }
+    FamilyGroup(null, buildList<@Composable (ua.olex.family.RowPlace) -> Unit> {
         if (raion != null && total > 1) add { p ->
             FamilyRow(p, "${oblastNames[uid] ?: uid} oblast", if (raionsOf.isEmpty()) look(oblastState).headline else "${raionsOf.size} of $total raions under alert",
                 leading = { EntryIcon(Glyph.MAP) }, onClick = { onSelect(uid) })
@@ -302,15 +381,16 @@ private fun Selection(g: MapGeometry, air: AirSnapshot, state: AppState, selecte
 }
 
 @Composable
-private fun Legend() {
+private fun Legend(colours: MapColors, checked: String) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        listOf(cs.error to "Alert", cs.secondaryContainer to "None reported", cs.surfaceContainerHighest to "Unknown", cs.primary to "You").forEach { (c, label) ->
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        listOf(colours.alert to "Alert", colours.land to "Calm", colours.unknown to "Unknown", cs.primary to "You").forEach { (c, label) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(12.dp).clip(CircleShape).background(c))
                 Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             }
         }
+        Text(checked, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 
