@@ -73,6 +73,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -163,12 +164,17 @@ internal fun PowerHero(
     // Light: a quiet container while the power is on, the strong primary while it is off. Dark: primary is the bright tone, and a bright slab
     // at night is exactly wrong when the lights are out, so both states stay dark containers and the state is carried by the hue and the shape.
     val dark = cs.surface.luminance() < 0.5f
-    val colors = when {
+    val base = when {
         status.mode == PowerMode.ON -> HeroColors(cs.tertiaryContainer, cs.onTertiaryContainer, cs.tertiary, cs.onTertiary)
         status.mode == PowerMode.OFF && dark -> HeroColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
         status.mode == PowerMode.OFF -> HeroColors(cs.primary, cs.onPrimary, cs.primaryContainer, cs.onPrimaryContainer)
         else -> HeroColors(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary, cs.onSecondary)
     }
+    // A wallpaper can hand the container any mid tone, and then text and bars on it are hard to tell apart. At night the container goes deeper,
+    // and every colour drawn on it is pushed toward white or black until it reads: 7:1 for text, 6:1 for the bars and shape, 4.5:1 for a glyph.
+    val deep = if (dark) lerp(base.paper, Color.Black, 0.4f) else base.paper
+    val accentTone = base.accent.withContrast(deep, 6f)
+    val colors = HeroColors(deep, base.ink.withContrast(deep, 7f), accentTone, base.onAccent.withContrast(accentTone, 4.5f))
     val colorSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val paper by animateColorAsState(colors.paper, if (still) snap() else colorSpec, label = "Hero paper")
     val ink by animateColorAsState(colors.ink, if (still) snap() else colorSpec, label = "Hero ink")
@@ -186,7 +192,7 @@ internal fun PowerHero(
     Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(date.format(dayFormat), style = MaterialTheme.typography.titleSmall, color = ink.copy(alpha = 0.8f), modifier = Modifier.weight(1f).padding(end = 12.dp))
+                Text(date.format(dayFormat), style = MaterialTheme.typography.titleSmall, color = ink.copy(alpha = 0.92f), modifier = Modifier.weight(1f).padding(end = 12.dp))
                 FilledTonalButton(
                     onClick = onQueue, shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = ink.copy(alpha = 0.16f), contentColor = ink),
@@ -208,7 +214,7 @@ internal fun PowerHero(
                         if (large) Text(status.countdown, style = MaterialTheme.typography.titleLargeEmphasized, color = ink)
                         else RollingNumber(status.countdown, MaterialTheme.typography.titleLargeEmphasized, color = ink, tabular = true)
                     }
-                    if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
+                    if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.92f))
                 }
                 if (!large) Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(76.dp).graphicsLayer { rotationZ = if (still) 0f else angle; scaleX = breath.takeUnless { still } ?: 1f; scaleY = breath.takeUnless { still } ?: 1f }
@@ -218,13 +224,13 @@ internal fun PowerHero(
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HourCells(date, windows, if (today) now else null, ink, paper, accent)
-                HourAxis(color = ink.copy(alpha = 0.8f))
+                HourAxis(color = ink.copy(alpha = 0.92f))
             }
             if (windows.any { it.kind == OutageKind.POSSIBLE }) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(width = 20.dp, height = 12.dp).background(ink.copy(alpha = 0.4f), RoundedCornerShape(4.dp)))
-                Text("Possible outage", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.8f))
+                Box(Modifier.size(width = 20.dp, height = 12.dp).background(accent.copy(alpha = 0.55f), RoundedCornerShape(4.dp)))
+                Text("Possible outage", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.92f))
             }
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.8f))
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.92f))
         }
     }
 }
@@ -296,11 +302,11 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
             val y = top + (full - height) / 2
             val over = currentHours != null && currentHours >= hour + 1
             val cell = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(left, y, left + width, y + height, corner)) }
-            drawPath(cell, ink.copy(alpha = if (over) 0.08f else 0.16f))
+            drawPath(cell, ink.copy(alpha = if (over) 0.1f else 0.22f))
             clipPath(cell) {
                 val bottom = y + height
                 val maybe = covered(possible, hour).coerceIn(0f, 1f); val sure = covered(planned, hour).coerceIn(0f, 1f)
-                if (maybe > 0f) drawRect(accent.copy(alpha = if (over) 0.2f else 0.45f), Offset(left, bottom - height * maybe), Size(width, height * maybe))
+                if (maybe > 0f) drawRect(accent.copy(alpha = if (over) 0.25f else 0.55f), Offset(left, bottom - height * maybe), Size(width, height * maybe))
                 if (sure > 0f) drawRect(accent.copy(alpha = if (over) 0.4f else 1f), Offset(left, bottom - height * sure), Size(width, height * sure))
             }
         }
@@ -321,6 +327,21 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
     }
 }
 
+/** WCAG contrast ratio of two colours, 1 to 21. */
+internal fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance(); val lb = b.luminance()
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+}
+
+/** This colour moved toward white (on a dark ground) or black (on a light one), just far enough to reach [minimum] contrast against [ground]. */
+internal fun Color.withContrast(ground: Color, minimum: Float): Color {
+    val target = if (ground.luminance() < 0.5f) Color.White else Color.Black
+    var step = 0
+    var result = this
+    while (contrastRatio(result, ground) < minimum && step < 20) { step++; result = lerp(this, target, step / 20f) }
+    return result
+}
+
 private class HeroColors(val paper: Color, val ink: Color, val accent: Color, val onAccent: Color)
 
 /** The colours of a day bar: the empty track, planned and possible outages, and the mark of now. */
@@ -329,7 +350,7 @@ internal class BarColors(val track: Color, val planned: Color, val possible: Col
         @Composable
         fun theme(): BarColors {
             val cs = MaterialTheme.colorScheme
-            return BarColors(cs.onSurface.copy(alpha = 0.1f), cs.primary, cs.primary.copy(alpha = 0.3f), cs.onSurface, Surfaces.card)
+            return BarColors(cs.onSurface.copy(alpha = 0.14f), cs.primary, cs.primary.copy(alpha = 0.35f), cs.onSurface, Surfaces.card)
         }
     }
 }
