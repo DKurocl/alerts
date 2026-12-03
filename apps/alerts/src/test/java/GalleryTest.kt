@@ -226,7 +226,7 @@ class GalleryTest {
     @Test
     fun zoomsTheMapToTheHomeOblast() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
+        val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
@@ -234,6 +234,18 @@ class GalleryTest {
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
         output.resolve("map-overview-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.onNodeWithContentDescription("Alerts and targets").performClick()
+        compose.waitForIdle()
+        output.resolve("map-menu-alerts-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.onNode(androidx.compose.ui.test.hasText("Targets", substring = true)).performClick()
+        compose.waitForIdle()
+        output.resolve("map-menu-targets-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.onNode(androidx.compose.ui.test.hasText("Alerts ", substring = true)).performClick()
+        compose.waitForIdle()
+        compose.onNode(androidx.compose.ui.test.hasText("Kyiv", substring = true)).performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        output.resolve("map-chip-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test

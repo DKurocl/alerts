@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.mutableIntStateOf
+import ua.olex.family.RowPlace
+import ua.olex.family.FamilyRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -212,6 +216,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     }
     var box by remember { mutableStateOf(IntSize.Zero) }
     var scale by remember { mutableFloatStateOf(1f) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var tab by remember { mutableIntStateOf(0) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val spring = remember { Animatable(0f) }
     val still = ua.olex.family.LocalPowerSave.current
@@ -337,7 +343,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 }
                 // Cities and towns, not raions: the capitals of oblasts at the default zoom, raion capitals once zoomed, then every town a hromada is named after.
                 // A name never sits on another or under the controls, and each has a halo so it reads on any fill.
-                val tierShown = if (scale >= 7f) 3 else if (scale >= 4.8f) 2 else if (scale >= 1.5f) 1 else 0
+                val tierShown = if (scale >= 9f) 3 else if (scale >= 6f) 2 else if (scale >= 1.5f) 1 else 0
                 val taken = arrayListOf(
                     Rect(size.width - 146 * density, 0f, size.width, 62 * density),
                 )
@@ -390,9 +396,9 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
                 }
             }
-            // Two round buttons in the corner: the targets, and the view (around home, and back to the whole country).
+            // Two round buttons in the corner: the menu (what is under alert, which targets), and the view (around home, and back to the whole country).
             Row(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (threats.isNotEmpty()) MapButton(Glyph.TARGET, if (showTargets) "Hide targets" else "Show targets", onToggleTargets)
+                MapButton(if (menuOpen) Glyph.CLOSE else Glyph.VIEW_LIST, if (menuOpen) "Close the list" else "Alerts and targets") { menuOpen = !menuOpen }
                 MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {
                     request = { if (scale > 1.5f) animateTo(1f, clamp(Offset.Zero, 1f)) else homeView().let { (s, off) -> animateTo(s, off) } }
                 }
@@ -404,28 +410,54 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             val line = if (threat != null) Duration.between(threat.at, now).words() + " ago. " + threat.text.dropWhile { !it.isLetter() && it != '"' }
                 else if (chosenState == AirAlertState.ACTIVE) "Alert" + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") else look(chosenState).headline
             val canMakeHome = raion != null && selected.substringBefore('/') == HOME_OBLAST && selected != homeKey
-            // The foot of the map: what is selected, and under it the oblasts that are under alert, one tap to look at each.
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (selected.isNotEmpty()) Surface(color = cs.surface.copy(alpha = 0.96f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp, modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
-                    Row(Modifier.padding(start = 14.dp, end = if (canMakeHome) 6.dp else 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (threat != null) ThreatGlyph(threat.type, 30.dp, threat.heading?.toFloat(), cs.surface)
-                        else Box(Modifier.size(10.dp).clip(CircleShape).background(if (chosenState == AirAlertState.ACTIVE) colours.alert else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
-                        Column(Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                            Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2)
-                        }
-                        if (canMakeHome) androidx.compose.material3.TextButton(onClick = { onMakeHome(raion!!) }) { Text("My raion") }
+            // The foot of the map is empty until something is chosen: then one card says what it is. The list lives behind the menu button.
+            if (selected.isNotEmpty() && !menuOpen) Surface(color = cs.surface.copy(alpha = 0.96f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()) {
+                Row(Modifier.padding(start = 14.dp, end = if (canMakeHome) 6.dp else 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (threat != null) ThreatGlyph(threat.type, 30.dp, threat.heading?.toFloat(), cs.surface)
+                    else Box(Modifier.size(10.dp).clip(CircleShape).background(if (chosenState == AirAlertState.ACTIVE || chosenState == AirAlertState.PARTIAL) colours.alert else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2)
                     }
+                    if (canMakeHome) androidx.compose.material3.TextButton(onClick = { onMakeHome(raion!!) }) { Text("My raion") }
                 }
-                androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (under.isEmpty()) item { MapChip("Quiet everywhere", null, false) {} }
-                    items(under.sortedBy { oblastNames[it] }.toList(), key = { it }) { id ->
-                        val on = air.activeRaions?.keys?.count { it.startsWith("$id/") }
-                        val all = g.map.raionNames(id).size
-                        val partial = air.states[id] != AirAlertState.ACTIVE && on != null && all > 0
-                        MapChip(oblastNames[id] ?: id, if (partial) "$on/$all" else null, selected.substringBefore('/') == id && selected.isNotEmpty()) {
-                            onSelect(id)
-                            request = { g.oblastBounds(id)?.let { b -> val (s, off) = viewOf(b); animateTo(s, off) } }
+            }
+            if (menuOpen) {
+                val sorted = under.sortedBy { oblastNames[it] }
+                val maxHeight = with(LocalDensity.current) { (box.height * 0.6f).toDp() }
+                Surface(color = cs.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), shadowElevation = 6.dp, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight)) {
+                    Column(Modifier.padding(top = 12.dp)) {
+                        ua.olex.family.ConnectedChoice(listOf("Alerts " + sorted.size, "Targets " + markers.size), tab, { tab = it }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+                        androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (tab == 0) {
+                                if (sorted.isEmpty()) item { Text("No alerts anywhere in Ukraine.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                                itemsIndexed(sorted, key = { _, id -> id }) { i, id ->
+                                    val raions = air.activeRaions?.filterKeys { it.startsWith("$id/") }.orEmpty()
+                                    val all = map.raionNames(id).size
+                                    val since = raions.values.filterNotNull().minOrNull()
+                                    val whole = air.states[id] == AirAlertState.ACTIVE
+                                    val what = if (whole || all == 0) "Whole oblast" else "${raions.size} of $all raions"
+                                    FamilyRow(RowPlace(i == 0, i == sorted.lastIndex), oblastNames[id] ?: id, listOfNotNull(what, since?.let { "for " + Duration.between(it, now).words() }).joinToString(", "),
+                                        leading = { Box(Modifier.size(12.dp).clip(CircleShape).background(colours.alert)) }) {
+                                        menuOpen = false; onSelect(id)
+                                        request = { g.oblastBounds(id)?.let { b -> val (s, off) = viewOf(b); animateTo(s, off) } }
+                                    }
+                                }
+                            } else {
+                                item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show on the map", null, showTargets) { onToggleTargets() } }
+                                if (markers.isEmpty()) item { Text("No targets reported.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                                itemsIndexed(markers, key = { _, m -> m.threat.id }) { i, m ->
+                                    val t = m.threat
+                                    val where = t.points.joinToString(" \u2192 ") { it.name }
+                                    val how = t.heading?.let { "heading " + compass(it) }
+                                    FamilyRow(RowPlace(i == 0, i == markers.lastIndex), t.type.label, listOfNotNull(where.ifBlank { null }, how, Duration.between(t.at, now).words() + " ago").joinToString(", "),
+                                        modifier = Modifier.padding(top = if (i == 0) 8.dp else 0.dp),
+                                        leading = { ThreatGlyph(t.type, 28.dp, t.heading?.toFloat(), Color.Transparent) }) {
+                                        menuOpen = false; onSelect("t:" + t.id)
+                                        request = { val p = m.points.last(); val d = map.width * 0.05f; val (s, off) = viewOf(Rect(p.x - d, p.y - d, p.x + d, p.y + d)); animateTo(s, off) }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -434,19 +466,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     }
 }
 
-/** One oblast under alert, as a pill on the map; [count] is how many of its raions when only some are. */
-@Composable
-private fun MapChip(text: String, count: String?, selected: Boolean, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(onClick = onClick, shape = CircleShape, color = if (selected) cs.errorContainer else cs.surface.copy(alpha = 0.96f), contentColor = if (selected) cs.onErrorContainer else cs.onSurface,
-        shadowElevation = 2.dp, modifier = Modifier.heightIn(min = 40.dp)) {
-        Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (text != "Quiet everywhere") Box(Modifier.size(8.dp).clip(CircleShape).background(cs.error))
-            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            if (count != null) Text(count, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-        }
-    }
-}
+/** Eight points of the compass for a heading in degrees clockwise from north. */
+private fun compass(degrees: Double): String = listOf("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")[(((degrees % 360 + 360) % 360 + 22.5) / 45).toInt() % 8]
 
 @Composable
 private fun MapButton(glyph: Glyph, description: String, onClick: () -> Unit) {
