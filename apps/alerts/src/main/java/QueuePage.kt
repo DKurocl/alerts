@@ -11,7 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.toShape
@@ -154,7 +153,7 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
         }
         if (failed) Text("Could not reach Khmelnytskoblenergo. Check the connection and try again.", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp))
-        TextButton(onClick = onList) { Text("Or choose from the list") }
+        FamilyGroup(null, listOf { p: RowPlace -> FamilyRow(p, "Choose from the list", "All twelve subqueues", leading = { EntryIcon(Glyph.TUNE) }, onClick = onList) })
     }
 }
 

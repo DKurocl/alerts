@@ -1,6 +1,7 @@
 package ua.olex.alerts
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -109,10 +110,16 @@ internal fun TokenPage(hasToken: Boolean, actions: AppActions, onBack: () -> Uni
         Text("The token is free. Request it on alerts.in.ua, then paste it here. It is stored encrypted and sent only to alerts.in.ua.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FamilyGroup(null, listOf { p -> FamilyRow(p, "Request a token", "alerts.in.ua/api-request", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.onOpenUrl("https://alerts.in.ua/api-request") }) })
-        OutlinedTextField(token, { token = it.trim(); error = null }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (hasToken) "New token" else "Token") },
+        androidx.compose.material3.TextField(token, { token = it.trim(); error = null }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (hasToken) "New token" else "Token") },
             isError = error != null, supportingText = { error?.let { Text(it) } }, visualTransformation = PasswordVisualTransformation(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                focusedContainerColor = ua.olex.family.Surfaces.card, unfocusedContainerColor = ua.olex.family.Surfaces.card, errorContainerColor = ua.olex.family.Surfaces.card,
+                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, errorIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
-        Button(onClick = { error = actions.onSaveToken(token); if (error == null) onBack() }, enabled = token.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text("Save token") }
-        if (hasToken) OutlinedButton(onClick = { actions.onRemoveToken(); onBack() }, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(top = 4.dp)) { Text("Remove token") }
+        Button(onClick = { error = actions.onSaveToken(token); if (error == null) onBack() }, enabled = token.isNotBlank(), shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Save token") }
+        if (hasToken) OutlinedButton(onClick = { actions.onRemoveToken(); onBack() }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Remove token") }
     }
 }

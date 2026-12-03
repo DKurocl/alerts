@@ -328,6 +328,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     Rect(size.width - 146 * density, 0f, size.width, 62 * density),
                 )
                 if (selected.isNotEmpty()) taken += Rect(0f, size.height - 78 * density, size.width * 0.74f, size.height)
+                g.centres[homeKey]?.let { c -> val r = 10 * density; val hp = Offset(c.x * total + o.x, c.y * total + o.y); taken += Rect(hp.x - r, hp.y - r, hp.x + r, hp.y + r) }
                 // A target sits over its place: names keep clear of it (and of the shaded circle a region target draws).
                 for (m in liveMarkers) { val tip = m.points.last() * total + o; val r = (if (m.region) 22 else 14) * density; taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r) }
                 for (town in townOrder) {
