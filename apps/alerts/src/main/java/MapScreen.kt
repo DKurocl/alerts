@@ -424,7 +424,11 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     if (canMakeHome) androidx.compose.material3.TextButton(onClick = { onMakeHome(raion!!) }) { Text("My raion") }
                 }
             }
-            if (menuOpen) {
+            // The list rises from the bottom edge like a sheet and sinks back when closed.
+            val still = ua.olex.family.LocalPowerSave.current
+            androidx.compose.animation.AnimatedVisibility(menuOpen, Modifier.align(Alignment.BottomCenter),
+                enter = if (still) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
                 val sorted = under.sortedBy { oblastNames[it] }
                 val maxHeight = with(LocalDensity.current) { (box.height * 0.6f).toDp() }
                 Surface(color = cs.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), shadowElevation = 6.dp, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight)) {

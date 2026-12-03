@@ -246,6 +246,31 @@ class GalleryTest {
         File("build/reports/morph").apply { mkdirs() }.resolve("alerts-page-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Frames of a view switch (Power, Today to Tomorrow) and of the map's list rising. */
+    @Test
+    fun filmsTheViewSwitches() {
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE))), appActions, initialTab = Tab.SCHEDULE) } } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        val frames = ArrayList<Bitmap>()
+        fun grab() { frames += compose.onRoot().captureToImage().asAndroidBitmap() }
+        fun play(n: Int) { for (i in 0 until n) { compose.mainClock.advanceTimeBy(40); grab() } }
+        compose.onNodeWithText("Tomorrow").performClick()
+        play(6)
+        compose.onNodeWithText("Map").performClick()
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and targets").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithContentDescription("Alerts and targets").performClick()
+        play(6)
+        val w = frames[0].width / 3; val h = frames[0].height / 3
+        val sheet = Bitmap.createBitmap(w * 6, h * 2, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(sheet)
+        frames.forEachIndexed { i, b -> c.drawBitmap(Bitmap.createScaledBitmap(b, w, h, true), ((i % 6) * w).toFloat(), ((i / 6) * h).toFloat(), null) }
+        File("build/reports/morph").apply { mkdirs() }.resolve("alerts-switch-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test
     fun pullsNowDownToRefresh() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }

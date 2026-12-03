@@ -151,33 +151,40 @@ internal fun ScheduleApp(
             busy = state.refreshing || state.source == SourceStatus.CHECKING,
         ) {
             ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
-            if (queue == null) {
-                NoQueue(enabled = state.settings != null, onAddress = { route = ScheduleRoute.QUEUE }, onList = { route = ScheduleRoute.LIST })
-                AllQueues(state, date, null, actions.onQueue)
-            } else {
-                if (row == null) {
-                    NoSchedule(state, carryOver, date, actions.onRefresh)
+            // Today and tomorrow switch like two views of one page: each side computes its own day, so the leaving one keeps its content.
+            ua.olex.family.ChoiceContent(day) { shown ->
+                val date = today.plusDays(shown.toLong())
+                val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
+                val midnight = date.atStartOfDay(outageZone).toInstant()
+                val carryOver = state.rows.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }
+                    ?.intervals.orEmpty().filter { it.end > midnight }.map { it.copy(start = midnight) }
+                if (queue == null) {
+                    NoQueue(enabled = state.settings != null, onAddress = { route = ScheduleRoute.QUEUE }, onList = { route = ScheduleRoute.LIST })
+                    AllQueues(state, date, null, actions.onQueue)
                 } else {
-                    val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
-                    val note = when {
-                        row.manual -> "Manual schedule, saved $updated"
-                        state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
-                        else -> null
+                    if (row == null) {
+                        NoSchedule(state, carryOver, date, actions.onRefresh)
+                    } else {
+                        val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
+                        val note = when {
+                            row.manual -> "Manual schedule, saved $updated"
+                            state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
+                            else -> null
+                        }
+                        PowerHero(date, queue, windowsOf(state, date, queue), state.now, shown == 0, note) { route = ScheduleRoute.QUEUE }
+                        PowerFacts(state, date, queue, shown == 0) { day = 1 - day }
                     }
-                    PowerHero(date, queue, windowsOf(state, date, queue), state.now, day == 0, note) { route = ScheduleRoute.QUEUE }
-                    PowerFacts(state, date, queue, day == 0) { day = 1 - day }
+                    state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
+                    AllQueues(state, date, queue, null)
+                    // The statistics are the page's second answer: a row that says the headline number, not an unlabelled icon in the header.
+                    val month = androidx.compose.runtime.remember(state.past, state.rows, queue, today) { powerStats(state.past + state.rows, queue, today.minusDays(29), today) }
+                    FamilyGroup(null, listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
+                        { p -> FamilyRow(p, "Statistics", month?.let { "Power on ${Math.round(it.powerShare * 100)}% of the last ${it.days.size} days" } ?: "Hours off, records, all subqueues",
+                            leading = { EntryIcon(Glyph.INSIGHTS) }, onClick = { route = ScheduleRoute.STATS }) },
+                        { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
+                        if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
+                    ))
                 }
-                state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
-                AllQueues(state, date, queue, null)
-                // The statistics are the page's second answer: a row that says the headline number, not an unlabelled icon in the header.
-                val today = state.now.atZone(outageZone).toLocalDate()
-                val month = androidx.compose.runtime.remember(state.past, state.rows, queue, today) { powerStats(state.past + state.rows, queue, today.minusDays(29), today) }
-                FamilyGroup(null, listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
-                    { p -> FamilyRow(p, "Statistics", month?.let { "Power on ${Math.round(it.powerShare * 100)}% of the last ${it.days.size} days" } ?: "Hours off, records, all subqueues",
-                        leading = { EntryIcon(Glyph.INSIGHTS) }, onClick = { route = ScheduleRoute.STATS }) },
-                    { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
-                    if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
-                ))
             }
         }
     }

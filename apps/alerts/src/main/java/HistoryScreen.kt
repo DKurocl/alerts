@@ -52,10 +52,10 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
         } else {
             // The same choice of period as the power statistics: the last week against the last month (all that is loaded).
             var month by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
-            val days = if (month) 30L else 7L
             ua.olex.family.GroupTitle("Alerts at home")
             ua.olex.family.ConnectedChoice(listOf("Week", "Month"), if (month) 1 else 0, { month = it == 1 }, Modifier.fillMaxWidth())
-            StatsCard(AlertStats.of(periods, now, days), if (periods.firstOrNull()?.id?.startsWith("own-") == true) "Recorded by this phone since " + (periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))) else "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now), alertsByHour(periods, now, days = days))
+            ua.olex.family.ChoiceContent(if (month) 1 else 0) { shown -> val days = if (shown == 1) 30L else 7L
+            StatsCard(AlertStats.of(periods, now, days), if (periods.firstOrNull()?.id?.startsWith("own-") == true) "Recorded by this phone since " + (periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))) else "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now), alertsByHour(periods, now, days = days)) }
             if (periods.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts in 30 days", "Nothing reported for Khmelnytska oblast.")
             else FamilyGroup("Alerts", periods.sortedByDescending { it.startedAt }.take(60).map { p -> { place ->
                 val length = Duration.between(p.startedAt, p.finishedAt ?: now)

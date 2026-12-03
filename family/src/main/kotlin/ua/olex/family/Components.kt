@@ -355,6 +355,29 @@ fun PageScaffold(
     }
 }
 
+/**
+ * What a [ConnectedChoice] above it shows, switched as Google's apps switch views: the new view slides in a little from the side
+ * of the chosen option and fades in while the old one leaves the other way, and the height follows on a spring.
+ */
+@Composable
+fun ChoiceContent(index: Int, modifier: Modifier = Modifier, content: @Composable ColumnScope.(Int) -> Unit) {
+    val still = LocalPowerSave.current
+    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+    val size = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
+    // Material's shared axis timing: the old view is gone in 90 ms, then the new one fades in, so the two never show over each other.
+    val fadeIn = androidx.compose.animation.core.tween<Float>(210, delayMillis = 90, easing = androidx.compose.animation.core.LinearOutSlowInEasing)
+    val fadeOut = androidx.compose.animation.core.tween<Float>(90, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+    androidx.compose.animation.AnimatedContent(index, modifier, label = "Choice content", transitionSpec = {
+        if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+        else {
+            val forward = targetState > initialState
+            (androidx.compose.animation.slideInHorizontally(slide) { w -> (if (forward) w else -w) / 8 } + androidx.compose.animation.fadeIn(fadeIn)) togetherWith
+                (androidx.compose.animation.slideOutHorizontally(slide) { w -> (if (forward) -w else w) / 8 } + androidx.compose.animation.fadeOut(fadeOut)) using
+                androidx.compose.animation.SizeTransform(clip = false) { _, _ -> size }
+        }
+    }) { shown -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content(shown) } }
+}
+
 /** How a [PageScaffold] arrives: fading through (a tab), from the end (deeper), from the start (back), or at once. */
 enum class PageEnter { THROUGH, FORWARD, BACK, NONE }
 

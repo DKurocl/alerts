@@ -128,8 +128,10 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         val noteOf: (ClassSlot) -> String? = { slot -> powerNoteFor(state.schedule, queue, slot) }
         // The choice stays put at the top; the next class belongs to Today, the week has its own heading and needs the room.
         ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
-        if (view == 0) NextClass(timetable, timetable.upcoming(now, shift, offset), now, timetable.week(today, shift), alert, offset, noteOf)
-        if (view == 0) Today(timetable, today, now, shift, offset, noteOf) else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it }, noteOf)
+        ua.olex.family.ChoiceContent(view) { shown ->
+            if (shown == 0) NextClass(timetable, timetable.upcoming(now, shift, offset), now, timetable.week(today, shift), alert, offset, noteOf)
+            if (shown == 0) Today(timetable, today, now, shift, offset, noteOf) else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it }, noteOf)
+        }
     }
 }
 
