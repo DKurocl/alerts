@@ -484,18 +484,14 @@ private fun MapButton(glyph: Glyph, description: String, onClick: () -> Unit) {
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-/** The picture for sharing: the map as it is now and the list of oblasts under alert. */
+/** The picture for sharing: the map as it is now. */
 internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard.Map {
     val fills = buildList {
         map.oblasts.forEach { o -> add(ShareCard.Map.Shape(o.xs, o.ys, if (map.raions.none { it.uid == o.uid }) air.stateOf(o.key) else AirAlertState.NO_ALERT_REPORTED, false)) }
         map.raions.forEach { o -> add(ShareCard.Map.Shape(o.xs, o.ys, air.stateOf(o.key), true)) }
     }
     val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys.sortedBy { oblastNames[it] }
-    val lines = under.map { id ->
-        val on = air.activeRaions?.keys?.count { it.startsWith("$id/") }; val all = map.raionNames(id).size
-        (oblastNames[id] ?: id) + ": " + if (air.states[id] == AirAlertState.ACTIVE) "whole oblast" else if (on != null && all > 0) "$on of $all raions" else "part"
-    }
     val clock = air.checkedAt.atZone(ua.olex.alerts.model.outageZone).format(timeFormat)
     return ShareCard.Map("Air alerts now", if (under.isEmpty()) "No oblast reports an alert. Checked $clock" else "${under.size} oblasts under alert. Checked $clock",
-        map.width, map.height, fills, lines)
+        map.width, map.height, fills)
 }

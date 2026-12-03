@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Out with a small overshoot, like a spring with a damping ratio near 0.7. -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android" android:controlX1="0.34" android:controlY1="1.45" android:controlX2="0.64" android:controlY2="1" />

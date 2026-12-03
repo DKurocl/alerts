@@ -205,8 +205,9 @@ class GalleryTest {
             "share-power" to powerCard(data, date),
             "share-map" to mapCard(ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText()), air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), now),
         ).forEach { (name, card) ->
-            if (name == "share-power" || name == "share-map") output.resolve("$name-dark.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.darkColorScheme(), dark = true)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            output.resolve("$name.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.lightColorScheme(), dark = false)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val (face, mark) = SharePalette.assets(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+            output.resolve("$name-dark.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.darkColorScheme(), dark = true, face, mark)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            output.resolve("$name.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.expressiveLightColorScheme(), dark = false, face, mark)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 

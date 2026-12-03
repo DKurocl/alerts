@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package ua.olex.alerts
 
 import android.graphics.Bitmap
@@ -16,6 +18,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
+import androidx.graphics.shapes.toPath
 
 /** What a shared picture shows. It is drawn by [ShareImage], never by the screen, so it looks the same on every phone and theme. */
 internal sealed interface ShareCard {
@@ -27,42 +30,60 @@ internal sealed interface ShareCard {
         class Row(val time: String, val subject: String, val detail: String)
     }
 
-    /** The alert map as it is now, with the oblasts under alert listed under it. Shapes are in map units; raions go over oblasts. */
-    class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>, val lines: List<String>) : ShareCard {
+    /** The alert map as it is now. Shapes are in map units; raions go over oblasts. */
+    class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>) : ShareCard {
         override val slug = "map"
         class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean)
     }
 
     /** Outage bars for one or more subqueues on one day. [now] is the share of the day already past, or null for another day. */
-    class Power(val title: String, val subtitle: String, val rows: List<Row>, val windows: String?, val now: Float?, val source: String) : ShareCard {
+    class Power(val title: String, val subtitle: String, val rows: List<Row>, val mine: String?, val summary: String?, val now: Float?, val source: String) : ShareCard {
         override val slug = "power"
         class Row(val label: String, val segments: List<ClosedFloatingPointRange<Float>>)
     }
 }
 
-/** The colours of a shared picture: the phone's own Material 3 theme, so the picture looks like the app it came from. */
-internal class SharePalette(val ink: Int, val muted: Int, val page: Int, val card: Int, val brand: Int, val onBrand: Int, val brandSoft: Int, val track: Int, val dark: Boolean = false) {
+/**
+ * The colours and type of a shared picture: the phone's own Material 3 theme, so the picture looks like the app it came from,
+ * in the app's own Google Sans Flex ([face]) and with its bell ([mark]) on the label at the top.
+ */
+internal class SharePalette(
+    val ink: Int, val muted: Int, val page: Int, val card: Int, val brand: Int, val onBrand: Int, val brandSoft: Int, val track: Int,
+    val dark: Boolean = false, val face: Typeface? = null, val mark: Bitmap? = null,
+) {
     companion object {
         /** The page and card tones follow the family's [ua.olex.family.Surfaces]: light grey page under white cards, low page under bright cards in dark. */
-        fun of(scheme: androidx.compose.material3.ColorScheme, dark: Boolean) = SharePalette(
+        fun of(scheme: androidx.compose.material3.ColorScheme, dark: Boolean, face: Typeface? = null, mark: Bitmap? = null) = SharePalette(
             ink = scheme.onSurface.toArgb(), muted = scheme.onSurfaceVariant.toArgb(),
             page = (if (dark) scheme.surfaceContainerLow else scheme.surfaceContainer).toArgb(),
             card = (if (dark) scheme.surfaceContainerHighest else scheme.surfaceBright).toArgb(),
-            brand = scheme.primary.toArgb(), onBrand = scheme.onPrimary.toArgb(), brandSoft = scheme.secondaryContainer.toArgb(),
-            track = scheme.onSurface.copy(alpha = 0.1f).compositeOver(if (dark) scheme.surfaceContainerHighest else scheme.surfaceBright).toArgb(),
-            dark = dark,
+            brand = scheme.primary.toArgb(), onBrand = scheme.onPrimary.toArgb(), brandSoft = scheme.primaryContainer.toArgb(),
+            track = scheme.onSurface.copy(alpha = 0.08f).compositeOver(if (dark) scheme.surfaceContainerHighest else scheme.surfaceBright).toArgb(),
+            dark = dark, face = face, mark = mark,
         )
+
+        /** The app's font and bell, for [of]. */
+        fun assets(context: android.content.Context): Pair<Typeface?, Bitmap?> =
+            runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, ua.olex.family.R.font.google_sans_flex) }.getOrNull() to
+                runCatching { android.graphics.BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_foreground) }.getOrNull()
 
         fun of(context: android.content.Context): SharePalette {
             val dark = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            return of(if (dark) androidx.compose.material3.dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context), dark)
+            val (face, mark) = assets(context)
+            return of(if (dark) androidx.compose.material3.dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context), dark, face, mark)
         }
     }
 }
 
+/**
+ * Draws a [ShareCard] as a picture 1080 px wide, as Google's apps make one to share: a page washed with the theme's colour
+ * and one large Material shape at the top corner, the app's label, a big title, then white cards with the answer.
+ */
 internal object ShareImage {
     private const val WIDTH = 1080
     private const val PAD = 56f
+    private const val INSET = 44f
+    private const val RADIUS = 48f
     private var palette = SharePalette.of(androidx.compose.material3.lightColorScheme(), dark = false)
     private val INK get() = palette.ink
     private val MUTED get() = palette.muted
@@ -71,16 +92,23 @@ internal object ShareImage {
     private val BRAND get() = palette.brand
     private val TRACK get() = palette.track
 
-    private fun text(size: Float, color: Int, medium: Boolean = false, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = size; this.color = color
-        typeface = Typeface.create("sans-serif-medium", if (bold) Typeface.BOLD else Typeface.NORMAL).takeIf { medium || bold } ?: Typeface.create("sans-serif", Typeface.NORMAL)
+    private fun blend(a: Int, b: Int, k: Float) = androidx.core.graphics.ColorUtils.blendARGB(a, b, k)
+
+    /** Google Sans Flex at [weight], its optical size following [size]; the system sans when the font is not there. */
+    private fun text(size: Float, color: Int, weight: Int = 400, spacing: Float = 0f) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size; this.color = color; letterSpacing = spacing
+        val face = palette.face
+        if (face != null) { typeface = face; fontVariationSettings = "'wght' $weight, 'opsz' ${(size / 2.6f).coerceIn(8f, 144f)}" }
+        else typeface = Typeface.create(Typeface.SANS_SERIF, weight, false)
     }
 
     private fun StaticLayout.drawAt(canvas: Canvas, x: Float, y: Float) = canvas.withTranslation(x, y) { draw(this) }
 
     private fun layout(value: String, paint: TextPaint, width: Int, lines: Int = 3): StaticLayout =
         StaticLayout.Builder.obtain(value, 0, value.length, paint, width).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, 1.05f).build()
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, 1.04f).setIncludePad(false).build()
+
+    private fun fill(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
 
     @Synchronized
     fun render(card: ShareCard, colors: SharePalette = palette): Bitmap {
@@ -92,167 +120,205 @@ internal object ShareImage {
         }
     }
 
+    /** The page: the theme's container colour washing down from the top, one big cookie shape cut by the corner. */
+    private fun backdrop(canvas: Canvas, height: Float) {
+        canvas.drawColor(PAGE)
+        val wash = blend(PAGE, palette.brandSoft, if (palette.dark) 0.35f else 0.7f)
+        canvas.drawRect(0f, 0f, WIDTH.toFloat(), height, Paint().apply {
+            shader = android.graphics.LinearGradient(0f, 0f, 0f, minOf(height, 900f), wash, PAGE, android.graphics.Shader.TileMode.CLAMP)
+        })
+        val shape = android.graphics.Path(androidx.compose.material3.MaterialShapes.Cookie9Sided.toPath())
+        val bounds = RectF(); shape.computeBounds(bounds, true)
+        val size = 560f
+        val m = android.graphics.Matrix()
+        m.setRectToRect(bounds, RectF(WIDTH - size * 0.62f, -size * 0.42f, WIDTH + size * 0.38f, size * 0.58f), android.graphics.Matrix.ScaleToFit.FILL)
+        m.postRotate(14f, WIDTH - size * 0.12f, size * 0.08f)
+        shape.transform(m)
+        canvas.drawPath(shape, fill(blend(wash, BRAND, if (palette.dark) 0.16f else 0.12f)))
+    }
+
+    /** The app's label: the bell in its own little disc and the name, as a chip. Returns the bottom. */
+    private fun label(canvas: Canvas?, top: Float): Float {
+        val h = 72f
+        val name = text(32f, INK, 500)
+        val w = h + 14 + name.measureText("Alerts") + 30
+        if (canvas != null) {
+            canvas.drawRoundRect(RectF(PAD, top, PAD + w, top + h), h / 2, h / 2, fill(CARD))
+            val disc = RectF(PAD + 8, top + 8, PAD + h - 8, top + h - 8)
+            canvas.drawOval(disc, fill(if (palette.dark) blend(CARD, 0xFFFFFFFF.toInt(), 0.9f) else 0xFFFFFFFF.toInt()))
+            palette.mark?.let { b ->
+                // The bell sits in the middle 44 % of the launcher layer.
+                val cut = (b.width * 0.28f).toInt()
+                canvas.drawBitmap(b, android.graphics.Rect(cut, cut, b.width - cut, b.height - cut), RectF(disc.left + 4, disc.top + 4, disc.right - 4, disc.bottom - 4), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+            }
+            canvas.drawText("Alerts", PAD + h + 6, top + h / 2 + 11, name)
+        }
+        return top + h
+    }
+
+    private fun header(canvas: Canvas?, title: String, subtitle: String, top: Float): Float {
+        var y = label(canvas, top) + 44
+        val titleLayout = layout(title, text(88f, INK, 500, -0.015f), (WIDTH - 2 * PAD).toInt(), 2)
+        val subLayout = layout(subtitle, text(38f, MUTED), (WIDTH - 2 * PAD).toInt(), 2)
+        if (canvas != null) {
+            titleLayout.drawAt(canvas, PAD, y)
+            subLayout.drawAt(canvas, PAD, y + titleLayout.height + 14)
+        }
+        y += titleLayout.height + 14 + subLayout.height + 44
+        return y
+    }
+
+    private fun footer(canvas: Canvas?, top: Float, line: String): Float {
+        val l = layout(line, text(28f, MUTED), (WIDTH - 2 * PAD).toInt(), 2)
+        if (canvas != null) l.drawAt(canvas, PAD + 8, top + 6)
+        return top + 6 + l.height + PAD
+    }
+
+    private fun card(canvas: Canvas?, top: Float, height: Float, color: Int = CARD) {
+        canvas?.drawRoundRect(RectF(PAD, top, WIDTH - PAD, top + height), RADIUS, RADIUS, fill(color))
+    }
+
     private fun map(card: ShareCard.Map): Bitmap {
-        val inner = WIDTH - 2 * PAD - 2 * 24f
+        val inner = WIDTH - 2 * PAD - 2 * 36f
         val k = inner / card.mapWidth
         val mapHeight = card.mapHeight * k
-        val lineHeight = 52f
-        val listHeight = if (card.lines.isEmpty()) 0f else card.lines.size * lineHeight + 36
         fun pass(canvas: Canvas?): Float {
             var y = header(canvas, card.title, card.subtitle, PAD)
-            val cardHeight = mapHeight + 48
+            val cardHeight = 40 + mapHeight + 40
+            card(canvas, y, cardHeight)
             if (canvas != null) {
-                // The same colours as the map in the app: cool water, plain land, one red for an alert.
+                // The country as one soft tonal shape on the card, oblasts traced lightly and one red for an alert. Nothing else: the map speaks.
                 val dark = palette.dark
-                val water = if (dark) 0xFF1A2330.toInt() else 0xFFD5DEE8.toInt()
-                val land = if (dark) androidx.core.graphics.ColorUtils.blendARGB(CARD, INK, 0.06f) else 0xFFFFFFFF.toInt()
+                val land = if (dark) blend(CARD, palette.brandSoft, 0.45f) else blend(CARD, palette.brandSoft, 0.85f)
                 val alert = if (dark) 0xFFFF5A52.toInt() else 0xFFD7261E.toInt()
                 fun colour(state: ua.olex.alerts.model.AirAlertState) = when (state) {
                     ua.olex.alerts.model.AirAlertState.ACTIVE -> alert
-                    ua.olex.alerts.model.AirAlertState.PARTIAL -> androidx.core.graphics.ColorUtils.blendARGB(land, alert, 0.45f)
+                    ua.olex.alerts.model.AirAlertState.PARTIAL -> blend(land, alert, 0.45f)
                     ua.olex.alerts.model.AirAlertState.NO_ALERT_REPORTED -> land
-                    ua.olex.alerts.model.AirAlertState.UNKNOWN -> androidx.core.graphics.ColorUtils.blendARGB(land, water, 0.45f)
+                    ua.olex.alerts.model.AirAlertState.UNKNOWN -> blend(land, MUTED, 0.18f)
                 }
-                canvas.drawRoundRect(RectF(PAD, y, WIDTH - PAD, y + cardHeight), 44f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = water })
-                canvas.withTranslation(PAD + 24, y + 24) {
+                fun path(shape: ShareCard.Map.Shape) = android.graphics.Path().apply {
+                    moveTo(shape.xs[0].toFloat(), shape.ys[0].toFloat())
+                    for (i in 1 until shape.xs.size) lineTo(shape.xs[i].toFloat(), shape.ys[i].toFloat())
+                    close()
+                }
+                val oblasts = card.shapes.filterNot { it.raion }.map(::path)
+                canvas.withTranslation(PAD + 36, y + 40) {
                     scale(k, k)
-                    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-                    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = androidx.core.graphics.ColorUtils.setAlphaComponent(MUTED, 0x38); strokeWidth = 1.6f / k }
-                    for (shape in card.shapes) {
-                        val path = android.graphics.Path().apply {
-                            moveTo(shape.xs[0].toFloat(), shape.ys[0].toFloat())
-                            for (i in 1 until shape.xs.size) lineTo(shape.xs[i].toFloat(), shape.ys[i].toFloat())
-                            close()
-                        }
-                        fill.color = colour(shape.state); drawPath(path, fill)
-                        if (shape.raion) drawPath(path, line)
-                    }
-                    val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = androidx.core.graphics.ColorUtils.setAlphaComponent(MUTED, 0x8C); strokeWidth = 2.2f / k }
-                    for (shape in card.shapes.filterNot { it.raion }) {
-                        val path = android.graphics.Path().apply {
-                            moveTo(shape.xs[0].toFloat(), shape.ys[0].toFloat())
-                            for (i in 1 until shape.xs.size) lineTo(shape.xs[i].toFloat(), shape.ys[i].toFloat())
-                            close()
-                        }
-                        drawPath(path, edge)
-                    }
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    // A soft drop under the whole country lifts it off the card.
+                    paint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(if (dark) 0xFF000000.toInt() else palette.brand, if (dark) 0x40 else 0x1C)
+                    withTranslation(0f, 7f / k) { oblasts.forEach { drawPath(it, paint) } }
+                    for (shape in card.shapes) { paint.color = colour(shape.state); drawPath(path(shape), paint) }
+                    val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; color = CARD; strokeWidth = 2.6f / k }
+                    oblasts.forEach { drawPath(it, edge) }
                 }
             }
             y += cardHeight + 28
-            if (card.lines.isNotEmpty()) {
-                if (canvas != null) {
-                    canvas.drawRoundRect(RectF(PAD, y, WIDTH - PAD, y + listHeight), 44f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD })
-                    card.lines.forEachIndexed { i, text -> canvas.drawText(text, PAD + 36, y + 18 + (i + 1) * lineHeight - 12, text(38f, INK, medium = true)) }
-                }
-                y += listHeight + 28
-            }
-            return footer(canvas, y, "Alerts. Map feed: vadimklimenko.com")
+            return footer(canvas, y, "Map feed: vadimklimenko.com")
         }
         return draw(pass(null)) { pass(it) }
     }
 
-    private fun header(canvas: Canvas?, title: String, subtitle: String, top: Float): Float {
-        val titleLayout = layout(title, text(66f, INK, medium = true), (WIDTH - 2 * PAD).toInt(), 2)
-        val subLayout = layout(subtitle, text(38f, MUTED), (WIDTH - 2 * PAD).toInt(), 2)
-        if (canvas != null) {
-            titleLayout.drawAt(canvas, PAD, top)
-            subLayout.drawAt(canvas, PAD, top + titleLayout.height + 10)
-        }
-        return top + titleLayout.height + 10 + subLayout.height + 40
-    }
-
-    private fun footer(canvas: Canvas?, top: Float, line: String): Float {
-        if (canvas != null) canvas.drawText(line, PAD, top + 34, text(30f, MUTED))
-        return top + 34 + 56
-    }
-
     private fun classes(card: ShareCard.Classes): Bitmap {
-        val inner = (WIDTH - 2 * PAD - 2 * 36f).toInt()
-        val timeWidth = 150
+        val inner = (WIDTH - 2 * PAD - 2 * INSET).toInt()
+        val timeWidth = 168
         fun pass(canvas: Canvas?): Float {
             var y = header(canvas, card.title, card.subtitle, PAD)
             for (day in card.days) {
-                val subjects = day.rows.map { layout(it.subject, text(40f, INK, medium = true), inner - timeWidth, 3) }
-                val details = day.rows.map { layout(it.detail, text(33f, MUTED), inner - timeWidth, 2) }
-                val rowHeights = day.rows.indices.map { subjects[it].height + 6 + details[it].height + 34 }
-                val noteLayout = day.note?.let { layout(it, text(32f, MUTED), inner, 1) }
-                val cardHeight = 36 + 46 + 18 + (noteLayout?.height?.plus(14) ?: 0) + rowHeights.sum() + 6
+                val subjects = day.rows.map { layout(it.subject, text(40f, INK, 500), inner - timeWidth, 3) }
+                val details = day.rows.map { layout(it.detail, text(32f, MUTED), inner - timeWidth, 2) }
+                val rowHeights = day.rows.indices.map { subjects[it].height + 8 + details[it].height + 2 * 26 }
+                val noteLayout = day.note?.let { layout(it, text(30f, MUTED), inner, 1) }
+                val titleLayout = layout(day.title, text(44f, BRAND, 500), inner, 1)
+                val headHeight = INSET + titleLayout.height + 6 + (noteLayout?.height ?: 0) + 12
+                val cardHeight = headHeight + rowHeights.sum() + 14
+                card(canvas, y, cardHeight)
                 if (canvas != null) {
-                    canvas.drawRoundRect(RectF(PAD, y, WIDTH - PAD, y + cardHeight), 44f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD })
-                    canvas.drawText(day.title, PAD + 36, y + 36 + 40, text(42f, BRAND, medium = true))
+                    titleLayout.drawAt(canvas, PAD + INSET, y + INSET)
+                    noteLayout?.drawAt(canvas, PAD + INSET, y + INSET + titleLayout.height + 6)
                 }
-                var rowY = y + 36 + 46 + 18
-                if (noteLayout != null) {
-                    if (canvas != null) { noteLayout.drawAt(canvas, PAD + 36, rowY) }
-                    rowY += noteLayout.height + 14
-                }
+                var rowY = y + headHeight
                 day.rows.forEachIndexed { i, row ->
                     if (canvas != null) {
-                        canvas.drawText(row.time, PAD + 36, rowY + 38, text(40f, INK, bold = true))
-                        subjects[i].drawAt(canvas, PAD + 36 + timeWidth, rowY)
-                        details[i].drawAt(canvas, PAD + 36 + timeWidth, rowY + subjects[i].height + 6)
+                        if (i > 0) canvas.drawRect(PAD + INSET, rowY, WIDTH - PAD - INSET, rowY + 2, fill(TRACK))
+                        // The time in a tonal pill: the first thing the eye looks for in a timetable.
+                        val pill = text(34f, blend(INK, BRAND, 0.35f), 600)
+                        val pw = pill.measureText(row.time) + 32
+                        canvas.drawRoundRect(RectF(PAD + INSET, rowY + 22, PAD + INSET + pw, rowY + 22 + 56), 28f, 28f, fill(palette.brandSoft))
+                        canvas.drawText(row.time, PAD + INSET + 16, rowY + 22 + 40, pill)
+                        subjects[i].drawAt(canvas, PAD + INSET + timeWidth, rowY + 26)
+                        details[i].drawAt(canvas, PAD + INSET + timeWidth, rowY + 26 + subjects[i].height + 8)
                     }
                     rowY += rowHeights[i]
                 }
-                y += cardHeight + 28
+                y += cardHeight + 16
             }
-            return footer(canvas, y, "Alerts")
+            return footer(canvas, y + 12, card.subtitle.substringAfterLast(", ", "").let { if (it.startsWith("group")) "Timetable for $it" else "Timetable" })
         }
         return draw(pass(null)) { pass(it) }
     }
 
     private fun power(card: ShareCard.Power): Bitmap {
-        val labelWidth = 120f
-        val barLeft = PAD + 36 + labelWidth
-        val barRight = WIDTH - PAD - 36
-        val rowHeight = 84f
+        val labelWidth = 104f
+        val barLeft = PAD + INSET + labelWidth
+        val barRight = WIDTH - PAD - INSET
+        val rowHeight = 72f
+        val clock = card.now?.let { val m = Math.round(it * 24 * 60); "%02d:%02d".format(m / 60 % 24, m % 60) }
         fun pass(canvas: Canvas?): Float {
             var y = header(canvas, card.title, card.subtitle, PAD)
-            val headline = card.windows?.substringBefore(": ")?.takeIf { card.windows.contains(": ") }
-            val times = card.windows?.let { if (headline != null) it.substringAfter(": ") else it }
-            val headlineLayout = headline?.let { layout(it, text(52f, INK, medium = true), (WIDTH - 2 * PAD - 72).toInt(), 1) }
-            val windows = times?.let { layout(it, text(38f, MUTED), (WIDTH - 2 * PAD - 72).toInt(), 4) }
-            val head = (headlineLayout?.height?.plus(8) ?: 0) + (windows?.height ?: 0)
-            val cardHeight = 36f + (if (head > 0) head + 28 else 0) + card.rows.size * rowHeight + 60 + 20
-            if (canvas != null) {
-                canvas.drawRoundRect(RectF(PAD, y, WIDTH - PAD, y + cardHeight), 44f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD })
-            }
-            var rowY = y + 36
-            if (head > 0) {
+            // Your subqueue first, in a filled card in the theme's strong colour: the answer the picture is sent for.
+            if (card.mine != null) {
+                val chip = text(30f, palette.onBrand, 500)
+                val big = layout(card.summary ?: "No outages planned", text(56f, palette.onBrand, 500, -0.01f), (WIDTH - 2 * PAD - 2 * INSET).toInt(), 4)
+                val h = INSET + 56 + 22 + big.height + INSET
+                card(canvas, y, h, BRAND)
                 if (canvas != null) {
-                    headlineLayout?.drawAt(canvas, PAD + 36, rowY)
-                    windows?.drawAt(canvas, PAD + 36, rowY + (headlineLayout?.height?.plus(8) ?: 0))
+                    val label = "Subqueue ${card.mine}"
+                    val cw = chip.measureText(label) + 40
+                    canvas.drawRoundRect(RectF(PAD + INSET, y + INSET, PAD + INSET + cw, y + INSET + 56), 28f, 28f, fill(blend(BRAND, palette.onBrand, 0.18f)))
+                    canvas.drawText(label, PAD + INSET + 20, y + INSET + 39, chip)
+                    big.drawAt(canvas, PAD + INSET, y + INSET + 56 + 22)
                 }
-                rowY += head + 28
+                y += h + 16
             }
-            val top = rowY
-            card.rows.forEach { row ->
-                if (canvas != null) {
-                    canvas.drawText(row.label, PAD + 36, rowY + rowHeight / 2 + 14, text(40f, INK))
+            val chartTop = y + INSET + (if (clock != null) 56 else 0)
+            val cardHeight = (chartTop - y) + card.rows.size * rowHeight + 64 + INSET - 12
+            card(canvas, y, cardHeight)
+            var rowY = chartTop
+            if (canvas != null) {
+                val other = blend(BRAND, CARD, if (card.mine != null) 0.5f else 0f)
+                card.rows.forEach { row ->
+                    val mine = row.label == card.mine
+                    if (mine) canvas.drawRoundRect(RectF(PAD + 16, rowY + 4, WIDTH - PAD - 16, rowY + rowHeight - 4), 32f, 32f, fill(blend(CARD, palette.brandSoft, 0.8f)))
                     val cy = rowY + rowHeight / 2
-                    val track = RectF(barLeft, cy - 12, barRight, cy + 12)
-                    canvas.drawRoundRect(track, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TRACK })
-                    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND }
+                    canvas.drawText(row.label, PAD + INSET, cy + 13, text(36f, if (mine) INK else MUTED, if (mine) 600 else 400))
+                    canvas.drawRoundRect(RectF(barLeft, cy - 14, barRight, cy + 14), 14f, 14f, fill(TRACK))
+                    val bar = fill(if (mine || card.mine == null) BRAND else other)
                     row.segments.forEach { s ->
-                        canvas.drawRoundRect(RectF(barLeft + (barRight - barLeft) * s.start + 1.5f, cy - 12, barLeft + (barRight - barLeft) * s.endInclusive - 1.5f, cy + 12), 12f, 12f, fill)
+                        canvas.drawRoundRect(RectF(barLeft + (barRight - barLeft) * s.start + 2f, cy - 14, barLeft + (barRight - barLeft) * s.endInclusive - 2f, cy + 14), 14f, 14f, bar)
                     }
+                    rowY += rowHeight
                 }
-                rowY += rowHeight
-            }
-            if (canvas != null) {
-                val axis = text(30f, MUTED)
+                val axis = text(28f, MUTED)
                 listOf("00", "06", "12", "18", "24").forEachIndexed { i, label ->
                     val x = barLeft + (barRight - barLeft) * i / 4f
                     val w = axis.measureText(label)
-                    canvas.drawText(label, if (i == 0) x else if (i == 4) x - w else x - w / 2, rowY + 38, axis)
+                    canvas.drawText(label, if (i == 0) x else if (i == 4) x - w else x - w / 2, rowY + 40, axis)
                 }
-                card.now?.let { share ->
-                    val x = barLeft + (barRight - barLeft) * share
-                    canvas.drawRoundRect(RectF(x - 2, top - 6, x + 2, rowY + 4), 2f, 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK })
+                // Now: a thin line through every row, under the time in a dark pill, as the app draws it.
+                if (card.now != null && clock != null) {
+                    val x = barLeft + (barRight - barLeft) * card.now
+                    canvas.drawRoundRect(RectF(x - 2.5f, chartTop - 6, x + 2.5f, rowY), 2.5f, 2.5f, fill(INK))
+                    val t = text(28f, CARD, 600)
+                    val w = t.measureText(clock) + 28
+                    val left = (x - w / 2).coerceIn(barLeft - 8, barRight - w + 8)
+                    canvas.drawRoundRect(RectF(left, chartTop - 56, left + w, chartTop - 12), 22f, 22f, fill(INK))
+                    canvas.drawText(clock, left + 14, chartTop - 24, t)
                 }
             }
-            y += cardHeight + 28
-            return footer(canvas, y, card.source)
+            y += cardHeight + 16
+            return footer(canvas, y + 12, card.source)
         }
         return draw(pass(null)) { pass(it) }
     }
@@ -260,7 +326,7 @@ internal object ShareImage {
     private fun draw(height: Float, content: (Canvas) -> Float): Bitmap {
         val bitmap = createBitmap(WIDTH, height.toInt())
         val canvas = Canvas(bitmap)
-        canvas.drawColor(PAGE)
+        backdrop(canvas, height)
         content(canvas)
         return bitmap
     }
