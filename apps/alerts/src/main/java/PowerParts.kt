@@ -302,54 +302,6 @@ internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialThem
     }
 }
 
-/** The day in three numbers, as three joined tiles in three of the theme's colours; the numbers roll when the day changes. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun DayStats(state: ScheduleState, queue: QueueId, date: LocalDate) {
-    val cs = MaterialTheme.colorScheme
-    val today = daySummary(date, queueDay(state, date)[queue].orEmpty())
-    val yesterday = state.past.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }?.let { daySummary(it.date, it.intervals) }
-    val tiles = buildList {
-        add(Tile(if (today.outages == 0) "None" else today.off.compact(), "Off", yesterday?.let { "Yesterday ${it.off.compact()}" }))
-        if (today.outages > 0 && today.bestFrom != null) {
-            val from = today.bestFrom.atZone(outageZone).format(timeFormat)
-            val to = today.bestTo!!.atZone(outageZone).let { if (it.toLocalDate() > date) "24:00" else it.format(timeFormat) }
-            add(Tile(today.best.compact(), "Longest on", "$from-$to"))
-        }
-    }
-    if (tiles.size < 2) return
-    val paper = listOf(Surfaces.card)
-    val ink = listOf(cs.onSurface)
-    // Three across when the text is normal; one under another when the system font is big, where a number would not fit in a third.
-    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
-    val content: @Composable (Int, Tile, Modifier) -> Unit = { i, tile, modifier ->
-        val big = 40.dp; val small = 12.dp
-        val shape = when {
-            i == 0 && i == tiles.lastIndex -> RoundedCornerShape(big)
-            stacked && i == 0 -> RoundedCornerShape(big, big, small, small)
-            stacked && i == tiles.lastIndex -> RoundedCornerShape(small, small, big, big)
-            stacked -> RoundedCornerShape(small)
-            i == 0 -> RoundedCornerShape(big, small, small, big)
-            i == tiles.lastIndex -> RoundedCornerShape(small, big, big, small)
-            else -> RoundedCornerShape(small)
-        }
-        Surface(color = paper[i % paper.size], contentColor = ink[i % ink.size], shape = shape, modifier = modifier.cardPress()
-            .semantics(mergeDescendants = true) { contentDescription = "${tile.label}: ${tile.value}" + (tile.note?.let { ", $it" } ?: "") }) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                RollingNumber(tile.value, MaterialTheme.typography.titleLargeEmphasized, color = cs.primary, tabular = true)
-                Text(tile.label, style = MaterialTheme.typography.labelLarge, color = ink[i % ink.size].copy(alpha = 0.8f))
-            }
-        }
-    }
-    if (stacked) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        tiles.forEachIndexed { i, tile -> content(i, tile, Modifier.fillMaxWidth()) }
-    } else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        tiles.forEachIndexed { i, tile -> content(i, tile, Modifier.weight(1f).fillMaxHeight()) }
-    }
-}
-
-private data class Tile(val value: String, val label: String, val note: String?)
-
 /**
  * The other eleven subqueues, kept out of the way: one row to open them, then every subqueue on the same bar as yours. Opens by
  * itself when no subqueue is chosen yet, and then a tap on a row chooses it.

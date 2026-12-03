@@ -161,7 +161,6 @@ internal fun ScheduleApp(
                         else -> null
                     }
                     PowerHero(date, queue, windowsOf(state, date, queue), state.now, day == 0, note) { route = ScheduleRoute.QUEUE }
-                    DayStats(state, queue, date)
                 }
                 state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
                 AllQueues(state, date, queue, null)
