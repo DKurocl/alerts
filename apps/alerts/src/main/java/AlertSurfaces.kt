@@ -39,8 +39,10 @@ internal object AlertSurfaces {
         // An answer older than its mode's validity must not look current: the grey of "unknown", as in the app.
         val stale = air != null && !air.isFresh(now, mode)
         val tone = if (stale) Tone.UNKNOWN else fresh
+        // An old answer says so in its own words, as in the app: "Last known", never a plain "No alert" that looks current.
+        val shown = if (stale && air != null) "Last known: " + state.replaceFirstChar { it.lowercase() } else state
         val checked = if (air != null && stale) "Checked ${air.checkedAt.checkedAt(now)}" else ""
-        if (queue == null) return SurfaceContent(tone, state, "Choose your subqueue", "", checked)
+        if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked)
         val power = when (scheduledPowerAt(rows.toDays(), queue, now)) {
             ScheduledPower.PLANNED_OUTAGE -> outagesAround(rows, queue, now).first?.let { "Power off until ${it.end.clock()}" } ?: "Power off"
             ScheduledPower.POSSIBLE_OUTAGE -> "Power may be off"
@@ -50,8 +52,8 @@ internal object AlertSurfaces {
         val next = outagesAround(rows, queue, now).second?.let {
             val tomorrow = it.start.atZone(outageZone).toLocalDate() != now.atZone(outageZone).toLocalDate()
             "Next outage ${it.start.clock()}-${it.end.clock()}" + if (tomorrow) " tomorrow" else ""
-        } ?: if (power == "No schedule yet") "" else "No outage planned"
-        return SurfaceContent(tone, state, power, next, checked)
+        } ?: if (power == "No schedule yet" || power.startsWith("Power off")) "" else "No outage planned"
+        return SurfaceContent(tone, shown, power, next, checked)
     }
 
     suspend fun current(context: Context): SurfaceContent {
