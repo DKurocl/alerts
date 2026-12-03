@@ -63,6 +63,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
         FamilyGroup("Reminders", listOf(
             { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow.", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
             { p -> FamilyRow(p, "Exact alarms", if (access.exactAlarms) "Allowed" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.TIMER) }, onClick = actions.schedule.onExact) },
+            { p -> SwitchRow(p, "Power back", "A notice when a planned outage ends", settings?.powerBack != false, enabled = settings != null, onChange = actions.onPowerBack) },
             { p -> FamilyRow(p, "Charge reminder", "Under ${settings?.chargeThreshold ?: 50}% before an outage", leading = { EntryIcon(Glyph.BATTERY_CHARGING_FULL) }, onClick = { go(Overlay.CHARGE) }) },
         ))
         FamilyGroup("About", listOf(

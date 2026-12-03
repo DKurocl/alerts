@@ -66,8 +66,15 @@ class PollingTest {
         assertTrue(start > Instant.now())
 
         OutageAlarms(context).reschedule()
-        assertEquals(listOf(7200L, 1800L, 600L).map { start.minusSeconds(it).toEpochMilli() },
+        // The three reminders before the outage, the redraw of the widget when it starts, and the notice that it should be over.
+        assertEquals(listOf(7200L, 1800L, 600L).map { start.minusSeconds(it).toEpochMilli() } + start.toEpochMilli() + start.plusSeconds(3600).toEpochMilli(),
             shadow.scheduledAlarms.map { it.triggerAtTime }.sorted())
+        repository.preferences.setPowerBack(false)
+        OutageAlarms(context).reschedule()
+        assertEquals(4, shadow.scheduledAlarms.size)
+        repository.preferences.setPowerBack(true)
+        OutageAlarms(context).reschedule()
+        assertEquals(5, shadow.scheduledAlarms.size)
         repository.clearManual(tomorrow, queue)
         OutageAlarms(context).reschedule()
         assertTrue(shadow.scheduledAlarms.isEmpty())
@@ -76,6 +83,7 @@ class PollingTest {
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
         assertFalse(platform.canScheduleExactAlarms())
         OutageAlarms(context).reschedule()
-        assertTrue(shadow.scheduledAlarms.isEmpty())
+        // Without the permission only the widget redraw stays, on the system's own timing.
+        assertEquals(1, shadow.scheduledAlarms.size)
     }
 }

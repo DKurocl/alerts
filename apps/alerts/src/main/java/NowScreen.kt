@@ -95,7 +95,8 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         settings?.let { s -> state.timetable.upcoming(now, s.weekShift, s.fridayOffset) }?.let { slot ->
             val live = now in slot
             FamilyGroup(null, listOf { place -> FamilyRow(place, slot.lesson.subject,
-                "${classWhen(slot, now)}. ${slot.lesson.kind.label}" + (if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}"),
+                "${classWhen(slot, now)}. ${slot.lesson.kind.label}" + (if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}") +
+                    (powerNoteFor(state.schedule, settings.queue, slot)?.let { "\n$it" } ?: ""),
                 leading = { EntryIcon(Glyph.SCHEDULE) }, highlighted = live, onClick = onClasses) })
         }
         PowerGlance(state, onSchedule)

@@ -66,6 +66,21 @@ class OutageScheduleTest {
         assertEquals(1, ReminderPlanner.plan(at("13:45"), planned + possible).size)
     }
 
+    @Test fun findsWhenTheNextPlannedOutageEnds() {
+        val planned = ManualSchedule.parseRanges(date, "14:00-16:00; 18:00-19:00", OutageKind.PLANNED)
+        val possible = ManualSchedule.parseRanges(date, "10:00-11:00", OutageKind.POSSIBLE)
+        assertEquals(at("16:00"), ReminderPlanner.nextReturn(at("12:00"), planned + possible))
+        assertEquals(at("16:00"), ReminderPlanner.nextReturn(at("15:00"), planned))
+        assertEquals(at("19:00"), ReminderPlanner.nextReturn(at("16:00"), planned))
+        assertEquals(null, ReminderPlanner.nextReturn(at("19:00"), planned))
+        assertEquals(null, ReminderPlanner.nextReturn(at("12:00"), possible))
+    }
+
+    @Test fun doesNotAnnounceAReturnAtMidnightWhenTheNextDayIsUnknown() {
+        val late = ManualSchedule.parseRanges(date, "22:00-24:00", OutageKind.PLANNED)
+        assertEquals(null, ReminderPlanner.nextReturn(at("23:00"), late))
+    }
+
     private fun at(time: String, days: Long = 0): Instant =
         date.plusDays(days).atTime(LocalTime.parse(time)).atZone(outageZone).toInstant()
 }

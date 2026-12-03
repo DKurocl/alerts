@@ -133,6 +133,14 @@ internal class AlertNotifications(private val context: Context) {
         notifyIfAllowed(OUTAGE_ID + reminder.kind.ordinal, notification(channel, title, detail).build())
     }
 
+    /** The planned outage has ended by the schedule: a quiet notice, gone by itself after a few hours. */
+    fun powerBack(end: java.time.Instant) {
+        val channel = "power_back"
+        manager.createNotificationChannel(NotificationChannel(channel, "Power back", NotificationManager.IMPORTANCE_DEFAULT))
+        notifyIfAllowed(POWER_BACK_ID, notification(channel, "Power should be back", "The planned outage ended at ${timeFormat.format(end.atZone(outageZone))}.")
+            .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(6 * 60 * 60 * 1000L).build())
+    }
+
     /** A notice about the grid from Ukrenergo, on a channel of its own so it can be silenced without touching alerts. */
     fun grid(channel: String, id: Int, title: String, text: String) {
         manager.createNotificationChannel(NotificationChannel(channel, if (channel == "grid_schedules") "Grid schedules" else "Grid emergencies", NotificationManager.IMPORTANCE_DEFAULT))
@@ -177,6 +185,7 @@ internal class AlertNotifications(private val context: Context) {
         private const val NEIGHBOUR_CHANNEL = "neighbour_alerts"
         private const val OUTAGE_ID = 810
         private const val CLASS_ID = 840
+        private const val POWER_BACK_ID = 850
         private const val CLASS_CHANNEL = "classes"
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     }

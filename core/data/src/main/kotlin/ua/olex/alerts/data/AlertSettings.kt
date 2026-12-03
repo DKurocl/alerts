@@ -46,6 +46,8 @@ data class AlertSettings(
     val smartPolling: Boolean = true,
     /** An alert in any raion of the oblast sounds as the full alert, not as a quiet notice. */
     val nearbyFull: Boolean = false,
+    /** A notice when a planned outage should end. */
+    val powerBack: Boolean = true,
 )
 
 private val Context.alertPreferences by preferencesDataStore("alerts_settings")
@@ -68,6 +70,7 @@ class AlertPreferences internal constructor(context: Context) {
     suspend fun setFridayOffset(offset: Int) { store.edit { it[FRIDAY_OFFSET] = Math.floorMod(offset, 4) } }
     suspend fun setClassReminders(enabled: Boolean) { store.edit { it[CLASS_REMINDERS] = enabled } }
     suspend fun setNearbyFull(enabled: Boolean) { store.edit { it[NEARBY_FULL] = enabled } }
+    suspend fun setPowerBack(enabled: Boolean) { store.edit { it[POWER_BACK] = enabled } }
     suspend fun setSmartPolling(enabled: Boolean) { store.edit { it[SMART] = enabled } }
     suspend fun setRaion(name: String) { store.edit { it[RAION] = name } }
     suspend fun setTimetable(json: String?) { store.edit { if (json == null) it.remove(TIMETABLE) else it[TIMETABLE] = json } }
@@ -94,7 +97,7 @@ class AlertPreferences internal constructor(context: Context) {
         return AlertSettings(
             mode, values[QUEUE]?.let(QueueId::parse), hasToken, values[CHARGE] ?: 50,
             values[ALARM_STREAM] ?: false, values[NEIGHBOURS] ?: false,
-            values[WEEK_SHIFT] ?: false, values[FRIDAY_OFFSET] ?: 0, values[CLASS_REMINDERS] ?: true, values[TIMETABLE], values[RAION] ?: DEFAULT_RAION, values[SMART] ?: true, values[NEARBY_FULL] ?: false,
+            values[WEEK_SHIFT] ?: false, values[FRIDAY_OFFSET] ?: 0, values[CLASS_REMINDERS] ?: true, values[TIMETABLE], values[RAION] ?: DEFAULT_RAION, values[SMART] ?: true, values[NEARBY_FULL] ?: false, values[POWER_BACK] ?: true,
         )
     }
 
@@ -112,6 +115,7 @@ class AlertPreferences internal constructor(context: Context) {
         val RAION = stringPreferencesKey("raion")
         val SMART = booleanPreferencesKey("smart_polling")
         val NEARBY_FULL = booleanPreferencesKey("nearby_full")
+        val POWER_BACK = booleanPreferencesKey("power_back")
     }
 }
 

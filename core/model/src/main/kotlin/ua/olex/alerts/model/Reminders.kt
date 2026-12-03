@@ -28,6 +28,14 @@ object ReminderPlanner {
         return result.sortedBy { it.at }
     }
 
+    /**
+     * When the next planned outage ends, for a "power should be back" notice; null when none does. An end at midnight is skipped: the schedule
+     * of the next day may simply not be published yet, and "back" would then be a guess.
+     */
+    fun nextReturn(now: Instant, intervals: Iterable<OutageInterval>): Instant? =
+        mergeOutages(intervals.filter { it.kind == OutageKind.PLANNED }).map { it.end }
+            .filter { it > now && it.atZone(outageZone).toLocalTime() != java.time.LocalTime.MIDNIGHT }.minOrNull()
+
     fun shouldCharge(now: Instant, outageStart: Instant, batteryPercent: Int, threshold: Int): Boolean {
         require(batteryPercent in 0..100 && threshold in 0..100)
         return batteryPercent < threshold && now < outageStart &&
