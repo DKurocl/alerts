@@ -1,7 +1,12 @@
 package ua.olex.alerts
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import ua.olex.family.Surfaces
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -80,7 +85,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val hasAnswer = state.air != null
         val stale = state.air != null && (state.airStatus == SourceStatus.UNAVAILABLE || state.airStatus == SourceStatus.UNAUTHORIZED ||
             settings?.mode?.let { !state.air.isFresh(now, it) } == true)
-        StatusCard(value.takeIf { hasAnswer }, state.homeLook() ?: look(null), since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.checkedAt(now), stale = stale, source = "")
+        StatusCard(value.takeIf { hasAnswer }, state.homeLook() ?: look(null), since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.let { "Checked " + it.checkedAt(now) }, stale = stale, source = "")
         airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem, leading = { EntryIcon(Glyph.WARNING) }) })
         }
@@ -89,20 +94,11 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         if (insights.isNotEmpty()) FamilyGroup(null, insights)
         settings?.let { s -> state.timetable.upcoming(now, s.weekShift, s.fridayOffset) }?.let { slot ->
             val live = now in slot
-            FamilyGroup(null, listOf { place -> FamilyRow(place, (if (live) "Now: " else "Next: ") + slot.lesson.subject,
+            FamilyGroup(null, listOf { place -> FamilyRow(place, slot.lesson.subject,
                 "${classWhen(slot, now)}. ${slot.lesson.kind.label}" + (if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}"),
                 leading = { EntryIcon(Glyph.SCHEDULE) }, highlighted = live, onClick = onClasses) })
         }
-        PowerGroup(state, onSchedule)
-        val queue = settings?.queue
-        val today = now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
-        val row = state.schedule.rows.firstOrNull { it.queue == queue && it.date == today }
-        if (row != null) {
-            val midnight = today.atStartOfDay(ua.olex.alerts.model.outageZone).toInstant()
-            val carry = state.schedule.rows.firstOrNull { it.queue == queue && it.date == today.minusDays(1) }?.intervals.orEmpty()
-                .filter { it.end > midnight }.map { it.copy(start = midnight) }
-            DayTimeline(today, ua.olex.alerts.model.mergeOutages(carry + row.intervals), now)
-        }
+        PowerGlance(state, onSchedule)
     }
 }
 
@@ -120,13 +116,13 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
     val cs = MaterialTheme.colorScheme
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
     val dark = cs.surface.luminance() < 0.5f
-    // Strongest for a whole-oblast alert, softer for part of it, calm in the secondary tone. Out-of-date data is never coloured:
+    // Strongest for a whole-oblast alert, softer for part of it, calm in its own fixed green. Out-of-date data is never coloured:
     // a calm colour on an old answer would be trusted.
     val (container, content) = when {
         stale -> cs.surfaceContainerHighest to cs.onSurfaceVariant
         value == AirAlertState.ACTIVE -> if (dark) cs.errorContainer to cs.onErrorContainer else cs.error to cs.onError
         value == AirAlertState.PARTIAL -> if (dark) cs.surfaceContainerHighest to cs.error else cs.errorContainer to cs.onErrorContainer
-        value == AirAlertState.NO_ALERT_REPORTED -> cs.secondaryContainer to cs.onSecondaryContainer
+        value == AirAlertState.NO_ALERT_REPORTED -> calmColors(dark).let { it.paper to it.ink }
         else -> cs.surfaceContainerHigh to cs.onSurfaceVariant
     }
     val paper by animateColorAsState(container, spec, label = "Alert paper")
@@ -144,40 +140,78 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
             }
             Text(headline, style = MaterialTheme.typography.displaySmall)
             if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge)
-            if (since != null) Text(since, style = MaterialTheme.typography.titleMedium)
-            if (checked != null) Text("Checked $checked", style = MaterialTheme.typography.bodyMedium)
+            if (since != null || checked != null) {
+                // A big system font leaves no room for both on one line: the time since first, the check under it.
+                val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                val sinceText: @Composable (Modifier) -> Unit = { m -> Text(since.orEmpty(), style = MaterialTheme.typography.titleMedium, modifier = m) }
+                val checkedText: @Composable () -> Unit = { if (checked != null) Text(checked, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.85f)) }
+                if (large) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { if (since != null) sinceText(Modifier); checkedText() }
+                else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) { sinceText(Modifier.weight(1f)); checkedText() }
+            }
         }
     }
 }
 
+/**
+ * Your subqueue at a glance, and the way into the Power page: what the power is doing, when that changes, and today's 24 hour cells.
+ * Quiet while the power is on (green only in the bolt, the outages to come in the primary); the strong primary container while it is off, because that is when you look.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PowerGroup(state: AppState, onSchedule: () -> Unit) {
+private fun PowerGlance(state: AppState, onSchedule: () -> Unit) {
     val queue = state.schedule.settings?.queue
     val now = state.schedule.now
     if (queue == null) {
-        FamilyGroup("Power", listOf { place -> FamilyRow(place, "Choose your subqueue", "Needed for outage times", leading = { EntryIcon(Glyph.BOLT) }, onClick = onSchedule) })
+        FamilyGroup(null, listOf { place -> FamilyRow(place, "Choose your subqueue", "Needed for outage times", leading = { EntryIcon(Glyph.BOLT) }, onClick = onSchedule) })
         return
     }
-    val rows = state.schedule.rows
-    val power = scheduledPowerAt(rows.toDays(), queue, now)
-    val (current, next) = outagesAround(rows, queue, now)
-    val where = if (rows.filter { it.queue == queue }.any { it.manual }) "Your manual schedule" else null
-    FamilyGroup("Power, subqueue $queue", listOf(
-        { place ->
-            val (title, line) = when (power) {
-                ScheduledPower.PLANNED_OUTAGE -> "Power is off" to listOfNotNull("Planned outage" + (current?.let { " until ${it.end.clock()}" } ?: ""), where).joinToString(". ")
-                ScheduledPower.POSSIBLE_OUTAGE -> "Power may be off" to listOfNotNull("A possible outage now", where).joinToString(". ")
-                ScheduledPower.NO_SCHEDULED_OUTAGE -> "Power is on" to where.orEmpty()
-                ScheduledPower.UNKNOWN -> "Power unknown" to "No schedule for today yet"
+    val today = now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
+    if (state.schedule.rows.none { it.queue == queue && it.date == today }) {
+        FamilyGroup(null, listOf { place -> FamilyRow(place, "No schedule for today yet", "Power, subqueue $queue", leading = { EntryIcon(Glyph.BOLT) }, onClick = onSchedule) })
+        return
+    }
+    val windows = windowsOf(state.schedule, today, queue)
+    val status = powerStatus(today, windows, now, true)
+    val upcoming = outagesAround(state.schedule.rows, queue, now).second
+    val off = status.mode == PowerMode.OFF
+    val cs = MaterialTheme.colorScheme
+    val strong = powerColors(PowerMode.OFF)
+    val calm = powerColors(PowerMode.ON)
+    val paperTarget = if (off) strong.paper else Surfaces.card
+    val inkTarget = if (off) strong.ink else cs.onSurface
+    val accentTarget = if (off) strong.accent else calm.accent.withContrast(paperTarget, 4.5f)
+    val onAccentTarget = if (off) strong.onAccent else calm.onAccent.withContrast(accentTarget, 4.5f)
+    // Green says the power is on, so an outage in the cells is never green: it is the primary, the colour of the power being off.
+    val cellsTarget = if (off) strong.accent else cs.primary.withContrast(paperTarget, 4.5f)
+    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
+    val paper by animateColorAsState(paperTarget, spec, label = "Glance paper")
+    val ink by animateColorAsState(inkTarget, spec, label = "Glance ink")
+    val accent by animateColorAsState(accentTarget, spec, label = "Glance accent")
+    val onAccent by animateColorAsState(onAccentTarget, spec, label = "Glance glyph")
+    val cells by animateColorAsState(cellsTarget, spec, label = "Glance cells")
+    // The line under the headline: when it changes, and for an outage the hours it covers.
+    val line = when {
+        off -> listOfNotNull(status.countdown, windows.firstOrNull { it.kind == OutageKind.PLANNED && now >= it.start && now < it.end }?.let { "at ${it.end.clock()}" }).joinToString(", ")
+        status.countdown != null -> status.countdown + (upcoming?.let { ", ${it.start.clock()} to ${it.end.clock()}" }.orEmpty())
+        upcoming != null -> "Next outage tomorrow, ${upcoming.start.clock()} to ${upcoming.end.clock()}"
+        else -> status.detail.orEmpty()
+    }
+    Surface(onClick = onSchedule, color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()
+        .semantics { contentDescription = status.headline + (if (line.isNotEmpty()) ", $line" else "") + ". Open the power page" }) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(44.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Symbol(if (off) Glyph.POWER_SETTINGS_NEW else Glyph.BOLT, size = 24.dp, color = onAccent, filled = !off, bold = off)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(status.headline, style = MaterialTheme.typography.titleLargeEmphasized)
+                    if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.92f))
+                }
             }
-            FamilyRow(place, title, line.ifEmpty { null }, leading = { EntryIcon(if (power == ScheduledPower.PLANNED_OUTAGE) Glyph.POWER_SETTINGS_NEW else Glyph.BOLT) }, onClick = onSchedule)
-        },
-        { place ->
-            if (next != null) {
-                val wait = Duration.between(now, next.start)
-                FamilyRow(place, "Next outage in ${wait.words()}", "${next.start.clock()} to ${next.end.clock()}" + if (next.start.atZone(ua.olex.alerts.model.outageZone).toLocalDate() != now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()) ", tomorrow" else "",
-                    leading = { EntryIcon(Glyph.TIMER) }, onClick = onSchedule)
-            } else FamilyRow(place, "No outage scheduled", null, leading = { EntryIcon(Glyph.TIMER) }, onClick = onSchedule)
-        },
-    ))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                HourCells(today, windows, now, ink, paper, cells, scrubbable = false)
+                HourAxis(color = ink.copy(alpha = 0.85f))
+            }
+        }
+    }
 }

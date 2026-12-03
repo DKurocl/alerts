@@ -63,6 +63,6 @@ internal fun OutlookPage(state: AppState, onBack: () -> Unit) {
         FamilyGroup("On this phone", listOf(
             { p -> FamilyRow(p, "What this phone has seen", "${state.observed.alertsSeen} alerts. Low hours ${low.hits} of ${low.tries}, raised ${raised.hits} of ${raised.tries}", leading = { EntryIcon(Glyph.SPEED) }) },
         ))
-        FamilyGroup("Please note", listOf { p -> FamilyRow(p, "A guide, never a warning", "Only the official air raid signal is a warning", leading = { EntryIcon(Glyph.WARNING) }) })
+        FamilyGroup("Please note", listOf { p -> FamilyRow(p, "A guide, never a warning", "Only the official air raid signal is a warning", leading = { EntryIcon(Glyph.INFO) }) })
     }
 }

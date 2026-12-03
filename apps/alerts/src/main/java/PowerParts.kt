@@ -158,23 +158,9 @@ private class MorphShape(private val morph: Morph, private val progress: Float) 
 internal fun PowerHero(
     date: LocalDate, queue: QueueId, windows: List<OutageInterval>, now: Instant, today: Boolean, note: String?, onQueue: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val still = LocalPowerSave.current
     val status = powerStatus(date, windows, now, today)
-    // Light: a quiet container while the power is on, the strong primary while it is off. Dark: primary is the bright tone, and a bright slab
-    // at night is exactly wrong when the lights are out, so both states stay dark containers and the state is carried by the hue and the shape.
-    val dark = cs.surface.luminance() < 0.5f
-    val base = when {
-        status.mode == PowerMode.ON -> HeroColors(cs.tertiaryContainer, cs.onTertiaryContainer, cs.tertiary, cs.onTertiary)
-        status.mode == PowerMode.OFF && dark -> HeroColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
-        status.mode == PowerMode.OFF -> HeroColors(cs.primary, cs.onPrimary, cs.primaryContainer, cs.onPrimaryContainer)
-        else -> HeroColors(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary, cs.onSecondary)
-    }
-    // A wallpaper can hand the container any mid tone, and then text and bars on it are hard to tell apart. At night the container goes deeper,
-    // and every colour drawn on it is pushed toward white or black until it reads: 7:1 for text, 6:1 for the bars and shape, 4.5:1 for a glyph.
-    val deep = if (dark) lerp(base.paper, Color.Black, 0.4f) else base.paper
-    val accentTone = base.accent.withContrast(deep, 6f)
-    val colors = HeroColors(deep, base.ink.withContrast(deep, 7f), accentTone, base.onAccent.withContrast(accentTone, 4.5f))
+    val colors = powerColors(status.mode)
     val colorSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val paper by animateColorAsState(colors.paper, if (still) snap() else colorSpec, label = "Hero paper")
     val ink by animateColorAsState(colors.ink, if (still) snap() else colorSpec, label = "Hero ink")
@@ -242,7 +228,7 @@ internal fun PowerHero(
  * the phone ticks softly at every hour and firmly where the power goes off or comes back. The cells spring in from the left.
  */
 @Composable
-internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, accent: Color, modifier: Modifier = Modifier) {
+internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, accent: Color, modifier: Modifier = Modifier, scrubbable: Boolean = true) {
     val still = LocalPowerSave.current
     val haptics = rememberHaptics()
     val start = date.atStartOfDay(outageZone).toInstant()
@@ -288,8 +274,9 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
     }
     Canvas(
         modifier.fillMaxWidth().height(76.dp).semantics { contentDescription = description }
-            .pointerInput(sorted) { detectTapGestures { move(it.x, size.width) } }
-            .pointerInput(sorted) { detectHorizontalDragGestures(onDragStart = { move(it.x, size.width) }, onHorizontalDrag = { change, _ -> move(change.position.x, size.width) }) },
+            .then(if (!scrubbable) Modifier else Modifier
+                .pointerInput(sorted) { detectTapGestures { move(it.x, size.width) } }
+                .pointerInput(sorted) { detectHorizontalDragGestures(onDragStart = { move(it.x, size.width) }, onHorizontalDrag = { change, _ -> move(change.position.x, size.width) }) }),
     ) {
         val gap = 3.dp.toPx(); val width = (size.width - 23 * gap) / 24f; val top = 32.dp.toPx(); val full = 40.dp.toPx()
         val corner = CornerRadius(6.dp.toPx())
@@ -342,7 +329,35 @@ internal fun Color.withContrast(ground: Color, minimum: Float): Color {
     return result
 }
 
-private class HeroColors(val paper: Color, val ink: Color, val accent: Color, val onAccent: Color)
+internal class HeroColors(val paper: Color, val ink: Color, val accent: Color, val onAccent: Color)
+
+/**
+ * The calm green, the same in every theme and on every wallpaper: "nothing is wrong" must not take a hue from the wallpaper, because a
+ * wallpaper can hand it any colour, red included. A fixed green beside the fixed red of an alert, each in a light and a dark tone.
+ */
+internal fun calmColors(dark: Boolean): HeroColors =
+    if (dark) HeroColors(Color(0xFF123F29), Color(0xFFCDF4DA), Color(0xFF7ADBA0), Color(0xFF00391F))
+    else HeroColors(Color(0xFFC9F0D6), Color(0xFF00210F), Color(0xFF1B6C3E), Color.White)
+
+/** The colours of the power hero for [mode], contrast-checked against their own ground: 7:1 for text, 6:1 for the bars and shape, 4.5:1 for a glyph. */
+@Composable
+internal fun powerColors(mode: PowerMode): HeroColors {
+    val cs = MaterialTheme.colorScheme
+    // Light: a quiet container while the power is on, the strong primary while it is off. Dark: primary is the bright tone, and a bright slab
+    // at night is exactly wrong when the lights are out, so both states stay dark containers and the state is carried by the hue and the shape.
+    val dark = cs.surface.luminance() < 0.5f
+    val base = when {
+        mode == PowerMode.ON -> calmColors(dark)
+        mode == PowerMode.OFF && dark -> HeroColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
+        mode == PowerMode.OFF -> HeroColors(cs.primary, cs.onPrimary, cs.primaryContainer, cs.onPrimaryContainer)
+        else -> HeroColors(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary, cs.onSecondary)
+    }
+    // A wallpaper can hand the container any mid tone, and then text and bars on it are hard to tell apart. At night the container goes deeper,
+    // and every colour drawn on it is pushed toward white or black until it reads.
+    val deep = if (dark && mode != PowerMode.ON) lerp(base.paper, Color.Black, 0.4f) else base.paper
+    val accentTone = base.accent.withContrast(deep, 6f)
+    return HeroColors(deep, base.ink.withContrast(deep, 7f), accentTone, base.onAccent.withContrast(accentTone, 4.5f))
+}
 
 /** The colours of a day bar: the empty track, planned and possible outages, and the mark of now. */
 internal class BarColors(val track: Color, val planned: Color, val possible: Color, val marker: Color, val ring: Color = Color.Transparent) {

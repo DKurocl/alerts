@@ -41,7 +41,6 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
     val queue = state.schedule.settings?.queue
     PageScaffold("History", onBack = null, modifier = modifier, bottomBar = bottomBar, actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) }) {
         state.outlook?.let { AlertRhythm(it) }
-        PowerWeeks(state)
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (history == null && state.schedule.settings?.hasToken != true) {
@@ -59,7 +58,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
         }
         val outages = state.pastSchedules.filter { it.queue == queue }.sortedByDescending { it.date }
             .map { it to mergeOutages(it.intervals).filter { i -> i.kind == OutageKind.PLANNED } }.filter { it.second.isNotEmpty() }
-        if (queue != null && outages.isNotEmpty()) FamilyGroup("Scheduled outages, subqueue $queue", outages.take(30).map { (row, planned) -> { place ->
+        if (queue != null && outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { (row, planned) -> { place ->
             FamilyRow(place, row.date.format(dayFormat), planned.joinToString(", ") { it.label(row.date) } + "  (" + Duration.ofMillis(planned.sumOf { Duration.between(it.start, it.end).toMillis() }).words() + ")", leading = { EntryIcon(Glyph.BOLT) })
         } })
     }

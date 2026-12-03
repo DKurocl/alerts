@@ -10,17 +10,18 @@ import ua.olex.family.Glyph
 import java.time.Duration
 import java.time.Instant
 
-/** What Ukrenergo says about the grid, as one row, only when it says something that touches the owner: emergencies, cuts, schedules or a fresh attack. */
+/**
+ * What Ukrenergo says about the grid, as one row, and only when the grid is in emergency or cut where the owner lives. A notice of schedules
+ * or an attack elsewhere only repeats what the Power page already shows, so it stays silent.
+ */
 internal fun gridRow(status: GridStatus, now: Instant, onOpen: () -> Unit): (@Composable (ua.olex.family.RowPlace) -> Unit)? {
-    if (status.level == GridLevel.CALM) return null
+    if (status.level != GridLevel.EMERGENCY_HERE && status.level != GridLevel.CUTS_HERE) return null
     val ago = status.at?.let { Duration.between(it, now).coerceAtLeast(Duration.ZERO) }?.takeIf { it < Duration.ofHours(6) }?.let { " ${it.words()} ago." }.orEmpty()
-    val glyph = when (status.level) { GridLevel.EMERGENCY_HERE, GridLevel.CUTS_HERE -> Glyph.WARNING; GridLevel.SCHEDULES -> Glyph.BOLT; else -> Glyph.INFO }
-    return { p -> FamilyRow(p, status.title, status.detail + ago, leading = { EntryIcon(glyph) }, highlighted = status.level == GridLevel.EMERGENCY_HERE, onClick = onOpen) }
+    return { p -> FamilyRow(p, status.title, status.detail + ago, leading = { EntryIcon(Glyph.WARNING) }, highlighted = status.level == GridLevel.EMERGENCY_HERE, onClick = onOpen) }
 }
 
-/** The grid on the Power page: silent unless the grid is in emergency or cut here, because a schedule notice only repeats what the page already shows. */
+/** The grid on the Power page, as its own group. */
 @Composable
 internal fun GridCard(status: GridStatus, now: Instant, onOpen: () -> Unit) {
-    if (status.level != GridLevel.EMERGENCY_HERE && status.level != GridLevel.CUTS_HERE) return
     gridRow(status, now, onOpen)?.let { row -> FamilyGroup(null, listOf(row)) }
 }
