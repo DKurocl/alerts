@@ -44,8 +44,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
     val access = state.schedule.access
     PageScaffold("Settings", onBack) {
         FamilyGroup("Region", listOf(
-            { p -> FamilyRow(p, "Khmelnytska oblast", "Khmelnytskyi", leading = { EntryIcon(Glyph.LOCATION_ON) }) },
-            { p -> FamilyRow(p, "Your raion", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion", leading = { EntryIcon(Glyph.LOCATION_ON) }, onClick = { go(Overlay.RAION) }) },
+            { p -> FamilyRow(p, "Your raion", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, Khmelnytska oblast", leading = { EntryIcon(Glyph.LOCATION_ON) }, onClick = { go(Overlay.RAION) }) },
             { p -> FamilyRow(p, "Outage subqueue", settings?.queue?.toString() ?: "Not chosen", leading = { EntryIcon(Glyph.BOLT) }, onClick = { go(Overlay.QUEUE) }) },
         ))
         FamilyGroup("Air alerts", listOf(
