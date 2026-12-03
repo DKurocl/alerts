@@ -100,14 +100,14 @@ internal fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>, now: 
     }
 }
 
-/** Alerts per hour of the day over 30 days: a bar per hour, the busiest one named, the axis counting every three hours. */
+/** Alerts per hour of the day over the chosen period: a bar per hour, the busiest one named, the axis counting every three hours. */
 @Composable
 internal fun HoursChart(hours: IntArray) {
     val cs = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val peak = hours.max().coerceAtLeast(1)
     val busiest = hours.indexOf(hours.max())
-    val description = "Alerts by hour of the day. Busiest at %02d:00 with %d alerts in 30 days.".format(busiest, hours[busiest])
+    val description = "Hours of the day under alert. Busiest at %02d:00, under alert %d times in the period.".format(busiest, hours[busiest])
     Canvas(Modifier.fillMaxWidth().height(84.dp).semantics { contentDescription = description }) {
         val top = 18.dp.toPx(); val bottom = size.height - 18.dp.toPx(); val slot = size.width / 24f; val gap = 2.dp.toPx()
         drawLine(cs.outlineVariant, Offset(0f, bottom), Offset(size.width, bottom), 1.dp.toPx())

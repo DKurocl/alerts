@@ -196,7 +196,8 @@ private fun PowerGlance(state: AppState, onSchedule: () -> Unit) {
     val accentTarget = if (off) strong.accent else calm.accent.withContrast(paperTarget, 4.5f)
     val onAccentTarget = if (off) strong.onAccent else calm.onAccent.withContrast(accentTarget, 4.5f)
     // Green says the power is on, so an outage in the cells is never green: it is the primary, the colour of the power being off.
-    val cellsTarget = if (off) strong.accent else cs.primary.withContrast(paperTarget, 4.5f)
+    // The same ink as the Power page draws its outage cells in, so "no power" is one colour across the app, not the theme's.
+    val cellsTarget = if (off) strong.accent else calm.ink.withContrast(paperTarget, 4.5f)
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
     val paper by animateColorAsState(paperTarget, spec, label = "Glance paper")
     val ink by animateColorAsState(inkTarget, spec, label = "Glance ink")
