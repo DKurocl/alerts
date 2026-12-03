@@ -210,35 +210,64 @@ internal fun PowerHero(
                     Symbol(Glyph.BOLT, size = 32.dp, color = onAccent, filled = status.mode != PowerMode.OFF, bold = status.mode == PowerMode.OFF)
                 }
             }
-            if (windows.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                windows.sortedBy { it.start }.forEach { OutageChip(it, date, now, today, ink, paper) }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                HourCells(date, windows, if (today) now else null, ink)
+                HourAxis(color = ink.copy(alpha = 0.8f))
             }
+            val planned = windows.filter { it.kind == OutageKind.PLANNED }.sortedBy { it.start }
+            val maybe = windows.filter { it.kind == OutageKind.POSSIBLE }.sortedBy { it.start }
+            if (planned.isNotEmpty() || maybe.isNotEmpty()) Text(
+                (planned.map { it.label(date) } + maybe.map { it.label(date) + " possible" }).joinToString("   "),
+                style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f),
+            )
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.8f))
         }
     }
 }
 
 /**
- * One outage of the day as a pill. What it is to the owner right now is its look: running now is the solid ink with a bolt, still to come is
- * a tinted pill, over is faded, and a possible one is only outlined.
+ * The day as 24 cells, one per hour: power off is the solid ink, possible is dashed, power on is faint. The hour it is now is ringed with an
+ * arrow over it that breathes; hours already over fade. The cells spring in from the left, one after another.
  */
 @Composable
-private fun OutageChip(window: OutageInterval, date: LocalDate, now: Instant, today: Boolean, ink: Color, paper: Color) {
-    val running = today && now >= window.start && now < window.end
-    val over = today && now >= window.end
-    val possible = window.kind == OutageKind.POSSIBLE
-    val label = window.label(date)
-    val state = when { running -> "now"; over -> "over"; possible -> "possible"; else -> "planned" }
-    Surface(
-        color = when { running -> ink; possible -> Color.Transparent; over -> ink.copy(alpha = 0.08f); else -> ink.copy(alpha = 0.16f) },
-        contentColor = if (running) paper else ink.copy(alpha = if (over) 0.6f else 1f),
-        border = if (possible) androidx.compose.foundation.BorderStroke(1.5.dp, ink.copy(alpha = 0.5f)) else null,
-        shape = RoundedCornerShape(50),
-        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "$label, $state" },
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (running) Symbol(Glyph.BOLT, size = 16.dp, color = paper, filled = true)
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (running) androidx.compose.ui.text.font.FontWeight.SemiBold else null)
+internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, modifier: Modifier = Modifier) {
+    val still = LocalPowerSave.current
+    val start = date.atStartOfDay(outageZone).toInstant()
+    val grow = androidx.compose.runtime.remember(date) { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
+    val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    LaunchedEffect(date) { if (still) grow.snapTo(1f) else { grow.snapTo(0f); grow.animateTo(1f, spec) } }
+    val pulse by rememberInfiniteTransition(label = "Hour pulse").animateFloat(0.5f, 1f,
+        infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    val planned = windows.filter { it.kind == OutageKind.PLANNED }
+    val possible = windows.filter { it.kind == OutageKind.POSSIBLE }
+    fun covers(list: List<OutageInterval>, hour: Int): Boolean {
+        val middle = start.plus(Duration.ofMinutes(hour * 60L + 30))
+        return list.any { middle >= it.start && middle < it.end }
+    }
+    val current = now?.takeIf { it >= start && it < start.plus(Duration.ofDays(1)) }?.let { Duration.between(start, it).toHours().toInt() }
+    val description = "Power by hour. " + (if (planned.isEmpty()) "No outages planned." else "No power " + planned.joinToString(", ") { it.label(date) } + ".")
+    Canvas(modifier.fillMaxWidth().height(62.dp).semantics { contentDescription = description }) {
+        val gap = 3.dp.toPx(); val width = (size.width - 23 * gap) / 24f; val top = 14.dp.toPx(); val full = 40.dp.toPx()
+        val corner = CornerRadius(6.dp.toPx())
+        for (hour in 0 until 24) {
+            val left = hour * (width + gap)
+            val progress = (grow.value * 1.5f - hour / 24f * 0.5f).coerceIn(0f, 1.12f)
+            val height = full * progress
+            val y = top + (full - height) / 2
+            val over = now != null && now >= start.plus(Duration.ofHours(hour + 1L))
+            when {
+                covers(planned, hour) -> drawRoundRect(ink.copy(alpha = if (over) 0.4f else 1f), Offset(left, y), Size(width, height), corner)
+                covers(possible, hour) -> drawRoundRect(ink.copy(alpha = 0.75f), Offset(left + 0.75.dp.toPx(), y + 0.75.dp.toPx()), Size(width - 1.5.dp.toPx(), (height - 1.5.dp.toPx()).coerceAtLeast(0f)), corner,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+                else -> drawRoundRect(ink.copy(alpha = if (over) 0.1f else 0.18f), Offset(left, y), Size(width, height), corner)
+            }
+            if (hour == current) {
+                val ring = 2.5.dp.toPx()
+                drawRoundRect(ink.copy(alpha = if (still) 1f else pulse), Offset(left - ring, top - ring), Size(width + 2 * ring, full + 2 * ring), CornerRadius(8.dp.toPx()),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(ring))
+                val centre = left + width / 2
+                drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(centre, 1.dp.toPx()); lineTo(centre - 4.5.dp.toPx(), 8.dp.toPx()); lineTo(centre + 4.5.dp.toPx(), 8.dp.toPx()); close() }, ink)
+            }
         }
     }
 }
