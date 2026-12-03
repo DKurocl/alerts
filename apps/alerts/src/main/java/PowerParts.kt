@@ -176,8 +176,10 @@ internal fun PowerHero(
 
     Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(date.format(shortDayFormat), style = MaterialTheme.typography.titleSmall, color = ink.copy(alpha = 0.92f), modifier = Modifier.weight(1f).padding(end = 12.dp), maxLines = 1)
+            // Side by side while they fit; the date above the button with a big system font, never cut.
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(date.format(shortDayFormat), style = MaterialTheme.typography.titleSmall, color = ink.copy(alpha = 0.92f), modifier = Modifier.padding(end = 12.dp))
                 FilledTonalButton(
                     onClick = onQueue, shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = ink.copy(alpha = 0.16f), contentColor = ink),
