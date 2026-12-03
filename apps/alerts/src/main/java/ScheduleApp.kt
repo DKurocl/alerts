@@ -81,7 +81,7 @@ internal data class ScheduleState(
     val source: SourceStatus,
     val refreshing: Boolean,
     val access: ReminderAccess,
-    /** Every stored schedule of the last 30 days, for comparing a day with the ones before. */
+    /** Every stored schedule (kept for two years), for comparing a day with the ones before and for the statistics. */
     val past: List<QueueSchedule> = emptyList(),
     /** What Ukrenergo says about the grid, for the card on top. */
     val grid: ua.olex.alerts.model.GridStatus? = null,
@@ -102,7 +102,7 @@ internal class ScheduleActions(
     val address: AddressLookup = NoAddressLookup,
 )
 
-internal enum class ScheduleRoute { SCHEDULE, QUEUE, LIST, EDIT }
+internal enum class ScheduleRoute { SCHEDULE, QUEUE, LIST, EDIT, STATS }
 
 @Composable
 internal fun ScheduleApp(
@@ -136,12 +136,14 @@ internal fun ScheduleApp(
         ScheduleRoute.EDIT -> if (queue != null) {
             EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }
         }
+        ScheduleRoute.STATS -> PowerStatsPage(state, back)
         ScheduleRoute.SCHEDULE -> PageScaffold(
             title = "Power",
             onBack = null,
             modifier = modifier,
             bottomBar = bottomBar,
             actions = {
+                HeaderAction(Glyph.INSIGHTS, "Statistics", { route = ScheduleRoute.STATS })
                 HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onShareImage(powerCard(state, date)) })
                 HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
             },

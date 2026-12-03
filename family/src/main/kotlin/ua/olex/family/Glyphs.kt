@@ -197,5 +197,6 @@ value class Glyph(val codepoint: Int) {
         val TEXT_SNIPPET = Glyph(0xF1C6)
         val AUDIO_FILE = Glyph(0xEB82)
         val VIDEO_FILE = Glyph(0xEB87)
+        val INSIGHTS = Glyph(0xF092)
     }
 }

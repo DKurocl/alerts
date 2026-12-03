@@ -77,7 +77,7 @@ class AlertsRepository private constructor(context: Context) {
 
     /** Every stored schedule of the last 30 days up to today, for the History page. */
     fun scheduleHistory(today: LocalDate): Flow<List<QueueSchedule>> =
-        dao.observeSchedule(today.minusDays(30).toString(), today.toString()).map(::selectSchedules)
+        dao.observeSchedule(today.minusDays(KEEP_DAYS).toString(), today.toString()).map(::selectSchedules)
 
     suspend fun scheduleNow(today: LocalDate): List<QueueSchedule> =
         selectSchedules(dao.schedule(today.minusDays(1).toString(), today.plusDays(1).toString()))
@@ -99,7 +99,7 @@ class AlertsRepository private constructor(context: Context) {
                     ScheduleRow(day.date.toString(), queue.toString(), false, encodeIntervals(intervals), now)
                 }
             })
-            dao.trimSchedules(today.minusDays(30).toString())
+            dao.trimSchedules(today.minusDays(KEEP_DAYS).toString())
             scheduleStatus.value = SourceStatus.AVAILABLE
             true
         } catch (error: Exception) {
@@ -270,6 +270,9 @@ private fun decodeIntervals(encoded: String): List<OutageInterval> = JSONArray(e
             OutageKind.valueOf(row.getString(2)))
     }
 }
+
+/** How long a published schedule stays on the phone: the statistics are made from these. */
+private const val KEEP_DAYS = 730L
 
 private const val RAION_PREFIX = "r:"
 private const val RAIONS_KNOWN = "r:known"

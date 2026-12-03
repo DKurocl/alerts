@@ -18,8 +18,9 @@ internal fun gridRow(status: GridStatus, now: Instant, onOpen: () -> Unit): (@Co
     return { p -> FamilyRow(p, status.title, status.detail + ago, leading = { EntryIcon(glyph) }, highlighted = status.level == GridLevel.EMERGENCY_HERE, onClick = onOpen) }
 }
 
-/** The grid as a card of its own (the Power page). */
+/** The grid on the Power page: silent unless the grid is in emergency or cut here, because a schedule notice only repeats what the page already shows. */
 @Composable
 internal fun GridCard(status: GridStatus, now: Instant, onOpen: () -> Unit) {
+    if (status.level != GridLevel.EMERGENCY_HERE && status.level != GridLevel.CUTS_HERE) return
     gridRow(status, now, onOpen)?.let { row -> FamilyGroup(null, listOf(row)) }
 }

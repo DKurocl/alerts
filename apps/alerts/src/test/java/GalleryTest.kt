@@ -110,6 +110,11 @@ class GalleryTest {
         period("2026-11-27T02:20:00Z", "2026-11-27T04:05:00Z"), period("2026-11-20T10:00:00Z", "2026-11-20T10:50:00Z"),
     ), now.minusSeconds(600))
     private val past = (1..13).map { d -> QueueSchedule(date.minusDays(d.toLong()), queue, ManualSchedule.parseRanges(date.minusDays(d.toLong()), listOf("06:00-09:00; 18:00-21:00", "08:00-12:00; 16:00-18:00", "10:00-14:00", "02:00-06:00; 14:00-18:00; 22:00-24:00")[d % 4], OutageKind.PLANNED), now, false) }
+    /** Six weeks of every subqueue, as the phone would have saved them, for the statistics. */
+    private val shapes = listOf("06:00-08:00; 14:00-18:00; 21:00-23:00", "no outages", "08:00-10:00; 13:00-17:00; 20:00-23:00", "10:00-13:00; 17:00-20:00",
+        "11:00-14:00; 18:00-22:00", "08:00-11:00; 14:00-18:00; 23:00-24:00", "06:00-08:00; 18:00-21:00", "02:00-06:00; 14:00-18:00; 22:00-24:00")
+    private val archive = (1..42).flatMap { d -> val day = date.minusDays(d.toLong()); QueueId.all.mapIndexed { i, q ->
+        QueueSchedule(day, q, ManualSchedule.parseRanges(day, shapes[(i + d / 2) % shapes.size], OutageKind.PLANNED), now, false) } }
     private val outlookModel = ua.olex.alerts.data.parseOutlook(File("src/main/assets/predictor.json").readText())
     private val seen = ua.olex.alerts.model.ObservedLog(listOf(1L to 2L, 3L to 4L, 5L to 6L, 7L to 8L), 0,
         mapOf(ua.olex.alerts.model.RiskBand.LOW to ua.olex.alerts.model.BandCount(212, 3), ua.olex.alerts.model.RiskBand.RAISED to ua.olex.alerts.model.BandCount(41, 5)))
@@ -148,6 +153,8 @@ class GalleryTest {
             Page("mode", app, "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
+            Page("power-stats", app.copy(schedule = data.copy(past = archive)), "Statistics", tab = Tab.SCHEDULE, open = "Statistics"),
+            Page("power-stats-empty", app.copy(schedule = data.copy(past = emptyList(), rows = emptyList())), "Statistics", tab = Tab.SCHEDULE, open = "Statistics"),
             Page("queue", app, "Subqueue", overlay = Overlay.QUEUE),
             Page("queue-list", app, "Outage subqueue", overlay = Overlay.QUEUE_LIST),
         )
@@ -166,6 +173,7 @@ class GalleryTest {
         pages.forEachIndexed { pageIndex, page ->
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
+                page.open?.let { compose.waitForIdle(); if (compose.onAllNodesWithContentDescription(it).fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithContentDescription(it).performClick(); compose.waitForIdle() }
                 if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Zoom to my oblast").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
@@ -270,5 +278,5 @@ class GalleryTest {
     }
 
     private data class Variant(val name: String, val dark: Boolean, val fontScale: Float)
-    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null, val day: Int = 0)
+    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null, val day: Int = 0, val open: String? = null)
 }

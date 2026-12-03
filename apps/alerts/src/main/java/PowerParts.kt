@@ -100,19 +100,17 @@ internal fun powerStatus(date: LocalDate, windows: List<OutageInterval>, now: In
     val possible = windows.filter { it.kind == OutageKind.POSSIBLE }
     if (planned.isEmpty()) {
         return if (possible.isEmpty()) PowerStatus("No outages", null, "Nothing planned", if (today) PowerMode.ON else PowerMode.OTHER)
-        else PowerStatus("Outages are possible", null, possible.joinToString("  ·  ") { it.label(date) + " possible" }, if (today) PowerMode.ON else PowerMode.OTHER)
+        else PowerStatus("Outages are possible", null, null, if (today) PowerMode.ON else PowerMode.OTHER)
     }
-    val all = planned.joinToString("  ·  ") { it.label(date) }
     if (!today) {
         val off = daySummary(date, planned).off
-        val count = planned.size
-        return PowerStatus(off.compact(), "without power", all, PowerMode.OTHER)
+        return PowerStatus(off.compact(), "without power", null, PowerMode.OTHER)
     }
     val current = planned.firstOrNull { now >= it.start && now < it.end }
     val next = planned.firstOrNull { it.start > now }
     return when {
-        current != null -> PowerStatus("No power", "back in " + Duration.between(now, current.end).compactClock(), all, PowerMode.OFF)
-        next != null -> PowerStatus("Power is on", "off in " + Duration.between(now, next.start).compactClock(), all, PowerMode.ON)
+        current != null -> PowerStatus("No power", "back in " + Duration.between(now, current.end).compactClock(), null, PowerMode.OFF)
+        next != null -> PowerStatus("Power is on", "off in " + Duration.between(now, next.start).compactClock(), null, PowerMode.ON)
         else -> PowerStatus("Power is on", null, "No more outages today", PowerMode.ON)
     }
 }
@@ -204,9 +202,7 @@ internal fun PowerHero(
                         if (large) Text(status.countdown, style = MaterialTheme.typography.titleLargeEmphasized, color = ink)
                         else RollingNumber(status.countdown, MaterialTheme.typography.titleLargeEmphasized, color = ink, tabular = true)
                     }
-                    if (status.detail != null) FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        status.detail.split("  ·  ").forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f)) }
-                    }
+                    if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f))
                 }
                 if (!large) Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(76.dp).graphicsLayer { rotationZ = if (still) 0f else angle; scaleX = breath.takeUnless { still } ?: 1f; scaleY = breath.takeUnless { still } ?: 1f }
@@ -214,14 +210,35 @@ internal fun PowerHero(
                     Symbol(Glyph.BOLT, size = 32.dp, color = onAccent, filled = status.mode != PowerMode.OFF, bold = status.mode == PowerMode.OFF)
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DayBar(date, windows, if (today) now else null, 36.dp, colors = BarColors(ink.copy(alpha = 0.18f), ink, ink.copy(alpha = 0.4f), ink, paper), bounce = true)
-                HourAxis(color = ink.copy(alpha = 0.8f))
+            if (windows.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                windows.sortedBy { it.start }.forEach { OutageChip(it, date, now, today, ink, paper) }
             }
-            val maybe = windows.filter { it.kind == OutageKind.POSSIBLE }
-            if (maybe.isNotEmpty() && windows.any { it.kind == OutageKind.PLANNED })
-                Text("Possible " + maybe.joinToString("  ·  ") { it.label(date) }, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.8f))
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.8f))
+        }
+    }
+}
+
+/**
+ * One outage of the day as a pill. What it is to the owner right now is its look: running now is the solid ink with a bolt, still to come is
+ * a tinted pill, over is faded, and a possible one is only outlined.
+ */
+@Composable
+private fun OutageChip(window: OutageInterval, date: LocalDate, now: Instant, today: Boolean, ink: Color, paper: Color) {
+    val running = today && now >= window.start && now < window.end
+    val over = today && now >= window.end
+    val possible = window.kind == OutageKind.POSSIBLE
+    val label = window.label(date)
+    val state = when { running -> "now"; over -> "over"; possible -> "possible"; else -> "planned" }
+    Surface(
+        color = when { running -> ink; possible -> Color.Transparent; over -> ink.copy(alpha = 0.08f); else -> ink.copy(alpha = 0.16f) },
+        contentColor = if (running) paper else ink.copy(alpha = if (over) 0.6f else 1f),
+        border = if (possible) androidx.compose.foundation.BorderStroke(1.5.dp, ink.copy(alpha = 0.5f)) else null,
+        shape = RoundedCornerShape(50),
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "$label, $state" },
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (running) Symbol(Glyph.BOLT, size = 16.dp, color = paper, filled = true)
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (running) androidx.compose.ui.text.font.FontWeight.SemiBold else null)
         }
     }
 }
