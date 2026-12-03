@@ -280,6 +280,7 @@ private fun EditSchedule(
 }
 
 internal val dayFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)
+internal val shortDayFormat = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
 internal val updateFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
 internal val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 

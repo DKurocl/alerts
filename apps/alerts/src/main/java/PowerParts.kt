@@ -177,7 +177,7 @@ internal fun PowerHero(
     Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(date.format(dayFormat), style = MaterialTheme.typography.titleSmall, color = ink.copy(alpha = 0.92f), modifier = Modifier.weight(1f).padding(end = 12.dp))
+                Text(date.format(shortDayFormat), style = MaterialTheme.typography.titleSmall, color = ink.copy(alpha = 0.92f), modifier = Modifier.weight(1f).padding(end = 12.dp), maxLines = 1)
                 FilledTonalButton(
                     onClick = onQueue, shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = ink.copy(alpha = 0.16f), contentColor = ink),
@@ -186,7 +186,7 @@ internal fun PowerHero(
                 ) {
                     Symbol(Glyph.BOLT, size = 18.dp, color = ink, filled = true)
                     Spacer(Modifier.width(8.dp))
-                    Text(queue.toString(), style = MaterialTheme.typography.labelLarge)
+                    Text("Subqueue $queue", style = MaterialTheme.typography.labelLarge)
                 }
             }
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }, verticalAlignment = Alignment.CenterVertically) {

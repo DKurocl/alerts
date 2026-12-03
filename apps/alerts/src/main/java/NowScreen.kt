@@ -267,7 +267,6 @@ private fun TodayAgenda(state: AppState, onClasses: () -> Unit) {
                     Text(item.start.clock(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
                     Text(item.end.clock(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 }
-            }),
-            trailing = if (item.power) { { Symbol(Glyph.POWER_SETTINGS_NEW, size = 22.dp, color = MaterialTheme.colorScheme.primary, bold = true) } } else null)
+            }))
     } })
 }

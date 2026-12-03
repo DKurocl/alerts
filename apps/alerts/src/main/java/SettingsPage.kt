@@ -88,7 +88,7 @@ internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boo
     val titles = listOf("Live" to "Within a minute, one quiet notification", "Saver" to "Every 15 minutes, no notification", "Off" to "Only while the app is open")
     PageScaffold("Monitoring", onBack) {
         FamilyGroup(null, modes.mapIndexed { i, m -> { p: ua.olex.family.RowPlace ->
-            FamilyRow(p, titles[i].first, titles[i].second + (if (m != PollMode.OFF) ". " + (drainLine(state, m) ?: "Not measured yet") else ""), selected = m == mode,
+            FamilyRow(p, titles[i].first, titles[i].second + (if (m != PollMode.OFF) drainLine(state, m)?.let { ". $it" }.orEmpty() else ""), selected = m == mode,
                 leading = { androidx.compose.material3.RadioButton(selected = m == mode, onClick = null) }, onClick = { if (m != mode) onMode(m) })
         } })
         FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "Every 45 s while calm, 30 s otherwise", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null, onChange = onSmart) })

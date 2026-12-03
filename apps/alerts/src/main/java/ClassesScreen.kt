@@ -185,7 +185,6 @@ private fun slotRows(slots: List<ClassSlot>, now: Instant?, note: (ClassSlot) ->
         val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
         val times = timeFormat.format(slot.start.atZone(outageZone)) + " to " + timeFormat.format(slot.end.atZone(outageZone))
         FamilyRow(place, slot.lesson.subject, listOfNotNull(times.takeIf { large }, "${slot.lesson.kind.label}, ${slot.place()}, ${slot.lesson.teacher}".trimEnd(',', ' '), noPower).joinToString("\n"),
-            trailing = noPower?.let { { Symbol(Glyph.POWER_SETTINGS_NEW, size = 22.dp, color = MaterialTheme.colorScheme.primary, bold = true) } },
             enabled = now == null || slot.end > now, highlighted = now != null && now in slot,
             leading = if (large) null else ({
                 // The times never wrap: the column grows with the system font instead.

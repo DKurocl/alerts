@@ -34,7 +34,7 @@ internal fun outlookRow(state: AppState, onOpen: () -> Unit): (@Composable (ua.o
     val rate = counts.rate(if (outlook.band == RiskBand.RAISED) head.raisedRate else head.lowRate)
     val because = if (outlook.band == RiskBand.LOW || outlook.reasons.isEmpty()) "" else ". Because of " + outlook.reasons.first()
     val title = if (outlook.band == RiskBand.RAISED) "Next hour: raised risk" else "Next hour: low risk"
-    return { p -> FamilyRow(p, title, "About ${oneIn(rate)}$because", leading = { EntryIcon(if (outlook.band == RiskBand.RAISED) Glyph.WARNING else Glyph.CHECK_CIRCLE) }, onClick = onOpen) }
+    return { p -> FamilyRow(p, title, "${oneIn(rate)} such hours end in an alert$because", leading = { EntryIcon(if (outlook.band == RiskBand.RAISED) Glyph.WARNING else Glyph.CHECK_CIRCLE) }, onClick = onOpen) }
 }
 
 /** How the outlook works and how well, with the numbers it was checked against. */
@@ -53,10 +53,9 @@ internal fun OutlookPage(state: AppState, onBack: () -> Unit) {
             { p -> FamilyRow(p, if (now?.band == RiskBand.RAISED) "Raised risk" else "Low risk",  if (now?.band == RiskBand.RAISED) now.reasons.takeIf { it.isNotEmpty() }?.let { "Because of " + it.joinToString(" and ") } ?: "Busier than usual" else "Nothing stands out", leading = { EntryIcon(if (now?.band == RiskBand.RAISED) Glyph.WARNING else Glyph.CHECK_CIRCLE) }) },
         ))
         FamilyGroup("How well it works", listOf(
-            { p -> FamilyRow(p, "Tells busy from quiet hours", "${"%.2f".format(head.auc)}, against ${"%.2f".format(head.aucHour)} for the hour alone", leading = { EntryIcon(Glyph.AUTO_AWESOME) }) },
-            { p -> FamilyRow(p, "Low risk hours", "${"%.1f".format(head.lowRate * 100)}% ended in an alert (${head.lowMoments} hours)", leading = { EntryIcon(Glyph.CHECK_CIRCLE) }) },
-            { p -> FamilyRow(p, "Raised risk hours", "${"%.1f".format(head.raisedRate * 100)}% ended in an alert (${head.raisedMoments} hours)", leading = { EntryIcon(Glyph.WARNING) }) },
-            { p -> FamilyRow(p, "Tested on days it never saw", "The last ${model.holdoutDays} days before ${model.trainedThrough}", leading = { EntryIcon(Glyph.HISTORY) }) },
+            { p -> FamilyRow(p, "Low risk hours", "${oneIn(head.lowRate)} ended in an alert, of ${head.lowMoments} hours checked", leading = { EntryIcon(Glyph.CHECK_CIRCLE) }) },
+            { p -> FamilyRow(p, "Raised risk hours", "${oneIn(head.raisedRate)} ended in an alert, of ${head.raisedMoments} hours checked", leading = { EntryIcon(Glyph.WARNING) }) },
+            { p -> FamilyRow(p, "Checked on days it had not seen", "The last ${model.holdoutDays} days before ${model.trainedThrough}", leading = { EntryIcon(Glyph.HISTORY) }) },
         ))
         val low = state.observed.counts[RiskBand.LOW] ?: BandCount()
         val raised = state.observed.counts[RiskBand.RAISED] ?: BandCount()
