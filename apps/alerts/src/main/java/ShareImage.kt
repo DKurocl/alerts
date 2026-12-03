@@ -230,13 +230,15 @@ internal object ShareImage {
                 val details = day.rows.map { layout(it.detail, text(32f, MUTED), inner - timeWidth, 2) }
                 val rowHeights = day.rows.indices.map { subjects[it].height + 8 + details[it].height + 2 * 26 }
                 val noteLayout = day.note?.let { layout(it, text(30f, MUTED), inner, 1) }
-                val titleLayout = layout(day.title, text(44f, BRAND, 500), inner, 1)
-                val headHeight = INSET + titleLayout.height + 6 + (noteLayout?.height ?: 0) + 12
+                // One day is already named in the header, so its card goes straight to the classes.
+                val titleLayout = if (card.days.size > 1) layout(day.title, text(44f, BRAND, 500), inner, 1) else null
+                val headHeight = if (titleLayout == null && noteLayout == null) 14f
+                    else INSET + (titleLayout?.let { it.height + 6 } ?: 0) + (noteLayout?.height ?: 0) + 12
                 val cardHeight = headHeight + rowHeights.sum() + 14
                 card(canvas, y, cardHeight)
                 if (canvas != null) {
-                    titleLayout.drawAt(canvas, PAD + INSET, y + INSET)
-                    noteLayout?.drawAt(canvas, PAD + INSET, y + INSET + titleLayout.height + 6)
+                    titleLayout?.drawAt(canvas, PAD + INSET, y + INSET)
+                    noteLayout?.drawAt(canvas, PAD + INSET, y + INSET + (titleLayout?.let { it.height + 6 } ?: 0))
                 }
                 var rowY = y + headHeight
                 day.rows.forEachIndexed { i, row ->
@@ -254,7 +256,8 @@ internal object ShareImage {
                 }
                 y += cardHeight + 16
             }
-            return footer(canvas, y + 12, card.subtitle.substringAfterLast(", ", "").let { if (it.startsWith("group")) "Timetable for $it" else "Timetable" })
+            // The header already names the group and the week, so no footer repeats them.
+            return y - 16 + PAD
         }
         return draw(pass(null)) { pass(it) }
     }
