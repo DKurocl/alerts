@@ -138,6 +138,8 @@ class GalleryTest {
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule-off", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:30:00Z"))), "Power", tab = Tab.SCHEDULE),
+            Page("schedule-halves", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:45:00Z"), rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals =
+                ManualSchedule.parseRanges(date, "12:30-14:00; 19:15-22:45", OutageKind.PLANNED) + ManualSchedule.parseRanges(date, "17:00-18:30", OutageKind.POSSIBLE)) else it })), "Power", tab = Tab.SCHEDULE),
             Page("schedule-tomorrow", app.copy(schedule = data.copy(rows = data.rows + data.rows.map { it.copy(date = date.plusDays(1), intervals = it.intervals.map { w -> w.copy(start = w.start.plus(java.time.Duration.ofDays(1)), end = w.end.plus(java.time.Duration.ofDays(1))) }) })), "Power", tab = Tab.SCHEDULE, day = 1),
             Page("schedule-tomorrow-empty", app, "Power", tab = Tab.SCHEDULE, day = 1),
             Page("schedule-calm", app.copy(schedule = data.copy(rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals = emptyList()) else it })), "Power", tab = Tab.SCHEDULE),
