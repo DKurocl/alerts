@@ -71,7 +71,7 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
     }
     val first = remember(rows, queue) { rows.filter { it.queue == queue && it.date <= today }.minOfOrNull { it.date } }
     PageScaffold("Statistics", onBack) {
-        ConnectedChoice(listOf("7 days", "30 days", "All"), period, { period = it }, Modifier.fillMaxWidth())
+        ConnectedChoice(listOf("Week", "Month", "All"), period, { period = it }, Modifier.fillMaxWidth())
         if (stats == null || queue == null) {
             EmptyState(Glyph.INSIGHTS, "Nothing saved yet", "Every schedule that is checked is kept on this phone, and the numbers appear here.")
             return@PageScaffold
@@ -106,15 +106,16 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
 private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
     val cs = MaterialTheme.colorScheme
     val percent = Math.round(stats.powerShare * 100).toInt().coerceIn(0, 100)
-    Surface(color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()
+    val card = powerColors(PowerMode.ON)
+    Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()
         .semantics(mergeDescendants = true) { contentDescription = "Power on $percent percent of the time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Subqueue $queue, power on", style = MaterialTheme.typography.titleSmall, color = cs.onPrimaryContainer.copy(alpha = 0.8f))
-            RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = cs.onPrimaryContainer, tabular = true)
+            Text("Power on", style = MaterialTheme.typography.titleSmall, color = card.ink.copy(alpha = 0.8f))
+            RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = card.ink, tabular = true)
             Text("${stats.totalOff.compact()} off over ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"}, ${stats.averageOff.compact()} a day",
-                style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer.copy(alpha = 0.85f))
+                style = MaterialTheme.typography.bodyMedium, color = card.ink.copy(alpha = 0.85f))
             stats.rank(queue)?.takeIf { stats.queues.size > 1 }?.let { rank ->
-                Text("Rank $rank of ${stats.queues.size}, where 1 has the least time off", style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer.copy(alpha = 0.85f))
+                Text("Rank $rank of ${stats.queues.size}, where 1 has the least time off", style = MaterialTheme.typography.bodyMedium, color = card.ink.copy(alpha = 0.85f))
             }
         }
     }

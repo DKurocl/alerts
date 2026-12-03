@@ -53,6 +53,10 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
             add { p -> FamilyRow(p, "Paste text", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { go(Overlay.IMPORT_TIMETABLE) }) }
             if (imported) add { p -> FamilyRow(p, "Use the built-in timetable", "Forget the imported one", leading = { EntryIcon(Glyph.REFRESH) }, onClick = actions.onResetTimetable) }
         })
+        FamilyGroup("Calendar", listOf(
+            { p -> FamilyRow(p, "Export to a calendar", "Every class of the term as an .ics file", leading = { EntryIcon(Glyph.SHARE) },
+                onClick = { actions.schedule.onShareFile("alerts-classes.ics", "text/calendar", ClassCalendar.build(timetable, settings?.weekShift == true, settings?.fridayOffset ?: 0, timetable.group.ifEmpty { "Classes" })) }) },
+        ))
         FamilyGroup("Weeks", listOf(
             { p -> SwitchRow(p, "Swap numerator and denominator", "If the faculty changes the order", settings?.weekShift == true, enabled = settings != null, onChange = actions.onWeekShift) },
         ))

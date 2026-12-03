@@ -59,7 +59,8 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
         val outages = state.pastSchedules.filter { it.queue == queue }.sortedByDescending { it.date }
             .map { it to mergeOutages(it.intervals).filter { i -> i.kind == OutageKind.PLANNED } }.filter { it.second.isNotEmpty() }
         if (queue != null && outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { (row, planned) -> { place ->
-            FamilyRow(place, row.date.format(dayFormat), planned.joinToString(", ") { it.label(row.date) } + "  (" + Duration.ofMillis(planned.sumOf { Duration.between(it.start, it.end).toMillis() }).words() + ")", leading = { EntryIcon(Glyph.BOLT) })
+            FamilyRow(place, row.date.format(dayFormat), planned.joinToString(", ") { it.label(row.date) }, leading = { EntryIcon(Glyph.BOLT) },
+                trailing = { Text(Duration.ofMillis(planned.sumOf { Duration.between(it.start, it.end).toMillis() }).hm(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false) })
         } })
     }
 }

@@ -31,6 +31,13 @@ class AlertWidget : AppWidgetProvider() {
                     Tone.CALM -> R.drawable.widget_calm
                     Tone.UNKNOWN -> R.drawable.widget_unknown
                 })
+                val ink = context.getColor(when (content.tone) {
+                    Tone.ALERT -> R.color.widget_alert_text
+                    Tone.PARTIAL -> R.color.widget_partial_text
+                    Tone.CALM -> R.color.widget_calm_text
+                    Tone.UNKNOWN -> R.color.widget_unknown_text
+                })
+                for (id in listOf(R.id.widget_state, R.id.widget_power, R.id.widget_next)) setTextColor(id, ink)
                 setTextViewText(R.id.widget_state, content.state)
                 setTextViewText(R.id.widget_power, content.power)
                 setTextViewText(R.id.widget_next, listOf(content.next, content.checked).filter { it.isNotBlank() }.joinToString("\n"))

@@ -111,15 +111,17 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
     }
 
     PageScaffold("Subqueue", onBack) {
-        if (current != null) Surface(color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shape = RoundedCornerShape(32.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
-                    Symbol(Glyph.BOLT, size = 28.dp, color = MaterialTheme.colorScheme.onPrimary, filled = true)
-                }
-                Column {
-                    Text("Subqueue $current", style = MaterialTheme.typography.titleLarge)
-                    Text("Find your address to check it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+        if (current != null) {
+            val card = powerColors(PowerMode.OFF)
+            Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(32.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(Modifier.size(56.dp).background(card.accent, MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
+                        Symbol(Glyph.BOLT, size = 28.dp, color = card.onAccent, filled = true)
+                    }
+                    Column {
+                        Text("Subqueue $current", style = MaterialTheme.typography.titleLarge)
+                        Text("Find your address to check it", style = MaterialTheme.typography.bodyMedium, color = card.ink.copy(alpha = 0.9f))
+                    }
                 }
             }
         }

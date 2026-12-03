@@ -350,11 +350,12 @@ internal fun powerColors(mode: PowerMode): HeroColors {
         mode == PowerMode.ON -> calmColors(dark)
         mode == PowerMode.OFF && dark -> HeroColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
         mode == PowerMode.OFF -> HeroColors(cs.primary, cs.onPrimary, cs.primaryContainer, cs.onPrimaryContainer)
-        else -> HeroColors(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary, cs.onSecondary)
+        // Another day is not a state: a neutral card, with the day told by the cells.
+        else -> HeroColors(lerp(cs.surfaceContainerHighest, cs.primary, 0.12f), cs.onSurface, cs.primary, cs.onPrimary)
     }
     // A wallpaper can hand the container any mid tone, and then text and bars on it are hard to tell apart. At night the container goes deeper,
     // and every colour drawn on it is pushed toward white or black until it reads.
-    val deep = if (dark && mode != PowerMode.ON) lerp(base.paper, Color.Black, 0.4f) else base.paper
+    val deep = if (dark && mode == PowerMode.OFF) lerp(base.paper, Color.Black, 0.4f) else base.paper
     val accentTone = base.accent.withContrast(deep, 6f)
     return HeroColors(deep, base.ink.withContrast(deep, 7f), accentTone, base.onAccent.withContrast(accentTone, 4.5f))
 }

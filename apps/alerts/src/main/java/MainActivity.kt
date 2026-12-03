@@ -102,6 +102,24 @@ class MainActivity : ComponentActivity() {
         return problem
     }
 
+    /** Writes [text] to a file and opens the share sheet with it. */
+    private fun shareFile(name: String, mime: String, text: String) {
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                val dir = File(cacheDir, "shared").apply { mkdirs(); listFiles()?.forEach(File::delete) }
+                File(dir, name).also { it.writeText(text) }
+            }
+            val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.share", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, "Alerts", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, null))
+        }
+    }
+
     /** Draws the card, puts it on the clipboard, and opens the share sheet with it. */
     private fun shareImage(card: ShareCard) {
         lifecycleScope.launch {
@@ -189,6 +207,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onShareImage = ::shareImage,
+                            onShareFile = ::shareFile,
                             onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
                             address = operatorAddress,
                             onOfficialQueue = { openSettings(Intent(Intent.ACTION_VIEW, "https://hoe.com.ua/shutdown/queue".toUri())) },

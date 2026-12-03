@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -130,8 +131,17 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
 @Composable
 private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week: WeekKind, alert: Boolean, offset: Int, note: (ClassSlot) -> String?) {
     val cs = MaterialTheme.colorScheme
-    val paper by animateColorAsState(if (week == WeekKind.NUMERATOR) cs.primaryContainer else cs.tertiaryContainer, label = "Week paper")
-    val ink by animateColorAsState(if (week == WeekKind.NUMERATOR) cs.onPrimaryContainer else cs.onTertiaryContainer, label = "Week ink")
+    // The week is told by the hue (numerator primary, denominator tertiary). At night the container goes deeper, and the text is pushed to 7:1 on it.
+    val dark = cs.surface.luminance() < 0.5f
+    val basePaper = if (week == WeekKind.NUMERATOR) cs.primaryContainer else cs.tertiaryContainer
+    val groundTarget = when {
+        dark -> androidx.compose.ui.graphics.lerp(basePaper, androidx.compose.ui.graphics.Color.Black, 0.4f)
+        basePaper.luminance() < 0.3f -> androidx.compose.ui.graphics.lerp(basePaper, androidx.compose.ui.graphics.Color.Black, 0.3f)
+        else -> basePaper
+    }
+    val inkTarget = (if (week == WeekKind.NUMERATOR) cs.onPrimaryContainer else cs.onTertiaryContainer).withContrast(groundTarget, 7f)
+    val paper by animateColorAsState(groundTarget, label = "Week paper")
+    val ink by animateColorAsState(inkTarget, label = "Week ink")
     val live = slot != null && now in slot
     val follows = slot?.date?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }?.let { timetable.fridayRepeats(it, offset) }
     val lede = (if (live) "Now" else "Next") + (follows?.let { ". Friday as ${DayOfWeek.of(it).word()}" } ?: "")

@@ -99,6 +99,8 @@ internal class ScheduleActions(
     /** Draws the card, copies it to the clipboard and opens the share sheet. */
     val onShareImage: (ShareCard) -> Unit,
     val onOpenUrl: (String) -> Unit = {},
+    /** Saves [text] as a file called [name] and opens the share sheet with it. */
+    val onShareFile: (name: String, mime: String, text: String) -> Unit = { _, _, _ -> },
     val address: AddressLookup = NoAddressLookup,
 )
 
@@ -163,6 +165,7 @@ internal fun ScheduleApp(
                         else -> null
                     }
                     PowerHero(date, queue, windowsOf(state, date, queue), state.now, day == 0, note) { route = ScheduleRoute.QUEUE }
+                    PowerFacts(state, date, queue, day == 0) { day = 1 - day }
                 }
                 state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
                 AllQueues(state, date, queue, null)
