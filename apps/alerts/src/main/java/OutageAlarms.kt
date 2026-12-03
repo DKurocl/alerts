@@ -28,6 +28,7 @@ internal class OutageAlarms(private val context: Context) {
     suspend fun reschedule() = lock.withLock {
         val canSchedule = alarms.canScheduleExactAlarms()
         val reminders = if (canSchedule) ReminderPlanner.plan(Instant.now(), selectedIntervals()) else emptyList()
+        updateLive()
         rescheduleBack(canSchedule)
         rescheduleEdge(canSchedule)
         for (kind in ReminderKind.entries) {
@@ -46,6 +47,15 @@ internal class OutageAlarms(private val context: Context) {
                 intent.cancel()
             }
         }
+    }
+
+    /** The ongoing notice while a planned outage runs, or none. */
+    private suspend fun updateLive() {
+        val now = Instant.now()
+        val current = if (repository.preferences.snapshot().powerBack)
+            ua.olex.alerts.model.mergeOutages(selectedIntervals().filter { it.kind == ua.olex.alerts.model.OutageKind.PLANNED }).firstOrNull { now in it } else null
+        val notices = AlertNotifications(context)
+        if (current != null) notices.powerOff(current.start, current.end, now) else notices.powerOffClear()
     }
 
     /**

@@ -169,10 +169,10 @@ internal fun ScheduleApp(
                 }
                 state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
                 AllQueues(state, date, queue, null)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { route = ScheduleRoute.EDIT }) { Text("Enter schedule manually") }
-                    if (row?.manual == true) TextButton(onClick = { actions.onClearManual(date, queue) }) { Text("Use provider schedule") }
-                }
+                FamilyGroup(null, listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
+                    { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
+                    if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
+                ))
             }
         }
     }

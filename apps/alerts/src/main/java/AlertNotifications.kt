@@ -133,6 +133,33 @@ internal class AlertNotifications(private val context: Context) {
         notifyIfAllowed(OUTAGE_ID + reminder.kind.ordinal, notification(channel, title, detail).build())
     }
 
+    /**
+     * While a planned outage runs: one ongoing notice with the time left as a countdown and the outage as a progress bar. On Android 16 and later it is
+     * asked to be a Live Update, which puts the countdown in the status bar; it removes itself when the outage ends.
+     */
+    fun powerOff(start: java.time.Instant, end: java.time.Instant, now: java.time.Instant = java.time.Instant.now()) {
+        val channel = "power_off"
+        manager.createNotificationChannel(NotificationChannel(channel, "While power is off", NotificationManager.IMPORTANCE_LOW))
+        val left = java.time.Duration.between(now, end)
+        if (left.isNegative || left.isZero) return
+        val total = java.time.Duration.between(start, end).toMinutes().toInt().coerceAtLeast(1)
+        val done = java.time.Duration.between(start, now).toMinutes().toInt().coerceIn(0, total)
+        val builder = Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_status_alert).setContentTitle("No power")
+            .setContentText("Back at ${timeFormat.format(end.atZone(outageZone))}")
+            .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(opensApp).setCategory(Notification.CATEGORY_STATUS)
+            .setWhen(end.toEpochMilli()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+            .setTimeoutAfter(left.toMillis())
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            builder.setStyle(Notification.ProgressStyle().setProgress(done).setProgressSegments(listOf(Notification.ProgressStyle.Segment(total))))
+            if (android.os.Build.VERSION.SDK_INT_FULL >= android.os.Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setRequestPromotedOngoing(true)
+            builder.setShortCriticalText(if (left.toMinutes() >= 60) "${left.toHours()}h" else "${left.toMinutes().coerceAtLeast(1)}m")
+        }
+        notifyIfAllowed(POWER_OFF_ID, builder.build())
+    }
+
+    fun powerOffClear() = manager.cancel(POWER_OFF_ID)
+
     /** The planned outage has ended by the schedule: a quiet notice, gone by itself after a few hours. */
     fun powerBack(end: java.time.Instant) {
         val channel = "power_back"
@@ -186,6 +213,7 @@ internal class AlertNotifications(private val context: Context) {
         private const val OUTAGE_ID = 810
         private const val CLASS_ID = 840
         private const val POWER_BACK_ID = 850
+        private const val POWER_OFF_ID = 851
         private const val CLASS_CHANNEL = "classes"
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     }

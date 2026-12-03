@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,6 +23,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -92,14 +95,8 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         // What is coming, in one group: the next hour's risk and what Ukrenergo says about the grid.
         val insights = listOfNotNull(outlookRow(state, onOutlook), gridRow(state.grid(), now) { actions.onOpenUrl("https://t.me/Ukrenergo") })
         if (insights.isNotEmpty()) FamilyGroup(null, insights)
-        settings?.let { s -> state.timetable.upcoming(now, s.weekShift, s.fridayOffset) }?.let { slot ->
-            val live = now in slot
-            FamilyGroup(null, listOf { place -> FamilyRow(place, slot.lesson.subject,
-                "${classWhen(slot, now)}. ${slot.lesson.kind.label}" + (if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}") +
-                    (powerNoteFor(state.schedule, settings.queue, slot)?.let { "\n$it" } ?: ""),
-                leading = { EntryIcon(Glyph.SCHEDULE) }, highlighted = live, onClick = onClasses) })
-        }
         PowerGlance(state, onSchedule)
+        TodayAgenda(state, onClasses, onSchedule)
     }
 }
 
@@ -112,38 +109,56 @@ private fun sinceText(state: AppState, value: AirAlertState?): String? {
     return if (active) "For $length, since ${since.clock()}" else "Quiet for $length"
 }
 
+/**
+ * The answer to "is there an alert": a card in the colour of the answer, the sentence large, and a shape beside it that says the same without
+ * words: a slow cookie with a check while calm, a faster burst with a warning when there is an alert. Out-of-date data is never coloured:
+ * a calm colour on an old answer would be trusted.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, checked: String?, stale: Boolean, source: String) {
     val cs = MaterialTheme.colorScheme
-    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
+    val still = ua.olex.family.LocalPowerSave.current
     val dark = cs.surface.luminance() < 0.5f
-    // Strongest for a whole-oblast alert, softer for part of it, calm in its own fixed green. Out-of-date data is never coloured:
-    // a calm colour on an old answer would be trusted.
-    val (container, content) = when {
-        stale -> cs.surfaceContainerHighest to cs.onSurfaceVariant
-        value == AirAlertState.ACTIVE -> if (dark) cs.errorContainer to cs.onErrorContainer else cs.error to cs.onError
-        value == AirAlertState.PARTIAL -> if (dark) cs.surfaceContainerHighest to cs.error else cs.errorContainer to cs.onErrorContainer
-        value == AirAlertState.NO_ALERT_REPORTED -> calmColors(dark).let { it.paper to it.ink }
-        else -> cs.surfaceContainerHigh to cs.onSurfaceVariant
+    val tones = when {
+        stale -> HeroColors(cs.surfaceContainerHighest, cs.onSurfaceVariant, cs.onSurfaceVariant, cs.surfaceContainerHighest)
+        value == AirAlertState.ACTIVE -> if (dark) HeroColors(cs.errorContainer, cs.onErrorContainer, cs.onErrorContainer, cs.errorContainer) else HeroColors(cs.error, cs.onError, cs.onError, cs.error)
+        value == AirAlertState.PARTIAL -> if (dark) HeroColors(cs.surfaceContainerHighest, cs.onSurface, cs.error, cs.onError) else HeroColors(cs.errorContainer, cs.onErrorContainer, cs.error, cs.onError)
+        value == AirAlertState.NO_ALERT_REPORTED -> calmColors(dark)
+        else -> HeroColors(cs.surfaceContainerHigh, cs.onSurfaceVariant, cs.onSurfaceVariant, cs.surfaceContainerHigh)
     }
-    val paper by animateColorAsState(container, spec, label = "Alert paper")
-    val ink by animateColorAsState(content, spec, label = "Alert ink")
+    val accentTone = tones.accent.withContrast(tones.paper, 3f)
+    val glyphTone = tones.onAccent.withContrast(accentTone, 4.5f)
+    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
+    val paper by animateColorAsState(tones.paper, spec, label = "Alert paper")
+    val ink by animateColorAsState(tones.ink, spec, label = "Alert ink")
+    val accent by animateColorAsState(accentTone, spec, label = "Alert shape")
+    val onAccent by animateColorAsState(glyphTone, spec, label = "Alert glyph")
     val headline = when {
         stale && value != null && value != AirAlertState.UNKNOWN -> "Last known: " + look.headline.replaceFirstChar { it.lowercase() }
         else -> look.headline
     }
     val detail = look.detail
+    val alerting = !stale && (value == AirAlertState.ACTIVE || value == AirAlertState.PARTIAL)
+    val morph = androidx.compose.runtime.remember { androidx.graphics.shapes.Morph(androidx.compose.material3.MaterialShapes.Cookie9Sided, androidx.compose.material3.MaterialShapes.SoftBurst) }
+    val progress by androidx.compose.animation.core.animateFloatAsState(if (alerting) 1f else 0f, if (still) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.slowSpatialSpec(), label = "Alert shape morph")
+    val spin = androidx.compose.animation.core.rememberInfiniteTransition(label = "Alert spin")
+    val angle by spin.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(if (alerting) 14000 else 40000, easing = androidx.compose.animation.core.LinearEasing)), label = "angle")
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$headline. $detail Khmelnytska oblast" }) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Symbol(if (stale) Glyph.HISTORY else look.glyph, size = 40.dp, color = ink, filled = true)
-                Text("Khmelnytska oblast", style = MaterialTheme.typography.titleMedium)
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(headline, style = MaterialTheme.typography.headlineLargeEmphasized)
+                    if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = ink.copy(alpha = 0.92f))
+                }
+                if (!large) Box(Modifier.padding(start = 12.dp).size(76.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(76.dp).graphicsLayer { rotationZ = if (still) 0f else angle }.background(accent, MorphShape(morph, progress)))
+                    Symbol(if (stale) Glyph.HISTORY else look.glyph.takeUnless { it == Glyph.CHECK_CIRCLE } ?: Glyph.CHECK, size = 36.dp, color = onAccent, filled = true, bold = alerting)
+                }
             }
-            Text(headline, style = MaterialTheme.typography.displaySmall)
-            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge)
             if (since != null || checked != null) {
                 // A big system font leaves no room for both on one line: the time since first, the check under it.
-                val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
                 val sinceText: @Composable (Modifier) -> Unit = { m -> Text(since.orEmpty(), style = MaterialTheme.typography.titleMedium, modifier = m) }
                 val checkedText: @Composable () -> Unit = { if (checked != null) Text(checked, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.85f)) }
                 if (large) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { if (since != null) sinceText(Modifier); checkedText() }
@@ -215,4 +230,44 @@ private fun PowerGlance(state: AppState, onSchedule: () -> Unit) {
             }
         }
     }
+}
+
+/** One thing still to come today, in time order: a class or an outage. */
+private class AgendaItem(val start: Instant, val end: Instant, val title: String, val summary: String, val power: Boolean, val onClick: () -> Unit)
+
+/**
+ * What is left of today in one list, classes and outages in the order they come, so that a class that meets an outage is seen as such.
+ * When nothing is left, the next class (tomorrow or later) so the page still answers "what is next".
+ */
+@Composable
+private fun TodayAgenda(state: AppState, onClasses: () -> Unit, onSchedule: () -> Unit) {
+    val settings = state.schedule.settings
+    val now = state.schedule.now
+    val today = now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
+    val queue = settings?.queue
+    val classes = settings?.let { state.timetable.slots(today, it.weekShift, it.fridayOffset) }.orEmpty().filter { it.end > now }
+    val outages = if (queue == null) emptyList() else windowsOf(state.schedule, today, queue).filter { it.kind == OutageKind.PLANNED && it.end > now }
+    val items = (classes.map { slot ->
+        val where = if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}"
+        AgendaItem(slot.start, slot.end, slot.lesson.subject, slot.lesson.kind.label + where + (powerNoteFor(state.schedule, queue, slot)?.let { "\n$it" } ?: ""),
+            powerNoteFor(state.schedule, queue, slot) != null, onClasses)
+    } + outages.map { AgendaItem(maxOf(it.start, today.atStartOfDay(ua.olex.alerts.model.outageZone).toInstant()), it.end, "No power", Duration.between(it.start, it.end).hm(), false, onSchedule) }).sortedBy { it.start }
+    if (items.isEmpty()) {
+        settings?.let { state.timetable.upcoming(now, it.weekShift, it.fridayOffset) }?.let { slot ->
+            FamilyGroup(null, listOf { place -> FamilyRow(place, slot.lesson.subject,
+                "${classWhen(slot, now)}. ${slot.lesson.kind.label}" + (if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}"),
+                leading = { EntryIcon(Glyph.SCHEDULE) }, onClick = onClasses) })
+        }
+        return
+    }
+    FamilyGroup("Today", items.map { item -> { place ->
+        FamilyRow(place, item.title, item.summary, highlighted = now >= item.start && now < item.end, onClick = item.onClick,
+            leading = {
+                Column(Modifier.widthIn(min = 52.dp)) {
+                    Text(item.start.clock(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
+                    Text(item.end.clock(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                }
+            },
+            trailing = if (item.power || item.title == "No power") { { Symbol(Glyph.POWER_SETTINGS_NEW, size = 22.dp, color = MaterialTheme.colorScheme.primary, bold = true) } } else null)
+    } })
 }

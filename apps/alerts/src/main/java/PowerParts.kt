@@ -136,7 +136,7 @@ internal fun Duration.compact(): String {
 }
 
 /** The shape that fits [path] to a box: a [Morph] between two of Material's shapes, drawn at [progress]. */
-private class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
+internal class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val bounds = morph.calculateBounds()
         val matrix = android.graphics.Matrix().apply {
