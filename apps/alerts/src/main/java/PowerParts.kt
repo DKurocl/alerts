@@ -99,20 +99,20 @@ internal fun powerStatus(date: LocalDate, windows: List<OutageInterval>, now: In
     val possible = windows.filter { it.kind == OutageKind.POSSIBLE }
     if (planned.isEmpty()) {
         return if (possible.isEmpty()) PowerStatus("No outages", null, "Nothing planned", if (today) PowerMode.ON else PowerMode.OTHER)
-        else PowerStatus("Outages are possible", null, possible.joinToString(", ") { it.label(date) }, if (today) PowerMode.ON else PowerMode.OTHER)
+        else PowerStatus("Outages are possible", null, possible.joinToString("  ·  ") { it.label(date) + " possible" }, if (today) PowerMode.ON else PowerMode.OTHER)
     }
-    fun end(window: OutageInterval) = window.label(date).substringAfter('-')
+    val all = planned.joinToString("  ·  ") { it.label(date) }
     if (!today) {
         val off = daySummary(date, planned).off
         val count = planned.size
-        return PowerStatus(off.compact(), null, "without power in $count outage" + (if (count > 1) "s" else "") + ", first at " + planned.first().label(date).substringBefore('-'), PowerMode.OTHER)
+        return PowerStatus(off.compact(), "without power", all, PowerMode.OTHER)
     }
     val current = planned.firstOrNull { now >= it.start && now < it.end }
     val next = planned.firstOrNull { it.start > now }
     return when {
-        current != null -> PowerStatus("No power", "back in " + Duration.between(now, current.end).compactClock(), "until ${end(current)}" + (next?.let { ", then ${it.label(date)}" } ?: ""), PowerMode.OFF)
-        next != null -> PowerStatus("Power is on", "off in " + Duration.between(now, next.start).compactClock(), "next outage ${next.label(date)}", PowerMode.ON)
-        else -> PowerStatus("Power is on", null, "no more outages today", PowerMode.ON)
+        current != null -> PowerStatus("No power", "back in " + Duration.between(now, current.end).compactClock(), all, PowerMode.OFF)
+        next != null -> PowerStatus("Power is on", "off in " + Duration.between(now, next.start).compactClock(), all, PowerMode.ON)
+        else -> PowerStatus("Power is on", null, "No more outages today", PowerMode.ON)
     }
 }
 
@@ -194,7 +194,7 @@ internal fun PowerHero(
                         Text(headline, style = MaterialTheme.typography.displaySmallEmphasized, color = ink)
                     }
                     if (status.countdown != null) RollingNumber(status.countdown, MaterialTheme.typography.headlineSmallEmphasized, color = ink, tabular = true)
-                    if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.bodyLarge, color = ink.copy(alpha = 0.8f))
+                    if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.titleMedium, color = ink.copy(alpha = 0.85f), modifier = Modifier.padding(top = 4.dp))
                 }
                 Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(96.dp).graphicsLayer { rotationZ = if (still) 0f else angle; scaleX = breath.takeUnless { still } ?: 1f; scaleY = breath.takeUnless { still } ?: 1f }
@@ -206,16 +206,9 @@ internal fun PowerHero(
                 DayBar(date, windows, if (today) now else null, 56.dp, colors = BarColors(ink.copy(alpha = 0.18f), ink, ink.copy(alpha = 0.4f), ink, paper), bounce = true)
                 HourAxis(color = ink.copy(alpha = 0.8f))
             }
-            if (windows.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                windows.forEach { window ->
-                    val planned = window.kind == OutageKind.PLANNED
-                    Surface(shape = RoundedCornerShape(16.dp), color = if (planned) ink.copy(alpha = 0.16f) else Color.Transparent, contentColor = ink,
-                        border = if (planned) null else androidx.compose.foundation.BorderStroke(1.dp, ink.copy(alpha = 0.4f))) {
-                        Text(window.label(date) + if (planned) "" else " possible", style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                    }
-                }
-            }
+            val maybe = windows.filter { it.kind == OutageKind.POSSIBLE }
+            if (maybe.isNotEmpty() && windows.any { it.kind == OutageKind.PLANNED })
+                Text("Possible " + maybe.joinToString("  ·  ") { it.label(date) }, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.8f))
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.8f))
         }
     }
@@ -306,17 +299,17 @@ internal fun DayStats(state: ScheduleState, queue: QueueId, date: LocalDate) {
     val yesterday = state.past.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }?.let { daySummary(it.date, it.intervals) }
     val peak = load?.indices?.maxByOrNull { load[it] }
     val tiles = buildList {
-        add(Tile(if (today.outages == 0) "None" else today.off.compact(), "Without power", yesterday?.let { "Yesterday ${it.off.compact()}" }))
+        add(Tile(if (today.outages == 0) "None" else today.off.compact(), "Off", yesterday?.let { "Yesterday ${it.off.compact()}" }))
         if (today.outages > 0 && today.bestFrom != null) {
             val from = today.bestFrom.atZone(outageZone).format(timeFormat)
             val to = today.bestTo!!.atZone(outageZone).let { if (it.toLocalDate() > date) "24:00" else it.format(timeFormat) }
-            add(Tile(today.best.compact(), "Longest with power", "$from-$to"))
+            add(Tile(today.best.compact(), "Longest on", "$from-$to"))
         }
-        if (load != null && peak != null && load[peak] > 0) add(Tile("%02d:00".format(peak), "Busiest hour", "${load[peak]} of 12 queues off"))
+        if (load != null && peak != null && load[peak] > 0) add(Tile("%02d:00".format(peak), "Peak", "${load[peak]} of 12 off"))
     }
     if (tiles.size < 2) return
-    val paper = listOf(cs.primaryContainer, cs.secondaryContainer, cs.tertiaryContainer)
-    val ink = listOf(cs.onPrimaryContainer, cs.onSecondaryContainer, cs.onTertiaryContainer)
+    val paper = listOf(Surfaces.card)
+    val ink = listOf(cs.onSurface)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         tiles.forEachIndexed { i, tile ->
             val big = 40.dp; val small = 12.dp
@@ -330,7 +323,7 @@ internal fun DayStats(state: ScheduleState, queue: QueueId, date: LocalDate) {
             Surface(color = colour, contentColor = on, shape = shape, modifier = Modifier.weight(1f).fillMaxHeight().cardPress()
                 .semantics(mergeDescendants = true) { contentDescription = "${tile.label}: ${tile.value}" + (tile.note?.let { ", $it" } ?: "") }) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    RollingNumber(tile.value, MaterialTheme.typography.headlineMediumEmphasized, color = on, tabular = true)
+                    RollingNumber(tile.value, MaterialTheme.typography.headlineSmallEmphasized, color = cs.primary, tabular = true)
                     Text(tile.label, style = MaterialTheme.typography.labelLarge, color = on)
                     if (tile.note != null) Text(tile.note, style = MaterialTheme.typography.bodySmall, color = on.copy(alpha = 0.75f))
                 }
@@ -357,13 +350,13 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
     val turn by animateFloatAsState(if (open) 180f else 0f, if (still) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "Chevron")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
-            onClick = { haptics.tick(); open = !open }, color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer,
+            onClick = { haptics.tick(); open = !open }, color = Surfaces.card, contentColor = cs.primary,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = if (open) 12.dp else 28.dp, bottomEnd = if (open) 12.dp else 28.dp),
             modifier = Modifier.fillMaxWidth().cardPress(),
         ) {
             Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (selected == null) "All subqueues" else "Compare with other subqueues", style = MaterialTheme.typography.titleMedium)
-                Symbol(Glyph.EXPAND_MORE, Modifier.rotate(turn), color = cs.onSecondaryContainer)
+                Symbol(Glyph.EXPAND_MORE, Modifier.rotate(turn), color = cs.primary)
             }
         }
         AnimatedVisibility(open, enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(), exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut()) {
