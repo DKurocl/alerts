@@ -171,6 +171,8 @@ internal fun PowerHero(
     val spin = rememberInfiniteTransition(label = "Hero spin")
     val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(if (status.mode == PowerMode.OFF) 16000 else 40000, easing = LinearEasing)), label = "angle")
     val breath by spin.animateFloat(0.96f, 1.04f, infiniteRepeatable(tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+    // On the calm green card green cells would read as power; the outage is drawn in the ink instead.
+    val cells = if (status.mode == PowerMode.ON) ink else accent
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val slide = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val description = status.headline + (status.countdown?.let { ", $it" } ?: "") + (status.detail?.let { ", $it" } ?: "")
@@ -209,12 +211,17 @@ internal fun PowerHero(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                HourCells(date, windows, if (today) now else null, ink, paper, accent)
+                HourCells(date, windows, if (today) now else null, ink, paper, cells)
                 HourAxis(color = ink.copy(alpha = 0.92f))
             }
-            if (windows.any { it.kind == OutageKind.POSSIBLE }) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(width = 20.dp, height = 12.dp).background(accent.copy(alpha = 0.55f), RoundedCornerShape(4.dp)))
-                Text("Possible outage", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.92f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(width = 20.dp, height = 12.dp).background(cells, RoundedCornerShape(4.dp)))
+                Text("No power", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.92f))
+                if (windows.any { it.kind == OutageKind.POSSIBLE }) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.size(width = 20.dp, height = 12.dp).background(cells.copy(alpha = 0.55f), RoundedCornerShape(4.dp)))
+                    Text("Possible", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.92f))
+                }
             }
             if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.92f))
         }

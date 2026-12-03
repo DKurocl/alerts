@@ -446,6 +446,13 @@ private fun Selection(g: MapGeometry, air: AirSnapshot, state: AppState, selecte
         FamilyRow(p, oblastNames[id] ?: id, when { air.states[id] == AirAlertState.ACTIVE -> "The whole oblast"; on != null && all > 0 -> "$on of $all raions"; else -> "Part of the oblast" },
             onClick = { onSelect(id) })
     } }) else FamilyGroup(null, listOf { p -> FamilyRow(p, "Quiet everywhere", "No oblast reports an alert", leading = { EntryIcon(Glyph.CHECK_CIRCLE) }) })
+    // The targets the Air Force channel reports, newest first: the same silhouettes as on the map, a tap selects it there.
+    val targets = state.threats.sortedByDescending { it.at }.take(5)
+    if (targets.isNotEmpty()) FamilyGroup("Targets", targets.map { t -> { p ->
+        FamilyRow(p, t.type.label, Duration.between(t.at, now).words() + " ago. " + t.text.dropWhile { !it.isLetter() && it != '"' }.lineSequence().first(),
+            leading = { ThreatGlyph(t.type, 30.dp, t.heading?.toFloat(), MaterialTheme.colorScheme.surfaceContainerHighest) },
+            highlighted = selected == "t:" + t.id, onClick = { onSelect("t:" + t.id) })
+    } })
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
