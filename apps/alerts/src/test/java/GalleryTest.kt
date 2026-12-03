@@ -180,7 +180,7 @@ class GalleryTest {
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
                 page.open?.let { compose.waitForIdle(); if (compose.onAllNodesWithContentDescription(it).fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithContentDescription(it).performClick(); compose.waitForIdle() }
-                if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Zoom to my oblast").fetchSemanticsNodes().isNotEmpty() }
+                if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
                 output.resolve("${page.name}-${variant.name}.png").outputStream().use {
@@ -228,11 +228,12 @@ class GalleryTest {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Zoom to my oblast").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Zoom to my oblast").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
-        output.resolve("map-zoomed-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        output.resolve("map-overview-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test
@@ -257,11 +258,11 @@ class GalleryTest {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme(dark = true) { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Zoom in").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithContentDescription("Zoom to my oblast").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
         output.resolve("map-dark-0.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNodeWithContentDescription("Zoom to my oblast").performClick()
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500); compose.waitForIdle()
-        output.resolve("map-dark-zoomed.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        output.resolve("map-dark-overview.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test
