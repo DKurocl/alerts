@@ -308,9 +308,7 @@ internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialThem
 internal fun DayStats(state: ScheduleState, queue: QueueId, date: LocalDate) {
     val cs = MaterialTheme.colorScheme
     val today = daySummary(date, queueDay(state, date)[queue].orEmpty())
-    val load = loadByHour(state, date)
     val yesterday = state.past.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }?.let { daySummary(it.date, it.intervals) }
-    val peak = load?.indices?.maxByOrNull { load[it] }
     val tiles = buildList {
         add(Tile(if (today.outages == 0) "None" else today.off.compact(), "Off", yesterday?.let { "Yesterday ${it.off.compact()}" }))
         if (today.outages > 0 && today.bestFrom != null) {
@@ -318,7 +316,6 @@ internal fun DayStats(state: ScheduleState, queue: QueueId, date: LocalDate) {
             val to = today.bestTo!!.atZone(outageZone).let { if (it.toLocalDate() > date) "24:00" else it.format(timeFormat) }
             add(Tile(today.best.compact(), "Longest on", "$from-$to"))
         }
-        if (load != null && peak != null && load[peak] > 0) add(Tile("%02d:00".format(peak), "Peak", "${load[peak]} of 12 off"))
     }
     if (tiles.size < 2) return
     val paper = listOf(Surfaces.card)

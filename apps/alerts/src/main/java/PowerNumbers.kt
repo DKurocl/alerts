@@ -34,14 +34,3 @@ internal fun daySummary(date: LocalDate, intervals: List<OutageInterval>): DaySu
 }
 
 internal fun Duration.hm(): String = "${toHours()} h" + (toMinutesPart().takeIf { it > 0 }?.let { " $it min" } ?: "")
-
-/** How many of the twelve subqueues are off at each hour of [date], from the published schedule; null when none is published. */
-internal fun loadByHour(state: ScheduleState, date: LocalDate): IntArray? {
-    val days = queueDay(state, date)
-    if (days.values.all { it == null }) return null
-    val start = date.atStartOfDay(outageZone).toInstant()
-    return IntArray(24) { hour ->
-        val middle = start.plus(Duration.ofMinutes(hour * 60L + 30))
-        days.values.count { windows -> windows?.any { it.kind == OutageKind.PLANNED && middle >= it.start && middle < it.end } == true }
-    }
-}

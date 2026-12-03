@@ -142,7 +142,7 @@ internal fun ScheduleApp(
             modifier = modifier,
             bottomBar = bottomBar,
             actions = {
-                HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onShareImage(powerCard(state, date, queue)) })
+                HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onShareImage(powerCard(state, date)) })
                 HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
             },
         ) {
@@ -222,8 +222,8 @@ internal fun queueDay(state: ScheduleState, date: LocalDate): Map<QueueId, List<
     }
 }
 
-/** The picture for sharing: all twelve subqueues as bars for [date], the owner's one marked and spelled out in times. */
-internal fun powerCard(state: ScheduleState, date: LocalDate, queue: QueueId?): ShareCard.Power {
+/** The picture for sharing: all twelve subqueues as bars for [date], the same for everyone, nothing of the sender's own marked. */
+internal fun powerCard(state: ScheduleState, date: LocalDate): ShareCard.Power {
     val start = date.atStartOfDay(outageZone).toInstant()
     val span = Duration.between(start, date.plusDays(1).atStartOfDay(outageZone).toInstant()).toMillis().toFloat()
     fun share(at: Instant) = (Duration.between(start, at).toMillis() / span).coerceIn(0f, 1f)
@@ -231,16 +231,9 @@ internal fun powerCard(state: ScheduleState, date: LocalDate, queue: QueueId?): 
     val rows = days.map { (q, windows) ->
         ShareCard.Power.Row(q.toString(), windows.orEmpty().filter { it.kind == OutageKind.PLANNED }.map { share(it.start)..share(it.end) })
     }
-    val mine = queue?.let { days[it] }
-    val windows = when {
-        queue == null -> null
-        mine == null -> "Subqueue $queue: not published yet"
-        mine.isEmpty() -> "Subqueue $queue: no outages"
-        else -> "Subqueue $queue: " + mine.joinToString(", ") { it.label(date) + if (it.kind == OutageKind.POSSIBLE) " (possible)" else "" }
-    }
     val published = state.rows.filter { it.date == date && !it.manual }.maxOfOrNull { it.fetchedAt }
     val now = state.now.takeIf { it >= start && it < date.plusDays(1).atStartOfDay(outageZone).toInstant() }?.let(::share)
-    return ShareCard.Power("Power outages", date.format(dayFormat), rows, windows, now,
+    return ShareCard.Power("Power outages", date.format(dayFormat), rows, null, now,
         "Khmelnytskoblenergo" + (published?.let { ", checked " + it.atZone(outageZone).format(updateFormat) } ?: "") + ". Via Alerts")
 }
 
