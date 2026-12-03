@@ -8,7 +8,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.toShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import ua.olex.family.Surfaces
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +68,7 @@ internal object NoAddressLookup : AddressLookup {
  * Where the subqueue is set: found from the address (the way the operator's own page does it), or picked from the list. A building
  * can sit on several subqueues; then the page asks which one is yours.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueId) -> Unit, onList: () -> Unit, onBack: () -> Unit) {
     var town by rememberSaveable { mutableStateOf("") }
@@ -96,15 +111,24 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
     }
 
     PageScaffold("Subqueue", onBack) {
-        if (current != null) FamilyRow(RowPlace.Alone, "Your subqueue is $current", "Change it below if your address moved", leading = { EntryIcon(Glyph.BOLT) })
-        GroupTitle("Find by address")
+        if (current != null) Surface(color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = RoundedCornerShape(32.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
+                    Symbol(Glyph.BOLT, size = 28.dp, color = MaterialTheme.colorScheme.onPrimary, filled = true)
+                }
+                Column {
+                    Text("Subqueue $current", style = MaterialTheme.typography.titleLarge)
+                    Text("Find your address to check it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                }
+            }
+        }
         Step("Town or village", town, { town = it; townId = null; street = ""; streetId = null; house = ""; houseChosen = null; found = null },
             townId?.let { town }, towns.map { it.label to it.id }) { label, id -> town = label; townId = id }
         if (townId != null) Step("Street", street, { street = it; streetId = null; house = ""; houseChosen = null; found = null },
             streetId?.let { street }, streets.map { it.label to it.id }) { label, id -> street = label; streetId = id }
         if (streetId != null && houseChosen == null) {
-            OutlinedTextField(house, { house = it }, Modifier.fillMaxWidth(), label = { Text("House number") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
+            PillField(house, { house = it }, "House number", ImeAction.Done)
             val shown = houses.filter { it.startsWith(house.trim(), ignoreCase = true) }.take(24)
             if (shown.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 shown.forEach { FamilyChip(it, false, { house = it; houseChosen = it }) }
@@ -128,8 +152,22 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
         }
         if (failed) Text("Could not reach Khmelnytskoblenergo. Check the connection and try again.", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp))
-        FamilyGroup("Or", listOf { p -> FamilyRow(p, "Choose from the list", "All twelve subqueues", leading = { EntryIcon(Glyph.TUNE) }, onClick = onList) })
+        TextButton(onClick = onList) { Text("Or choose from the list") }
     }
+}
+
+/** A search field as Material 3 draws it: a pill in the card tone, a search symbol, no outline and no underline. */
+@Composable
+private fun PillField(value: String, onValue: (String) -> Unit, label: String, ime: ImeAction) {
+    TextField(
+        value, onValue, Modifier.fillMaxWidth(), placeholder = { Text(label) }, singleLine = true,
+        leadingIcon = { Symbol(Glyph.SEARCH, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        shape = RoundedCornerShape(50), keyboardOptions = KeyboardOptions(imeAction = ime),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Surfaces.card, unfocusedContainerColor = Surfaces.card,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+        ),
+    )
 }
 
 /** One step of the address: a field with matches under it, or, once chosen, the answer as a row that can be taken back. */
@@ -141,7 +179,6 @@ private fun Step(label: String, query: String, onQuery: (String) -> Unit, chosen
         })
         return
     }
-    OutlinedTextField(query, onQuery, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search))
+    PillField(query, onQuery, label, ImeAction.Search)
     FamilyGroup(null, matches.take(8).map { (text, id) -> { p: RowPlace -> FamilyRow(p, text, null, onClick = { onChoose(text, id) }) } })
 }

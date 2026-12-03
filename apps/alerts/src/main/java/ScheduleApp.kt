@@ -21,6 +21,14 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.toShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
+import ua.olex.family.EmptyState
+import ua.olex.family.Symbol
 import androidx.compose.material3.Text
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
@@ -102,10 +110,11 @@ internal fun ScheduleApp(
     actions: ScheduleActions,
     modifier: Modifier = Modifier,
     initialRoute: ScheduleRoute = ScheduleRoute.SCHEDULE,
+    initialDay: Int = 0,
     bottomBar: @Composable () -> Unit = {},
 ) {
     var route by rememberSaveable(initialRoute) { mutableStateOf(initialRoute) }
-    var day by rememberSaveable { mutableIntStateOf(0) }
+    var day by rememberSaveable { mutableIntStateOf(initialDay) }
     val today = state.now.atZone(outageZone).toLocalDate()
     val date = today.plusDays(day.toLong())
     val queue = state.settings?.queue
@@ -143,8 +152,7 @@ internal fun ScheduleApp(
                 AllQueues(state, date, null, actions.onQueue)
             } else {
                 if (row == null) {
-                    GroupTitle(date.format(dayFormat))
-                    NoSchedule(state, carryOver, date)
+                    NoSchedule(state, carryOver, date, actions.onRefresh)
                 } else {
                     val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
                     val note = when {
@@ -166,23 +174,40 @@ internal fun ScheduleApp(
     }
 }
 
-/** No subqueue chosen yet: the two ways to choose one, and nothing else on the page asking for it. */
+/** No subqueue chosen yet: one card that asks for it, with the two ways to answer, and nothing else on the page asking. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoQueue(enabled: Boolean, onAddress: () -> Unit, onList: () -> Unit) {
-    FamilyGroup(null, listOf(
-        { p -> FamilyRow(p, "Find your subqueue", "By address, as Khmelnytskoblenergo does", leading = { EntryIcon(Glyph.LOCATION_ON) }, enabled = enabled, onClick = onAddress) },
-        { p -> FamilyRow(p, "Choose from the list", "All twelve subqueues", leading = { EntryIcon(Glyph.TUNE) }, enabled = enabled, onClick = onList) },
-    ))
+    val cs = MaterialTheme.colorScheme
+    Surface(color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(80.dp).background(cs.primary, androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
+                Symbol(Glyph.BOLT, size = 36.dp, color = cs.onPrimary, filled = true)
+            }
+            Text("Which subqueue is yours?", style = MaterialTheme.typography.headlineMediumEmphasized)
+            Text("Then this page tells you when the power goes and comes back.", style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer.copy(alpha = 0.85f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onAddress, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Find by address") }
+                FilledTonalButton(onClick = onList, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Choose") }
+            }
+        }
+    }
 }
 
 @Composable
-private fun NoSchedule(state: ScheduleState, carryOver: List<OutageInterval>, date: LocalDate) {
-    val message = when {
-        state.refreshing || state.source == SourceStatus.CHECKING -> "Checking for a published schedule."
-        state.source == SourceStatus.UNAVAILABLE -> "The schedule source is unavailable. You can enter it manually."
-        else -> "No schedule published for this day."
-    }
-    FamilyRow(RowPlace.Alone, "Schedule unavailable", message)
+private fun NoSchedule(state: ScheduleState, carryOver: List<OutageInterval>, date: LocalDate, onRefresh: () -> Unit) {
+    val checking = state.refreshing || state.source == SourceStatus.CHECKING
+    val unavailable = state.source == SourceStatus.UNAVAILABLE
+    EmptyState(
+        glyph = if (unavailable) Glyph.WARNING else Glyph.BOLT,
+        title = when { checking -> "Checking"; unavailable -> "Schedule unavailable"; else -> "Not published yet" },
+        line = when {
+            checking -> "Looking for the schedule of ${date.format(dayFormat)}."
+            unavailable -> "Khmelnytskoblenergo does not answer. You can enter the times yourself."
+            else -> "There is no schedule for ${date.format(dayFormat)} yet. It appears here when it is published."
+        },
+        action = if (checking) null else "Try again", onAction = onRefresh,
+    )
     if (carryOver.isNotEmpty()) DayTimeline(date, carryOver, state.now)
 }
 

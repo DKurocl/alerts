@@ -71,6 +71,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -155,10 +156,14 @@ internal fun PowerHero(
     val cs = MaterialTheme.colorScheme
     val still = LocalPowerSave.current
     val status = powerStatus(date, windows, now, today)
-    val colors = when (status.mode) {
-        PowerMode.ON -> HeroColors(cs.tertiaryContainer, cs.onTertiaryContainer, cs.tertiary, cs.onTertiary)
-        PowerMode.OFF -> HeroColors(cs.primary, cs.onPrimary, cs.primaryContainer, cs.onPrimaryContainer)
-        PowerMode.OTHER -> HeroColors(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary, cs.onSecondary)
+    // Light: a quiet container while the power is on, the strong primary while it is off. Dark: primary is the bright tone, and a bright slab
+    // at night is exactly wrong when the lights are out, so both states stay dark containers and the state is carried by the hue and the shape.
+    val dark = cs.surface.luminance() < 0.5f
+    val colors = when {
+        status.mode == PowerMode.ON -> HeroColors(cs.tertiaryContainer, cs.onTertiaryContainer, cs.tertiary, cs.onTertiary)
+        status.mode == PowerMode.OFF && dark -> HeroColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
+        status.mode == PowerMode.OFF -> HeroColors(cs.primary, cs.onPrimary, cs.primaryContainer, cs.onPrimaryContainer)
+        else -> HeroColors(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary, cs.onSecondary)
     }
     val colorSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val paper by animateColorAsState(colors.paper, if (still) snap() else colorSpec, label = "Hero paper")
@@ -170,13 +175,14 @@ internal fun PowerHero(
     val spin = rememberInfiniteTransition(label = "Hero spin")
     val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(if (status.mode == PowerMode.OFF) 16000 else 40000, easing = LinearEasing)), label = "angle")
     val breath by spin.animateFloat(0.96f, 1.04f, infiniteRepeatable(tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val slide = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val description = status.headline + (status.countdown?.let { ", $it" } ?: "") + (status.detail?.let { ", $it" } ?: "")
 
     Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(date.format(dayFormat), style = MaterialTheme.typography.titleMedium, color = ink.copy(alpha = 0.8f))
+                Text(date.format(dayFormat), style = MaterialTheme.typography.titleMedium, color = ink.copy(alpha = 0.8f), modifier = Modifier.weight(1f).padding(end = 12.dp))
                 FilledTonalButton(
                     onClick = onQueue, shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = ink.copy(alpha = 0.16f), contentColor = ink),
@@ -193,10 +199,16 @@ internal fun PowerHero(
                     AnimatedContent(status.headline, transitionSpec = { (slideInVertically(slide) { it / 2 } + fadeIn()) togetherWith (slideOutVertically(slide) { -it / 2 } + fadeOut()) }, label = "Hero headline") { headline ->
                         Text(headline, style = MaterialTheme.typography.displaySmallEmphasized, color = ink)
                     }
-                    if (status.countdown != null) RollingNumber(status.countdown, MaterialTheme.typography.headlineSmallEmphasized, color = ink, tabular = true)
-                    if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.titleMedium, color = ink.copy(alpha = 0.85f), modifier = Modifier.padding(top = 4.dp))
+                    if (status.countdown != null) {
+                        // A big system font leaves no room for rolling digits beside the shape: plain wrapping text then, and no shape.
+                        if (large) Text(status.countdown, style = MaterialTheme.typography.headlineSmallEmphasized, color = ink)
+                        else RollingNumber(status.countdown, MaterialTheme.typography.headlineSmallEmphasized, color = ink, tabular = true)
+                    }
+                    if (status.detail != null) FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        status.detail.split("  ·  ").forEach { Text(it, style = MaterialTheme.typography.titleMedium, color = ink.copy(alpha = 0.85f)) }
+                    }
                 }
-                Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                if (!large) Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(96.dp).graphicsLayer { rotationZ = if (still) 0f else angle; scaleX = breath.takeUnless { still } ?: 1f; scaleY = breath.takeUnless { still } ?: 1f }
                         .background(accent, MorphShape(morph, progress)))
                     Symbol(Glyph.BOLT, size = 40.dp, color = onAccent, filled = status.mode != PowerMode.OFF, bold = status.mode == PowerMode.OFF)
@@ -310,25 +322,32 @@ internal fun DayStats(state: ScheduleState, queue: QueueId, date: LocalDate) {
     if (tiles.size < 2) return
     val paper = listOf(Surfaces.card)
     val ink = listOf(cs.onSurface)
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        tiles.forEachIndexed { i, tile ->
-            val big = 40.dp; val small = 12.dp
-            val shape = when {
-                i == 0 && i == tiles.lastIndex -> RoundedCornerShape(big)
-                i == 0 -> RoundedCornerShape(big, small, small, big)
-                i == tiles.lastIndex -> RoundedCornerShape(small, big, big, small)
-                else -> RoundedCornerShape(small)
-            }
-            val colour = paper[i % paper.size]; val on = ink[i % ink.size]
-            Surface(color = colour, contentColor = on, shape = shape, modifier = Modifier.weight(1f).fillMaxHeight().cardPress()
-                .semantics(mergeDescendants = true) { contentDescription = "${tile.label}: ${tile.value}" + (tile.note?.let { ", $it" } ?: "") }) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    RollingNumber(tile.value, MaterialTheme.typography.headlineSmallEmphasized, color = cs.primary, tabular = true)
-                    Text(tile.label, style = MaterialTheme.typography.labelLarge, color = on)
-                    if (tile.note != null) Text(tile.note, style = MaterialTheme.typography.bodySmall, color = on.copy(alpha = 0.75f))
-                }
+    // Three across when the text is normal; one under another when the system font is big, where a number would not fit in a third.
+    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+    val content: @Composable (Int, Tile, Modifier) -> Unit = { i, tile, modifier ->
+        val big = 40.dp; val small = 12.dp
+        val shape = when {
+            i == 0 && i == tiles.lastIndex -> RoundedCornerShape(big)
+            stacked && i == 0 -> RoundedCornerShape(big, big, small, small)
+            stacked && i == tiles.lastIndex -> RoundedCornerShape(small, small, big, big)
+            stacked -> RoundedCornerShape(small)
+            i == 0 -> RoundedCornerShape(big, small, small, big)
+            i == tiles.lastIndex -> RoundedCornerShape(small, big, big, small)
+            else -> RoundedCornerShape(small)
+        }
+        Surface(color = paper[i % paper.size], contentColor = ink[i % ink.size], shape = shape, modifier = modifier.cardPress()
+            .semantics(mergeDescendants = true) { contentDescription = "${tile.label}: ${tile.value}" + (tile.note?.let { ", $it" } ?: "") }) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                RollingNumber(tile.value, MaterialTheme.typography.headlineSmallEmphasized, color = cs.primary, tabular = true)
+                Text(tile.label, style = MaterialTheme.typography.labelLarge, color = ink[i % ink.size])
+                if (tile.note != null) Text(tile.note, style = MaterialTheme.typography.bodySmall, color = ink[i % ink.size].copy(alpha = 0.75f))
             }
         }
+    }
+    if (stacked) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        tiles.forEachIndexed { i, tile -> content(i, tile, Modifier.fillMaxWidth()) }
+    } else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        tiles.forEachIndexed { i, tile -> content(i, tile, Modifier.weight(1f).fillMaxHeight()) }
     }
 }
 

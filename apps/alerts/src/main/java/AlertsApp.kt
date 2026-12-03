@@ -68,7 +68,7 @@ internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, 
 
 /** The five tabs and the settings pages above them. */
 @Composable
-internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null) {
+internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null, initialDay: Int = 0) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
@@ -97,7 +97,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             Tab.NOW -> NowScreen(state, actions, nav, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, { overlay = Overlay.OUTLOOK }, modifier)
             Tab.CLASSES -> ClassesScreen(state, actions, nav, { overlay = Overlay.TIMETABLE }, modifier)
             Tab.MAP -> MapScreen(state, actions, nav, modifier)
-            Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, modifier, bottomBar = nav)
+            Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, modifier, initialDay = initialDay, bottomBar = nav)
             Tab.HISTORY -> HistoryScreen(state, nav, { overlay = Overlay.SETTINGS }, modifier)
         }
     }

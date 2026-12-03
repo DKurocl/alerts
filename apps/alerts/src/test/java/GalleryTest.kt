@@ -133,6 +133,9 @@ class GalleryTest {
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule-off", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:30:00Z"))), "Power", tab = Tab.SCHEDULE),
+            Page("schedule-tomorrow", app.copy(schedule = data.copy(rows = data.rows + data.rows.map { it.copy(date = date.plusDays(1), intervals = it.intervals.map { w -> w.copy(start = w.start.plus(java.time.Duration.ofDays(1)), end = w.end.plus(java.time.Duration.ofDays(1))) }) })), "Power", tab = Tab.SCHEDULE, day = 1),
+            Page("schedule-tomorrow-empty", app, "Power", tab = Tab.SCHEDULE, day = 1),
+            Page("schedule-calm", app.copy(schedule = data.copy(rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals = emptyList()) else it })), "Power", tab = Tab.SCHEDULE),
             Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, rows = emptyList())), "Power", tab = Tab.SCHEDULE),
             Page("classes", app, "Classes", tab = Tab.CLASSES),
@@ -156,7 +159,7 @@ class GalleryTest {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, variant.fontScale), LocalInline provides true) {
                 FamilyTheme(dark = variant.dark) {
-                    key(page.name) { AlertsApp(page.state, appActions, initialTab = page.tab, initialOverlay = page.overlay) }
+                    key(page.name) { AlertsApp(page.state, appActions, initialTab = page.tab, initialOverlay = page.overlay, initialDay = page.day) }
                 }
             }
         }
@@ -188,6 +191,7 @@ class GalleryTest {
             "share-power" to powerCard(data, date, queue),
             "share-map" to mapCard(ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText()), air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), now),
         ).forEach { (name, card) ->
+            if (name == "share-power") output.resolve("share-power-dark.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.darkColorScheme(), dark = true)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
             output.resolve("$name.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.lightColorScheme(), dark = false)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
@@ -256,7 +260,7 @@ class GalleryTest {
                 FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActionsFor(interactions), initialTab = Tab.SCHEDULE) }
             }
         }
-        compose.onNodeWithText("Choose from the list").performClick()
+        compose.onNodeWithText("Choose").performClick()
         compose.onNodeWithText(queue.toString()).performClick()
         compose.onNodeWithText("Tomorrow").performClick()
         compose.onNodeWithText("Enter schedule manually").performScrollTo().performClick()
@@ -266,5 +270,5 @@ class GalleryTest {
     }
 
     private data class Variant(val name: String, val dark: Boolean, val fontScale: Float)
-    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null)
+    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null, val day: Int = 0)
 }
