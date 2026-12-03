@@ -182,7 +182,7 @@ internal fun PowerHero(
     Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(date.format(dayFormat), style = MaterialTheme.typography.titleMedium, color = ink.copy(alpha = 0.8f), modifier = Modifier.weight(1f).padding(end = 12.dp))
+                Text(date.format(dayFormat), style = MaterialTheme.typography.titleSmall, color = ink.copy(alpha = 0.8f), modifier = Modifier.weight(1f).padding(end = 12.dp))
                 FilledTonalButton(
                     onClick = onQueue, shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = ink.copy(alpha = 0.16f), contentColor = ink),
@@ -197,25 +197,25 @@ internal fun PowerHero(
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     AnimatedContent(status.headline, transitionSpec = { (slideInVertically(slide) { it / 2 } + fadeIn()) togetherWith (slideOutVertically(slide) { -it / 2 } + fadeOut()) }, label = "Hero headline") { headline ->
-                        Text(headline, style = MaterialTheme.typography.displaySmallEmphasized, color = ink)
+                        Text(headline, style = MaterialTheme.typography.headlineLargeEmphasized, color = ink)
                     }
                     if (status.countdown != null) {
                         // A big system font leaves no room for rolling digits beside the shape: plain wrapping text then, and no shape.
-                        if (large) Text(status.countdown, style = MaterialTheme.typography.headlineSmallEmphasized, color = ink)
-                        else RollingNumber(status.countdown, MaterialTheme.typography.headlineSmallEmphasized, color = ink, tabular = true)
+                        if (large) Text(status.countdown, style = MaterialTheme.typography.titleLargeEmphasized, color = ink)
+                        else RollingNumber(status.countdown, MaterialTheme.typography.titleLargeEmphasized, color = ink, tabular = true)
                     }
                     if (status.detail != null) FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        status.detail.split("  ·  ").forEach { Text(it, style = MaterialTheme.typography.titleMedium, color = ink.copy(alpha = 0.85f)) }
+                        status.detail.split("  ·  ").forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.85f)) }
                     }
                 }
-                if (!large) Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(96.dp).graphicsLayer { rotationZ = if (still) 0f else angle; scaleX = breath.takeUnless { still } ?: 1f; scaleY = breath.takeUnless { still } ?: 1f }
+                if (!large) Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(76.dp).graphicsLayer { rotationZ = if (still) 0f else angle; scaleX = breath.takeUnless { still } ?: 1f; scaleY = breath.takeUnless { still } ?: 1f }
                         .background(accent, MorphShape(morph, progress)))
-                    Symbol(Glyph.BOLT, size = 40.dp, color = onAccent, filled = status.mode != PowerMode.OFF, bold = status.mode == PowerMode.OFF)
+                    Symbol(Glyph.BOLT, size = 32.dp, color = onAccent, filled = status.mode != PowerMode.OFF, bold = status.mode == PowerMode.OFF)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                DayBar(date, windows, if (today) now else null, 56.dp, colors = BarColors(ink.copy(alpha = 0.18f), ink, ink.copy(alpha = 0.4f), ink, paper), bounce = true)
+                DayBar(date, windows, if (today) now else null, 36.dp, colors = BarColors(ink.copy(alpha = 0.18f), ink, ink.copy(alpha = 0.4f), ink, paper), bounce = true)
                 HourAxis(color = ink.copy(alpha = 0.8f))
             }
             val maybe = windows.filter { it.kind == OutageKind.POSSIBLE }
@@ -248,6 +248,7 @@ internal fun DayBar(
     date: LocalDate, intervals: List<OutageInterval>, now: Instant?, barHeight: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier, colors: BarColors = BarColors.theme(), bounce: Boolean = false,
 ) {
+    val corner = minOf(barHeight / 2, 10.dp)
     val still = LocalPowerSave.current
     val start = date.atStartOfDay(outageZone).toInstant()
     val end = date.plusDays(1).atStartOfDay(outageZone).toInstant()
@@ -260,7 +261,7 @@ internal fun DayBar(
     val over = if (now != null) 10.dp else 0.dp
     Canvas(modifier.fillMaxWidth().height(barHeight + over * 2)) {
         val top = over.toPx(); val h = barHeight.toPx()
-        drawRoundRect(colors.track, Offset(0f, top), Size(size.width, h), CornerRadius(h / 2))
+        drawRoundRect(colors.track, Offset(0f, top), Size(size.width, h), CornerRadius(corner.toPx()))
         listOf(OutageKind.POSSIBLE, OutageKind.PLANNED).forEach { kind ->
             intervals.filter { it.kind == kind }.forEach { interval ->
                 val left = (Duration.between(start, interval.start).toMillis() / millis).coerceIn(0f, 1f)
@@ -271,16 +272,16 @@ internal fun DayBar(
                     val width = (full * grow.value).coerceAtLeast(0f)
                     val centre = size.width * (left + right) / 2
                     drawRoundRect(if (kind == OutageKind.PLANNED) colors.planned else colors.possible,
-                        Offset(centre - width / 2, top), Size(width, h), CornerRadius(h / 2))
+                        Offset(centre - width / 2, top), Size(width, h), CornerRadius(corner.toPx()))
                 }
             }
         }
         if (now != null && now >= start && now < end) {
             val x = size.width * (Duration.between(start, now).toMillis() / millis)
-            val r = 9.dp.toPx()
-            drawCircle(colors.marker.copy(alpha = 0.25f), r * (if (still) 1f else pulse) * 1.5f, Offset(x, top + h / 2))
-            drawCircle(colors.ring, r + 3.dp.toPx(), Offset(x, top + h / 2))
-            drawCircle(colors.marker, r, Offset(x, top + h / 2))
+            // A thin line that stands taller than the bar, with a gap of the surface colour around it so it reads on top of an outage.
+            val w = 4.dp.toPx(); val ring = 2.dp.toPx(); val reach = over.toPx() * (if (still) 1f else pulse - 0.35f)
+            drawRoundRect(colors.ring, Offset(x - w / 2 - ring, top - reach), Size(w + 2 * ring, h + 2 * reach), CornerRadius(w / 2 + ring))
+            drawRoundRect(colors.marker, Offset(x - w / 2, top - reach + ring), Size(w, h + 2 * reach - 2 * ring), CornerRadius(w / 2))
         }
     }
 }
@@ -338,9 +339,8 @@ internal fun DayStats(state: ScheduleState, queue: QueueId, date: LocalDate) {
         Surface(color = paper[i % paper.size], contentColor = ink[i % ink.size], shape = shape, modifier = modifier.cardPress()
             .semantics(mergeDescendants = true) { contentDescription = "${tile.label}: ${tile.value}" + (tile.note?.let { ", $it" } ?: "") }) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                RollingNumber(tile.value, MaterialTheme.typography.headlineSmallEmphasized, color = cs.primary, tabular = true)
-                Text(tile.label, style = MaterialTheme.typography.labelLarge, color = ink[i % ink.size])
-                if (tile.note != null) Text(tile.note, style = MaterialTheme.typography.bodySmall, color = ink[i % ink.size].copy(alpha = 0.75f))
+                RollingNumber(tile.value, MaterialTheme.typography.titleLargeEmphasized, color = cs.primary, tabular = true)
+                Text(tile.label, style = MaterialTheme.typography.labelLarge, color = ink[i % ink.size].copy(alpha = 0.8f))
             }
         }
     }

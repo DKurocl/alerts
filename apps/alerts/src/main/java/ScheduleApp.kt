@@ -229,7 +229,7 @@ internal fun powerCard(state: ScheduleState, date: LocalDate, queue: QueueId?): 
     fun share(at: Instant) = (Duration.between(start, at).toMillis() / span).coerceIn(0f, 1f)
     val days = queueDay(state, date)
     val rows = days.map { (q, windows) ->
-        ShareCard.Power.Row(q.toString(), windows.orEmpty().filter { it.kind == OutageKind.PLANNED }.map { share(it.start)..share(it.end) }, q == queue)
+        ShareCard.Power.Row(q.toString(), windows.orEmpty().filter { it.kind == OutageKind.PLANNED }.map { share(it.start)..share(it.end) })
     }
     val mine = queue?.let { days[it] }
     val windows = when {

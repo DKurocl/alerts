@@ -36,7 +36,7 @@ internal sealed interface ShareCard {
     /** Outage bars for one or more subqueues on one day. [now] is the share of the day already past, or null for another day. */
     class Power(val title: String, val subtitle: String, val rows: List<Row>, val windows: String?, val now: Float?, val source: String) : ShareCard {
         override val slug = "power"
-        class Row(val label: String, val segments: List<ClosedFloatingPointRange<Float>>, val mine: Boolean)
+        class Row(val label: String, val segments: List<ClosedFloatingPointRange<Float>>)
     }
 }
 
@@ -68,7 +68,6 @@ internal object ShareImage {
     private val PAGE get() = palette.page
     private val CARD get() = palette.card
     private val BRAND get() = palette.brand
-    private val BRAND_SOFT get() = palette.brandSoft
     private val TRACK get() = palette.track
 
     private fun text(size: Float, color: Int, medium: Boolean = false, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -217,8 +216,7 @@ internal object ShareImage {
             val top = rowY
             card.rows.forEach { row ->
                 if (canvas != null) {
-                    if (row.mine) canvas.drawRoundRect(RectF(PAD + 14, rowY, WIDTH - PAD - 14, rowY + rowHeight), 30f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND_SOFT })
-                    canvas.drawText(row.label, PAD + 36, rowY + rowHeight / 2 + 14, text(40f, INK, medium = row.mine, bold = row.mine))
+                    canvas.drawText(row.label, PAD + 36, rowY + rowHeight / 2 + 14, text(40f, INK))
                     val cy = rowY + rowHeight / 2
                     val track = RectF(barLeft, cy - 12, barRight, cy + 12)
                     canvas.drawRoundRect(track, 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = TRACK })
