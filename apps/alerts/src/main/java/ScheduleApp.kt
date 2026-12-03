@@ -145,7 +145,6 @@ internal fun ScheduleApp(
             modifier = modifier.swipeSwitch(onNext = if (day == 0) ({ day = 1 }) else null, onPrevious = if (day == 1) ({ day = 0 }) else null),
             bottomBar = bottomBar,
             actions = {
-                HeaderAction(Glyph.INSIGHTS, "Statistics", { route = ScheduleRoute.STATS })
                 HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onShareImage(powerCard(state, date)) })
                 HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
             },
@@ -169,7 +168,12 @@ internal fun ScheduleApp(
                 }
                 state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
                 AllQueues(state, date, queue, null)
+                // The statistics are the page's second answer: a row that says the headline number, not an unlabelled icon in the header.
+                val today = state.now.atZone(outageZone).toLocalDate()
+                val month = androidx.compose.runtime.remember(state.past, state.rows, queue, today) { powerStats(state.past + state.rows, queue, today.minusDays(29), today) }
                 FamilyGroup(null, listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
+                    { p -> FamilyRow(p, "Statistics", month?.let { "Power on ${Math.round(it.powerShare * 100)}% of the last ${it.days.size} days" } ?: "Hours off, records, all subqueues",
+                        leading = { EntryIcon(Glyph.INSIGHTS) }, onClick = { route = ScheduleRoute.STATS }) },
                     { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
                     if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
                 ))
@@ -280,6 +284,7 @@ private fun EditSchedule(
 }
 
 internal val dayFormat = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.ENGLISH)
+internal val longDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 internal val shortDayFormat = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
 internal val updateFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
 internal val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)

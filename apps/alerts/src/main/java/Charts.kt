@@ -144,7 +144,7 @@ internal fun AlertRhythm(model: OutlookModel) {
                 }
                 for (hour in 0..24 step 3) chartText(measurer, "%02d".format(hour), left + hour * cw, rows * rowHeight + 4.dp.toPx(), 0.5f, cs.onSurfaceVariant)
             }
-            Text("Busiest around %02d:00, quietest %02d:00 to %02d:00. Official history to ${model.trainedThrough}."
+            Text("Busiest around %02d:00, quietest %02d:00 to %02d:00. Official history up to ${model.trainedThrough.format(longDate)}."
                 .format(busiest, quietFrom, (quietFrom + 4) % 24), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
     }

@@ -55,7 +55,7 @@ internal fun OutlookPage(state: AppState, onBack: () -> Unit) {
         FamilyGroup("How well it works", listOf(
             { p -> FamilyRow(p, "Low risk hours", "${oneIn(head.lowRate)} ended in an alert, of ${head.lowMoments} hours checked", leading = { EntryIcon(Glyph.CHECK_CIRCLE) }) },
             { p -> FamilyRow(p, "Raised risk hours", "${oneIn(head.raisedRate)} ended in an alert, of ${head.raisedMoments} hours checked", leading = { EntryIcon(Glyph.WARNING) }) },
-            { p -> FamilyRow(p, "Checked on days it had not seen", "The last ${model.holdoutDays} days before ${model.trainedThrough}", leading = { EntryIcon(Glyph.HISTORY) }) },
+            { p -> FamilyRow(p, "Checked on days it had not seen", "The last ${model.holdoutDays} days before ${model.trainedThrough.format(longDate)}", leading = { EntryIcon(Glyph.HISTORY) }) },
         ))
         val low = state.observed.counts[RiskBand.LOW] ?: BandCount()
         val raised = state.observed.counts[RiskBand.RAISED] ?: BandCount()

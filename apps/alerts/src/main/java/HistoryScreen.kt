@@ -31,7 +31,6 @@ import ua.olex.family.Glyph
 import ua.olex.family.HeaderAction
 import ua.olex.family.PageScaffold
 import ua.olex.family.Surfaces
-import ua.olex.family.Symbol
 import ua.olex.family.UiTokens
 import java.time.Duration
 
@@ -57,8 +56,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
                 val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, p.finishedAt ?: now)
                 FamilyRow(place, p.startedAt.dayClock(),
                     listOfNotNull(if (p.finishedAt == null) "Still active, ${length.words()} so far" else "${length.words()}, until ${p.finishedAt!!.clock()}",
-                        inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"),
-                    trailing = if (inClass.isEmpty()) null else { { Symbol(Glyph.SCHEDULE, size = 22.dp, color = MaterialTheme.colorScheme.onSurfaceVariant) } })
+                        inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"))
             } })
         }
         val outages = state.pastSchedules.filter { it.queue == queue }.sortedByDescending { it.date }
@@ -72,7 +70,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
 
 @Composable
 private fun StatsCard(stats: AlertStats, checked: String, hours: IntArray) {
-    ua.olex.family.GroupTitle("Alerts at home")
+    ua.olex.family.GroupTitle("Alerts at home, last 30 days")
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -81,7 +79,10 @@ private fun StatsCard(stats: AlertStats, checked: String, hours: IntArray) {
                 Stat(if (stats.count == 0) "0" else stats.total.words(), "in total")
                 Stat(if (stats.count == 0) "0" else stats.longest.words(), "longest")
             }
-            if (stats.count > 0) HoursChart(hours)
+            if (stats.count > 0) {
+                Text("Hours of the day under alert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HoursChart(hours)
+            }
             Text(checked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

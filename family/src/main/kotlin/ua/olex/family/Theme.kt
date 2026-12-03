@@ -68,7 +68,15 @@ fun familyTypography(round: Float = 0f): Typography = Typography().let { t ->
 @Composable
 fun FamilyTheme(round: Float = 0f, motion: MotionScheme = MotionScheme.expressive(), dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val colors = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    // Robolectric's wallpaper palette has the wrong tones (its containers come out mid-grey, where a Pixel's are light in the
+    // light theme), so a render would judge colours that no phone shows. Renders take Material's own expressive scheme instead:
+    // the same tone structure as the wallpaper's, only another hue. A phone always gets the wallpaper's colours.
+    val renders = android.os.Build.FINGERPRINT == "robolectric"
+    val colors = when {
+        renders -> if (dark) androidx.compose.material3.darkColorScheme() else androidx.compose.material3.expressiveLightColorScheme()
+        dark -> dynamicDarkColorScheme(context)
+        else -> dynamicLightColorScheme(context)
+    }
     val typography = androidx.compose.runtime.remember(round) { familyTypography(round) }
     MaterialExpressiveTheme(colorScheme = colors, motionScheme = motion, typography = typography) {
         CompositionLocalProvider(LocalPowerSave provides rememberPowerSave(), content = content)
