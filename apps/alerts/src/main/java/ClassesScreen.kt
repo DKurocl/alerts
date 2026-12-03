@@ -114,10 +114,12 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         val queue = settings?.queue
         val noteOf: (ClassSlot) -> String? = { slot -> powerNoteFor(state.schedule, queue, slot) }
         NextClass(timetable, timetable.upcoming(now, shift, offset), now, timetable.week(today, shift), alert, offset, noteOf)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Side by side while they fit; one under the other with a big system font.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for ((name, url) in listOf("Timetable site" to "https://isu1.khmnu.edu.ua/isu/", "Student portal" to "https://msn.khmnu.edu.ua/")) {
                 androidx.compose.material3.AssistChip(onClick = { actions.schedule.onOpenUrl(url) }, label = { Text(name, maxLines = 1) },
-                    leadingIcon = { Symbol(Glyph.OPEN_IN_NEW, size = 18.dp) }, modifier = Modifier.weight(1f),
+                    leadingIcon = { Symbol(Glyph.OPEN_IN_NEW, size = 18.dp) },
                     colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(containerColor = ua.olex.family.Surfaces.control),
                     border = null)
             }

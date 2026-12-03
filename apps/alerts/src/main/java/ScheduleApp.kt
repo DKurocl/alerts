@@ -182,14 +182,14 @@ internal fun ScheduleApp(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoQueue(enabled: Boolean, onAddress: () -> Unit, onList: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(color = cs.primaryContainer, contentColor = cs.onPrimaryContainer, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()) {
+    val card = powerColors(PowerMode.OFF)
+    Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(80.dp).background(cs.primary, androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
-                Symbol(Glyph.BOLT, size = 36.dp, color = cs.onPrimary, filled = true)
+            Box(Modifier.size(80.dp).background(card.accent, androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
+                Symbol(Glyph.BOLT, size = 36.dp, color = card.onAccent, filled = true)
             }
             Text("Which subqueue is yours?", style = MaterialTheme.typography.headlineMediumEmphasized)
-            Text("Then this page tells you when the power goes and comes back.", style = MaterialTheme.typography.bodyLarge, color = cs.onPrimaryContainer.copy(alpha = 0.85f))
+            Text("Then this page tells you when the power goes and comes back.", style = MaterialTheme.typography.bodyLarge, color = card.ink.copy(alpha = 0.9f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onAddress, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Find by address") }
                 FilledTonalButton(onClick = onList, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Choose") }

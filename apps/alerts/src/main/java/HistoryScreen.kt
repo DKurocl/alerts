@@ -70,7 +70,8 @@ private fun StatsCard(stats: AlertStats, checked: String, hours: IntArray) {
     ua.olex.family.GroupTitle("Alerts at home")
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Stat("${stats.count}", if (stats.count == 1) "alert" else "alerts")
                 Stat(if (stats.count == 0) "0" else stats.total.words(), "in total")
                 Stat(if (stats.count == 0) "0" else stats.longest.words(), "longest")
