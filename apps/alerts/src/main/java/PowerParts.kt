@@ -62,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.contentDescription
@@ -215,7 +217,7 @@ internal fun PowerHero(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                HourCells(date, windows, if (today) now else null, ink, paper)
+                HourCells(date, windows, if (today) now else null, ink, paper, accent)
                 HourAxis(color = ink.copy(alpha = 0.8f))
             }
             if (windows.any { it.kind == OutageKind.POSSIBLE }) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -228,76 +230,94 @@ internal fun PowerHero(
 }
 
 /**
- * The day as 24 cells, one per hour, filled to the minute: an outage from 12:30 fills the right half of the 12 o'clock cell. Solid is a
- * planned outage, lighter is a possible one, hours already over fade. Now is a line at its exact minute with the time on a pill over it;
- * a tap on an outage shows its own times on that pill for a moment. The cells spring in from the left, one after another.
+ * The day as 24 cells, one per hour, filled from the bottom by how much of that hour is out: a half hour fills half the cell. The strong tone
+ * is a planned outage, a lighter one a possible outage, hours already over fade. Now is a line at its minute with the time on a pill over it.
+ * Drag a finger along the cells (or tap) and the line follows it in steps of five minutes, the pill saying what it is then and until when;
+ * the phone ticks softly at every hour and firmly where the power goes off or comes back. The cells spring in from the left.
  */
 @Composable
-internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, modifier: Modifier = Modifier) {
+internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, accent: Color, modifier: Modifier = Modifier) {
     val still = LocalPowerSave.current
+    val haptics = rememberHaptics()
     val start = date.atStartOfDay(outageZone).toInstant()
     val grow = androidx.compose.runtime.remember(date) { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
     val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
     LaunchedEffect(date) { if (still) grow.snapTo(1f) else { grow.snapTo(0f); grow.animateTo(1f, spec) } }
     val pulse by rememberInfiniteTransition(label = "Now pulse").animateFloat(0.15f, 0.4f,
         infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
-    var picked by rememberSaveable(date) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(picked) { if (picked != null) { kotlinx.coroutines.delay(3000); picked = null } }
+    var scrub by remember(date) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(scrub) { if (scrub != null) { kotlinx.coroutines.delay(2500); scrub = null } }
     val sorted = windows.sortedBy { it.start }
     val planned = sorted.filter { it.kind == OutageKind.PLANNED }
     val possible = sorted.filter { it.kind == OutageKind.POSSIBLE }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelLarge.copy(color = paper)
+    val pillStyle = MaterialTheme.typography.labelLarge.copy(color = paper)
     fun hourOf(instant: Instant) = Duration.between(start, instant).toMillis() / 3_600_000.0
-    val dayHours = Duration.ofDays(1).toHours().toInt().coerceAtLeast(24)
+    fun covered(list: List<OutageInterval>, hour: Int) = list.sumOf { (minOf(hourOf(it.end), hour + 1.0) - maxOf(hourOf(it.start), hour.toDouble())).coerceAtLeast(0.0) }.toFloat()
+    fun instantOf(hours: Double): Instant = start.plusMillis((hours * 3_600_000).toLong())
+    fun clock(instant: Instant): String = instant.atZone(outageZone).format(timeFormat).let { if (it == "00:00" && instant > start) "24:00" else it }
+    fun insideAt(hours: Double): OutageInterval? = instantOf(hours).let { at -> sorted.firstOrNull { at >= it.start && at < it.end } }
+    /** What the power is doing at [hours] and until when, in one short line. */
+    fun describe(hours: Double): String {
+        val at = instantOf(hours)
+        val inside = insideAt(hours)
+        val upcoming = planned.firstOrNull { it.start > at }
+        return clock(at) + "  " + when {
+            inside?.kind == OutageKind.PLANNED -> "off until " + clock(inside.end)
+            inside?.kind == OutageKind.POSSIBLE -> "maybe off until " + clock(inside.end)
+            upcoming != null -> "on until " + clock(upcoming.start)
+            else -> "on until the end of the day"
+        }
+    }
     val description = "Power by hour. " + (if (planned.isEmpty()) "No outages planned." else "No power " + planned.joinToString(", ") { it.label(date) } + ".")
+    fun move(x: Float, width: Int) {
+        val to = (Math.round((x / width * 24.0).coerceIn(0.0, 23.99) * 12) / 12.0)
+        val from = scrub
+        if (from != to) {
+            if (from == null) haptics.tick()
+            else if (insideAt(from)?.kind != insideAt(to)?.kind && (insideAt(from)?.kind == OutageKind.PLANNED || insideAt(to)?.kind == OutageKind.PLANNED)) haptics.threshold()
+            else if (from.toInt() != to.toInt()) haptics.scrub(0.3f)
+            scrub = to
+        }
+    }
     Canvas(
         modifier.fillMaxWidth().height(76.dp).semantics { contentDescription = description }
-            .pointerInput(sorted) {
-                detectTapGestures { offset ->
-                    val at = offset.x / size.width * 24.0
-                    val index = sorted.indexOfFirst { hourOf(it.start) <= at && hourOf(it.end) > at }
-                    picked = if (index < 0 || picked == index) null else index
-                }
-            },
+            .pointerInput(sorted) { detectTapGestures { move(it.x, size.width) } }
+            .pointerInput(sorted) { detectHorizontalDragGestures(onDragStart = { move(it.x, size.width) }, onHorizontalDrag = { change, _ -> move(change.position.x, size.width) }) },
     ) {
         val gap = 3.dp.toPx(); val width = (size.width - 23 * gap) / 24f; val top = 32.dp.toPx(); val full = 40.dp.toPx()
         val corner = CornerRadius(6.dp.toPx())
         fun xOf(hours: Double): Float { val hour = hours.toInt().coerceIn(0, 23); return hour * (width + gap) + ((hours - hour).toFloat().coerceIn(0f, 1f)) * width }
         val currentHours = now?.takeIf { it >= start && it < start.plus(Duration.ofDays(1)) }?.let(::hourOf)
-        for (hour in 0 until dayHours) {
+        for (hour in 0 until 24) {
             val left = hour * (width + gap)
             val progress = (grow.value * 1.5f - hour / 24f * 0.5f).coerceIn(0f, 1.12f)
             val height = full * progress
             val y = top + (full - height) / 2
             val over = currentHours != null && currentHours >= hour + 1
             val cell = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(left, y, left + width, y + height, corner)) }
-            drawPath(cell, ink.copy(alpha = if (over) 0.1f else 0.18f))
+            drawPath(cell, ink.copy(alpha = if (over) 0.08f else 0.16f))
             clipPath(cell) {
-                listOf(possible to 0.4f, planned to 1f).forEach { (list, strength) ->
-                    list.forEach { window ->
-                        val a = (hourOf(window.start) - hour).coerceIn(0.0, 1.0); val b = (hourOf(window.end) - hour).coerceIn(0.0, 1.0)
-                        if (b > a) drawRect(ink.copy(alpha = strength * (if (over) 0.4f else 1f)), Offset(left + a.toFloat() * width, y), Size((b - a).toFloat() * width, height))
-                    }
-                }
+                val bottom = y + height
+                val maybe = covered(possible, hour).coerceIn(0f, 1f); val sure = covered(planned, hour).coerceIn(0f, 1f)
+                if (maybe > 0f) drawRect(accent.copy(alpha = if (over) 0.2f else 0.45f), Offset(left, bottom - height * maybe), Size(width, height * maybe))
+                if (sure > 0f) drawRect(accent.copy(alpha = if (over) 0.4f else 1f), Offset(left, bottom - height * sure), Size(width, height * sure))
             }
         }
-        fun pill(text: String, centre: Float) {
-            val layout = measurer.measure(text, labelStyle)
+        val marked = scrub ?: currentHours
+        if (marked != null) {
+            val x = xOf(marked)
+            val cap = androidx.compose.ui.graphics.StrokeCap.Round
+            val from = Offset(x, 26.dp.toPx()); val to = Offset(x, top + full + 6.dp.toPx())
+            drawLine(ink.copy(alpha = if (still || scrub != null) 0.3f else pulse), from, to, 11.dp.toPx(), cap = cap)
+            drawLine(paper, from, to, 7.dp.toPx(), cap = cap)
+            drawLine(ink, from, to, 3.5.dp.toPx(), cap = cap)
+            val layout = measurer.measure(if (scrub != null) describe(marked) else clock(instantOf(marked)), pillStyle)
             val pw = layout.size.width + 20.dp.toPx(); val ph = 24.dp.toPx()
-            val left = (centre - pw / 2).coerceIn(0f, size.width - pw)
+            val left = (x - pw / 2).coerceIn(0f, size.width - pw)
             drawRoundRect(ink, Offset(left, 0f), Size(pw, ph), CornerRadius(ph / 2))
             drawText(layout, topLeft = Offset(left + 10.dp.toPx(), (ph - layout.size.height) / 2))
         }
-        if (currentHours != null) {
-            val nowX = xOf(currentHours)
-            drawLine(ink.copy(alpha = if (still) 0.3f else pulse), Offset(nowX, 26.dp.toPx()), Offset(nowX, top + full + 6.dp.toPx()), 11.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(paper, Offset(nowX, 26.dp.toPx()), Offset(nowX, top + full + 6.dp.toPx()), 7.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(ink, Offset(nowX, 26.dp.toPx()), Offset(nowX, top + full + 6.dp.toPx()), 3.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        }
-        val chosen = picked?.let { sorted.getOrNull(it) }
-        if (chosen != null) pill(chosen.label(date) + if (chosen.kind == OutageKind.POSSIBLE) " possible" else "", xOf((hourOf(chosen.start) + hourOf(chosen.end)) / 2))
-        else if (currentHours != null) pill(now!!.atZone(outageZone).format(timeFormat), xOf(currentHours))
     }
 }
 

@@ -16,6 +16,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -119,6 +122,8 @@ class GalleryTest {
     private val seen = ua.olex.alerts.model.ObservedLog(listOf(1L to 2L, 3L to 4L, 5L to 6L, 7L to 8L), 0,
         mapOf(ua.olex.alerts.model.RiskBand.LOW to ua.olex.alerts.model.BandCount(212, 3), ua.olex.alerts.model.RiskBand.RAISED to ua.olex.alerts.model.BandCount(41, 5)))
     private val app = AppState(data, air(AirAlertState.NO_ALERT_REPORTED), SourceStatus.AVAILABLE, history, past, "1", outlook = outlookModel, observed = seen, gridEvents = gridEvents)
+    private val halves = app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:45:00Z"), rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals =
+        ManualSchedule.parseRanges(date, "12:30-14:00; 19:15-22:45", OutageKind.PLANNED) + ManualSchedule.parseRanges(date, "17:00-18:30", OutageKind.POSSIBLE)) else it }))
     private val noToken = app.copy(schedule = data.copy(settings = settings), air = null, airStatus = SourceStatus.NO_TOKEN, history = null)
 
     @Test
@@ -138,8 +143,7 @@ class GalleryTest {
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule-off", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:30:00Z"))), "Power", tab = Tab.SCHEDULE),
-            Page("schedule-halves", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:45:00Z"), rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals =
-                ManualSchedule.parseRanges(date, "12:30-14:00; 19:15-22:45", OutageKind.PLANNED) + ManualSchedule.parseRanges(date, "17:00-18:30", OutageKind.POSSIBLE)) else it })), "Power", tab = Tab.SCHEDULE),
+            Page("schedule-halves", halves, "Power", tab = Tab.SCHEDULE),
             Page("schedule-tomorrow", app.copy(schedule = data.copy(rows = data.rows + data.rows.map { it.copy(date = date.plusDays(1), intervals = it.intervals.map { w -> w.copy(start = w.start.plus(java.time.Duration.ofDays(1)), end = w.end.plus(java.time.Duration.ofDays(1))) }) })), "Power", tab = Tab.SCHEDULE, day = 1),
             Page("schedule-tomorrow-empty", app, "Power", tab = Tab.SCHEDULE, day = 1),
             Page("schedule-calm", app.copy(schedule = data.copy(rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals = emptyList()) else it })), "Power", tab = Tab.SCHEDULE),
@@ -203,6 +207,19 @@ class GalleryTest {
         ).forEach { (name, card) ->
             if (name == "share-power") output.resolve("share-power-dark.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.darkColorScheme(), dark = true)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
             output.resolve("$name.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.lightColorScheme(), dark = false)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        }
+    }
+
+    @Test
+    fun scrubbingTheDayShowsWhatThePowerIsDoingThen() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(halves, appActions, initialTab = Tab.SCHEDULE) } } }
+        listOf(0.60f to "scrub-off", 0.36f to "scrub-on").forEach { (at, name) ->
+            compose.onNode(androidx.compose.ui.test.SemanticsMatcher("day cells") { node ->
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.any { it.startsWith("Power by hour") } == true
+            }).performTouchInput { click(androidx.compose.ui.geometry.Offset(width * at, height * 0.6f)) }
+            compose.waitForIdle()
+            output.resolve("schedule-$name-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 
