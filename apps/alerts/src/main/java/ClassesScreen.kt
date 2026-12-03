@@ -99,7 +99,7 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
     var weekIndex by rememberSaveable { mutableIntStateOf(0) }
     val monday = today.with(DayOfWeek.MONDAY).plusWeeks(weekIndex.toLong())
     val inWeek = timetable.weekDays(monday)
-    PageScaffold("Classes", onBack = null, modifier = modifier, bottomBar = bottomBar, actions = {
+    PageScaffold("Classes", onBack = null, modifier = modifier.swipeSwitch(onNext = if (view == 0) ({ view = 1 }) else null, onPrevious = if (view == 1) ({ view = 0 }) else null), bottomBar = bottomBar, actions = {
         HeaderAction(Glyph.SHARE, "Share as a picture", {
             actions.schedule.onShareImage(if (view == 0) classesCard(timetable, listOf(today), shift, offset, "Classes today")
                 else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, "Classes this week"))

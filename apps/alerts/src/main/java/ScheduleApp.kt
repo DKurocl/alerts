@@ -142,7 +142,7 @@ internal fun ScheduleApp(
         ScheduleRoute.SCHEDULE -> PageScaffold(
             title = "Power",
             onBack = null,
-            modifier = modifier,
+            modifier = modifier.swipeSwitch(onNext = if (day == 0) ({ day = 1 }) else null, onPrevious = if (day == 1) ({ day = 0 }) else null),
             bottomBar = bottomBar,
             actions = {
                 HeaderAction(Glyph.INSIGHTS, "Statistics", { route = ScheduleRoute.STATS })

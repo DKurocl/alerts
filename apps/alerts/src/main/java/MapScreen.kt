@@ -210,10 +210,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     var offset by remember { mutableStateOf(Offset.Zero) }
     val spring = remember { Animatable(0f) }
     val still = ua.olex.family.LocalPowerSave.current
-    // The pulse redraws the map every frame, so it runs only while something is actually under alert, and never in power save.
-    val anyAlert = air.states.values.any { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }
-    val pulse = if (still || !anyAlert) 1f else rememberInfiniteTransition(label = "Alert pulse").animateFloat(0.78f, 1f,
-        infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "Alert pulse value").value
+    // An alert is a solid colour: a pulse would redraw the whole map every frame for nothing the edge and the list do not already say.
+    val pulse = 0.92f
     val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys
 
     // The country is fitted inside the card with a margin; zoomed in, the map fills it and cannot be dragged away.

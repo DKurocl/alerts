@@ -110,20 +110,8 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
     }
 
     PageScaffold("Subqueue", onBack) {
-        if (current != null) {
-            val card = powerColors(PowerMode.OFF)
-            Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(32.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.size(56.dp).background(card.accent, MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
-                        Symbol(Glyph.BOLT, size = 28.dp, color = card.onAccent, filled = true)
-                    }
-                    Column {
-                        Text("Subqueue $current", style = MaterialTheme.typography.titleLarge)
-                        Text("Find your address to check it", style = MaterialTheme.typography.bodyMedium, color = card.ink.copy(alpha = 0.9f))
-                    }
-                }
-            }
-        }
+        // Where you are now is one row, as everywhere else: a card with a shape would repeat what the bolt already says.
+        if (current != null) FamilyGroup(null, listOf { p: RowPlace -> FamilyRow(p, "Subqueue $current", "Find your address to check it", leading = { EntryIcon(Glyph.BOLT) }) })
         Step("Town or village", town, { town = it; townId = null; street = ""; streetId = null; house = ""; houseChosen = null; found = null },
             townId?.let { town }, towns.map { it.label to it.id }) { label, id -> town = label; townId = id }
         if (townId != null) Step("Street", street, { street = it; streetId = null; house = ""; houseChosen = null; found = null },

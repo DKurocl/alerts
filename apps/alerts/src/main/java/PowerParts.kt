@@ -168,9 +168,6 @@ internal fun PowerHero(
     val onAccent by animateColorAsState(colors.onAccent, if (still) snap() else colorSpec, label = "Hero glyph")
     val morph = androidx.compose.runtime.remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.SoftBurst) }
     val progress by animateFloatAsState(if (status.mode == PowerMode.OFF) 1f else 0f, if (still) snap() else MaterialTheme.motionScheme.slowSpatialSpec(), label = "Hero shape")
-    val spin = rememberInfiniteTransition(label = "Hero spin")
-    val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(if (status.mode == PowerMode.OFF) 16000 else 40000, easing = LinearEasing)), label = "angle")
-    val breath by spin.animateFloat(0.96f, 1.04f, infiniteRepeatable(tween(2600, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
     // On the calm green card green cells would read as power; the outage is drawn in the ink instead.
     val cells = if (status.mode == PowerMode.ON) ink else accent
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
@@ -205,7 +202,7 @@ internal fun PowerHero(
                     if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.92f))
                 }
                 if (!large) Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(76.dp).graphicsLayer { rotationZ = if (still) 0f else angle; scaleX = breath.takeUnless { still } ?: 1f; scaleY = breath.takeUnless { still } ?: 1f }
+                    Box(Modifier.size(76.dp)
                         .background(accent, MorphShape(morph, progress)))
                     Symbol(Glyph.BOLT, size = 32.dp, color = onAccent, filled = status.mode != PowerMode.OFF, bold = status.mode == PowerMode.OFF)
                 }
@@ -235,15 +232,13 @@ internal fun PowerHero(
  * the phone ticks softly at every hour and firmly where the power goes off or comes back. The cells spring in from the left.
  */
 @Composable
-internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, accent: Color, modifier: Modifier = Modifier, scrubbable: Boolean = true) {
+internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, accent: Color, modifier: Modifier = Modifier, scrubbable: Boolean = true, animateIn: Boolean = true) {
     val still = LocalPowerSave.current
     val haptics = rememberHaptics()
     val start = date.atStartOfDay(outageZone).toInstant()
-    val grow = androidx.compose.runtime.remember(date) { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
+    val grow = androidx.compose.runtime.remember(date) { androidx.compose.animation.core.Animatable(if (still || !animateIn) 1f else 0f) }
     val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-    LaunchedEffect(date) { if (still) grow.snapTo(1f) else { grow.snapTo(0f); grow.animateTo(1f, spec) } }
-    val pulse by rememberInfiniteTransition(label = "Now pulse").animateFloat(0.15f, 0.4f,
-        infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+    LaunchedEffect(date) { if (still || !animateIn) grow.snapTo(1f) else { grow.snapTo(0f); grow.animateTo(1f, spec) } }
     var scrub by remember(date) { mutableStateOf<Double?>(null) }
     LaunchedEffect(scrub) { if (scrub != null) { kotlinx.coroutines.delay(2500); scrub = null } }
     val sorted = windows.sortedBy { it.start }
@@ -309,7 +304,7 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
             val x = xOf(marked)
             val cap = androidx.compose.ui.graphics.StrokeCap.Round
             val from = Offset(x, 26.dp.toPx()); val to = Offset(x, top + full + 6.dp.toPx())
-            drawLine(ink.copy(alpha = if (still || scrub != null) 0.3f else pulse), from, to, 11.dp.toPx(), cap = cap)
+            drawLine(ink.copy(alpha = 0.3f), from, to, 11.dp.toPx(), cap = cap)
             drawLine(paper, from, to, 7.dp.toPx(), cap = cap)
             drawLine(ink, from, to, 3.5.dp.toPx(), cap = cap)
             val layout = measurer.measure(if (scrub != null) describe(marked) else clock(instantOf(marked)), pillStyle)
@@ -395,8 +390,6 @@ internal fun DayBar(
     val grow = androidx.compose.runtime.remember(date) { androidx.compose.animation.core.Animatable(if (bounce && !still) 0f else 1f) }
     val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     LaunchedEffect(date) { if (bounce && !still) grow.animateTo(1f, spec) else grow.snapTo(1f) }
-    val pulse by rememberInfiniteTransition(label = "Now pulse").animateFloat(1f, 1.35f,
-        infiniteRepeatable(tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     val over = if (now != null) 10.dp else 0.dp
     Canvas(modifier.fillMaxWidth().height(barHeight + over * 2)) {
         val top = over.toPx(); val h = barHeight.toPx()
@@ -418,7 +411,7 @@ internal fun DayBar(
         if (now != null && now >= start && now < end) {
             val x = size.width * (Duration.between(start, now).toMillis() / millis)
             // A thin line that stands taller than the bar, with a gap of the surface colour around it so it reads on top of an outage.
-            val w = 4.dp.toPx(); val ring = 2.dp.toPx(); val reach = over.toPx() * (if (still) 1f else pulse - 0.35f)
+            val w = 4.dp.toPx(); val ring = 2.dp.toPx(); val reach = over.toPx()
             drawRoundRect(colors.ring, Offset(x - w / 2 - ring, top - reach), Size(w + 2 * ring, h + 2 * reach), CornerRadius(w / 2 + ring))
             drawRoundRect(colors.marker, Offset(x - w / 2, top - reach + ring), Size(w, h + 2 * reach - 2 * ring), CornerRadius(w / 2))
         }
