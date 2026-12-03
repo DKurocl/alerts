@@ -482,13 +482,9 @@ private fun MapButton(glyph: Glyph, description: String, onClick: () -> Unit) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 /** The picture for sharing: the map as it is now and the list of oblasts under alert. */
 internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard.Map {
-    fun argb(state: AirAlertState) = when (state) {
-        AirAlertState.ACTIVE -> 0xFFC62828.toInt(); AirAlertState.PARTIAL -> 0xFFEF9A9A.toInt()
-        AirAlertState.NO_ALERT_REPORTED -> 0xFFDCE6FF.toInt(); AirAlertState.UNKNOWN -> 0xFFE3E6EE.toInt()
-    }
     val fills = buildList {
-        map.oblasts.forEach { o -> add(ShareCard.Map.Shape(o.xs, o.ys, if (map.raions.none { it.uid == o.uid }) argb(air.stateOf(o.key)) else argb(AirAlertState.NO_ALERT_REPORTED), false)) }
-        map.raions.forEach { o -> add(ShareCard.Map.Shape(o.xs, o.ys, argb(air.stateOf(o.key)), true)) }
+        map.oblasts.forEach { o -> add(ShareCard.Map.Shape(o.xs, o.ys, if (map.raions.none { it.uid == o.uid }) air.stateOf(o.key) else AirAlertState.NO_ALERT_REPORTED, false)) }
+        map.raions.forEach { o -> add(ShareCard.Map.Shape(o.xs, o.ys, air.stateOf(o.key), true)) }
     }
     val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys.sortedBy { oblastNames[it] }
     val lines = under.map { id ->

@@ -30,7 +30,7 @@ internal sealed interface ShareCard {
     /** The alert map as it is now, with the oblasts under alert listed under it. Shapes are in map units; raions go over oblasts. */
     class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>, val lines: List<String>) : ShareCard {
         override val slug = "map"
-        class Shape(val xs: IntArray, val ys: IntArray, val argb: Int, val raion: Boolean)
+        class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean)
     }
 
     /** Outage bars for one or more subqueues on one day. [now] is the share of the day already past, or null for another day. */
@@ -41,7 +41,7 @@ internal sealed interface ShareCard {
 }
 
 /** The colours of a shared picture: the phone's own Material 3 theme, so the picture looks like the app it came from. */
-internal class SharePalette(val ink: Int, val muted: Int, val page: Int, val card: Int, val brand: Int, val onBrand: Int, val brandSoft: Int, val track: Int) {
+internal class SharePalette(val ink: Int, val muted: Int, val page: Int, val card: Int, val brand: Int, val onBrand: Int, val brandSoft: Int, val track: Int, val dark: Boolean = false) {
     companion object {
         /** The page and card tones follow the family's [ua.olex.family.Surfaces]: light grey page under white cards, low page under bright cards in dark. */
         fun of(scheme: androidx.compose.material3.ColorScheme, dark: Boolean) = SharePalette(
@@ -50,6 +50,7 @@ internal class SharePalette(val ink: Int, val muted: Int, val page: Int, val car
             card = (if (dark) scheme.surfaceContainerHighest else scheme.surfaceBright).toArgb(),
             brand = scheme.primary.toArgb(), onBrand = scheme.onPrimary.toArgb(), brandSoft = scheme.secondaryContainer.toArgb(),
             track = scheme.onSurface.copy(alpha = 0.1f).compositeOver(if (dark) scheme.surfaceContainerHighest else scheme.surfaceBright).toArgb(),
+            dark = dark,
         )
 
         fun of(context: android.content.Context): SharePalette {
@@ -101,21 +102,32 @@ internal object ShareImage {
             var y = header(canvas, card.title, card.subtitle, PAD)
             val cardHeight = mapHeight + 48
             if (canvas != null) {
-                canvas.drawRoundRect(RectF(PAD, y, WIDTH - PAD, y + cardHeight), 44f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD })
+                // The same colours as the map in the app: cool water, plain land, one red for an alert.
+                val dark = palette.dark
+                val water = if (dark) 0xFF1A2330.toInt() else 0xFFD5DEE8.toInt()
+                val land = if (dark) androidx.core.graphics.ColorUtils.blendARGB(CARD, INK, 0.06f) else 0xFFFFFFFF.toInt()
+                val alert = if (dark) 0xFFFF5A52.toInt() else 0xFFD7261E.toInt()
+                fun colour(state: ua.olex.alerts.model.AirAlertState) = when (state) {
+                    ua.olex.alerts.model.AirAlertState.ACTIVE -> alert
+                    ua.olex.alerts.model.AirAlertState.PARTIAL -> androidx.core.graphics.ColorUtils.blendARGB(land, alert, 0.45f)
+                    ua.olex.alerts.model.AirAlertState.NO_ALERT_REPORTED -> land
+                    ua.olex.alerts.model.AirAlertState.UNKNOWN -> androidx.core.graphics.ColorUtils.blendARGB(land, water, 0.45f)
+                }
+                canvas.drawRoundRect(RectF(PAD, y, WIDTH - PAD, y + cardHeight), 44f, 44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = water })
                 canvas.withTranslation(PAD + 24, y + 24) {
                     scale(k, k)
                     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-                    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = CARD; strokeWidth = 1.6f / k }
+                    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = androidx.core.graphics.ColorUtils.setAlphaComponent(MUTED, 0x38); strokeWidth = 1.6f / k }
                     for (shape in card.shapes) {
                         val path = android.graphics.Path().apply {
                             moveTo(shape.xs[0].toFloat(), shape.ys[0].toFloat())
                             for (i in 1 until shape.xs.size) lineTo(shape.xs[i].toFloat(), shape.ys[i].toFloat())
                             close()
                         }
-                        fill.color = shape.argb; drawPath(path, fill)
+                        fill.color = colour(shape.state); drawPath(path, fill)
                         if (shape.raion) drawPath(path, line)
                     }
-                    val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = MUTED; strokeWidth = 2.2f / k }
+                    val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = androidx.core.graphics.ColorUtils.setAlphaComponent(MUTED, 0x8C); strokeWidth = 2.2f / k }
                     for (shape in card.shapes.filterNot { it.raion }) {
                         val path = android.graphics.Path().apply {
                             moveTo(shape.xs[0].toFloat(), shape.ys[0].toFloat())
