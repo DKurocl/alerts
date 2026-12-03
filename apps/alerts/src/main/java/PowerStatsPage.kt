@@ -112,7 +112,7 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Power on", style = MaterialTheme.typography.titleSmall, color = card.ink.copy(alpha = 0.8f))
             RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = card.ink, tabular = true)
-            Text("${stats.totalOff.compact()} off over ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"}, ${stats.averageOff.compact()} a day",
+            Text("${stats.totalOff.compact().keepTogether()} off over ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"}, ${stats.averageOff.compact().keepTogether()} a day",
                 style = MaterialTheme.typography.bodyMedium, color = card.ink.copy(alpha = 0.85f))
             stats.rank(queue)?.takeIf { stats.queues.size > 1 }?.let { rank ->
                 Text("Rank $rank of ${stats.queues.size}, where 1 has the least time off", style = MaterialTheme.typography.bodyMedium, color = card.ink.copy(alpha = 0.85f))
@@ -239,3 +239,6 @@ private fun HorizontalFill(fraction: Double, color: Color) {
         if (still) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(), label = "Fill")
     Box(Modifier.fillMaxHeight().fillMaxWidth(grown.coerceAtLeast(0.02f)).background(color, RoundedCornerShape(6.dp)))
 }
+
+/** A number and its unit never part over two lines. */
+private fun String.keepTogether() = replace(' ', '\u00A0')

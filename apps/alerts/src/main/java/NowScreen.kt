@@ -260,14 +260,16 @@ private fun TodayAgenda(state: AppState, onClasses: () -> Unit, onSchedule: () -
         }
         return
     }
+    // A big system font leaves no room for a time column beside the title: the times go on the first line of the summary instead.
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     FamilyGroup("Today", items.map { item -> { place ->
-        FamilyRow(place, item.title, item.summary, highlighted = now >= item.start && now < item.end, onClick = item.onClick,
-            leading = {
+        FamilyRow(place, item.title, if (large) "${item.start.clock()} to ${item.end.clock()}\n${item.summary}" else item.summary, highlighted = now >= item.start && now < item.end, onClick = item.onClick,
+            leading = if (large) null else ({
                 Column(Modifier.widthIn(min = 52.dp)) {
                     Text(item.start.clock(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
                     Text(item.end.clock(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 }
-            },
+            }),
             trailing = if (item.power || item.title == "No power") { { Symbol(Glyph.POWER_SETTINGS_NEW, size = 22.dp, color = MaterialTheme.colorScheme.primary, bold = true) } } else null)
     } })
 }
