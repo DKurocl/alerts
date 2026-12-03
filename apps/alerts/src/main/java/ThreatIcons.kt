@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -50,5 +51,8 @@ internal fun DrawScope.drawThreat(type: ThreatType, c: Offset, r: Float, heading
 /** A silhouette at a fixed size, for legends and cards. */
 @Composable
 internal fun ThreatGlyph(type: ThreatType, size: Dp = 18.dp, heading: Float? = null, halo: Color = Color.Transparent) {
-    Canvas(Modifier.size(size)) { drawThreat(type, center, this.size.minDimension * 0.46f, heading, threatColour(type), halo) }
+    // On a dark surface the darker silhouettes (missile, aircraft, bomb) are lifted toward white so they keep 3:1 against the card.
+    val dark = androidx.compose.material3.MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val colour = threatColour(type).let { if (dark) androidx.compose.ui.graphics.lerp(it, Color.White, 0.3f) else it }
+    Canvas(Modifier.size(size)) { drawThreat(type, center, this.size.minDimension * 0.46f, heading, colour, halo) }
 }
