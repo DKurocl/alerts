@@ -144,7 +144,9 @@ private class MapGeometry(val map: UkraineMap, townsText: String = "") {
 private class MapColors(cs: androidx.compose.material3.ColorScheme) {
     val dark = cs.surface.luminance() < 0.5f
     // As on the maps of Google: light land on a tinted sea, borders barely there. The sea takes the theme's blue, the land stays quiet.
-    val water = androidx.compose.ui.graphics.lerp(if (dark) cs.surfaceContainerLowest else cs.surfaceContainerLow, cs.primaryContainer, if (dark) 0.22f else 0.3f)
+    // Sea and the land beyond the border: a fixed cool grey-blue, as maps draw water. Taken from the wallpaper it could match the page
+    // and the map would lose its edge (a lavender wallpaper did exactly that).
+    val water = if (dark) Color(0xFF1A2330) else Color(0xFFD5DEE8)
     val land = if (dark) androidx.compose.ui.graphics.lerp(cs.surfaceContainerHighest, cs.onSurface, 0.06f) else cs.surfaceContainerLowest
     val raionLine = cs.onSurfaceVariant.copy(alpha = if (dark) 0.22f else 0.2f)
     val oblastLine = cs.onSurfaceVariant.copy(alpha = 0.55f)
