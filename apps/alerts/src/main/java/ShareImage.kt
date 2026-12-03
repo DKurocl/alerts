@@ -179,17 +179,17 @@ internal object ShareImage {
     }
 
     private fun map(card: ShareCard.Map): Bitmap {
-        val inner = WIDTH - 2 * PAD - 2 * 36f
+        val inner = WIDTH - 2 * PAD + 24f
         val k = inner / card.mapWidth
         val mapHeight = card.mapHeight * k
         fun pass(canvas: Canvas?): Float {
-            var y = header(canvas, card.title, card.subtitle, PAD)
-            val cardHeight = 40 + mapHeight + 40
-            card(canvas, y, cardHeight)
+            var y = header(canvas, card.title, card.subtitle, PAD) - 12
+            val cardHeight = mapHeight
             if (canvas != null) {
-                // The country as one soft tonal shape on the card, oblasts traced lightly and one red for an alert. Nothing else: the map speaks.
+                // The country itself is the card: one bright shape on the page, as wide as the page allows, oblasts parted by thin
+                // lines of the page colour and one red for an alert. No frame, no legend, no empty sea around it.
                 val dark = palette.dark
-                val land = if (dark) blend(CARD, palette.brandSoft, 0.45f) else blend(CARD, palette.brandSoft, 0.85f)
+                val land = CARD
                 val alert = if (dark) 0xFFFF5A52.toInt() else 0xFFD7261E.toInt()
                 fun colour(state: ua.olex.alerts.model.AirAlertState) = when (state) {
                     ua.olex.alerts.model.AirAlertState.ACTIVE -> alert
@@ -203,18 +203,18 @@ internal object ShareImage {
                     close()
                 }
                 val oblasts = card.shapes.filterNot { it.raion }.map(::path)
-                canvas.withTranslation(PAD + 36, y + 40) {
+                canvas.withTranslation(PAD - 12, y) {
                     scale(k, k)
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
                     // A soft drop under the whole country lifts it off the card.
-                    paint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(if (dark) 0xFF000000.toInt() else palette.brand, if (dark) 0x40 else 0x1C)
-                    withTranslation(0f, 7f / k) { oblasts.forEach { drawPath(it, paint) } }
+                    paint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(if (dark) 0xFF000000.toInt() else palette.brand, if (dark) 0x50 else 0x22)
+                    withTranslation(0f, 8f / k) { oblasts.forEach { drawPath(it, paint) } }
                     for (shape in card.shapes) { paint.color = colour(shape.state); drawPath(path(shape), paint) }
-                    val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; color = CARD; strokeWidth = 2.6f / k }
+                    val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; color = blend(CARD, PAGE, 0.8f); strokeWidth = 2.4f / k }
                     oblasts.forEach { drawPath(it, edge) }
                 }
             }
-            y += cardHeight + 28
+            y += cardHeight + 36
             return footer(canvas, y, "Map feed: vadimklimenko.com")
         }
         return draw(pass(null)) { pass(it) }
