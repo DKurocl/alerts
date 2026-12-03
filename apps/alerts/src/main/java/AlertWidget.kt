@@ -40,7 +40,7 @@ class AlertWidget : AppWidgetProvider() {
                 for (id in listOf(R.id.widget_state, R.id.widget_power, R.id.widget_next)) setTextColor(id, ink)
                 setTextViewText(R.id.widget_state, content.state)
                 setTextViewText(R.id.widget_power, content.power)
-                setTextViewText(R.id.widget_next, listOf(content.next, content.checked).filter { it.isNotBlank() }.joinToString("\n"))
+                setTextViewText(R.id.widget_next, content.checked.ifBlank { content.next })
                 setContentDescription(R.id.widget_root, content.description)
                 setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }

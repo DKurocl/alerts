@@ -29,15 +29,16 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
 internal object AlertSurfaces {
     fun content(air: AirSnapshot?, mode: PollMode, queue: QueueId?, rows: List<QueueSchedule>, now: Instant, raion: String = ua.olex.alerts.data.DEFAULT_RAION, nearbyFull: Boolean = false): SurfaceContent {
         val value = air?.home(raion, nearbyFull)
-        val (tone, state) = when {
+        val (fresh, state) = when {
             air == null -> Tone.UNKNOWN to "No data yet"
             value == AirAlertState.ACTIVE -> Tone.ALERT to "Air alert"
             value == AirAlertState.PARTIAL -> Tone.PARTIAL to "Alert nearby"
             value == AirAlertState.NO_ALERT_REPORTED -> Tone.CALM to "No alert"
             else -> Tone.UNKNOWN to "Unknown"
         }
-        // An answer older than its mode's validity must not look current.
+        // An answer older than its mode's validity must not look current: the grey of "unknown", as in the app.
         val stale = air != null && !air.isFresh(now, mode)
+        val tone = if (stale) Tone.UNKNOWN else fresh
         val checked = if (air != null && stale) "Checked ${air.checkedAt.checkedAt(now)}" else ""
         if (queue == null) return SurfaceContent(tone, state, "Choose your subqueue", "", checked)
         val power = when (scheduledPowerAt(rows.toDays(), queue, now)) {
