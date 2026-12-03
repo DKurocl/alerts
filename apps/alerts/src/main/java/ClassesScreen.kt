@@ -177,19 +177,23 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week
 }
 
 /** One row per class: the start and end time in a narrow column, then the subject and its details. */
+@Composable
 private fun slotRows(slots: List<ClassSlot>, now: Instant?, note: (ClassSlot) -> String? = { null }): List<@Composable (RowPlace) -> Unit> = slots.map { slot ->
     { place ->
         val noPower = note(slot)
-        FamilyRow(place, slot.lesson.subject, listOfNotNull("${slot.lesson.kind.label}, ${slot.place()}, ${slot.lesson.teacher}".trimEnd(',', ' '), noPower).joinToString("\n"),
+        // A big system font leaves no room for a time column beside the subject: the times lead the details instead.
+        val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+        val times = timeFormat.format(slot.start.atZone(outageZone)) + " to " + timeFormat.format(slot.end.atZone(outageZone))
+        FamilyRow(place, slot.lesson.subject, listOfNotNull(times.takeIf { large }, "${slot.lesson.kind.label}, ${slot.place()}, ${slot.lesson.teacher}".trimEnd(',', ' '), noPower).joinToString("\n"),
             trailing = noPower?.let { { Symbol(Glyph.POWER_SETTINGS_NEW, size = 22.dp, color = MaterialTheme.colorScheme.primary, bold = true) } },
             enabled = now == null || slot.end > now, highlighted = now != null && now in slot,
-            leading = {
+            leading = if (large) null else ({
                 // The times never wrap: the column grows with the system font instead.
                 Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.Start) {
                     Text(timeFormat.format(slot.start.atZone(outageZone)), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
                     Text(timeFormat.format(slot.end.atZone(outageZone)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                 }
-            })
+            }))
     }
 }
 
