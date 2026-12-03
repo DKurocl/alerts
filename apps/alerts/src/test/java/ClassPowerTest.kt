@@ -40,3 +40,26 @@ class ClassPowerTest {
         assertNull(slot.powerNote(windows("11:00-13:00", OutageKind.POSSIBLE)))
     }
 }
+
+class ClassesDuringTest {
+    private val tuesday = LocalDate.of(2026, 12, 1)
+    private fun at(time: String): Instant = tuesday.atTime(java.time.LocalTime.parse(time)).atZone(outageZone).toInstant()
+    private val timetable = ua.olex.alerts.model.Timetable.builtIn
+    private val first = timetable.slots(tuesday, false, 0)
+
+    @Test fun findsTheClassesAnAlertOverlapped() {
+        val slot = first.first()
+        val hits = classesDuring(timetable, false, 0, slot.start.minusSeconds(600), slot.start.plusSeconds(60))
+        assertEquals(listOf(slot), hits)
+    }
+
+    @Test fun anAlertBetweenClassesOverlapsNone() {
+        val gap = first.zipWithNext().firstOrNull { (a, b) -> b.start > a.end }
+        if (gap != null) assertEquals(emptyList<ClassSlot>(), classesDuring(timetable, false, 0, gap.first.end, gap.second.start))
+        assertEquals(emptyList<ClassSlot>(), classesDuring(timetable, false, 0, at("02:00"), at("04:00")))
+    }
+
+    @Test fun anEmptyOrReversedAlertOverlapsNone() {
+        assertEquals(emptyList<ClassSlot>(), classesDuring(timetable, false, 0, at("10:00"), at("10:00")))
+    }
+}

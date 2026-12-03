@@ -22,3 +22,16 @@ internal fun ClassSlot.powerNote(windows: List<OutageInterval>): String? {
 /** The note for [slot] from the saved schedules of [queue]; null without a queue or without a schedule for that day. */
 internal fun powerNoteFor(state: ScheduleState, queue: QueueId?, slot: ClassSlot): String? =
     if (queue == null) null else slot.powerNote(windowsOf(state, slot.date, queue))
+
+/** The classes an alert from [from] to [to] overlapped, in order; a date outside the term has none. */
+internal fun classesDuring(timetable: ua.olex.alerts.model.Timetable, shift: Boolean, offset: Int, from: java.time.Instant, to: java.time.Instant): List<ClassSlot> {
+    if (to <= from) return emptyList()
+    var date = from.atZone(outageZone).toLocalDate()
+    val last = to.atZone(outageZone).toLocalDate()
+    val found = mutableListOf<ClassSlot>()
+    while (date <= last) {
+        found += timetable.slots(date, shift, offset).filter { it.start < to && it.end > from }
+        date = date.plusDays(1)
+    }
+    return found
+}

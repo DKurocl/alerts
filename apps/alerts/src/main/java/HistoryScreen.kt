@@ -31,6 +31,7 @@ import ua.olex.family.Glyph
 import ua.olex.family.HeaderAction
 import ua.olex.family.PageScaffold
 import ua.olex.family.Surfaces
+import ua.olex.family.Symbol
 import ua.olex.family.UiTokens
 import java.time.Duration
 
@@ -53,7 +54,11 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
             if (periods.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts in 30 days", "Nothing reported for Khmelnytska oblast.")
             else FamilyGroup("Alerts", periods.sortedByDescending { it.startedAt }.take(60).map { p -> { place ->
                 val length = Duration.between(p.startedAt, p.finishedAt ?: now)
-                FamilyRow(place, p.startedAt.dayClock(), if (p.finishedAt == null) "Still active, ${length.words()} so far" else "${length.words()}, until ${p.finishedAt!!.clock()}")
+                val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, p.finishedAt ?: now)
+                FamilyRow(place, p.startedAt.dayClock(),
+                    listOfNotNull(if (p.finishedAt == null) "Still active, ${length.words()} so far" else "${length.words()}, until ${p.finishedAt!!.clock()}",
+                        inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"),
+                    trailing = if (inClass.isEmpty()) null else { { Symbol(Glyph.SCHEDULE, size = 22.dp, color = MaterialTheme.colorScheme.onSurfaceVariant) } })
             } })
         }
         val outages = state.pastSchedules.filter { it.queue == queue }.sortedByDescending { it.date }
