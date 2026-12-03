@@ -74,8 +74,15 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
     val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
+    // Which way the next page arrives: deeper pages from the end, shallower ones from the start, another tab fades through.
+    fun depth(o: Overlay?) = when (o) { null -> 0; Overlay.SETTINGS, Overlay.OUTLOOK -> 1; Overlay.QUEUE_LIST, Overlay.IMPORT_TIMETABLE -> 3; else -> 2 }
+    val level = depth(overlay)
+    var lastLevel by androidx.compose.runtime.remember { mutableIntStateOf(level) }
+    var lastTab by androidx.compose.runtime.remember { mutableIntStateOf(tab) }
+    val enter = when { level > lastLevel -> ua.olex.family.PageEnter.FORWARD; level < lastLevel -> ua.olex.family.PageEnter.BACK; tab != lastTab -> ua.olex.family.PageEnter.THROUGH; else -> null }
+    androidx.compose.runtime.SideEffect { lastLevel = level; lastTab = tab }
     val back = { overlay = when (overlay) { Overlay.QUEUE_LIST -> Overlay.QUEUE; Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE, Overlay.RAION -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
-    when (overlay) {
+    androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalPageEnter provides enter) { when (overlay) {
         Overlay.SETTINGS -> SettingsPage(state, actions, { overlay = it }, { overlay = null })
         Overlay.TIMETABLE -> TimetablePage(state, actions, { overlay = it }, back)
         Overlay.IMPORT_TIMETABLE -> ImportTimetablePage(actions, back)
@@ -101,5 +108,5 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, modifier, initialDay = initialDay, bottomBar = nav)
             Tab.HISTORY -> HistoryScreen(state, nav, { overlay = Overlay.SETTINGS }, modifier)
         }
-    }
+    } }
 }

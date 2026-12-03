@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package ua.olex.family
 
@@ -52,6 +52,8 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -296,20 +298,68 @@ fun PageScaffold(
     bottomBar: @Composable () -> Unit = {}, floatingActionButton: @Composable () -> Unit = {}, fab: FabState? = null,
     /** False for a page whose content scrolls by itself (a lazy list): the page then gives it the room left and does not scroll. */
     scroll: Boolean = true,
+    /** Pull down to refresh, as Google's apps do, instead of a refresh button. [busy] is the work it started still running. */
+    onRefresh: (() -> Unit)? = null, busy: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (onBack != null) androidx.activity.compose.BackHandler(onBack = onBack)
+    // How the page arrives, as Google's apps move: a tab fades through (fades in while it grows from 92 %), a page deeper in
+    // slides in from the end, and the page you come back to slides in from the start. Read once, when the page is first drawn.
+    val asked = LocalPageEnter.current
+    val enter = remember { asked ?: if (onBack != null) PageEnter.FORWARD else PageEnter.THROUGH }
+    val still = LocalPowerSave.current
+    val arrive = remember { androidx.compose.animation.core.Animatable(if (still || enter == PageEnter.NONE) 1f else 0f) }
+    LaunchedEffect(Unit) { arrive.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 420f)) }
+    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     // The top bar below applies the status bar inset itself; Scaffold must not also put it in the content padding, or every page gets
     // a status bar high gap above its title.
     androidx.compose.material3.Scaffold(modifier = modifier, containerColor = Surfaces.page, bottomBar = bottomBar, floatingActionButton = floatingActionButton,
         contentWindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.statusBars)) { insets ->
-        Column(Modifier.padding(insets).fillMaxSize()) {
+        Column(Modifier.padding(insets).fillMaxSize().graphicsLayer {
+            val p = arrive.value
+            alpha = (p * 1.6f).coerceIn(0f, 1f)
+            when (enter) {
+                PageEnter.THROUGH -> { val k = 0.92f + 0.08f * p; scaleX = k; scaleY = k }
+                PageEnter.FORWARD -> translationX = (1f - p) * shift * (if (rtl) -1f else 1f)
+                PageEnter.BACK -> translationX = -(1f - p) * shift * (if (rtl) -1f else 1f)
+                PageEnter.NONE -> {}
+            }
+        }) {
             FamilyTopBar(title, onBack, Modifier.statusBarsPadding().padding(top = 4.dp), actions, overflow)
-            Column(Modifier.weight(1f).let { if (fab != null) it.fabScroll(fab) else it }.let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
-                .padding(horizontal = UiTokens.pageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            val page: @Composable (Modifier) -> Unit = { m ->
+                Column(m.let { if (fab != null) it.fabScroll(fab) else it }.let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
+                    .padding(horizontal = UiTokens.pageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            }
+            if (onRefresh == null) page(Modifier.weight(1f))
+            else {
+                // The indicator shows only for a pull, never for the app's own background checks, and stays at least a moment,
+                // so a check that answers at once still reads as done rather than as a flicker.
+                var pulled by remember { mutableStateOf(false) }
+                val busyNow by rememberUpdatedState(busy)
+                val haptics = rememberHaptics()
+                LaunchedEffect(pulled) {
+                    if (!pulled) return@LaunchedEffect
+                    kotlinx.coroutines.delay(700)
+                    var waited = 0
+                    while (busyNow && waited < 8000) { kotlinx.coroutines.delay(100); waited += 100 }
+                    pulled = false
+                }
+                val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+                androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = pulled, onRefresh = { haptics.tick(); pulled = true; onRefresh() }, state = state,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    indicator = { androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = pulled, modifier = Modifier.align(Alignment.TopCenter)) },
+                ) { page(Modifier.fillMaxSize()) }
+            }
         }
     }
 }
+
+/** How a [PageScaffold] arrives: fading through (a tab), from the end (deeper), from the start (back), or at once. */
+enum class PageEnter { THROUGH, FORWARD, BACK, NONE }
+
+/** Set by an app's navigation for the page it is about to show; without it a page with a back arrow comes from the end, any other fades through. */
+val LocalPageEnter = androidx.compose.runtime.staticCompositionLocalOf<PageEnter?> { null }
 
 /** A top bar action: its own tonal circle, 48 dp, that rounds toward a square while pressed. */
 @Composable

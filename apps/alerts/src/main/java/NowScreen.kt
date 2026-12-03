@@ -1,6 +1,7 @@
 package ua.olex.alerts
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,10 +81,9 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     // While the screen is open the answer is kept current without a tap; the source is about 2 KB and answers "not modified".
     LaunchedEffect(Unit) { while (true) { actions.onRefreshAir(); kotlinx.coroutines.delay(30_000) } }
     PageScaffold("Alerts", onBack = null, modifier = modifier, bottomBar = bottomBar,
-        actions = {
-            HeaderAction(Glyph.REFRESH, "Refresh", { actions.onRefreshAir(); actions.schedule.onRefresh() })
-            HeaderAction(Glyph.SETTINGS, "Settings", onSettings)
-        }) {
+        actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) },
+        onRefresh = { actions.onRefreshAir(); actions.schedule.onRefresh() },
+        busy = state.schedule.refreshing || state.airStatus == SourceStatus.CHECKING) {
         val value = state.home
         val hasAnswer = state.air != null
         val stale = state.air != null && (state.airStatus == SourceStatus.UNAVAILABLE || state.airStatus == SourceStatus.UNAUTHORIZED ||
@@ -147,12 +147,25 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(headline, style = MaterialTheme.typography.headlineLargeEmphasized)
+                    // A new answer rolls in from below, as the Power page's headline does; nothing moves in Battery Saver.
+                    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+                    androidx.compose.animation.AnimatedContent(headline, label = "Alert headline", transitionSpec = {
+                        if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                        else (androidx.compose.animation.slideInVertically(slide) { it / 2 } + androidx.compose.animation.fadeIn()) togetherWith
+                            (androidx.compose.animation.slideOutVertically(slide) { -it / 2 } + androidx.compose.animation.fadeOut())
+                    }) { Text(it, style = MaterialTheme.typography.headlineLargeEmphasized) }
                     if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = ink.copy(alpha = 0.92f))
                 }
                 if (!large) Box(Modifier.padding(start = 12.dp).size(76.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(76.dp).background(accent, MorphShape(morph, progress)))
-                    Symbol(if (stale) Glyph.HISTORY else look.glyph.takeUnless { it == Glyph.CHECK_CIRCLE } ?: Glyph.CHECK, size = 36.dp, color = onAccent, filled = true, bold = alerting)
+                    val glyph = if (stale) Glyph.HISTORY else look.glyph.takeUnless { it == Glyph.CHECK_CIRCLE } ?: Glyph.CHECK
+                    // The sign inside the shape swaps with a small pop, while the shape itself morphs around it.
+                    val pop = MaterialTheme.motionScheme.fastSpatialSpec<Float>(); val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                    androidx.compose.animation.AnimatedContent(glyph, label = "Alert glyph", transitionSpec = {
+                        if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                        else (androidx.compose.animation.scaleIn(pop, initialScale = 0.4f) + androidx.compose.animation.fadeIn(fade)) togetherWith
+                            (androidx.compose.animation.scaleOut(pop, targetScale = 0.4f) + androidx.compose.animation.fadeOut(fade))
+                    }) { Symbol(it, size = 36.dp, color = onAccent, filled = true, bold = alerting) }
                 }
             }
             if (since != null || checked != null) {

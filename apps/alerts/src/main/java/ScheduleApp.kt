@@ -146,8 +146,9 @@ internal fun ScheduleApp(
             bottomBar = bottomBar,
             actions = {
                 HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onShareImage(powerCard(state, date)) })
-                HeaderAction(Glyph.REFRESH, "Refresh schedule", actions.onRefresh)
             },
+            onRefresh = actions.onRefresh,
+            busy = state.refreshing || state.source == SourceStatus.CHECKING,
         ) {
             ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
             if (queue == null) {

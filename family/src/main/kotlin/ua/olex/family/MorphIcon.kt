@@ -125,10 +125,13 @@ object MorphIcons {
         val contours = data(name)
         val centres = MorphIcon(name, contours, { _, _, _ -> }, { _, _, _ -> }).centres
         val (on, off) = gestures(name, centres)
-        return MorphIcon(name, contours, on, off)
+        return MorphIcon(name, contours, on, off, onMs = durations[name] ?: 380)
     }
 
     private fun pair(on: PartFn, off: PartFn): Pair<PartFn, PartFn> = on to off
+
+    /** Gestures with an anticipation, a main move and a settle need more time than a single pop to read. */
+    private val durations = mapOf("notifications" to 560, "schedule" to 680, "history" to 720, "bolt" to 600, "map" to 640)
 
     private fun gestures(name: String, c: List<Pair<Float, Float>>): Pair<PartFn, PartFn> = when (name) {
         "home" -> pair(home(), { _, t, p -> p.px = 480f; p.py = -120f; p.dy = 16f * bump(t, 0f, 1f); p.sy = 1f - 0.05f * bump(t, 0f, 1f) })
@@ -149,9 +152,65 @@ object MorphIcons {
         "movie", "tv" -> pair({ _, t, p -> p.px = 120f; p.py = -200f; p.rotation = -8f * bump(t, 0f, 0.3f) + 4f * wobble(seg(t, 0.3f, 1f), 1.2f) * 1.6f },
             { _, t, p -> p.px = 120f; p.py = -200f; p.rotation = 3f * bump(t, 0f, 1f) })
         "person" -> pair(person(), { i, t, p -> if (i == 0 || i == 3) p.dy = 20f * bump(t, 0f, 1f) })
+        "schedule" -> pair(clock(), { i, t, p -> p.px = 480f; p.py = -480f; if (i == 0) p.rotation = -24f * bump(t, 0f, 1f) })
+        "history" -> pair(rewind(), { _, t, p -> p.px = 480f; p.py = -480f; p.rotation = 16f * bump(t, 0f, 1f) })
+        "bolt" -> pair(strike(), { _, t, p -> p.px = 480f; p.py = -80f; p.dy = 18f * bump(t, 0f, 1f); p.sy = 1f - 0.05f * bump(t, 0f, 1f) })
+        "map" -> pair(unfold(c), { _, t, p -> p.px = 480f; p.py = -480f; p.sx = 1f - 0.1f * bump(t, 0f, 1f) })
         "explore" -> pair({ i, t, p -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = 150f * springIn(seg(t, 0f, 0.9f)) },
             { i, t, p -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = -40f * bump(t, 0f, 1f) })
         else -> pair(scatter(c, 1f), scatter(c, 0.45f))
+    }
+
+    /** The hands draw back, then sweep a whole turn and settle past twelve; the face gives under the push and springs back. */
+    private fun clock(): PartFn = { i, t, p ->
+        p.px = 480f; p.py = -480f
+        if (i == 0) {
+            val back = anticipate.transform(seg(t, 0f, 0.16f)); val sweep = springIn(seg(t, 0.14f, 0.96f))
+            p.rotation = -32f * back * (1f - sweep) + 360f * sweep
+        } else {
+            val s = 1f - 0.09f * bump(t, 0f, 0.24f) + 0.05f * wobble(seg(t, 0.22f, 1f), 1.1f) * 1.6f
+            p.sx = s; p.sy = s
+        }
+    }
+
+    /** Rewinding: the arrow winds up a little forwards, then spins a whole turn backwards; the hands follow late and spin twice. */
+    private fun rewind(): PartFn = { i, t, p ->
+        p.px = 480f; p.py = -480f
+        val wind = anticipate.transform(seg(t, 0f, 0.15f))
+        if (i == 0) {
+            val spin = springIn(seg(t, 0.13f, 0.92f))
+            p.rotation = 18f * wind * (1f - spin) - 360f * spin
+            val s = 1f - 0.07f * bump(t, 0f, 0.3f) + 0.04f * wobble(seg(t, 0.3f, 1f), 1f) * 1.6f; p.sx = s; p.sy = s
+        } else {
+            val spin = springIn(seg(t, 0.2f, 1f))
+            p.rotation = 18f * wind * (1f - spin) - 720f * spin
+        }
+    }
+
+    /** A strike: the bolt draws itself up, leaning back, falls fast onto its point, flattens on impact and springs upright. */
+    private fun strike(): PartFn = { _, t, p ->
+        p.px = 480f; p.py = -80f
+        val k = seg(t, 0f, 0.38f)
+        val up = if (k < 0.62f) { val u = k / 0.62f; 1f - (1f - u) * (1f - u) } else { val d = (k - 0.62f) / 0.38f; 1f - d * d * d }
+        val hit = wobble(seg(t, 0.38f, 1f), 1.25f) * 1.6f
+        p.dy = -78f * up
+        p.rotation = -9f * up + 5f * hit
+        p.sy = 1f + 0.16f * up - 0.24f * hit
+        p.sx = 1f - 0.08f * up + 0.16f * hit
+    }
+
+    /** The map folds up like a paper map, middle first, then opens with the side panels a beat behind. */
+    private fun unfold(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
+        val side = if (c[i].first < 400f || c[i].first > 560f) 1f else 0f
+        val delay = if (i == 0) 0f else 0.05f * side
+        val close = seg(t, 0f, 0.3f).let { it * it * (3f - 2f * it) }
+        val open = springIn(seg(t, 0.28f + delay, 1f))
+        val folded = if (t < 0.28f + delay) close else 1f - open
+        p.px = 480f; p.py = -480f
+        p.sx = 1f - 0.42f * folded
+        p.sy = 1f + 0.07f * folded
+        // The side panels also tip towards the middle as the paper folds.
+        if (side > 0f) p.dy = -18f * folded
     }
 
     private fun home(): PartFn = { _, t, p ->

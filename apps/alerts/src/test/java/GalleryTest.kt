@@ -223,6 +223,45 @@ class GalleryTest {
         }
     }
 
+    /** Frames of the page transitions: Now to Classes (a tab fading through), then Now to Settings (a page sliding in from the end). */
+    @Test
+    fun filmsThePageTransitions() {
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(app, appActions) } } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        val frames = ArrayList<Bitmap>()
+        fun grab() { frames += compose.onRoot().captureToImage().asAndroidBitmap() }
+        fun play(n: Int) { for (i in 0 until n) { compose.mainClock.advanceTimeBy(40); grab() } }
+        compose.onNodeWithText("Classes").performClick()
+        play(6)
+        compose.mainClock.advanceTimeBy(800)
+        compose.onNodeWithText("Now").performClick()
+        compose.mainClock.advanceTimeBy(800)
+        compose.onNodeWithContentDescription("Settings").performClick()
+        play(6)
+        val w = frames[0].width / 3; val h = frames[0].height / 3
+        val sheet = Bitmap.createBitmap(w * 6, h * 2, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(sheet)
+        frames.forEachIndexed { i, b -> c.drawBitmap(Bitmap.createScaledBitmap(b, w, h, true), ((i % 6) * w).toFloat(), ((i / 6) * h).toFloat(), null) }
+        File("build/reports/morph").apply { mkdirs() }.resolve("alerts-page-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun pullsNowDownToRefresh() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(app, appActions) } } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(centerX, 400f)); moveBy(androidx.compose.ui.geometry.Offset(0f, 150f)); moveBy(androidx.compose.ui.geometry.Offset(0f, 150f)); moveBy(androidx.compose.ui.geometry.Offset(0f, 150f)) }
+        compose.mainClock.advanceTimeBy(100)
+        output.resolve("now-pull-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.onRoot().performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(300)
+        output.resolve("now-refreshing-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.mainClock.advanceTimeBy(1500)
+        output.resolve("now-refreshed-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
     @Test
     fun zoomsTheMapToTheHomeOblast() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }

@@ -60,6 +60,7 @@ private val accelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
  *  - the icon and label change colour at once; the coloured indicator then grows from the centre over
  *    the grey underlay, which fades; the previous tab's pill shrinks to its centre and goes. Pills never slide;
  *  - each icon morphs by itself ([MorphSymbol]); icon centres and text stay still;
+ *  - the pill opens on the expressive fast spatial spring, a touch past its width;
  *  - 300 to 400 ms in all, interruptible, no jumps when tabs are switched quickly.
  * [floating] draws the same bar as a floating pill instead of a full-width bar.
  */
@@ -94,7 +95,8 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
     var pressed by remember { mutableStateOf(false) }
     LaunchedEffect(selected) {
         if (still) { indicator.snapTo(if (selected) 1f else 0f); return@LaunchedEffect }
-        if (selected) indicator.animateTo(1f, tween(360, easing = decelerate)) else indicator.animateTo(0f, tween(240, easing = accelerate))
+        // Material's expressive fast spatial spring: the pill opens a touch past its width and settles; it closes without a bounce.
+        if (selected) indicator.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 800f)) else indicator.animateTo(0f, tween(220, easing = accelerate))
     }
     LaunchedEffect(pressed, selected, still) {
         val show = pressed && !selected && !still
@@ -127,8 +129,8 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
                 }
                 // The coloured indicator grows from the middle (and shrinks back into it).
                 if (progress > 0.001f) {
-                    val w = size.width * progress.coerceAtMost(1f)
-                    drawRoundRect(cs.secondaryContainer.copy(alpha = (progress * 3f).coerceAtMost(1f)), topLeft = Offset((size.width - w) / 2f, 0f), size = Size(w, size.height),
+                    val w = size.width * progress.coerceIn(0f, 1.1f)
+                    drawRoundRect(cs.secondaryContainer.copy(alpha = (progress * 3f).coerceIn(0f, 1f)), topLeft = Offset((size.width - w) / 2f, 0f), size = Size(w, size.height),
                         cornerRadius = CornerRadius(size.height / 2f))
                 }
             }
