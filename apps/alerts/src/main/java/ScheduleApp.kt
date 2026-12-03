@@ -190,10 +190,19 @@ private fun NoQueue(enabled: Boolean, onAddress: () -> Unit, onList: () -> Unit)
             }
             Text("Which subqueue is yours?", style = MaterialTheme.typography.headlineMediumEmphasized)
             Text("Then this page tells you when the power goes and comes back.", style = MaterialTheme.typography.bodyLarge, color = card.ink.copy(alpha = 0.9f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onAddress, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Find by address") }
-                FilledTonalButton(onClick = onList, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Choose") }
+            // A big system font stacks the two actions instead of cutting a label.
+            val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+            val find: @Composable (Modifier) -> Unit = { m ->
+                // The card's own tones: the theme's primary would melt into this card.
+                Button(onClick = onAddress, enabled = enabled, shapes = ButtonDefaults.shapes(), modifier = m.heightIn(min = 52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = card.ink, contentColor = card.paper)) { Text("Find by address", maxLines = if (stacked) 2 else 1) }
             }
+            val choose: @Composable (Modifier) -> Unit = { m ->
+                FilledTonalButton(onClick = onList, enabled = enabled, shapes = ButtonDefaults.shapes(), modifier = m.heightIn(min = 52.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = card.ink.copy(alpha = 0.16f), contentColor = card.ink)) { Text("Choose", maxLines = 1) }
+            }
+            if (stacked) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { find(Modifier.fillMaxWidth()); choose(Modifier.fillMaxWidth()) }
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { find(Modifier.weight(1f)); choose(Modifier) }
         }
     }
 }

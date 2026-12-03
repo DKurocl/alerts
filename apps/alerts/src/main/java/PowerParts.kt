@@ -469,6 +469,8 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
         AnimatedVisibility(open, enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(), exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut()) {
             Surface(color = Surfaces.card, shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 28.dp, bottomEnd = 28.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    // The queue's number keeps its room when the system font is big.
+                    val labelWidth = 28.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
                     byQueue.forEach { (queue, windows) ->
                         val mine = queue == selected
                         val words = when {
@@ -485,12 +487,12 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text(queue.toString(), style = MaterialTheme.typography.titleSmall, color = if (mine) cs.onPrimaryContainer else cs.onSurface,
-                                modifier = Modifier.width(28.dp))
+                                maxLines = 1, softWrap = false, modifier = Modifier.width(labelWidth))
                             DayBar(date, windows.orEmpty(), null, 16.dp, Modifier.weight(1f),
                                 if (mine) BarColors(cs.onPrimaryContainer.copy(alpha = 0.16f), cs.onPrimaryContainer, cs.onPrimaryContainer.copy(alpha = 0.4f), cs.onPrimaryContainer) else BarColors.theme(), bounce = true)
                         }
                     }
-                    Box(Modifier.padding(start = 50.dp, top = 4.dp)) { HourAxis() }
+                    Box(Modifier.padding(start = labelWidth + 22.dp, top = 4.dp)) { HourAxis() }
                 }
             }
         }
