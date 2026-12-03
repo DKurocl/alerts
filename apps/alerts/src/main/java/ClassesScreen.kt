@@ -16,6 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -104,6 +107,16 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
             actions.schedule.onShareImage(if (view == 0) classesCard(timetable, listOf(today), shift, offset, "Classes today")
                 else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, "Classes this week"))
         })
+        // The two sites of the university live behind one button: they are rarely needed and no longer take a row of their own.
+        var links by remember { mutableStateOf(false) }
+        Box {
+            HeaderAction(Glyph.LINK, "University sites", { links = true })
+            androidx.compose.material3.DropdownMenu(expanded = links, onDismissRequest = { links = false }) {
+                for ((name, url) in listOf("Timetable site" to "https://isu1.khmnu.edu.ua/isu/", "Student portal" to "https://msn.khmnu.edu.ua/")) {
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(name) }, leadingIcon = { Symbol(Glyph.OPEN_IN_NEW, size = 20.dp) }, onClick = { links = false; actions.schedule.onOpenUrl(url) })
+                }
+            }
+        }
         HeaderAction(Glyph.SETTINGS, "Timetable settings", onTimetable)
     }) {
         if (today > timetable.termEnd && view == 0) {
@@ -114,16 +127,6 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         val queue = settings?.queue
         val noteOf: (ClassSlot) -> String? = { slot -> powerNoteFor(state.schedule, queue, slot) }
         NextClass(timetable, timetable.upcoming(now, shift, offset), now, timetable.week(today, shift), alert, offset, noteOf)
-        // Side by side while they fit; one under the other with a big system font.
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            for ((name, url) in listOf("Timetable site" to "https://isu1.khmnu.edu.ua/isu/", "Student portal" to "https://msn.khmnu.edu.ua/")) {
-                androidx.compose.material3.AssistChip(onClick = { actions.schedule.onOpenUrl(url) }, label = { Text(name, maxLines = 1) },
-                    leadingIcon = { Symbol(Glyph.OPEN_IN_NEW, size = 18.dp) },
-                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(containerColor = ua.olex.family.Surfaces.control),
-                    border = null)
-            }
-        }
         ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
         if (view == 0) Today(timetable, today, now, shift, offset, noteOf) else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it }, noteOf)
     }
