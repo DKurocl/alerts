@@ -88,49 +88,11 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     // Pages move as Material's shared axis (X): the page you leave slides a little toward the start and fades out, the next one slides in from
     // the end and fades in; going back is the same in reverse. Deeper pages have a higher depth.
     fun depth(o: Overlay?) = when (o) { null -> 0; Overlay.SETTINGS, Overlay.OUTLOOK, Overlay.TIMETABLE -> 1; Overlay.REGION, Overlay.ALERTS, Overlay.REMINDERS, Overlay.ABOUT -> 2; Overlay.QUEUE_LIST, Overlay.IMPORT_TIMETABLE -> 4; else -> 3 }
-    val back = { overlay = when (overlay) { Overlay.QUEUE_LIST -> Overlay.QUEUE; Overlay.QUEUE, Overlay.RAION -> Overlay.REGION; Overlay.TOKEN, Overlay.MODE -> Overlay.ALERTS; Overlay.CHARGE -> Overlay.REMINDERS; Overlay.REGION, Overlay.ALERTS, Overlay.REMINDERS, Overlay.ABOUT, Overlay.TIMETABLE -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
-    // Predictive Back: while the gesture is held the page shrinks and slides toward the edge it came from; letting go commits and the page
-    // before it arrives, pulling back cancels and it springs back.
-    val drag = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
-    var fromRight by androidx.compose.runtime.remember { mutableStateOf(false) }
-    androidx.activity.compose.PredictiveBackHandler(enabled = overlay != null) { events ->
-        try {
-            events.collect { e -> fromRight = e.swipeEdge == androidx.activity.BackEventCompat.EDGE_RIGHT; drag.snapTo(e.progress) }
-            back()
-            drag.snapTo(0f)
-        } catch (c: kotlin.coroutines.cancellation.CancellationException) {
-            drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
-            throw c
-        }
-    }
-    val travel = with(androidx.compose.ui.platform.LocalDensity.current) { 32.dp.toPx() }
-    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(ua.olex.family.Surfaces.page).graphicsLayer {
-        val p = drag.value
-        val k = 1f - 0.1f * p
-        scaleX = k; scaleY = k
-        translationX = p * travel * (if (fromRight) -1f else 1f)
-        shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * p).dp)
-        clip = p > 0f
-    }) {
-    androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalPageEnter provides ua.olex.family.PageEnter.NONE, ua.olex.family.LocalBackHost provides true) {
-    val still = ua.olex.family.LocalPowerSave.current
-    val slide = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    androidx.compose.animation.AnimatedContent(
-        targetState = overlay,
-        modifier = Modifier.fillMaxSize(),
-        transitionSpec = {
-            val forward = depth(targetState) > depth(initialState)
-            val sign = (if (forward) 1 else -1) * (if (rtl) -1 else 1)
-            if (still || depth(targetState) == depth(initialState)) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-            else (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(300, 0, androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { sign * slide } +
-                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210, 90, androidx.compose.animation.core.LinearOutSlowInEasing))) togetherWith
-                (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(300, 0, androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f))) { -sign * slide } +
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90, 0, androidx.compose.animation.core.LinearEasing)))
-        },
-        label = "page",
-    ) { shownOverlay -> when (shownOverlay) {
+    // Where Back leads from each page.
+    fun backFrom(o: Overlay?): Overlay? = when (o) { Overlay.QUEUE_LIST -> Overlay.QUEUE; Overlay.QUEUE, Overlay.RAION -> Overlay.REGION; Overlay.TOKEN, Overlay.MODE -> Overlay.ALERTS; Overlay.CHARGE -> Overlay.REMINDERS; Overlay.REGION, Overlay.ALERTS, Overlay.REMINDERS, Overlay.ABOUT, Overlay.TIMETABLE -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null }
+    val back = { overlay = backFrom(overlay) }
+    // The page for each place, so the one you are on and the one under it (while Back is held) are drawn by the same code.
+    val pageFor: @Composable (Overlay?) -> Unit = { shown -> when (shown) {
         Overlay.SETTINGS -> SettingsPage(state, actions, { overlay = it }, { overlay = null })
         Overlay.REGION -> RegionPage(state, { overlay = it }, back)
         Overlay.ALERTS -> AlertsSettingsPage(state, actions, { overlay = it }, back)
@@ -187,7 +149,83 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             nav()
         }
     } }
-    } }
+    // Predictive Back, as Android's own back-to-previous: while the gesture is held the page you are on shrinks to 90 % and follows the finger
+    // (up to the margin of the edge it was pulled from, and a little up or down with it) with rounded corners, and the page before it is
+    // already there under it. Letting go finishes it: the page shrinks further and fades away. Pulling back cancels: it springs home.
+    val drag = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    var fromRight by androidx.compose.runtime.remember { mutableStateOf(false) }
+    val lift = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    var leaving by androidx.compose.runtime.remember { mutableStateOf(false) }
+    var skipSlide by androidx.compose.runtime.remember { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val still = ua.olex.family.LocalPowerSave.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.activity.compose.PredictiveBackHandler(enabled = overlay != null) { events ->
+        var startY = Float.NaN
+        try {
+            events.collect { e ->
+                fromRight = e.swipeEdge == androidx.activity.BackEventCompat.EDGE_RIGHT
+                if (startY.isNaN()) startY = e.touchY
+                lift.snapTo(e.touchY - startY)
+                drag.snapTo(e.progress)
+            }
+            // Committed: finish the shrink and fade, then show the page before it without a slide of its own.
+            leaving = true
+            drag.animateTo(1.35f, androidx.compose.animation.core.tween(if (still) 1 else 180, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)))
+            skipSlide = true
+            back()
+            drag.snapTo(0f); lift.snapTo(0f); leaving = false
+        } catch (c: kotlin.coroutines.cancellation.CancellationException) {
+            drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
+            lift.snapTo(0f)
+            throw c
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(overlay) { if (skipSlide) { kotlinx.coroutines.delay(500); skipSlide = false } }
+    val peeking = drag.value > 0f
+    val slide = with(density) { 30.dp.roundToPx() }
+    val margin = with(density) { 8.dp.toPx() }
+    val maxLift = with(density) { 40.dp.toPx() }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize().background(ua.olex.family.Surfaces.page)) {
+    androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalPageEnter provides ua.olex.family.PageEnter.NONE, ua.olex.family.LocalBackHost provides true) {
+        // Under the page being pulled away: the one Back leads to.
+        if (peeking) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            val target = backFrom(overlay)
+            pageFor(target)
+        }
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().graphicsLayer {
+            val p = drag.value.coerceAtLeast(0f)
+            val pull = p.coerceAtMost(1f)
+            val k = 1f - 0.1f * pull - (if (p > 1f) 0.2f * (p - 1f) else 0f)
+            scaleX = k; scaleY = k
+            // The scaled page leaves a gap at the edge it was pulled from, less the margin Android keeps.
+            val room = (size.width * (1f - k) / 2f - margin).coerceAtLeast(0f)
+            translationX = pull * room * (if (fromRight) -1f else 1f)
+            translationY = (lift.value / maxLift).coerceIn(-1f, 1f) * (size.height / 20f) * pull
+            alpha = if (p > 1f) (1f - (p - 1f) / 0.35f).coerceIn(0f, 1f) else 1f
+            val corner = 28.dp.toPx() * pull
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(with(density) { corner.toDp() })
+            clip = pull > 0f
+        }.background(ua.olex.family.Surfaces.page)) {
+            // Pages move as Material's shared axis (X): the page you leave slides a little toward the start and fades out, the next one slides
+            // in from the end and fades in; going back is the same in reverse. Deeper pages have a higher depth.
+            androidx.compose.animation.AnimatedContent(
+                targetState = overlay,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val forward = depth(targetState) > depth(initialState)
+                    val sign = (if (forward) 1 else -1) * (if (rtl) -1 else 1)
+                    if (still || skipSlide || depth(targetState) == depth(initialState)) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    else (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(300, 0, androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { sign * slide } +
+                        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210, 90, androidx.compose.animation.core.LinearOutSlowInEasing))) togetherWith
+                        (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(300, 0, androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f))) { -sign * slide } +
+                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90, 0, androidx.compose.animation.core.LinearEasing)))
+                },
+                label = "page",
+            ) { shown -> pageFor(shown) }
+        }
+    }
     // Messages sit above the bottom bar on a tab, and above the system bar on a page.
     ua.olex.family.MessageHost(messages, (if (overlay == null) 64.dp else 0.dp) + 8.dp, Modifier.fillMaxSize().navigationBarsPadding())
     }

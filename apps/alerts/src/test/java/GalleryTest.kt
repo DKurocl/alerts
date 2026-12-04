@@ -288,6 +288,34 @@ class GalleryTest {
         File("build/reports/morph").apply { mkdirs() }.resolve("alerts-page-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Frames of the Back gesture on a page (Air alerts, opened from Settings): held at 0 to 100 %, then let go, and the page before it showing. */
+    @Test
+    fun filmsThePredictiveBack() {
+        var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme {
+            dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            AlertsApp(app, appActions, initialOverlay = Overlay.ALERTS)
+        } } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        val frames = ArrayList<Bitmap>()
+        fun grab() { frames += compose.onRoot().captureToImage().asAndroidBitmap() }
+        fun event(progress: Float) = androidx.activity.BackEventCompat(10f, 900f + progress * 60f, progress, androidx.activity.BackEventCompat.EDGE_LEFT)
+        compose.runOnUiThread { dispatcher!!.dispatchOnBackStarted(event(0f)) }
+        compose.mainClock.advanceTimeBy(32)
+        for (p in listOf(0.25f, 0.5f, 0.75f, 1f)) {
+            compose.runOnUiThread { dispatcher!!.dispatchOnBackProgressed(event(p)) }
+            compose.mainClock.advanceTimeBy(32); grab()
+        }
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        for (i in 0 until 7) { compose.mainClock.advanceTimeBy(40); grab() }
+        val w = frames[0].width / 3; val h = frames[0].height / 3
+        val sheet = Bitmap.createBitmap(w * 6, h * 2, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(sheet)
+        frames.forEachIndexed { i, b -> c.drawBitmap(Bitmap.createScaledBitmap(b, w, h, true), ((i % 6) * w).toFloat(), ((i / 6) * h).toFloat(), null) }
+        File("build/reports/morph").apply { mkdirs() }.resolve("alerts-back-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     /** Frames of a view switch (Power, Today to Tomorrow) and of the map's list rising. */
     @Test
     fun filmsTheViewSwitches() {
