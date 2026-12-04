@@ -386,8 +386,11 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     val ink = if (filled) Color.White else colours.ink.copy(alpha = 0.78f)
                     val halo = if (filled) androidx.compose.ui.graphics.lerp(colours.levelOf(air, uid), Color.Black, 0.62f) else colours.halo.copy(alpha = 0.85f)
                     val label = measurer.measure(name, TextStyle(color = ink, fontSize = 10.5f.div(mapFontScale).sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
-                    val rect = Rect(p.x - label.size.width / 2f, p.y - label.size.height / 2f, p.x + label.size.width / 2f, p.y + label.size.height / 2f)
-                    if (rect.left < 4 || rect.right > size.width - 4 || taken.any { it.overlaps(rect) }) continue
+                    // At the centre when it is free, else just above or below it (a target or the home dot often sits on the centre), else to the side.
+                    val w = label.size.width.toFloat(); val h = label.size.height.toFloat()
+                    val rect = listOf(Offset(0f, 0f), Offset(0f, -h), Offset(0f, h), Offset(0f, -1.6f * h), Offset(0f, 1.6f * h), Offset(w * 0.4f, 0f), Offset(-w * 0.4f, 0f))
+                        .map { d -> Rect(p.x + d.x - w / 2f, p.y + d.y - h / 2f, p.x + d.x + w / 2f, p.y + d.y + h / 2f) }
+                        .firstOrNull { r -> r.left >= 4 && r.right <= size.width - 4 && taken.none { it.overlaps(r) } } ?: continue
                     taken += rect
                     val edge = measurer.measure(name, TextStyle(color = halo, fontSize = 10.5f.div(mapFontScale).sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                     val spread = 1.2f * density / 2.6f
