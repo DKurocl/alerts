@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut android:shortcutId="map" android:enabled="true" android:icon="@drawable/ic_status_alert" android:shortcutShortLabel="@string/shortcut_map">
+    <shortcut android:shortcutId="map" android:enabled="true" android:icon="@drawable/ic_shortcut_map" android:shortcutShortLabel="@string/shortcut_map">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="ua.olex.alerts" android:targetClass="ua.olex.alerts.MainActivity">
             <extra android:name="tab" android:value="MAP" />
         </intent>
     </shortcut>
-    <shortcut android:shortcutId="schedule" android:enabled="true" android:icon="@drawable/ic_status_alert" android:shortcutShortLabel="@string/shortcut_schedule">
+    <shortcut android:shortcutId="schedule" android:enabled="true" android:icon="@drawable/ic_shortcut_power" android:shortcutShortLabel="@string/shortcut_schedule">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="ua.olex.alerts" android:targetClass="ua.olex.alerts.MainActivity">
             <extra android:name="tab" android:value="SCHEDULE" />
         </intent>

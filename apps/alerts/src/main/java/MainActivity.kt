@@ -313,6 +313,8 @@ class MainActivity : ComponentActivity() {
                 getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled(),
             exactAlarms = getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
             unrestricted = getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
+            // Live Updates are a permission of their own on Android 16: the status bar chip shows only when the app may promote.
+            liveUpdates = android.os.Build.VERSION.SDK_INT < 36 || getSystemService(android.app.NotificationManager::class.java).canPostPromotedNotifications(),
         )
     }
 
@@ -327,6 +329,11 @@ class MainActivity : ComponentActivity() {
     /** An alert app is an accepted use of this request, and Alerts is not on Play. */
     @android.annotation.SuppressLint("BatteryLife")
     private fun requestUnrestricted() {
+        // Already unrestricted: open the app's own page, where it can be taken back; the request itself would only say yes again.
+        if (getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) {
+            openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
+            return
+        }
         openSettings(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri()))
     }
 

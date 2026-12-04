@@ -14,10 +14,13 @@ import kotlinx.coroutines.withContext
 /** Quick Settings tile: the alert state and the next outage, read from the cache each time the panel opens. A tap opens the app. */
 class AlertTile : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var reading: kotlinx.coroutines.Job? = null
 
     override fun onStartListening() {
         super.onStartListening()
-        scope.launch {
+        // Opening the panel again before the last read ended must not leave two reads racing to draw the tile.
+        reading?.cancel()
+        reading = scope.launch {
             val content = withContext(Dispatchers.IO) { AlertSurfaces.current(this@AlertTile) }
             val tile = qsTile ?: return@launch
             tile.label = "Alerts"

@@ -22,6 +22,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import ua.olex.alerts.data.PollMode
+import ua.olex.family.Accent
+import ua.olex.family.AccentDisc
 import ua.olex.family.ChoicePage
 import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
@@ -38,38 +40,77 @@ internal fun drainLine(state: AppState, mode: PollMode): String? = state.battery
 
 private val chargeChoices = listOf(20, 30, 40, 50, 60, 70, 80)
 
+/** The top level of Settings, as Android's own: one row per section, each with its coloured disc, each opening its page. */
 @Composable
 internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) -> Unit, onBack: () -> Unit) {
     val settings = state.schedule.settings
     val access = state.schedule.access
     PageScaffold("Settings", onBack) {
-        FamilyGroup("Region", listOf(
+        FamilyGroup(null, listOf(
+            { p -> FamilyRow(p, "Region", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, subqueue " + (settings?.queue?.toString() ?: "not chosen"), leading = { AccentDisc(Glyph.LOCATION_ON, Accent.CONNECTION) }, onClick = { go(Overlay.REGION) }) },
+            { p -> FamilyRow(p, "Air alerts", modeSummary(state, settings?.mode ?: PollMode.OFF), leading = { AccentDisc(Glyph.NOTIFICATIONS, Accent.SOUND) }, onClick = { go(Overlay.ALERTS) }) },
+            { p -> FamilyRow(p, "Classes", state.timetable.group.ifEmpty { "Built in timetable" }, leading = { AccentDisc(Glyph.SCHEDULE, Accent.DISPLAY) }, onClick = { go(Overlay.TIMETABLE) }) },
+            { p -> FamilyRow(p, "Reminders", if (access.notifications) "Power and charge reminders" else "Notifications are not allowed", leading = { AccentDisc(Glyph.BATTERY_CHARGING_FULL, Accent.BATTERY) }, onClick = { go(Overlay.REMINDERS) }) },
+            { p -> FamilyRow(p, "About", "Version " + state.versionName, leading = { AccentDisc(Glyph.INFO, Accent.SYSTEM) }, onClick = { go(Overlay.ABOUT) }) },
+        ))
+    }
+}
+
+@Composable
+internal fun RegionPage(state: AppState, go: (Overlay) -> Unit, onBack: () -> Unit) {
+    val settings = state.schedule.settings
+    PageScaffold("Region", onBack) {
+        FamilyGroup(null, listOf(
             { p -> FamilyRow(p, "Your raion", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, Khmelnytska oblast", leading = { EntryIcon(Glyph.LOCATION_ON) }, onClick = { go(Overlay.RAION) }) },
             { p -> FamilyRow(p, "Outage subqueue", settings?.queue?.toString() ?: "Not chosen", leading = { EntryIcon(Glyph.BOLT) }, onClick = { go(Overlay.QUEUE) }) },
         ))
-        FamilyGroup("Air alerts", listOf(
+    }
+}
+
+@Composable
+internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overlay) -> Unit, onBack: () -> Unit) {
+    val settings = state.schedule.settings
+    val access = state.schedule.access
+    PageScaffold("Air alerts", onBack) {
+        FamilyGroup("Sources", listOf(
             { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved. Adds history and a backup source" else "Optional. Adds history and a backup source", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
             { p -> FamilyRow(p, "Monitoring", modeSummary(state, settings?.mode ?: PollMode.OFF), leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
+            { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted. Open the app's battery settings" else "Restricted. Tap to lift it", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = actions.onBattery) },
+        ))
+        FamilyGroup("Alerts", listOf(
             { p -> SwitchRow(p, "Alert sound on the alarm stream", "Sounds in silent mode", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
             { p -> SwitchRow(p, "Other raions as full alert", "Sound the full alert for any raion of the oblast", settings?.nearbyFull == true, enabled = settings != null, onChange = actions.onNearbyFull) },
             { p -> SwitchRow(p, "Neighbouring oblasts", "A notice when a neighbouring oblast reports an alert", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
             { p -> FamilyRow(p, "Alerts in Do Not Disturb", "So a night alert still sounds", leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = actions.onDoNotDisturb) },
             { p -> FamilyRow(p, "Test the alert", "A sample alert, with its sound", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
-            { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted" else "Restricted. Tap to lift it", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = if (access.unrestricted) null else actions.onBattery) },
         ))
-        FamilyGroup("Classes", listOf(
-            { p -> FamilyRow(p, "Timetable", state.timetable.group.ifEmpty { "Built in" }, leading = { EntryIcon(Glyph.SCHEDULE) }, onClick = { go(Overlay.TIMETABLE) }) },
-        ))
-        FamilyGroup("Reminders", listOf(
+    }
+}
+
+@Composable
+internal fun RemindersPage(state: AppState, actions: AppActions, go: (Overlay) -> Unit, onBack: () -> Unit) {
+    val settings = state.schedule.settings
+    val access = state.schedule.access
+    PageScaffold("Reminders", onBack) {
+        FamilyGroup("Allowed", listOf(
             { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow.", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
+            { p -> FamilyRow(p, "Live updates", if (access.liveUpdates) "Allowed. The time left shows in the status bar" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.UPDATE) }, onClick = actions.schedule.onNotifications) },
             { p -> FamilyRow(p, "Exact alarms", if (access.exactAlarms) "Allowed" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.TIMER) }, onClick = actions.schedule.onExact) },
+        ))
+        FamilyGroup("Power", listOf(
             { p -> SwitchRow(p, "While power is off", "The time left in the status bar, and a notice when it returns", settings?.powerBack != false, enabled = settings != null, onChange = actions.onPowerBack) },
             { p -> FamilyRow(p, "Charge reminder", "Under ${settings?.chargeThreshold ?: 50}% before an outage", leading = { EntryIcon(Glyph.BATTERY_CHARGING_FULL) }, onClick = { go(Overlay.CHARGE) }) },
         ))
-        FamilyGroup("About", listOf(
+    }
+}
+
+@Composable
+internal fun AboutPage(state: AppState, onBack: () -> Unit) {
+    PageScaffold("About", onBack) {
+        FamilyGroup(null, listOf(
             { p -> FamilyRow(p, "Version", state.versionName) },
-            { p -> FamilyRow(p, "Sources", "vadimklimenko.com, alerts.in.ua, Ukrenergo, hoe.com.ua. No server of its own.", leading = { EntryIcon(Glyph.CLOUD) }) },
-            { p -> FamilyRow(p, "Please note", "A convenience, not an official warning system", leading = { EntryIcon(Glyph.INFO) }) },
+            { p -> FamilyRow(p, "Sources", "vadimklimenko.com, alerts.in.ua, Ukrenergo, hoe.com.ua. No server of its own.") },
+            { p -> FamilyRow(p, "Please note", "A convenience, not an official warning system") },
         ))
     }
 }
@@ -91,6 +132,9 @@ internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boo
                 leading = { androidx.compose.material3.RadioButton(selected = m == mode, onClick = null) }, onClick = { if (m != mode) onMode(m) })
         } })
         FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "Every 45 s while calm, 30 s otherwise", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null, onChange = onSmart) })
+        // Honest about deep sleep: Android may stretch the wait of an app that is not unrestricted while the phone sleeps unplugged.
+        if (!state.schedule.access.unrestricted && mode != PollMode.OFF) Text("While the phone sleeps, Android can delay checks of an app with restricted background activity. Allow unrestricted background activity in Air alerts for steady intervals.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 

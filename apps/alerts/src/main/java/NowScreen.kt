@@ -154,7 +154,7 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
                         else (androidx.compose.animation.slideInVertically(slide) { it / 2 } + androidx.compose.animation.fadeIn()) togetherWith
                             (androidx.compose.animation.slideOutVertically(slide) { -it / 2 } + androidx.compose.animation.fadeOut())
                     }) { Text(it, style = MaterialTheme.typography.headlineLargeEmphasized) }
-                    if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = ink.copy(alpha = 0.92f))
+                    if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = ink)
                 }
                 if (!large) Box(Modifier.padding(start = 12.dp).size(76.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(76.dp).background(accent, MorphShape(morph, progress)))
@@ -171,7 +171,7 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
             if (since != null || checked != null) {
                 // A big system font leaves no room for both on one line: the time since first, the check under it.
                 val sinceText: @Composable (Modifier) -> Unit = { m -> Text(since.orEmpty(), style = MaterialTheme.typography.titleMedium, modifier = m) }
-                val checkedText: @Composable () -> Unit = { if (checked != null) Text(checked, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.85f)) }
+                val checkedText: @Composable () -> Unit = { if (checked != null) Text(checked, style = MaterialTheme.typography.bodySmall, color = ink) }
                 if (large) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { if (since != null) sinceText(Modifier); checkedText() }
                 else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) { sinceText(Modifier.weight(1f)); checkedText() }
             }
@@ -233,12 +233,12 @@ private fun PowerGlance(state: AppState, onSchedule: () -> Unit) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text(status.headline, style = MaterialTheme.typography.titleLargeEmphasized)
-                    if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.92f))
+                    if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium, color = ink)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HourCells(today, windows, now, ink, paper, cells, scrubbable = false, animateIn = false)
-                HourAxis(color = ink.copy(alpha = 0.85f))
+                HourAxis(color = ink)
             }
         }
     }

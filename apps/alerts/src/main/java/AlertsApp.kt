@@ -76,7 +76,7 @@ internal class AppActions(
 )
 
 internal enum class Tab { NOW, CLASSES, MAP, SCHEDULE, HISTORY }
-internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK }
+internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK }
 
 /** The five tabs and the settings pages above them. */
 @Composable
@@ -85,14 +85,10 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
     val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
-    // Which way the next page arrives: deeper pages from the end, shallower ones from the start, another tab fades through.
-    fun depth(o: Overlay?) = when (o) { null -> 0; Overlay.SETTINGS, Overlay.OUTLOOK -> 1; Overlay.QUEUE_LIST, Overlay.IMPORT_TIMETABLE -> 3; else -> 2 }
-    val level = depth(overlay)
-    var lastLevel by androidx.compose.runtime.remember { mutableIntStateOf(level) }
-    var lastTab by androidx.compose.runtime.remember { mutableIntStateOf(tab) }
-    val enter = when { level > lastLevel -> ua.olex.family.PageEnter.FORWARD; level < lastLevel -> ua.olex.family.PageEnter.BACK; tab != lastTab -> ua.olex.family.PageEnter.THROUGH; else -> null }
-    androidx.compose.runtime.SideEffect { lastLevel = level; lastTab = tab }
-    val back = { overlay = when (overlay) { Overlay.QUEUE_LIST -> Overlay.QUEUE; Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE, Overlay.RAION -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
+    // Pages move as Material's shared axis (X): the page you leave slides a little toward the start and fades out, the next one slides in from
+    // the end and fades in; going back is the same in reverse. Deeper pages have a higher depth.
+    fun depth(o: Overlay?) = when (o) { null -> 0; Overlay.SETTINGS, Overlay.OUTLOOK, Overlay.TIMETABLE -> 1; Overlay.REGION, Overlay.ALERTS, Overlay.REMINDERS, Overlay.ABOUT -> 2; Overlay.QUEUE_LIST, Overlay.IMPORT_TIMETABLE -> 4; else -> 3 }
+    val back = { overlay = when (overlay) { Overlay.QUEUE_LIST -> Overlay.QUEUE; Overlay.QUEUE, Overlay.RAION -> Overlay.REGION; Overlay.TOKEN, Overlay.MODE -> Overlay.ALERTS; Overlay.CHARGE -> Overlay.REMINDERS; Overlay.REGION, Overlay.ALERTS, Overlay.REMINDERS, Overlay.ABOUT, Overlay.TIMETABLE -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
     // Predictive Back: while the gesture is held the page shrinks and slides toward the edge it came from; letting go commits and the page
     // before it arrives, pulling back cancels and it springs back.
     val drag = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
@@ -109,7 +105,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     }
     val travel = with(androidx.compose.ui.platform.LocalDensity.current) { 32.dp.toPx() }
     androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().graphicsLayer {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(ua.olex.family.Surfaces.page).graphicsLayer {
         val p = drag.value
         val k = 1f - 0.1f * p
         scaleX = k; scaleY = k
@@ -117,8 +113,29 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * p).dp)
         clip = p > 0f
     }) {
-    androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalPageEnter provides enter, ua.olex.family.LocalBackHost provides true) { when (overlay) {
+    androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalPageEnter provides ua.olex.family.PageEnter.NONE, ua.olex.family.LocalBackHost provides true) {
+    val still = ua.olex.family.LocalPowerSave.current
+    val slide = with(androidx.compose.ui.platform.LocalDensity.current) { 30.dp.roundToPx() }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    androidx.compose.animation.AnimatedContent(
+        targetState = overlay,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            val forward = depth(targetState) > depth(initialState)
+            val sign = (if (forward) 1 else -1) * (if (rtl) -1 else 1)
+            if (still || depth(targetState) == depth(initialState)) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            else (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(300, 0, androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { sign * slide } +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210, 90, androidx.compose.animation.core.LinearOutSlowInEasing))) togetherWith
+                (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(300, 0, androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f))) { -sign * slide } +
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90, 0, androidx.compose.animation.core.LinearEasing)))
+        },
+        label = "page",
+    ) { shownOverlay -> when (shownOverlay) {
         Overlay.SETTINGS -> SettingsPage(state, actions, { overlay = it }, { overlay = null })
+        Overlay.REGION -> RegionPage(state, { overlay = it }, back)
+        Overlay.ALERTS -> AlertsSettingsPage(state, actions, { overlay = it }, back)
+        Overlay.REMINDERS -> RemindersPage(state, actions, { overlay = it }, back)
+        Overlay.ABOUT -> AboutPage(state, back)
         Overlay.TIMETABLE -> TimetablePage(state, actions, { overlay = it }, back)
         Overlay.IMPORT_TIMETABLE -> ImportTimetablePage(actions, back)
         Overlay.OUTLOOK -> OutlookPage(state, back)
@@ -134,7 +151,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         Overlay.QUEUE_LIST -> androidx.compose.runtime.key("queue") {
             val queues = ua.olex.alerts.model.QueueId.all
             ua.olex.family.ChoicePage("Outage subqueue", queues.map { it.toString() }, state.schedule.settings?.queue?.let { queues.indexOf(it) } ?: -1, back,
-                "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]); overlay = Overlay.SETTINGS }
+                "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]); overlay = Overlay.REGION }
         }
         // One bar under every tab, outside the pages: a page is replaced when the tab changes, and a bar inside it would be
         // replaced with it, drawn at once in its end state, so the pill and the icon gestures would never play.
@@ -170,7 +187,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             nav()
         }
     } }
-    }
+    } }
     // Messages sit above the bottom bar on a tab, and above the system bar on a page.
     ua.olex.family.MessageHost(messages, (if (overlay == null) 64.dp else 0.dp) + 8.dp, Modifier.fillMaxSize().navigationBarsPadding())
     }

@@ -4,11 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -179,7 +176,7 @@ internal fun PowerHero(
             // Side by side while they fit; the date above the button with a big system font, never cut.
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(date.format(shortDayFormat), style = MaterialTheme.typography.titleSmall, color = ink.copy(alpha = 0.92f), modifier = Modifier.padding(end = 12.dp))
+                Text(date.format(shortDayFormat), style = MaterialTheme.typography.titleSmall, color = ink, modifier = Modifier.padding(end = 12.dp))
                 FilledTonalButton(
                     onClick = onQueue, shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = ink.copy(alpha = 0.16f), contentColor = ink),
@@ -201,7 +198,7 @@ internal fun PowerHero(
                         if (large) Text(status.countdown, style = MaterialTheme.typography.titleLargeEmphasized, color = ink)
                         else RollingNumber(status.countdown, MaterialTheme.typography.titleLargeEmphasized, color = ink, tabular = true)
                     }
-                    if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.bodyMedium, color = ink.copy(alpha = 0.92f))
+                    if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.bodyMedium, color = ink)
                 }
                 if (!large) Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(76.dp)
@@ -211,18 +208,18 @@ internal fun PowerHero(
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HourCells(date, windows, if (today) now else null, ink, paper, cells)
-                HourAxis(color = ink.copy(alpha = 0.92f))
+                HourAxis(color = ink)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(width = 20.dp, height = 12.dp).background(cells, RoundedCornerShape(4.dp)))
-                Text("No power", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.92f))
+                Text("No power", style = MaterialTheme.typography.labelMedium, color = ink)
                 if (windows.any { it.kind == OutageKind.POSSIBLE }) {
                     Spacer(Modifier.width(8.dp))
                     Box(Modifier.size(width = 20.dp, height = 12.dp).background(cells.copy(alpha = 0.55f), RoundedCornerShape(4.dp)))
-                    Text("Possible", style = MaterialTheme.typography.labelMedium, color = ink.copy(alpha = 0.92f))
+                    Text("Possible", style = MaterialTheme.typography.labelMedium, color = ink)
                 }
             }
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = 0.92f))
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = ink)
         }
     }
 }
@@ -487,7 +484,7 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                                 if (mine) BarColors(cs.onPrimaryContainer.copy(alpha = 0.16f), cs.onPrimaryContainer, cs.onPrimaryContainer.copy(alpha = 0.4f), cs.onPrimaryContainer) else BarColors.theme(), bounce = true)
                         }
                     }
-                    Box(Modifier.padding(start = labelWidth + 22.dp, top = 4.dp)) { HourAxis() }
+                    Box(Modifier.padding(start = labelWidth + 22.dp, end = 10.dp, top = 4.dp)) { HourAxis() }
                 }
             }
         }

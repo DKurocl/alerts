@@ -107,16 +107,6 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
             actions.schedule.onShareImage(if (view == 0) classesCard(timetable, listOf(today), shift, offset, "Classes today")
                 else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, "Classes this week"))
         })
-        // The two sites of the university live behind one button: they are rarely needed and no longer take a row of their own.
-        var links by remember { mutableStateOf(false) }
-        Box {
-            HeaderAction(Glyph.LINK, "University sites", { links = true })
-            androidx.compose.material3.DropdownMenu(expanded = links, onDismissRequest = { links = false }) {
-                for ((name, url) in listOf("Timetable site" to "https://isu1.khmnu.edu.ua/isu/", "Student portal" to "https://msn.khmnu.edu.ua/")) {
-                    androidx.compose.material3.DropdownMenuItem(text = { Text(name) }, leadingIcon = { Symbol(Glyph.OPEN_IN_NEW, size = 20.dp) }, onClick = { links = false; actions.schedule.onOpenUrl(url) })
-                }
-            }
-        }
         HeaderAction(Glyph.SETTINGS, "Timetable settings", onTimetable)
     }) {
         if (today > timetable.termEnd && view == 0) {
@@ -171,7 +161,7 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
                 if (alert && slot.date == now.atZone(outageZone).toLocalDate()) {
-                    Text("Air alert in the oblast now", style = MaterialTheme.typography.titleSmall, color = cs.error)
+                    Text("Air alert in the oblast now", style = MaterialTheme.typography.titleSmall, color = ink)
                 }
                 note(slot)?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Symbol(Glyph.POWER_SETTINGS_NEW, size = 20.dp, color = ink, bold = true)
