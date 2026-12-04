@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.Modifier
 import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AirSnapshot
@@ -101,12 +105,20 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             ua.olex.family.ChoicePage("Outage subqueue", queues.map { it.toString() }, state.schedule.settings?.queue?.let { queues.indexOf(it) } ?: -1, back,
                 "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]); overlay = Overlay.SETTINGS }
         }
-        null -> when (Tab.entries[tab]) {
-            Tab.NOW -> NowScreen(state, actions, nav, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, { overlay = Overlay.OUTLOOK }, modifier)
-            Tab.CLASSES -> ClassesScreen(state, actions, nav, { overlay = Overlay.TIMETABLE }, modifier)
-            Tab.MAP -> MapScreen(state, actions, nav, modifier)
-            Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, modifier, initialDay = initialDay, bottomBar = nav)
-            Tab.HISTORY -> HistoryScreen(state, nav, { overlay = Overlay.SETTINGS }, modifier)
+        // One bar under every tab, outside the pages: a page is replaced when the tab changes, and a bar inside it would be
+        // replaced with it, drawn at once in its end state, so the pill and the icon gestures would never play.
+        null -> androidx.compose.foundation.layout.Column(modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+                val none: @Composable () -> Unit = {}
+                when (Tab.entries[tab]) {
+                    Tab.NOW -> NowScreen(state, actions, none, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, { overlay = Overlay.OUTLOOK })
+                    Tab.CLASSES -> ClassesScreen(state, actions, none, { overlay = Overlay.TIMETABLE })
+                    Tab.MAP -> MapScreen(state, actions, none)
+                    Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = initialDay)
+                    Tab.HISTORY -> HistoryScreen(state, none, { overlay = Overlay.SETTINGS })
+                }
+            }
+            nav()
         }
     } }
 }

@@ -256,13 +256,11 @@ internal fun powerCard(state: ScheduleState, date: LocalDate): ShareCard.Power {
     val rows = days.map { (q, windows) ->
         ShareCard.Power.Row(q.toString(), windows.orEmpty().filter { it.kind == OutageKind.PLANNED }.map { share(it.start)..share(it.end) })
     }
-    val published = state.rows.filter { it.date == date && !it.manual }.maxOfOrNull { it.fetchedAt }
     val now = state.now.takeIf { it >= start && it < date.plusDays(1).atStartOfDay(outageZone).toInstant() }?.let(::share)
     // The owner's subqueue gets its own answer on top: the planned outages in words.
     val mine = state.settings?.queue
     val summary = mine?.let { q -> days[q]?.filter { it.kind == OutageKind.PLANNED }?.let { w -> if (w.isEmpty()) "No outages planned" else "Off " + w.joinToString(", ") { it.label(date).replace("-", " to ") } } }
-    return ShareCard.Power("Power outages", date.format(dayFormat), rows, mine?.toString(), summary, now,
-        "Khmelnytskoblenergo" + (published?.let { ", checked " + it.atZone(outageZone).format(updateFormat) } ?: ""))
+    return ShareCard.Power("Power outages", date.format(dayFormat), rows, mine?.toString(), summary, now)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

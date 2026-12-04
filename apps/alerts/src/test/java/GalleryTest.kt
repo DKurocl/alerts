@@ -194,6 +194,32 @@ class GalleryTest {
         }
     }
 
+    /**
+     * The bar as the app hosts it, not on its own: a tap on Map from Now must play the pill and the icon gestures. A bar drawn
+     * inside each page was replaced with the page and arrived in its end state, so nothing moved; this film and its check catch that.
+     */
+    @Test
+    fun theBarMovesWhenATabIsChosenInTheApp() {
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme(dark = false) { AlertsApp(app, appActions, initialTab = Tab.NOW) } } }
+        compose.mainClock.autoAdvance = false
+        compose.waitForIdle()
+        val frames = ArrayList<Bitmap>()
+        fun grab() { val b = compose.onRoot().captureToImage().asAndroidBitmap(); val h = (80 * 2.0).toInt(); frames += Bitmap.createBitmap(b, 0, b.height - h, b.width, h) }
+        val map = compose.onAllNodesWithText("Map").onFirst()
+        map.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(60)
+        map.performTouchInput { up() }
+        for (i in 0 until 14) { compose.mainClock.advanceTimeBy(40); grab() }
+        compose.mainClock.advanceTimeBy(1200); grab()
+        val sheet = Bitmap.createBitmap(frames[0].width, frames[0].height * frames.size, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(sheet)
+        frames.forEachIndexed { i, b -> c.drawBitmap(b, 0f, (i * b.height).toFloat(), null) }
+        File("build/reports/morph").apply { mkdirs() }.resolve("alerts-app-nav-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // Early frames differ from the settled one: the pill is still opening and the map icon still unfolding.
+        fun differs(a: Bitmap, b: Bitmap): Int { var n = 0; for (y in 0 until a.height step 2) for (x in 0 until a.width step 2) if (a.getPixel(x, y) != b.getPixel(x, y)) n++; return n }
+        check(differs(frames[1], frames.last()) > 50) { "the bar arrived in its end state: nothing animated" }
+    }
+
     @Test
     fun rendersTheWeekViewAndTheSharePictures() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }

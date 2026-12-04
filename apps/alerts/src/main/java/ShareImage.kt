@@ -38,7 +38,7 @@ internal sealed interface ShareCard {
     }
 
     /** Outage bars for one or more subqueues on one day. [now] is the share of the day already past, or null for another day. */
-    class Power(val title: String, val subtitle: String, val rows: List<Row>, val mine: String?, val summary: String?, val now: Float?, val source: String) : ShareCard {
+    class Power(val title: String, val subtitle: String, val rows: List<Row>, val mine: String?, val summary: String?, val now: Float?) : ShareCard {
         override val slug = "power"
         class Row(val label: String, val segments: List<ClosedFloatingPointRange<Float>>)
     }
@@ -169,12 +169,6 @@ internal object ShareImage {
         return y
     }
 
-    private fun footer(canvas: Canvas?, top: Float, line: String): Float {
-        val l = layout(line, text(28f, MUTED), (WIDTH - 2 * PAD).toInt(), 2)
-        if (canvas != null) l.drawAt(canvas, PAD + 8, top + 6)
-        return top + 6 + l.height + PAD
-    }
-
     private fun card(canvas: Canvas?, top: Float, height: Float, color: Int = CARD) {
         canvas?.drawRoundRect(RectF(PAD, top, WIDTH - PAD, top + height), RADIUS, RADIUS, fill(color))
     }
@@ -221,8 +215,8 @@ internal object ShareImage {
                     oblasts.forEach { drawPath(it, edge) }
                 }
             }
-            y += cardHeight + 36
-            return footer(canvas, y, "Map feed: vadimklimenko.com")
+            // Nothing under the map: the header already says what it shows and when.
+            return y + cardHeight + PAD
         }
         return draw(pass(null)) { pass(it) }
     }
@@ -327,8 +321,8 @@ internal object ShareImage {
                     canvas.drawText(clock, left + 14, chartTop - 24, t)
                 }
             }
-            y += cardHeight + 16
-            return footer(canvas, y + 12, card.source)
+            // Nothing under the chart: the header already names the day.
+            return y + cardHeight + PAD
         }
         return draw(pass(null)) { pass(it) }
     }
