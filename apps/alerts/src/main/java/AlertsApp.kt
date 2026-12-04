@@ -93,7 +93,9 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     fun backFrom(o: Overlay?): Overlay? = when (o) { Overlay.QUEUE_LIST -> Overlay.QUEUE; Overlay.QUEUE, Overlay.RAION -> Overlay.REGION; Overlay.TOKEN, Overlay.MODE -> Overlay.ALERTS; Overlay.CHARGE -> Overlay.REMINDERS; Overlay.REGION, Overlay.ALERTS, Overlay.REMINDERS, Overlay.ABOUT, Overlay.TIMETABLE -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null }
     val back = { overlay = backFrom(overlay) }
     // The page for each place, so the one you are on and the one under it (while Back is held) are drawn by the same code.
-    val pageFor: @Composable (Overlay?) -> Unit = { shown -> when (shown) {
+    // Each place keeps its own state (scroll position, open sections) while it is out of sight, so Back returns to it as it was left.
+    val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val pageFor: @Composable (Overlay?) -> Unit = { shown -> holder.SaveableStateProvider(shown?.name ?: "tabs") { when (shown) {
         Overlay.SETTINGS -> SettingsPage(state, actions, { overlay = it }, { overlay = null })
         Overlay.REGION -> RegionPage(state, { overlay = it }, back)
         Overlay.ALERTS -> AlertsSettingsPage(state, actions, { overlay = it }, back)
@@ -151,7 +153,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             nav()
         }
         }
-    } }
+    } } }
     // Predictive Back, as Android's own back-to-previous: while the gesture is held the page you are on shrinks to 90 % and follows the finger
     // (up to the margin of the edge it was pulled from, and a little up or down with it) with rounded corners, and the page before it is
     // already there under it. Letting go finishes it: the page shrinks further and fades away. Pulling back cancels: it springs home.
