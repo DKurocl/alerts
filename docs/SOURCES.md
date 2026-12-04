@@ -63,3 +63,7 @@ The full chain was run end to end against a public street (a city-centre street,
 ## Alert history without a token
 
 The statistics on the History screen come from the alerts.in.ua history when a token is set. Without one the phone records the alerts it sees itself: every poll says whether the owner's raion is under alert, and the public feed gives the raion's start time, so a span starts at the real start even if the app was closed. A span ends at the first poll that finds the raion clear. Kept for 90 days on the phone (`OwnHistory`).
+
+## Air Force channel reading (t.me/s/kpszsu)
+
+Read every 30 seconds while the map is open. A report stays on the map as long as its kind flies: a guided bomb 20 minutes, a missile or aircraft 30, a jet drone 45, a drone an hour. The morning summary of what was shot down and stand-downs are not drawn. "На півночі Чернігівщини" puts the mark toward that side of the oblast, "Обухів/Узин" is one target between two towns, "КАБи", "КАБ" and "керованих авіаційних бомб" are guided bombs. The map says when the channel was last read.

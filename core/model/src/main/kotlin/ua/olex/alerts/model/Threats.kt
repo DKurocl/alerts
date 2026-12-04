@@ -2,10 +2,16 @@ package ua.olex.alerts.model
 
 import java.time.Instant
 
-enum class ThreatType(val label: String) { DRONE("Attack drone"), JET_DRONE("Jet drone"), MISSILE("Missile"), BOMB("Guided bomb"), AIRCRAFT("Aircraft"), RECON("Recon drone") }
+/** [minutes] is how long a report stays on the map: a bomb falls within minutes, a drone flies for an hour. */
+enum class ThreatType(val label: String, val minutes: Long) {
+    DRONE("Attack drone", 60), JET_DRONE("Jet drone", 45), MISSILE("Missile", 30), BOMB("Guided bomb", 20), AIRCRAFT("Aircraft", 30), RECON("Recon drone", 45)
+}
 
-/** A place a post names: a settlement with coordinates, or only an oblast ([uid]) when the post says "над Чернігівщиною". */
-class ThreatPoint(val name: String, val lon: Double?, val lat: Double?, val uid: String?, val from: Boolean)
+/**
+ * A place a post names: a settlement with coordinates, or only an oblast ([uid]) when the post says "над Чернігівщиною".
+ * [side] is the part of the oblast the post names ("на півночі Чернігівщини" is 0, the south is 180), null for the oblast as a whole.
+ */
+class ThreatPoint(val name: String, val lon: Double?, val lat: Double?, val uid: String?, val from: Boolean, val side: Double? = null)
 
 /** One line from the Air Force channel, read into a type and the places it names, in the order they were written. [text] is the post itself. */
 class Threat(

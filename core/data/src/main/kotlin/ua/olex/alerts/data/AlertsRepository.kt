@@ -131,9 +131,11 @@ class AlertsRepository private constructor(context: Context) {
 
     /** Recent aerial threats as the Air Force channel words them, read by [refreshThreats]; empty until the first read. */
     val threats = MutableStateFlow<List<ua.olex.alerts.model.Threat>>(emptyList())
+    /** When the channel was last read successfully, so the map can say how fresh what it shows is. */
+    val threatsReadAt = MutableStateFlow<Instant?>(null)
     private var lastThreats: Instant? = null
 
-    /** Reads the Air Force channel, at most every 30 seconds; keeps what is under 45 minutes old. */
+    /** Reads the Air Force channel, at most every 30 seconds; a report stays as long as its kind flies (a bomb 20 minutes, a drone an hour). */
     suspend fun refreshThreats(gazetteer: ua.olex.alerts.model.Gazetteer): Boolean {
         val now = Instant.now()
         if (lastThreats?.let { now < it.plusSeconds(30) } == true) return true
@@ -141,7 +143,9 @@ class AlertsRepository private constructor(context: Context) {
         return try {
             android.util.Log.i("AlertsPoll", "threat request")
             val posts = withContext(Dispatchers.IO) { TelegramChannel("kpszsu").latest() }
-            threats.value = ThreatParser.parse(posts.filter { it.at > now.minus(Duration.ofMinutes(45)) }, gazetteer)
+            threats.value = ThreatParser.parse(posts.filter { it.at > now.minus(Duration.ofMinutes(60)) }, gazetteer)
+                .filter { it.at > now.minus(Duration.ofMinutes(it.type.minutes)) }
+            threatsReadAt.value = now
             true
         } catch (error: Exception) {
             if (error is CancellationException) throw error

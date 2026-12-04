@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private var observed by mutableStateOf(ua.olex.alerts.model.ObservedLog())
     private var gridEvents by mutableStateOf(emptyList<ua.olex.alerts.model.GridEvent>())
     private var threats by mutableStateOf(emptyList<ua.olex.alerts.model.Threat>())
+    private var threatsReadAt by mutableStateOf<java.time.Instant?>(null)
     private var battery by mutableStateOf(ua.olex.alerts.model.BatteryLog())
     private val gazetteer by lazy { Places.get(this) }
 
@@ -161,6 +162,7 @@ class MainActivity : ComponentActivity() {
                 launch { repository.alertStatus.collect { airStatus = it } }
                 launch { repository.grid.collect { gridEvents = it } }
                 launch { repository.threats.collect { threats = it } }
+                launch { repository.threatsReadAt.collect { threatsReadAt = it } }
                 launch { repository.noteFlow(BatteryStore.KEY).collect { battery = BatteryStore.decode(it) } }
                 launch { repository.noteFlow(ObservedStore.KEY).collect { observed = ObservedStore.decode(it) } }
                 launch { repository.history(AlertPolling.KH_MELNYTSKA_UID).collect { tokenHistory = it; pickHistory() } }
@@ -190,7 +192,7 @@ class MainActivity : ComponentActivity() {
                     state = AppState(ScheduleState(now, settings, schedules, source, refreshing, access, pastSchedules,
                         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, now.atZone(outageZone).toLocalDate(), HOME_OBLAST) { oblastNames[it] ?: it }), air, airStatus, history, pastSchedules,
                         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
-                        androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }, OutlookStore.get(this), observed, gridEvents, threats, battery),
+                        androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }, OutlookStore.get(this), observed, gridEvents, threats, threatsReadAt, battery),
                     actions = AppActions(
                         schedule = ScheduleActions(
                             onRefresh = ::refresh,

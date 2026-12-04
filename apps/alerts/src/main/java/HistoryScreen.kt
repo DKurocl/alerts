@@ -55,7 +55,12 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
             ua.olex.family.GroupTitle("Alerts at home")
             ua.olex.family.ConnectedChoice(listOf("Week", "Month"), if (month) 1 else 0, { month = it == 1 }, Modifier.fillMaxWidth())
             ua.olex.family.ChoiceContent(if (month) 1 else 0) { shown -> val days = if (shown == 1) 30L else 7L
-            StatsCard(AlertStats.of(periods, now, days), if (periods.firstOrNull()?.id?.startsWith("own-") == true) "Recorded by this phone since " + (periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))) else "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now), alertsByHour(periods, now, days = days)) }
+            // The week before, for the week only, and only from the official history (this phone's own record has no known start).
+            val official = periods.firstOrNull()?.id?.startsWith("own-") != true
+            val before = if (shown == 0 && official) now.minus(Duration.ofDays(7)).let { cut ->
+                AlertStats.of(periods.filter { it.startedAt < cut }.map { if ((it.finishedAt ?: now) > cut) it.copy(finishedAt = cut) else it }, cut, 7)
+            } else null
+            StatsCard(AlertStats.of(periods, now, days), days, before, if (periods.firstOrNull()?.id?.startsWith("own-") == true) "Recorded by this phone since " + (periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))) else "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now), alertsByHour(periods, now, days = days)) }
             if (periods.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts in 30 days", "Nothing reported for Khmelnytska oblast.")
             else FamilyGroup("Alerts", periods.sortedByDescending { it.startedAt }.take(60).map { p -> { place ->
                 val length = Duration.between(p.startedAt, p.finishedAt ?: now)
@@ -75,7 +80,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
 }
 
 @Composable
-private fun StatsCard(stats: AlertStats, checked: String, hours: IntArray) {
+private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, checked: String, hours: IntArray) {
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -83,6 +88,15 @@ private fun StatsCard(stats: AlertStats, checked: String, hours: IntArray) {
                 Stat("${stats.count}", if (stats.count == 1) "alert" else "alerts")
                 Stat(if (stats.count == 0) "0" else stats.total.words(), "in total")
                 Stat(if (stats.count == 0) "0" else stats.longest.words(), "longest")
+                // How much of the period the oblast spent under alert.
+                val share = stats.total.toMillis() * 100.0 / Duration.ofDays(days).toMillis()
+                Stat(if (share < 10) "%.1f%%".format(java.util.Locale.ENGLISH, share) else "%.0f%%".format(java.util.Locale.ENGLISH, share), "of the time")
+            }
+            before?.let { b ->
+                val change = stats.count - b.count
+                Text("Week before: ${b.count} ${if (b.count == 1) "alert" else "alerts"}, ${if (b.count == 0) "0" else b.total.words()}. " +
+                    when { change > 0 -> "$change more this week."; change < 0 -> "${-change} fewer this week."; else -> "The same number this week." },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (stats.count > 0) {
                 Text("Hours of the day under alert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -204,7 +204,8 @@ class GalleryTest {
         compose.mainClock.autoAdvance = false
         compose.waitForIdle()
         val frames = ArrayList<Bitmap>()
-        fun grab() { val b = compose.onRoot().captureToImage().asAndroidBitmap(); val h = (80 * 2.0).toInt(); frames += Bitmap.createBitmap(b, 0, b.height - h, b.width, h) }
+        val pages = ArrayList<Bitmap>()
+        fun grab() { val b = compose.onRoot().captureToImage().asAndroidBitmap(); val h = (80 * 2.0).toInt(); frames += Bitmap.createBitmap(b, 0, b.height - h, b.width, h); if (pages.size < 12) pages += Bitmap.createScaledBitmap(b, b.width / 3, b.height / 3, true) }
         val map = compose.onAllNodesWithText("Map").onFirst()
         map.performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(60)
@@ -215,6 +216,11 @@ class GalleryTest {
         val c = android.graphics.Canvas(sheet)
         frames.forEachIndexed { i, b -> c.drawBitmap(b, 0f, (i * b.height).toFloat(), null) }
         File("build/reports/morph").apply { mkdirs() }.resolve("alerts-app-nav-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // The whole screen through the switch, 40 ms apart: the old page fades out, then the new one grows in.
+        val strip = Bitmap.createBitmap(pages[0].width * pages.size, pages[0].height, Bitmap.Config.ARGB_8888)
+        val sc = android.graphics.Canvas(strip)
+        pages.forEachIndexed { i, b -> sc.drawBitmap(b, (i * b.width).toFloat(), 0f, null) }
+        File("build/reports/morph/alerts-app-page-film.png").outputStream().use { strip.compress(Bitmap.CompressFormat.PNG, 100, it) }
         // Early frames differ from the settled one: the pill is still opening and the map icon still unfolding.
         fun differs(a: Bitmap, b: Bitmap): Int { var n = 0; for (y in 0 until a.height step 2) for (x in 0 until a.width step 2) if (a.getPixel(x, y) != b.getPixel(x, y)) n++; return n }
         check(differs(frames[1], frames.last()) > 50) { "the bar arrived in its end state: nothing animated" }

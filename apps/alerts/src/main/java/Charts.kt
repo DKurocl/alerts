@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,6 +21,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -130,7 +133,9 @@ internal fun AlertRhythm(model: OutlookModel) {
     val peak = grid.maxOf { it.max() }.coerceAtLeast(0.0001)
     val cs = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
-    val low = cs.onSurface.copy(alpha = 0.1f); val high = cs.error
+    // The red of the map's alerts, so "more alert" reads the same here and there; the quiet cells are the card's own grey.
+    val dark = cs.surface.luminance() < 0.5f
+    val low = cs.onSurface.copy(alpha = 0.08f); val high = if (dark) Color(0xFFFF5A52) else Color(0xFFD7261E)
     val description = "Share of time with an alert, by weekday and hour. Busiest around %02d:00, quietest from %02d:00 for four hours.".format(busiest, quietFrom)
     GroupTitle("When alerts happen")
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
@@ -143,6 +148,11 @@ internal fun AlertRhythm(model: OutlookModel) {
                     for (h in 0 until 24) drawRoundRect(lerp(low, high, (grid[d][h] / peak).toFloat().coerceIn(0f, 1f)), Offset(left + h * cw + gap / 2, d * rowHeight + gap / 2), Size(cw - gap, rowHeight - gap), CornerRadius(3.dp.toPx()))
                 }
                 for (hour in 0..24 step 3) chartText(measurer, "%02d".format(hour), left + hour * cw, rows * rowHeight + 4.dp.toPx(), 0.5f, cs.onSurfaceVariant)
+            }
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Less", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                for (k in 0..4) androidx.compose.foundation.layout.Box(Modifier.size(12.dp).background(lerp(low, high, k / 4f), RoundedCornerShape(3.dp)))
+                Text("More", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
             Text("Busiest around %02d:00, quietest %02d:00 to %02d:00. Official history up to ${model.trainedThrough.format(longDate)}."
                 .format(busiest, quietFrom, (quietFrom + 4) % 24), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)

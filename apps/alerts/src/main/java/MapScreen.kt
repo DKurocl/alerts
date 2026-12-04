@@ -176,6 +176,9 @@ private class MapColors(cs: androidx.compose.material3.ColorScheme) {
     val ink = cs.onSurface
 }
 
+/** This colour at [alpha] over [base], as one opaque colour: translucent fills would let the seams under them show through. */
+private fun Color.over(base: Color, alpha: Float): Color = androidx.compose.ui.graphics.lerp(base, this.copy(alpha = 1f), alpha)
+
 /** A threat in map units: [points] in the order the post names them, [region] when the last one is only an oblast. */
 private class ThreatMarker(val threat: Threat, val points: List<Offset>, val region: Boolean)
 
@@ -221,12 +224,12 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         }
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }
-        MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, showTargets, { showTargets = !showTargets }, actions.onRaion, Modifier.weight(1f).padding(bottom = 8.dp)) { selected = it }
+        MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, showTargets, { showTargets = !showTargets }, actions.onRaion, Modifier.weight(1f).padding(bottom = 8.dp)) { selected = it }
     }
 }
 
 @Composable
-private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, threatsReadAt: Instant?, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
@@ -276,11 +279,18 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     }
 
     /** Each threat in map units: a place by its coordinates, an oblast by its centre. A post that names two places is a movement. */
-    val markers = remember(threats, g) {
-        threats.mapNotNull { t ->
+    val markers = remember(threats, g, now.epochSecond / 60) {
+        threats.filter { Duration.between(it.at, now).toMinutes() < it.type.minutes }.mapNotNull { t ->
             val points = t.points.mapNotNull { p ->
                 val lon = p.lon; val lat = p.lat
-                if (lon != null && lat != null) map.project(lon, lat).let { Offset(it.first, it.second) } else p.uid?.let { g.centres[it] }
+                if (lon != null && lat != null) map.project(lon, lat).let { Offset(it.first, it.second) }
+                else p.uid?.let { uid ->
+                    val c = g.centres[uid]
+                    val b = p.side
+                    val r = g.oblastBounds(uid)
+                    // "On the north of Chernihiv oblast": a little way from its middle toward that side, not at the middle.
+                    if (c != null && b != null && r != null) Offset(c.x + Math.sin(Math.toRadians(b)).toFloat() * r.width * 0.27f, c.y - Math.cos(Math.toRadians(b)).toFloat() * r.height * 0.27f) else c
+                }
             }
             if (points.isEmpty()) null else ThreatMarker(t, points, t.points.last().lon == null)
         }
@@ -348,16 +358,26 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 }
                 withTransform({ translate(o.x, o.y); scale(total, total, Offset.Zero) }) {
                     map.oblasts.forEachIndexed { i, ob -> drawPath(g.oblastPaths[i], if (g.hasRaions(ob.uid)) colours.land else fill(ob)) }
+                    // Raion seams are for reading a place, not for the first look: faint over the whole country, clearer as you zoom in.
+                    val seam = 0.3f + 0.7f * ((scale - 1f) / 2.5f).coerceIn(0f, 1f)
                     map.raions.forEachIndexed { i, r ->
-                        drawPath(g.raionPaths[i], fill(r))
-                        drawPath(g.raionPaths[i], colours.raionLine, style = Stroke(width = 0.8.dp.toPx() / total, join = StrokeJoin.Round))
+                        if (air.stateOf(r.key) != AirAlertState.ACTIVE) {
+                            drawPath(g.raionPaths[i], fill(r))
+                            drawPath(g.raionPaths[i], colours.raionLine.copy(alpha = colours.raionLine.alpha * seam), style = Stroke(width = 0.7.dp.toPx() / total, join = StrokeJoin.Round))
+                        }
                     }
+                    // An alert is one shape, not a mesh of raions: every alert area is outlined wide, then filled over its own neighbours,
+                    // so only the outer edge of the whole stays and the seams inside vanish.
+                    val edge = 1.4.dp.toPx() / total
+                    val active = map.raions.indices.filter { air.stateOf(map.raions[it].key) == AirAlertState.ACTIVE }
+                    val whole = map.oblasts.indices.filter { !g.hasRaions(map.oblasts[it].uid) && air.stateOf(map.oblasts[it].key) == AirAlertState.ACTIVE }
+                    active.forEach { drawPath(g.raionPaths[it], colours.edgeOf(air, map.raions[it].key).copy(alpha = 0.8f), style = Stroke(width = edge * 2, join = StrokeJoin.Round)) }
+                    whole.forEach { drawPath(g.oblastPaths[it], colours.edgeOf(air, map.oblasts[it].key).copy(alpha = 0.8f), style = Stroke(width = edge * 2, join = StrokeJoin.Round)) }
+                    active.forEach { drawPath(g.raionPaths[it], colours.levelOf(air, map.raions[it].key).over(colours.land, pulse)) }
+                    whole.forEach { drawPath(g.oblastPaths[it], colours.levelOf(air, map.oblasts[it].key).over(colours.land, pulse)) }
                     map.oblasts.forEachIndexed { i, ob ->
                         drawPath(g.oblastPaths[i], colours.oblastLine.copy(alpha = 0.75f), style = Stroke(width = 1.05.dp.toPx() / total, join = StrokeJoin.Round))
                     }
-                    // Alerts get a darker edge, so the shape reads even at a glance in sunlight.
-                    map.raions.forEachIndexed { i, r -> if (air.stateOf(r.key) == AirAlertState.ACTIVE) drawPath(g.raionPaths[i], colours.edgeOf(air, r.key).copy(alpha = 0.7f), style = Stroke(width = 1.2.dp.toPx() / total, join = StrokeJoin.Round)) }
-                    map.oblasts.forEachIndexed { i, ob -> if (!g.hasRaions(ob.uid) && air.stateOf(ob.key) == AirAlertState.ACTIVE) drawPath(g.oblastPaths[i], colours.edgeOf(air, ob.key).copy(alpha = 0.7f), style = Stroke(width = 1.2.dp.toPx() / total, join = StrokeJoin.Round)) }
                     // The selected area: a white halo under a dark line, like a sticker.
                     val chosen = if (selected.isEmpty()) emptyList() else if ('/' in selected) map.raions.indices.filter { map.raions[it].key == selected }.map { g.raionPaths[it] }
                     else map.oblasts.indices.filter { map.oblasts[it].key == selected }.map { g.oblastPaths[it] }
@@ -419,7 +439,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 }
                 // Targets as the Air Force channel words them: a dot at the latest place, an arrow when the post gives a movement, fading as it ages.
                 for (m in liveMarkers) {
-                    val age = Duration.between(m.threat.at, now).toMinutes().coerceAtLeast(0) / 45f
+                    val age = Duration.between(m.threat.at, now).toMinutes().coerceAtLeast(0) / m.threat.type.minutes.toFloat()
                     val colour = threatColour(m.threat.type).copy(alpha = (1f - 0.55f * age).coerceIn(0.4f, 1f))
                     val pts = m.points.map { it * total + o }
                     val tip = pts.last()
@@ -500,7 +520,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                                     }
                                 }
                             } else {
-                                item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show on the map", null, showTargets) { onToggleTargets() } }
+                                item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show on the map", threatsReadAt?.let { "Air Force channel, read " + it.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) } ?: "Air Force channel, not read yet", showTargets) { onToggleTargets() } }
                                 if (markers.isEmpty()) item { Text("No targets reported.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
                                 itemsIndexed(markers, key = { _, m -> m.threat.id }) { i, m ->
                                     val t = m.threat

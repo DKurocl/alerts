@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,8 @@ internal data class AppState(
     val observed: ua.olex.alerts.model.ObservedLog = ua.olex.alerts.model.ObservedLog(),
     val gridEvents: List<ua.olex.alerts.model.GridEvent> = emptyList(),
     val threats: List<ua.olex.alerts.model.Threat> = emptyList(),
+    /** When the Air Force channel was last read; null before the first read. */
+    val threatsReadAt: java.time.Instant? = null,
     val battery: ua.olex.alerts.model.BatteryLog = ua.olex.alerts.model.BatteryLog(),
 )
 
@@ -108,14 +112,32 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         // One bar under every tab, outside the pages: a page is replaced when the tab changes, and a bar inside it would be
         // replaced with it, drawn at once in its end state, so the pill and the icon gestures would never play.
         null -> androidx.compose.foundation.layout.Column(modifier.fillMaxSize()) {
-            androidx.compose.foundation.layout.Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
+            // Fade through, as Material asks for the destinations of a bottom bar: the page you leave fades out first (90 ms),
+            // then the new one fades in as it grows from 92 % (210 ms). The bar stays where it is. The pages draw themselves
+            // in once, so a tab page asks for no arrival of its own.
+            val still = ua.olex.family.LocalPowerSave.current
+            val decelerate = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+            val accelerate = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+            androidx.compose.animation.AnimatedContent(
+                targetState = tab,
+                modifier = Modifier.weight(1f).background(ua.olex.family.Surfaces.page).consumeWindowInsets(WindowInsets.navigationBars),
+                transitionSpec = {
+                    if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    else (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210, 90, decelerate)) +
+                        androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(210, 90, decelerate), initialScale = 0.92f)) togetherWith
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90, 0, accelerate))
+                },
+                label = "tab",
+            ) { shown ->
                 val none: @Composable () -> Unit = {}
-                when (Tab.entries[tab]) {
-                    Tab.NOW -> NowScreen(state, actions, none, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, { overlay = Overlay.OUTLOOK })
-                    Tab.CLASSES -> ClassesScreen(state, actions, none, { overlay = Overlay.TIMETABLE })
-                    Tab.MAP -> MapScreen(state, actions, none)
-                    Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = initialDay)
-                    Tab.HISTORY -> HistoryScreen(state, none, { overlay = Overlay.SETTINGS })
+                androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalPageEnter provides ua.olex.family.PageEnter.NONE) {
+                    when (Tab.entries[shown]) {
+                        Tab.NOW -> NowScreen(state, actions, none, { overlay = Overlay.SETTINGS }, { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, { overlay = Overlay.OUTLOOK })
+                        Tab.CLASSES -> ClassesScreen(state, actions, none, { overlay = Overlay.TIMETABLE })
+                        Tab.MAP -> MapScreen(state, actions, none)
+                        Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = initialDay)
+                        Tab.HISTORY -> HistoryScreen(state, none, { overlay = Overlay.SETTINGS })
+                    }
                 }
             }
             nav()

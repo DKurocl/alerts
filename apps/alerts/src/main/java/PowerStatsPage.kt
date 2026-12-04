@@ -27,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -84,6 +86,7 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
             height = 120.dp, unit = "h",
             from = stats.days.takeLast(31).first().date.format(shortDate), to = stats.days.last().date.format(shortDate),
             description = "Planned hours without power per day, ${stats.days.takeLast(31).size} days.",
+            average = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 }.average(),
         )
         FamilyGroup("Records", records(stats))
         GroupTitle("When it is usually off")
@@ -139,12 +142,19 @@ private fun CardColumn(content: @Composable () -> Unit) {
 
 /** A row of bars that grow in on the theme's spatial spring, one per value, [highlight] in the strong colour. */
 @Composable
-private fun BarsCard(values: List<Double>, highlight: Int, height: Dp, unit: String, from: String, to: String, description: String) {
+private fun BarsCard(values: List<Double>, highlight: Int, height: Dp, unit: String, from: String, to: String, description: String, average: Double? = null) {
     val cs = MaterialTheme.colorScheme
     val peak = values.max().coerceAtLeast(1.0)
     CardColumn {
-        Text("Most ${"%.1f".format(Locale.ENGLISH, values.max()).removeSuffix(".0")} $unit", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().height(height).semantics { contentDescription = description }, horizontalArrangement = Arrangement.spacedBy(if (values.size > 20) 2.dp else 4.dp), verticalAlignment = Alignment.Bottom) {
+        Text("Most ${"%.1f".format(Locale.ENGLISH, values.max()).removeSuffix(".0")} $unit" + (average?.let { ", dashed line is the average, ${"%.1f".format(Locale.ENGLISH, it).removeSuffix(".0")} $unit" } ?: ""), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().height(height).semantics { contentDescription = description }
+            .drawWithContent {
+                drawContent()
+                if (average != null && average > 0) {
+                    val y = size.height * (1f - (average / peak).toFloat().coerceIn(0f, 1f))
+                    drawLine(cs.onSurface.copy(alpha = 0.7f), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+                }
+            }, horizontalArrangement = Arrangement.spacedBy(if (values.size > 20) 2.dp else 4.dp), verticalAlignment = Alignment.Bottom) {
             values.forEachIndexed { i, value ->
                 Bar(value / peak, if (i == highlight) cs.primary else cs.primary.copy(alpha = 0.45f), Modifier.weight(1f))
             }

@@ -3,6 +3,7 @@ package ua.olex.alerts.sources
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -186,4 +187,38 @@ class SourceFixtureTest {
 
     private fun fixture(name: String): String =
         requireNotNull(javaClass.classLoader.getResource(name)) { "Missing fixture $name" }.readText()
+
+    /** Texts of the Air Force channel of 2026-12-04, as it worded them. */
+    private fun live(text: String): ua.olex.alerts.model.Threat? {
+        val places = java.io.File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map { l ->
+            val f = l.split('|'); ua.olex.alerts.model.Place(f[2], f[0].toDouble(), f[1].toDouble(), f.getOrNull(3))
+        }
+        return ThreatParser.read(TgPost("kpszsu/1", java.time.Instant.parse("2026-12-04T12:00:00Z"), text), ua.olex.alerts.model.Gazetteer(places))
+    }
+
+    @Test fun readsGuidedBombPostsInEveryWording() {
+        for (text in listOf("💣 КАБи на Запорізьку область!", "💣 КАБи на Донеччину", "💣 КАБи на м.Запоріжжя", "💣 КАБ на Харківщину (Великий Бурлук).")) {
+            assertEquals(text, ua.olex.alerts.model.ThreatType.BOMB, live(text)?.type)
+        }
+        // A rocket emoji on a post about guided bombs does not make it a missile.
+        assertEquals(ua.olex.alerts.model.ThreatType.BOMB, live("🚀Пуски керованих авіаційних бомб ворожою тактичною авіацією на Дніпропетровщину (Синельниківський район)")?.type)
+    }
+
+    @Test fun skipsTheMorningSummaryOfWhatWasShotDown() {
+        assertNull(live("⚡️ ЗБИТО/ПОДАВЛЕНО 44 ВОРОЖІ БПЛА\n➖➖➖\nУ ніч на 04 грудня противник атакував 71 ударним БпЛА типу Shahed. Збито над Вороніжем, Кримківською, Гвардійською."))
+    }
+
+    @Test fun readsTheSideOfAnOblastAndAHeadingWrittenAfterTheWord() {
+        val north = live("🏍 Реактивний БпЛА на півночі Чернігівщини, курс вздовж кордону з Білоруссю")!!
+        assertEquals(0.0, north.points.single().side!!, 0.0)
+        assertEquals(90.0, live("💣 КАБи на схід Харківщини!")!!.points.single().side!!, 0.0)
+        assertEquals(270.0, live("🏍 Одещина: Реактивний БпЛА повз Чигирин, курс західний.")!!.heading!!, 0.0)
+        assertEquals(225.0, live("🏍 Реактивний БпЛА повз Балаклію на Харківщині, курс південно західний.")!!.heading!!, 0.0)
+    }
+
+    @Test fun twoTownsWithASlashAreOneTarget() {
+        val t = live("🏍 Київщина: Реактивний БпЛА курсом на Обухів/Узин.")!!
+        assertEquals(2, t.points.size)
+        assertTrue(t.points.last().name.contains("/"))
+    }
 }
