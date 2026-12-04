@@ -28,10 +28,12 @@
                     </group>
                     <path android:pathData="M215.5,152 C225,152 232,158 232.5,167 C243,169 261,189 262,207 C262,222 263,230 265,236 C268,246 278,252 278,260 C278,266 274,270 267,270 L164,270 C157,270 153,266 153,260 C153,252 163,246 166,236 C168,230 169,222 169,206 C170,189 188,169 198.5,167 C199,158 206,152 215.5,152 Z">
                         <aapt:attr name="android:fillColor">
-                            <gradient android:type="linear" android:startX="268" android:startY="158" android:endX="164" android:endY="278">
-                                <item android:offset="0" android:color="#C6B2FF" />
-                                <item android:offset="0.42" android:color="#5CA2FF" />
-                                <item android:offset="1" android:color="#2468FF" />
+                            <gradient android:type="linear" android:startX="236.3" android:startY="167.8" android:endX="191.1" android:endY="273">
+                                <item android:offset="0" android:color="#AEB0F6" />
+                                <item android:offset="0.31" android:color="#82ADFD" />
+                                <item android:offset="0.49" android:color="#5EA5FD" />
+                                <item android:offset="0.68" android:color="#4299FD" />
+                                <item android:offset="1" android:color="#2672FA" />
                             </gradient>
                         </aapt:attr>
                     </path>
