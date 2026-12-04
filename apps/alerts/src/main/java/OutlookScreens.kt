@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.BandCount
 import ua.olex.alerts.model.RiskBand
-import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
@@ -15,8 +14,11 @@ import kotlin.math.roundToInt
 /** "1 in 100", from a rate: the way a person holds a small chance. */
 internal fun oneIn(rate: Double): String = "1 in ${(1 / rate.coerceAtLeast(0.002)).roundToInt()}"
 
-/** The outlook for Now as one row: the next hour while calm, how long it usually lasts while an alert runs in the owner's raion. Null when there is nothing honest to say. */
-internal fun outlookRow(state: AppState, onOpen: () -> Unit): (@Composable (ua.olex.family.RowPlace) -> Unit)? {
+/** A two line fact for a joined block: [alert] draws it in the error container. */
+internal class InfoLine(val title: String, val summary: String, val glyph: Glyph, val alert: Boolean = false)
+
+/** The outlook for Now: the next hour while calm, how long it usually lasts while an alert runs in the owner's raion. Null when there is nothing honest to say. */
+internal fun outlookLine(state: AppState): InfoLine? {
     val model = state.outlook ?: return null
     val air = state.air ?: return null
     val settings = state.schedule.settings ?: return null
@@ -25,8 +27,7 @@ internal fun outlookRow(state: AppState, onOpen: () -> Unit): (@Composable (ua.o
         val since = state.raionSince() ?: return null
         val minutes = Duration.between(since, state.schedule.now).toMinutes().toInt().coerceAtLeast(0)
         val rest = model.remaining(minutes) ?: return null
-        return { p -> FamilyRow(p, "Usually about ${rest.median} more minutes",
-            "${rest.p25} to ${rest.p80} minutes is typical", leading = { EntryIcon(Glyph.TIMER) }, onClick = onOpen) }
+        return InfoLine("Usually about ${rest.median} more minutes", "${rest.p25} to ${rest.p80} minutes is typical", Glyph.TIMER)
     }
     val outlook = model.forReading(air, settings.raion) ?: return null
     val head = model.heads[settings.raion] ?: model.heads["oblast"] ?: return null
@@ -34,7 +35,7 @@ internal fun outlookRow(state: AppState, onOpen: () -> Unit): (@Composable (ua.o
     val rate = counts.rate(if (outlook.band == RiskBand.RAISED) head.raisedRate else head.lowRate)
     val because = if (outlook.band == RiskBand.LOW || outlook.reasons.isEmpty()) "" else ". Because of " + outlook.reasons.first()
     val title = if (outlook.band == RiskBand.RAISED) "Next hour: raised risk" else "Next hour: low risk"
-    return { p -> FamilyRow(p, title, "${oneIn(rate)} such hours end in an alert$because", leading = { EntryIcon(if (outlook.band == RiskBand.RAISED) Glyph.WARNING else Glyph.CHECK_CIRCLE) }, onClick = onOpen) }
+    return InfoLine(title, "${oneIn(rate)} such hours end in an alert$because", if (outlook.band == RiskBand.RAISED) Glyph.WARNING else Glyph.CHECK_CIRCLE)
 }
 
 /** How the outlook works and how well, with the numbers it was checked against. */

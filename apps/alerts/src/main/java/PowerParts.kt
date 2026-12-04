@@ -418,10 +418,9 @@ internal fun DayBar(
 
 /** 00 06 12 18 24 under a bar; each label leans into the bar's edges so the first and last never spill out. */
 @Composable
-internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    val labels = listOf("00", "06", "12", "18", "24")
+internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, labels: List<String> = listOf("00", "06", "12", "18", "24")) {
     Layout(
-        content = { labels.forEach { Text(it, style = MaterialTheme.typography.labelMedium, color = color) } },
+        content = { labels.forEach { Text(it, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = color) } },
         modifier = modifier.fillMaxWidth(),
     ) { measurables, constraints ->
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }

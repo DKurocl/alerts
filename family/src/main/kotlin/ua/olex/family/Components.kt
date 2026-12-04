@@ -268,12 +268,17 @@ fun FamilyGroup(title: String?, rows: List<@Composable (RowPlace) -> Unit>, modi
  * the page scrolls. System Back works through Predictive Back (the page's own BackHandler).
  */
 @Composable
-fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, overflow: (() -> Unit)? = null) {
+fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, overflow: (() -> Unit)? = null, subtitle: String? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = UiTokens.pageGutter).heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (onBack != null) HeaderAction(Glyph.ARROW_BACK, "Back", onBack)
-        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f),
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            // A line of context under the title (where and when), as Pixel's Weather names the place under its title.
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
         if (overflow != null) androidx.compose.material3.IconButton(onClick = overflow, modifier = Modifier.size(48.dp).semantics { contentDescription = "More options" }) { Symbol(Glyph.MORE_VERT) }
     }
@@ -288,6 +293,8 @@ fun PageScaffold(
     scroll: Boolean = true,
     /** Pull down to refresh, as Google's apps do, instead of a refresh button. [busy] is the work it started still running. */
     onRefresh: (() -> Unit)? = null, busy: Boolean = false,
+    /** A line of context under the title; only a root page has one. */
+    subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (onBack != null && !LocalBackHost.current) androidx.activity.compose.BackHandler(onBack = onBack)
@@ -314,7 +321,7 @@ fun PageScaffold(
                 PageEnter.NONE -> {}
             }
         }) {
-            FamilyTopBar(title, onBack, Modifier.statusBarsPadding().padding(top = 4.dp), actions, overflow)
+            FamilyTopBar(title, onBack, Modifier.statusBarsPadding().padding(top = 4.dp), actions, overflow, subtitle)
             val page: @Composable (Modifier) -> Unit = { m ->
                 Column(m.let { if (fab != null) it.fabScroll(fab) else it }.let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
                     .padding(horizontal = UiTokens.pageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)

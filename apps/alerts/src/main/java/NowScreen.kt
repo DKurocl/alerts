@@ -4,6 +4,17 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -82,7 +93,9 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     // While the screen is open the answer is kept current without a tap; the source is about 2 KB and answers "not modified".
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshAir(); kotlinx.coroutines.delay(30_000) } } }
-    PageScaffold("Alerts", onBack = null, modifier = modifier, bottomBar = bottomBar,
+    val subtitle = (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " · " +
+        now.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", java.util.Locale.ENGLISH))
+    PageScaffold("Alerts", onBack = null, modifier = modifier, bottomBar = bottomBar, subtitle = subtitle,
         actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) },
         onRefresh = { actions.onRefreshAir(); actions.schedule.onRefresh() },
         busy = state.schedule.refreshing || state.airStatus == SourceStatus.CHECKING) {
@@ -90,15 +103,21 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val hasAnswer = state.air != null
         val stale = state.air != null && (state.airStatus == SourceStatus.UNAVAILABLE || state.airStatus == SourceStatus.UNAUTHORIZED ||
             settings?.mode?.let { !state.air.isFresh(now, it) } == true)
-        StatusCard(value.takeIf { hasAnswer }, state.homeLook() ?: look(null), since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.let { "Checked " + it.checkedAt(now) }, stale = stale, source = "")
         airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem) })
         }
-        // What is coming, in one group: the next hour's risk and what Ukrenergo says about the grid.
-        val insights = listOfNotNull(outlookRow(state, onOutlook), gridRow(state.grid(), now) { actions.onOpenUrl("https://t.me/Ukrenergo") })
-        if (insights.isNotEmpty()) FamilyGroup(null, insights)
-        PowerGlance(state, onSchedule)
-        TodayAgenda(state, onClasses)
+        // Group one: the air. The answer, then what is coming (the next hour's risk, or how long this alert usually lasts) and what Ukrenergo says.
+        val lines = listOfNotNull(outlookLine(state)?.let { it to onOutlook }, gridLine(state.grid(), now)?.let { it to { actions.onOpenUrl("https://t.me/Ukrenergo") } })
+        JoinedGroup(UiTokens.outerCorner, 6.dp, listOf<@Composable (Shape) -> Unit>(
+            { shape -> StatusCard(shape, value.takeIf { hasAnswer }, state.homeLook() ?: look(null), since = sinceText(state, value).takeUnless { stale },
+                checked = state.air?.checkedAt?.let { "Checked " + it.checkedAt(now) }, stale = stale) },
+        ) + lines.map { (line, open) -> { shape: Shape -> LineBlock(shape, line, open) } })
+        Spacer(Modifier.height(6.dp))
+        // Group two: the power and the next thing in the day, on one card tone.
+        JoinedGroup(24.dp, 8.dp, listOfNotNull<@Composable (Shape) -> Unit>(
+            { shape -> PowerBlock(shape, state, onSchedule) },
+            nextEvent(state)?.let { event -> { shape: Shape -> EventBlock(shape, event, onClasses) } },
+        ))
     }
 }
 
@@ -118,7 +137,7 @@ private fun sinceText(state: AppState, value: AirAlertState?): String? {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, checked: String?, stale: Boolean, source: String) {
+private fun StatusCard(shape: Shape, value: AirAlertState?, look: AlertLook, since: String?, checked: String?, stale: Boolean) {
     val cs = MaterialTheme.colorScheme
     val still = ua.olex.family.LocalPowerSave.current
     val dark = cs.surface.luminance() < 0.5f
@@ -142,11 +161,11 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
     }
     val detail = look.detail
     val alerting = !stale && (value == AirAlertState.ACTIVE || value == AirAlertState.PARTIAL)
-    val morph = androidx.compose.runtime.remember { androidx.graphics.shapes.Morph(androidx.compose.material3.MaterialShapes.Cookie9Sided, androidx.compose.material3.MaterialShapes.SoftBurst) }
+    val morph = androidx.compose.runtime.remember { androidx.graphics.shapes.Morph(androidx.compose.material3.MaterialShapes.Cookie12Sided, androidx.compose.material3.MaterialShapes.SoftBurst) }
     val progress by androidx.compose.animation.core.animateFloatAsState(if (alerting) 1f else 0f, if (still) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.slowSpatialSpec(), label = "Alert shape morph")
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-    Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$headline. $detail Khmelnytska oblast" }) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Surface(color = paper, contentColor = ink, shape = shape, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$headline. $detail Khmelnytska oblast" }) {
+        Column(Modifier.heightIn(min = 112.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // A new answer rolls in from below, as the Power page's headline does; nothing moves in Battery Saver.
@@ -155,11 +174,11 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
                         if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
                         else (androidx.compose.animation.slideInVertically(slide) { it / 2 } + androidx.compose.animation.fadeIn()) togetherWith
                             (androidx.compose.animation.slideOutVertically(slide) { -it / 2 } + androidx.compose.animation.fadeOut())
-                    }) { Text(it, style = MaterialTheme.typography.headlineLargeEmphasized) }
-                    if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = ink)
+                    }) { Text(it, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)) }
+                    if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = ink)
                 }
-                if (!large) Box(Modifier.padding(start = 12.dp).size(76.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(76.dp).background(accent, MorphShape(morph, progress)))
+                if (!large) Box(Modifier.padding(start = 12.dp).size(52.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(52.dp).background(accent, MorphShape(morph, progress)))
                     val glyph = if (stale) Glyph.HISTORY else look.glyph.takeUnless { it == Glyph.CHECK_CIRCLE } ?: Glyph.CHECK
                     // The sign inside the shape swaps with a small pop, while the shape itself morphs around it.
                     val pop = MaterialTheme.motionScheme.fastSpatialSpec<Float>(); val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
@@ -167,13 +186,13 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
                         if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
                         else (androidx.compose.animation.scaleIn(pop, initialScale = 0.4f) + androidx.compose.animation.fadeIn(fade)) togetherWith
                             (androidx.compose.animation.scaleOut(pop, targetScale = 0.4f) + androidx.compose.animation.fadeOut(fade))
-                    }) { Symbol(it, size = 36.dp, color = onAccent, filled = true, bold = alerting) }
+                    }) { Symbol(it, size = 28.dp, color = onAccent, filled = true, bold = alerting) }
                 }
             }
             if (since != null || checked != null) {
                 // A big system font leaves no room for both on one line: the time since first, the check under it.
-                val sinceText: @Composable (Modifier) -> Unit = { m -> Text(since.orEmpty(), style = MaterialTheme.typography.titleMedium, modifier = m) }
-                val checkedText: @Composable () -> Unit = { if (checked != null) Text(checked, style = MaterialTheme.typography.bodySmall, color = ink) }
+                val sinceText: @Composable (Modifier) -> Unit = { m -> Text(since.orEmpty(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), modifier = m) }
+                val checkedText: @Composable () -> Unit = { if (checked != null) Text(checked, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = ink) }
                 if (large) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { if (since != null) sinceText(Modifier); checkedText() }
                 else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) { sinceText(Modifier.weight(1f)); checkedText() }
             }
@@ -181,108 +200,182 @@ private fun StatusCard(value: AirAlertState?, look: AlertLook, since: String?, c
     }
 }
 
-/**
- * Your subqueue at a glance, and the way into the Power page: what the power is doing, when that changes, and today's 24 hour cells.
- * Quiet while the power is on (green only in the bolt, the outages to come in the primary); the strong primary container while it is off, because that is when you look.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Shape of block [i] of [count] in a joined group: the group's outer corner on its edge, the inner corner where blocks meet. */
+private fun joined(i: Int, count: Int, outer: Dp, inner: Dp): Shape {
+    val top = if (i == 0) outer else inner
+    val bottom = if (i == count - 1) outer else inner
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom)
+}
+
+/** Blocks that read as one thing: a 3 dp seam, the outer corners round the group, the inner ones are tight. Each block is as tall as its content. */
 @Composable
-private fun PowerGlance(state: AppState, onSchedule: () -> Unit) {
+private fun JoinedGroup(outer: Dp, inner: Dp, blocks: List<@Composable (Shape) -> Unit>) {
+    if (blocks.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        blocks.forEachIndexed { i, block -> block(joined(i, blocks.size, outer, inner)) }
+    }
+}
+
+@Composable
+private fun Block(shape: Shape, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, color: Color = Surfaces.card, content: @Composable () -> Unit) {
+    if (onClick != null) Surface(onClick = onClick, color = color, shape = shape, modifier = modifier.fillMaxWidth(), content = content)
+    else Surface(color = color, shape = shape, modifier = modifier.fillMaxWidth(), content = content)
+}
+
+/** A glyph and two lines: the next hour's risk, the grid. Tapping opens what explains it. */
+@Composable
+private fun LineBlock(shape: Shape, line: InfoLine, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val ink = if (line.alert) cs.onErrorContainer else cs.onSurface
+    Block(shape, onClick = onClick, color = if (line.alert) cs.errorContainer else Surfaces.card) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Symbol(line.glyph, size = 18.dp, color = if (line.alert) cs.onErrorContainer else cs.onSurfaceVariant)
+            Column(Modifier.weight(1f)) {
+                Text(line.title, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = ink)
+                Text(line.summary, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontFeatureSettings = "tnum"), color = if (line.alert) cs.onErrorContainer else cs.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/**
+ * Colours of the power strip. Fixed, like the calm green of the status card: "the power is on" is green and "an outage" is amber whatever the wallpaper is.
+ * [light] is a future hour with power, [off] a planned outage, the two [now] colours the hour you are in.
+ */
+private class OutageTones(val light: Color, val lightNow: Color, val off: Color, val offNow: Color, val discInkOn: Color, val discInkOff: Color)
+
+private fun outageTones(dark: Boolean) =
+    if (dark) OutageTones(Color(0xFF384A40), Color(0xFF7BD89E), Color(0xFF7C581D), Color(0xFFF5B841), Color(0xFF082113), Color(0xFF3B2600))
+    else OutageTones(Color(0xFFBFD8C7), Color(0xFF1B6C3E), Color(0xFFF0C86A), Color(0xFF8A5A00), Color.White, Color.White)
+
+private enum class Cell { LIGHT, PLANNED, POSSIBLE, UNKNOWN }
+
+/**
+ * The 24 hours from the one you are in, so tomorrow's outages are visible tonight. An hour is an outage when at least half of it is covered;
+ * hours after midnight with no schedule published for tomorrow are unknown, never "light".
+ */
+private fun rollingCells(schedule: ScheduleState, queue: QueueId, now: Instant): List<Cell> {
+    val zone = ua.olex.alerts.model.outageZone
+    val today = now.atZone(zone).toLocalDate()
+    val tomorrow = today.plusDays(1)
+    val known = schedule.rows.any { it.queue == queue && it.date == tomorrow }
+    val firstHour = now.atZone(zone).truncatedTo(java.time.temporal.ChronoUnit.HOURS).toInstant()
+    val midnight = tomorrow.atStartOfDay(zone).toInstant()
+    val windows = windowsOf(schedule, today, queue) + windowsOf(schedule, tomorrow, queue)
+    fun minutes(from: Instant, to: Instant, kind: OutageKind) = windows.filter { it.kind == kind }.sumOf { w ->
+        val s = maxOf(w.start, from); val e = minOf(w.end, to); if (e > s) Duration.between(s, e).toMinutes() else 0L
+    }
+    return List(24) { h ->
+        val from = firstHour.plus(Duration.ofHours(h.toLong())); val to = from.plus(Duration.ofHours(1))
+        when {
+            from >= midnight && !known -> Cell.UNKNOWN
+            minutes(from, to, OutageKind.PLANNED) >= 30 -> Cell.PLANNED
+            minutes(from, to, OutageKind.POSSIBLE) >= 30 -> Cell.POSSIBLE
+            else -> Cell.LIGHT
+        }
+    }
+}
+
+/** The power: what it is doing and when that changes, then the next 24 hours as a strip. Opens the Power page. */
+@Composable
+private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
     val queue = state.schedule.settings?.queue
     val now = state.schedule.now
-    if (queue == null) {
-        FamilyGroup(null, listOf { place -> FamilyRow(place, "Choose your subqueue", "Needed for outage times", leading = { EntryIcon(Glyph.BOLT) }, onClick = onSchedule) })
-        return
-    }
+    val cs = MaterialTheme.colorScheme
+    val dark = cs.surface.luminance() < 0.5f
+    val tone = outageTones(dark)
     val today = now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
-    if (state.schedule.rows.none { it.queue == queue && it.date == today }) {
-        FamilyGroup(null, listOf { place -> FamilyRow(place, "No schedule for today yet", "Power, subqueue $queue", leading = { EntryIcon(Glyph.BOLT) }, onClick = onSchedule) })
+    if (queue == null || state.schedule.rows.none { it.queue == queue && it.date == today }) {
+        val title = if (queue == null) "Choose your subqueue" else "No schedule for today yet"
+        val summary = if (queue == null) "Needed for outage times" else "Power, subqueue $queue"
+        Block(shape, onClick = onSchedule) {
+            Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(36.dp).background(cs.primaryContainer, CircleShape), contentAlignment = Alignment.Center) { Symbol(Glyph.BOLT, size = 20.dp, color = cs.onPrimaryContainer) }
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium))
+                    Text(summary, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp), color = cs.onSurfaceVariant)
+                }
+            }
+        }
         return
     }
     val windows = windowsOf(state.schedule, today, queue)
     val status = powerStatus(today, windows, now, true)
     val upcoming = outagesAround(state.schedule.rows, queue, now).second
     val off = status.mode == PowerMode.OFF
-    val cs = MaterialTheme.colorScheme
-    val strong = powerColors(PowerMode.OFF)
-    val calm = powerColors(PowerMode.ON)
-    val paperTarget = if (off) strong.paper else Surfaces.card
-    val inkTarget = if (off) strong.ink else cs.onSurface
-    val accentTarget = if (off) strong.accent else calm.accent.withContrast(paperTarget, 4.5f)
-    val onAccentTarget = if (off) strong.onAccent else calm.onAccent.withContrast(accentTarget, 4.5f)
-    // Green says the power is on, so an outage in the cells is never green: it is the primary, the colour of the power being off.
-    // The same ink as the Power page draws its outage cells in, so "no power" is one colour across the app, not the theme's.
-    val cellsTarget = if (off) strong.accent else calm.ink.withContrast(paperTarget, 4.5f)
-    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
-    val paper by animateColorAsState(paperTarget, spec, label = "Glance paper")
-    val ink by animateColorAsState(inkTarget, spec, label = "Glance ink")
-    val accent by animateColorAsState(accentTarget, spec, label = "Glance accent")
-    val onAccent by animateColorAsState(onAccentTarget, spec, label = "Glance glyph")
-    val cells by animateColorAsState(cellsTarget, spec, label = "Glance cells")
-    // The line under the headline: when it changes, and for an outage the hours it covers.
     val line = when {
         off -> listOfNotNull(status.countdown, windows.firstOrNull { it.kind == OutageKind.PLANNED && now >= it.start && now < it.end }?.let { "at ${it.end.clock()}" }).joinToString(", ")
         status.countdown != null -> status.countdown + (upcoming?.let { ", ${it.start.clock()} to ${it.end.clock()}" }.orEmpty())
-        upcoming != null -> "Next outage tomorrow, ${upcoming.start.clock()} to ${upcoming.end.clock()}"
+        upcoming != null -> "Next outage ${if (upcoming.start.atZone(ua.olex.alerts.model.outageZone).toLocalDate() == today) "today" else "tomorrow"}, ${upcoming.start.clock()} to ${upcoming.end.clock()}"
         else -> status.detail.orEmpty()
     }
-    Surface(onClick = onSchedule, color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()
-        .semantics { contentDescription = status.headline + (if (line.isNotEmpty()) ", $line" else "") + ". Open the power page" }) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(44.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {
-                    Symbol(if (off) Glyph.POWER_SETTINGS_NEW else Glyph.BOLT, size = 24.dp, color = onAccent, filled = !off, bold = off)
+    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+    val disc by animateColorAsState(if (off) tone.offNow else tone.lightNow, spec, label = "Power disc")
+    val discInk by animateColorAsState(if (off) tone.discInkOff else tone.discInkOn, spec, label = "Power disc glyph")
+    val cells = rollingCells(state.schedule, queue, now)
+    val firstHour = now.atZone(ua.olex.alerts.model.outageZone).hour
+    Block(shape, onClick = onSchedule, modifier = Modifier.semantics { contentDescription = status.headline + (if (line.isNotEmpty()) ", $line" else "") + ". Next 24 hours. Open the power page" }) {
+        Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(36.dp).background(disc, CircleShape), contentAlignment = Alignment.Center) {
+                    Symbol(if (off) Glyph.POWER_SETTINGS_NEW else Glyph.BOLT, size = 20.dp, color = discInk, filled = !off, bold = off)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(status.headline, style = MaterialTheme.typography.titleLargeEmphasized)
-                    if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodyMedium, color = ink)
+                    Text(status.headline, style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium))
+                    if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, fontFeatureSettings = "tnum"), color = cs.onSurfaceVariant)
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                HourCells(today, windows, now, ink, paper, cells, scrubbable = false, animateIn = false)
-                HourAxis(color = ink)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(now.clock(), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium))
+                Row(Modifier.fillMaxWidth().height(26.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    cells.forEachIndexed { i, cell ->
+                        val color = when {
+                            i == 0 -> if (off) tone.offNow else tone.lightNow
+                            cell == Cell.PLANNED -> tone.off
+                            cell == Cell.POSSIBLE -> lerp(tone.light, tone.off, 0.5f)
+                            cell == Cell.UNKNOWN -> cs.outlineVariant
+                            else -> tone.light
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight().background(color, RoundedCornerShape(4.dp)))
+                    }
+                }
+                HourAxis(labels = listOf(0, 6, 12, 18, 24).map { "%02d".format((firstHour + it) % 24) })
             }
         }
     }
 }
 
-/** One class still to come today, with what the power does during it. */
-private class AgendaItem(val start: Instant, val end: Instant, val title: String, val summary: String, val power: Boolean)
+/** What is next in the day: the class now or the next one, how many follow, and what the power does during it. */
+private class EventLine(val title: String, val summary: String)
 
-/**
- * What is left of today: the classes, each saying whether the power is out during it. The outages themselves are already on the card above
- * with the day's cells, so they are not listed a second time.
- * When nothing is left, the next class (tomorrow or later) so the page still answers "what is next".
- */
-@Composable
-private fun TodayAgenda(state: AppState, onClasses: () -> Unit) {
-    val settings = state.schedule.settings
+private fun nextEvent(state: AppState): EventLine? {
+    val settings = state.schedule.settings ?: return null
     val now = state.schedule.now
     val today = now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
-    val queue = settings?.queue
-    val classes = settings?.let { state.timetable.slots(today, it.weekShift, it.fridayOffset) }.orEmpty().filter { it.end > now }
-    val items = (classes.map { slot ->
-        val where = if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}"
-        AgendaItem(slot.start, slot.end, slot.lesson.subject, slot.lesson.kind.label + where + (powerNoteFor(state.schedule, queue, slot)?.let { "\n$it" } ?: ""),
-            powerNoteFor(state.schedule, queue, slot) != null)
-    }).sortedBy { it.start }
-    if (items.isEmpty()) {
-        settings?.let { state.timetable.upcoming(now, it.weekShift, it.fridayOffset) }?.let { slot ->
-            FamilyGroup(null, listOf { place -> FamilyRow(place, slot.lesson.subject,
-                "${classWhen(slot, now)}. ${slot.lesson.kind.label}" + (if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}"),
-                leading = { EntryIcon(Glyph.SCHEDULE) }, onClick = onClasses) })
-        }
-        return
+    val queue = settings.queue
+    val rest = state.timetable.slots(today, settings.weekShift, settings.fridayOffset).filter { it.end > now }.sortedBy { it.start }
+    fun kindRoom(slot: ua.olex.alerts.model.ClassSlot) = slot.lesson.kind.label + if (slot.lesson.room.isEmpty()) "" else ", room ${slot.lesson.room}"
+    val first = rest.firstOrNull()
+    if (first == null) {
+        val slot = state.timetable.upcoming(now, settings.weekShift, settings.fridayOffset) ?: return null
+        return EventLine(slot.lesson.subject, "${classWhen(slot, now)}. ${kindRoom(slot)}")
     }
-    // A big system font leaves no room for a time column beside the title: the times go on the first line of the summary instead.
-    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-    FamilyGroup("Today", items.map { item -> { place ->
-        FamilyRow(place, item.title, if (large) "${item.start.clock()} to ${item.end.clock()}\n${item.summary}" else item.summary, highlighted = now >= item.start && now < item.end, onClick = onClasses,
-            leading = if (large) null else ({
-                Column(Modifier.widthIn(min = 52.dp)) {
-                    Text(item.start.clock(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
-                    Text(item.end.clock(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                }
-            }))
-    } })
+    val time = if (now >= first.start) "Now, until ${first.end.clock()}" else "${first.start.clock()} to ${first.end.clock()}"
+    // Line one says when and what; line two what the power does during it and how many more follow.
+    val second = listOfNotNull(powerNoteFor(state.schedule, queue, first), if (rest.size > 1) "+${rest.size - 1} more today" else null).joinToString(" · ")
+    return EventLine(first.lesson.subject, "$time · ${kindRoom(first)}" + if (second.isEmpty()) "" else "\n$second")
+}
+
+@Composable
+private fun EventBlock(shape: Shape, event: EventLine, onClasses: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Block(shape, onClick = onClasses, modifier = Modifier.semantics(mergeDescendants = true) {}) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(36.dp).background(Surfaces.control, CircleShape), contentAlignment = Alignment.Center) { Symbol(Glyph.SCHEDULE, size = 18.dp, color = cs.onSurfaceVariant) }
+            Column(Modifier.weight(1f)) {
+                Text(event.title, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(event.summary, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
