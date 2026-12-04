@@ -11,6 +11,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
 import android.util.SizeF
+import androidx.core.content.edit
 import android.widget.RemoteViews
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +85,7 @@ class AlertWidget : AppWidgetProvider() {
             val ok = runCatching {
                 manager.setWidgetPreview(ComponentName(context, AlertWidget::class.java), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN or AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD, sized(context, example))
             }.getOrDefault(false)
-            if (ok) prefs.edit().putLong("version", version).apply()
+            if (ok) prefs.edit { putLong("version", version) }
         }
     }
 }
