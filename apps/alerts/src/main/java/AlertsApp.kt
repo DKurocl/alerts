@@ -76,7 +76,7 @@ internal class AppActions(
     val onOpenUrl: (String) -> Unit,
 )
 
-internal enum class Tab { NOW, CLASSES, MAP, SCHEDULE, HISTORY }
+internal enum class Tab { NOW, MAP, SCHEDULE, CLASSES, HISTORY }
 internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK }
 
 /** The five tabs and the settings pages above them. */
@@ -84,7 +84,7 @@ internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN,
 internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, messages: ua.olex.family.Messages = androidx.compose.runtime.remember { ua.olex.family.Messages() }, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null, initialDay: Int = 0) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
-    val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
+    val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("Classes", "schedule"), NavItem("History", "history")) }
     val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
     // Pages move as Material's shared axis (X): the page you leave slides a little toward the start and fades out, the next one slides in from
     // the end and fades in; going back is the same in reverse. Deeper pages have a higher depth.
@@ -123,7 +123,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         // The tabs keep their own Back: Power opens pages of its own (Statistics, Manual schedule, Subqueue) that handle it themselves.
         null -> androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalBackHost provides false) { androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
             // Fade through, as Material asks for the destinations of a bottom bar: the page you leave fades out first (90 ms),
-            // then the new one fades in as it grows from 92 % (210 ms). The bar stays where it is. The pages draw themselves
+            // then the new one fades in as it grows from 96 % (210 ms). The bar stays where it is. The pages draw themselves
             // in once, so a tab page asks for no arrival of its own.
             val still = ua.olex.family.LocalPowerSave.current
             val decelerate = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
@@ -134,7 +134,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 transitionSpec = {
                     if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
                     else (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210, 90, decelerate)) +
-                        androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(210, 90, decelerate), initialScale = 0.92f)) togetherWith
+                        androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(210, 90, decelerate), initialScale = 0.96f)) togetherWith
                         androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90, 0, accelerate))
                 },
                 label = "tab",

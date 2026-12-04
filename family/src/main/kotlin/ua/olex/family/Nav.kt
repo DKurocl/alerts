@@ -61,7 +61,8 @@ private val accelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
  *  - the icon and label change colour at once; the coloured indicator then grows from the centre over
  *    the grey underlay, which fades; the previous tab's pill shrinks to its centre and goes. Pills never slide;
  *  - each icon morphs by itself ([MorphSymbol]); icon centres and text stay still;
- *  - the pill opens on the expressive fast spatial spring, a touch past its width;
+ *  - the pill opens on the expressive fast spatial spring, a touch past its width; the label goes from Medium to SemiBold with it;
+ *  - the icon moves at once as an outline and fills 70 ms later;
  *  - 300 to 400 ms in all, interruptible, no jumps when tabs are switched quickly.
  * [floating] draws the same bar as a floating pill instead of a full-width bar.
  */
@@ -86,6 +87,7 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
     val clickNow by rememberUpdatedState(onClick)
     val still = LocalPowerSave.current
     val indicator = remember { Animatable(if (selected) 1f else 0f) }
+    val pillSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val underlay = remember { Animatable(0f) }
     val ripple = remember { Animatable(0f) }
     val rippleAlpha = remember { Animatable(0f) }
@@ -97,7 +99,7 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
     LaunchedEffect(selected) {
         if (still) { indicator.snapTo(if (selected) 1f else 0f); return@LaunchedEffect }
         // Material's expressive fast spatial spring: the pill opens a touch past its width and settles; it closes without a bounce.
-        if (selected) indicator.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 800f)) else indicator.animateTo(0f, tween(220, easing = accelerate))
+        if (selected) indicator.animateTo(1f, pillSpec) else indicator.animateTo(0f, tween(220, easing = accelerate))
     }
     LaunchedEffect(pressed, selected, still) {
         val show = pressed && !selected && !still
@@ -135,13 +137,14 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
                         cornerRadius = CornerRadius(size.height / 2f))
                 }
             }
-            MorphSymbol(item.icon, selected, size = 24.dp, color = ink)
+            // Two phases: the icon starts moving as an outline at the tap, and the fill arrives 70 ms later, at the peak of the motion.
+            MorphSymbol(item.icon, selected, size = 24.dp, color = ink, fillDelayMs = 70, fillSpec = tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
         Spacer(Modifier.height(4.dp))
         // Five destinations fit only with a label that does not grow with the system font past one and a fifth.
         val density = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, minOf(density.fontScale, 1.2f))) {
-            Text(item.label, style = MaterialTheme.typography.labelMedium, color = lerp(cs.onSurfaceVariant, cs.onSurface, progress), maxLines = 1)
+            Text(item.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight((500 + 100 * progress.coerceIn(0f, 1f)).toInt())), color = lerp(cs.onSurfaceVariant, cs.onSurface, progress), maxLines = 1)
         }
     }
 }

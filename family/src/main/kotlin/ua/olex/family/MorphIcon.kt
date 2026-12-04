@@ -303,7 +303,11 @@ object MorphIcons {
  * it instead of jumping. Nothing animates at rest, and in Battery Saver it only changes fill, at once.
  */
 @Composable
-fun MorphSymbol(icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = LocalContentColor.current) {
+fun MorphSymbol(
+    icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = LocalContentColor.current,
+    /** Two phases: the gesture starts at once on the outline, the fill follows after this delay on [fillSpec] so it lands at the peak of the motion. */
+    fillDelayMs: Int = 0, fillSpec: androidx.compose.animation.core.AnimationSpec<Float> = spring(dampingRatio = 0.72f, stiffness = 280f),
+) {
     val still = LocalPowerSave.current
     val n = icon.contours.size
     val fill = remember { Animatable(if (active) 1f else 0f) }
@@ -321,7 +325,7 @@ fun MorphSymbol(icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier,
         seen.value = active; phaseOn.value = active
         time.snapTo(0f)
         val gesture = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext)
-        val job = gesture.launch { fill.animateTo(if (active) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 280f)) }
+        val job = gesture.launch { if (active && fillDelayMs > 0) kotlinx.coroutines.delay(fillDelayMs.toLong()); fill.animateTo(if (active) 1f else 0f, fillSpec) }
         time.animateTo(1f, tween(if (active) icon.onMs else icon.offMs, easing = LinearEasing))
         handing.value = false
         job.join()
