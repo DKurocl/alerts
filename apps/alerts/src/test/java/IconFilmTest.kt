@@ -31,7 +31,7 @@ import ua.olex.family.MorphSymbol
 import ua.olex.family.Surfaces
 import java.io.File
 
-/** Frames of each tab icon's gesture when it is chosen, one row per icon, 40 ms apart, to judge the motion by eye. */
+/** Frames of each tab icon's gesture when it is chosen, one column per icon, 25 ms apart, to judge the motion by eye. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w600dp-h140dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -56,7 +56,7 @@ class IconFilmTest {
         fun grab() { frames += compose.onRoot().captureToImage().asAndroidBitmap() }
         active = true
         compose.mainClock.advanceTimeByFrame()
-        for (i in 0 until 20) { grab(); compose.mainClock.advanceTimeBy(40) }
+        for (i in 0 until 17) { grab(); compose.mainClock.advanceTimeBy(25) }
         compose.mainClock.advanceTimeBy(800); grab()
         // One column per icon, one row per frame: each icon's motion reads top to bottom.
         val cell = 116
@@ -89,7 +89,7 @@ class NavBarFilmTest {
         compose.onNodeWithText("Map").performTouchInput { down(center) }
         compose.mainClock.advanceTimeBy(60)
         compose.onNodeWithText("Map").performTouchInput { up() }
-        for (i in 0 until 16) { compose.mainClock.advanceTimeBy(40); grab() }
+        for (i in 0 until 20) { compose.mainClock.advanceTimeBy(20); grab() }
         val w = frames[0].width; val h = frames[0].height
         val sheet = Bitmap.createBitmap(w, h * frames.size, Bitmap.Config.ARGB_8888)
         val c = Canvas(sheet)

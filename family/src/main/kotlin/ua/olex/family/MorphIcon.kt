@@ -130,8 +130,8 @@ object MorphIcons {
 
     private fun pair(on: PartFn, off: PartFn): Pair<PartFn, PartFn> = on to off
 
-    /** Gestures with an anticipation, a main move and a settle need more time than a single pop to read. */
-    private val durations = mapOf("notifications" to 560, "schedule" to 680, "history" to 720, "bolt" to 600, "map" to 640)
+    /** One move of about 350 ms, as measured on Google Clock; the pill grows during it, so the eye reads one gesture. */
+    private val durations = mapOf("notifications" to 350, "schedule" to 350, "history" to 350, "bolt" to 350, "map" to 350)
 
     private fun gestures(name: String, c: List<Pair<Float, Float>>): Pair<PartFn, PartFn> = when (name) {
         "home" -> pair(home(), { _, t, p -> p.px = 480f; p.py = -120f; p.dy = 16f * bump(t, 0f, 1f); p.sy = 1f - 0.05f * bump(t, 0f, 1f) })
@@ -303,11 +303,7 @@ object MorphIcons {
  * it instead of jumping. Nothing animates at rest, and in Battery Saver it only changes fill, at once.
  */
 @Composable
-fun MorphSymbol(
-    icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = LocalContentColor.current,
-    /** Two phases: the gesture starts at once on the outline, the fill follows after this delay on [fillSpec] so it lands at the peak of the motion. */
-    fillDelayMs: Int = 0, fillSpec: androidx.compose.animation.core.AnimationSpec<Float> = spring(dampingRatio = 0.72f, stiffness = 280f),
-) {
+fun MorphSymbol(icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = LocalContentColor.current) {
     val still = LocalPowerSave.current
     val n = icon.contours.size
     val fill = remember { Animatable(if (active) 1f else 0f) }
@@ -325,7 +321,13 @@ fun MorphSymbol(
         seen.value = active; phaseOn.value = active
         time.snapTo(0f)
         val gesture = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext)
-        val job = gesture.launch { if (active && fillDelayMs > 0) kotlinx.coroutines.delay(fillDelayMs.toLong()); fill.animateTo(if (active) 1f else 0f, fillSpec) }
+        // The fill belongs to the move, as Google's icons do it (measured on Clock: the sand of the hourglass fills in the second half of the turn):
+        // it starts when the gesture is half done and ends with it; letting go empties it in the first part of the gesture.
+        val ms = if (active) icon.onMs else icon.offMs
+        val job = gesture.launch {
+            if (active) fill.animateTo(1f, tween(ms / 2, delayMillis = ms / 2, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            else fill.animateTo(0f, tween((ms * 2 / 5).coerceAtLeast(80), easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
         time.animateTo(1f, tween(if (active) icon.onMs else icon.offMs, easing = LinearEasing))
         handing.value = false
         job.join()
