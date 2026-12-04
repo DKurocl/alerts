@@ -111,7 +111,7 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
 
     PageScaffold("Subqueue", onBack) {
         // Where you are now is one row, as everywhere else: a card with a shape would repeat what the bolt already says.
-        if (current != null) FamilyGroup(null, listOf { p: RowPlace -> FamilyRow(p, "Subqueue $current", "Find your address to check it", leading = { EntryIcon(Glyph.BOLT) }) })
+        if (current != null) FamilyGroup(null, listOf { p: RowPlace -> FamilyRow(p, "Subqueue $current", "Find your address to check it") })
         Step("Town or village", town, { town = it; townId = null; street = ""; streetId = null; house = ""; houseChosen = null; found = null },
             townId?.let { town }, towns.map { it.label to it.id }) { label, id -> town = label; townId = id }
         if (townId != null) Step("Street", street, { street = it; streetId = null; house = ""; houseChosen = null; found = null },
@@ -129,11 +129,11 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
         found?.let { queues ->
             when {
                 queues.isEmpty() -> FamilyRow(RowPlace.Alone, "No subqueue for this address", "Pick yours from the list")
-                queues.size == 1 -> FamilyRow(RowPlace.Alone, "Subqueue ${queues.single()} is set", "From the operator for this address", leading = { EntryIcon(Glyph.CHECK_CIRCLE) })
+                queues.size == 1 -> FamilyRow(RowPlace.Alone, "Subqueue ${queues.single()} is set", "From the operator for this address")
                 else -> {
                     Text("This building has several subqueues. Choose yours.", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         queues.forEach { q -> FamilyChip(q, q == current?.toString(), { QueueId.parse(q)?.let(onPick) }) }
                     }
                 }
@@ -163,7 +163,7 @@ private fun PillField(value: String, onValue: (String) -> Unit, label: String, i
 @Composable
 private fun Step(label: String, query: String, onQuery: (String) -> Unit, chosen: String?, matches: List<Pair<String, String>>, onChoose: (String, String) -> Unit) {
     if (chosen != null) {
-        FamilyRow(RowPlace.Alone, chosen, label, leading = { EntryIcon(Glyph.LOCATION_ON) }, trailing = {
+        FamilyRow(RowPlace.Alone, chosen, label, trailing = {
             IconButton(onClick = { onQuery("") }, modifier = Modifier.semantics { contentDescription = "Change ${label.lowercase()}" }) { Symbol(Glyph.CLOSE) }
         })
         return

@@ -92,7 +92,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             settings?.mode?.let { !state.air.isFresh(now, it) } == true)
         StatusCard(value.takeIf { hasAnswer }, state.homeLook() ?: look(null), since = sinceText(state, value).takeUnless { stale }, checked = state.air?.checkedAt?.let { "Checked " + it.checkedAt(now) }, stale = stale, source = "")
         airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem, leading = { EntryIcon(Glyph.WARNING) }) })
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem) })
         }
         // What is coming, in one group: the next hour's risk and what Ukrenergo says about the grid.
         val insights = listOfNotNull(outlookRow(state, onOutlook), gridRow(state.grid(), now) { actions.onOpenUrl("https://t.me/Ukrenergo") })

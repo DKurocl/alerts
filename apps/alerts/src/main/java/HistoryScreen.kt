@@ -46,9 +46,9 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (history == null && state.schedule.settings?.hasToken != true) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "No alerts recorded yet", "Alerts at home are saved on this phone from now on, and the statistics appear here.", leading = { EntryIcon(Glyph.HISTORY) }) })
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "No alerts recorded yet", "Alerts at home are saved on this phone from now on, and the statistics appear here.") })
         } else if (history == null) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "alerts.in.ua allows two history requests a minute, so this can take a moment.", leading = { EntryIcon(Glyph.HISTORY) }) })
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "alerts.in.ua allows two history requests a minute, so this can take a moment.") })
         } else {
             // The same choice of period as the power statistics: the last week against the last month (all that is loaded).
             var month by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
@@ -73,7 +73,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
         val outages = state.pastSchedules.filter { it.queue == queue }.sortedByDescending { it.date }
             .map { it to mergeOutages(it.intervals).filter { i -> i.kind == OutageKind.PLANNED } }.filter { it.second.isNotEmpty() }
         if (queue != null && outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { (row, planned) -> { place ->
-            FamilyRow(place, row.date.format(dayFormat), planned.joinToString(", ") { it.label(row.date) }, leading = { EntryIcon(Glyph.BOLT) },
+            FamilyRow(place, row.date.format(dayFormat), planned.joinToString(", ") { it.label(row.date) },
                 trailing = { Text(Duration.ofMillis(planned.sumOf { Duration.between(it.start, it.end).toMillis() }).hm(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false) })
         } })
     }

@@ -45,8 +45,7 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
     PageScaffold("Timetable", onBack) {
         FamilyGroup("Current", listOf(
             { p -> FamilyRow(p, timetable.group.ifEmpty { "Timetable" },
-                "${timetable.termStart.format(termDate)} to ${timetable.termEnd.format(termDate)}. " + if (imported) "Imported" else "Built in",
-                leading = { EntryIcon(Glyph.SCHEDULE) }) },
+                "${timetable.termStart.format(termDate)} to ${timetable.termEnd.format(termDate)}. " + if (imported) "Imported" else "Built in") },
         ))
         FamilyGroup("Import a new timetable", buildList<@Composable (RowPlace) -> Unit> {
             add { p -> FamilyRow(p, "From a file", "JSON or the timetable page", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = actions.onPickTimetable) }
@@ -58,7 +57,7 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
             { p -> FamilyRow(p, "Student portal", "msn.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") }) },
         ))
         FamilyGroup("Calendar", listOf(
-            { p -> FamilyRow(p, "Export to a calendar", "Every class of the term as an .ics file", leading = { EntryIcon(Glyph.SHARE) },
+            { p -> FamilyRow(p, "Export to a calendar", "Every class of the term as an .ics file",
                 onClick = { actions.schedule.onShareFile("alerts-classes.ics", "text/calendar", ClassCalendar.build(timetable, settings?.weekShift == true, settings?.fridayOffset ?: 0, timetable.group.ifEmpty { "Classes" })) }) },
         ))
         FamilyGroup("Weeks", listOf(

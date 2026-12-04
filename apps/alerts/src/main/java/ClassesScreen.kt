@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -221,14 +222,14 @@ private fun Week(timetable: Timetable, monday: LocalDate, today: LocalDate, now:
     val canForward = monday < last
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         FilledTonalIconButton(onClick = { onWeek(weekIndex - 1) }, enabled = canBack, shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier.semantics { contentDescription = "Previous week" }) { Symbol(Glyph.CHEVRON_LEFT) }
+            modifier = Modifier.size(48.dp).semantics { contentDescription = "Previous week" }) { Symbol(Glyph.CHEVRON_LEFT) }
         Column(Modifier.weight(1f)) {
             Text("${monday.format(shortDate)} to ${monday.plusDays(4).format(shortDate)}", style = MaterialTheme.typography.titleMedium)
             Text(timetable.week(monday, shift).word() + if (monday == here) ", this week" else if (monday == here.plusWeeks(1)) ", next week" else "",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         FilledTonalIconButton(onClick = { onWeek(weekIndex + 1) }, enabled = canForward, shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier.semantics { contentDescription = "Next week" }) { Symbol(Glyph.CHEVRON_RIGHT) }
+            modifier = Modifier.size(48.dp).semantics { contentDescription = "Next week" }) { Symbol(Glyph.CHEVRON_RIGHT) }
     }
     timetable.weekDays(monday).forEach { date ->
         val slots = timetable.slots(date, shift, offset)

@@ -45,23 +45,23 @@ internal fun OutlookPage(state: AppState, onBack: () -> Unit) {
     val head = model?.heads?.get(raion) ?: model?.heads?.get("oblast")
     PageScaffold("Outlook", onBack) {
         if (model == null || head == null) {
-            FamilyGroup(null, listOf { p -> FamilyRow(p, "The outlook is not available", "The model file could not be read.", leading = { EntryIcon(Glyph.INFO) }) })
+            FamilyGroup(null, listOf { p -> FamilyRow(p, "The outlook is not available", "The model file could not be read.") })
             return@PageScaffold
         }
         val now = state.air?.let { model.forReading(it, raion) }
         FamilyGroup("Now", listOf(
-            { p -> FamilyRow(p, if (now?.band == RiskBand.RAISED) "Raised risk" else "Low risk",  if (now?.band == RiskBand.RAISED) now.reasons.takeIf { it.isNotEmpty() }?.let { "Because of " + it.joinToString(" and ") } ?: "Busier than usual" else "Nothing stands out", leading = { EntryIcon(if (now?.band == RiskBand.RAISED) Glyph.WARNING else Glyph.CHECK_CIRCLE) }) },
+            { p -> FamilyRow(p, if (now?.band == RiskBand.RAISED) "Raised risk" else "Low risk",  if (now?.band == RiskBand.RAISED) now.reasons.takeIf { it.isNotEmpty() }?.let { "Because of " + it.joinToString(" and ") } ?: "Busier than usual" else "Nothing stands out") },
         ))
         FamilyGroup("How well it works", listOf(
-            { p -> FamilyRow(p, "Low risk hours", "${oneIn(head.lowRate)} ended in an alert, of ${head.lowMoments} hours checked", leading = { EntryIcon(Glyph.CHECK_CIRCLE) }) },
-            { p -> FamilyRow(p, "Raised risk hours", "${oneIn(head.raisedRate)} ended in an alert, of ${head.raisedMoments} hours checked", leading = { EntryIcon(Glyph.WARNING) }) },
-            { p -> FamilyRow(p, "Checked on days it had not seen", "The last ${model.holdoutDays} days before ${model.trainedThrough.format(longDate)}", leading = { EntryIcon(Glyph.HISTORY) }) },
+            { p -> FamilyRow(p, "Low risk hours", "${oneIn(head.lowRate)} ended in an alert, of ${head.lowMoments} hours checked") },
+            { p -> FamilyRow(p, "Raised risk hours", "${oneIn(head.raisedRate)} ended in an alert, of ${head.raisedMoments} hours checked") },
+            { p -> FamilyRow(p, "Checked on days it had not seen", "The last ${model.holdoutDays} days before ${model.trainedThrough.format(longDate)}") },
         ))
         val low = state.observed.counts[RiskBand.LOW] ?: BandCount()
         val raised = state.observed.counts[RiskBand.RAISED] ?: BandCount()
         FamilyGroup("On this phone", listOf(
-            { p -> FamilyRow(p, "What this phone has seen", "${state.observed.alertsSeen} alerts. Low hours ${low.hits} of ${low.tries}, raised ${raised.hits} of ${raised.tries}", leading = { EntryIcon(Glyph.SPEED) }) },
+            { p -> FamilyRow(p, "What this phone has seen", "${state.observed.alertsSeen} alerts. Low hours ${low.hits} of ${low.tries}, raised ${raised.hits} of ${raised.tries}") },
         ))
-        FamilyGroup("Please note", listOf { p -> FamilyRow(p, "A guide, never a warning", "Only the official air raid signal is a warning", leading = { EntryIcon(Glyph.INFO) }) })
+        FamilyGroup("Please note", listOf { p -> FamilyRow(p, "A guide, never a warning", "Only the official air raid signal is a warning") })
     }
 }
