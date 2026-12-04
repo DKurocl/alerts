@@ -84,7 +84,7 @@ private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, checke
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 2) {
                 Stat("${stats.count}", if (stats.count == 1) "alert" else "alerts")
                 Stat(if (stats.count == 0) "0" else stats.total.words(), "in total")
                 Stat(if (stats.count == 0) "0" else stats.longest.words(), "longest")

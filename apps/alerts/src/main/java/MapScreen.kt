@@ -311,6 +311,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     var request by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     LaunchedEffect(request) { request?.invoke() }
 
+    // Back closes what the map opened (the list, then the chosen area) before it leaves the screen.
+    androidx.activity.compose.BackHandler(enabled = menuOpen || selected.isNotEmpty()) { if (menuOpen) menuOpen = false else onSelect("") }
     val targetWords = if (showTargets) markers.take(5).joinToString(". ", prefix = if (markers.isEmpty()) "" else ". Targets: ") { m ->
         m.threat.type.label + " near " + (m.threat.points.last().name.let { n -> if (m.threat.points.last().uid != null) n else ua.olex.alerts.model.Translit.latin(n) }) + ", " + Duration.between(m.threat.at, now).words() + " ago"
     } else ""
@@ -555,7 +557,7 @@ private fun compass(degrees: Double): String = listOf("north", "north-east", "ea
 @Composable
 private fun MapButton(glyph: Glyph, description: String, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f), shadowElevation = 2.dp,
-        modifier = Modifier.size(40.dp).semantics { contentDescription = description }) {
+        modifier = Modifier.size(48.dp).semantics { contentDescription = description }) {
         Box(contentAlignment = Alignment.Center) { ua.olex.family.Symbol(glyph, size = 22.dp) }
     }
 }

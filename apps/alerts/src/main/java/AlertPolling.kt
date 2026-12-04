@@ -100,11 +100,11 @@ internal object AlertPolling {
             if (java.time.Duration.between(e.at, Instant.now()) > java.time.Duration.ofHours(6)) continue
             val date = e.date
             when {
-                e.kind == ua.olex.alerts.model.GridKind.SCHEDULES && date != null && date >= today -> notices.grid("grid_schedules", 850,
+                e.kind == ua.olex.alerts.model.GridKind.SCHEDULES && date != null && date >= today -> notices.grid("grid_schedules", 860,
                     if (date == today) "Hourly outage schedules today" else "Hourly outage schedules tomorrow",
                     "Ukrenergo: " + (e.queuesTo?.let { "up to ${if (it == it.toLong().toDouble()) it.toLong() else it} queues off at a time. " }.orEmpty()) + "Check your subqueue in Alerts.")
-                e.kind == ua.olex.alerts.model.GridKind.EMERGENCY && KH_MELNYTSKA_UID in e.regions -> notices.grid("grid_emergency", 851, "Emergency outages in your oblast", "Hourly schedules do not apply until the grid recovers.")
-                e.kind == ua.olex.alerts.model.GridKind.OUTAGES && KH_MELNYTSKA_UID in e.regions -> notices.grid("grid_emergency", 852, "Ukrenergo reports power cuts in your oblast", "Caused by attacks. Repairs follow when security allows.")
+                e.kind == ua.olex.alerts.model.GridKind.EMERGENCY && KH_MELNYTSKA_UID in e.regions -> notices.grid("grid_emergency", 861, "Emergency outages in your oblast", "Hourly schedules do not apply until the grid recovers.")
+                e.kind == ua.olex.alerts.model.GridKind.OUTAGES && KH_MELNYTSKA_UID in e.regions -> notices.grid("grid_emergency", 862, "Ukrenergo reports power cuts in your oblast", "Caused by attacks. Repairs follow when security allows.")
             }
         }
     }
