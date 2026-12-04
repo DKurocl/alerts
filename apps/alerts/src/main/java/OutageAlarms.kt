@@ -180,6 +180,9 @@ class OutageAlarmReceiver : BroadcastReceiver() {
                     alarms.reschedule()
                     ClassAlarms(application).reschedule()
                 }
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                android.util.Log.w("OutageAlarms", "alarm not delivered", error)
             } finally {
                 outgoing.finish()
             }

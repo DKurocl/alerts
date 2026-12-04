@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
 import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AirSnapshot
@@ -113,11 +114,12 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         Overlay.QUEUE_LIST -> androidx.compose.runtime.key("queue") {
             val queues = ua.olex.alerts.model.QueueId.all
             ua.olex.family.ChoicePage("Outage subqueue", queues.map { it.toString() }, state.schedule.settings?.queue?.let { queues.indexOf(it) } ?: -1, back,
-                "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]); overlay = Overlay.REGION }
+                "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]) }
         }
         // One bar under every tab, outside the pages: a page is replaced when the tab changes, and a bar inside it would be
         // replaced with it, drawn at once in its end state, so the pill and the icon gestures would never play.
-        null -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+        // The tabs keep their own Back: Power opens pages of its own (Statistics, Manual schedule, Subqueue) that handle it themselves.
+        null -> androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalBackHost provides false) { androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
             // Fade through, as Material asks for the destinations of a bottom bar: the page you leave fades out first (90 ms),
             // then the new one fades in as it grows from 92 % (210 ms). The bar stays where it is. The pages draw themselves
             // in once, so a tab page asks for no arrival of its own.
@@ -148,6 +150,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             }
             nav()
         }
+        }
     } }
     // Predictive Back, as Android's own back-to-previous: while the gesture is held the page you are on shrinks to 90 % and follows the finger
     // (up to the margin of the edge it was pulled from, and a little up or down with it) with rounded corners, and the page before it is
@@ -176,12 +179,14 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             back()
             drag.snapTo(0f); lift.snapTo(0f); leaving = false
         } catch (c: kotlin.coroutines.cancellation.CancellationException) {
-            drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
-            lift.snapTo(0f)
+            kotlinx.coroutines.coroutineScope {
+                this.launch { drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f)) }
+                this.launch { lift.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f)) }
+            }
             throw c
         }
     }
-    androidx.compose.runtime.LaunchedEffect(overlay) { if (skipSlide) { kotlinx.coroutines.delay(500); skipSlide = false } }
+    androidx.compose.runtime.LaunchedEffect(overlay) { if (skipSlide) { androidx.compose.runtime.withFrameNanos { }; skipSlide = false } }
     val peeking = drag.value > 0f
     val slide = with(density) { 30.dp.roundToPx() }
     val margin = with(density) { 8.dp.toPx() }
@@ -193,6 +198,8 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         if (peeking) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             val target = backFrom(overlay)
             pageFor(target)
+            // A little shade on the page under, lifting as the top one is pulled away, as Android draws it.
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.16f * (1f - drag.value.coerceIn(0f, 1f)))))
         }
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().graphicsLayer {
             val p = drag.value.coerceAtLeast(0f)

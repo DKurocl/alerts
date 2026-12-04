@@ -316,6 +316,23 @@ class GalleryTest {
         File("build/reports/morph").apply { mkdirs() }.resolve("alerts-back-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Back on a page of the Power tab (Statistics) closes that page, and a second Back on Power itself is left to the system. */
+    @Test
+    fun backClosesAPageOfThePowerTab() {
+        var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme {
+            dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            AlertsApp(app, appActions, initialTab = Tab.SCHEDULE)
+        } } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Statistics").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+        compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Statistics").assertIsDisplayed()
+    }
+
     /** Frames of a view switch (Power, Today to Tomorrow) and of the map's list rising. */
     @Test
     fun filmsTheViewSwitches() {
@@ -435,13 +452,23 @@ class GalleryTest {
             { day, queue, times -> saved = Triple(day, queue, times); null },
             { _, _ -> }, {}, {}, {}, {}, {},
         )
+        var dispatcher: androidx.activity.OnBackPressedDispatcher? = null
         compose.setContent {
             CompositionLocalProvider(LocalInline provides true) {
-                FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActionsFor(interactions), initialTab = Tab.SCHEDULE) }
+                FamilyTheme {
+                    dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                    AlertsApp(app.copy(schedule = state.value), appActionsFor(interactions), initialTab = Tab.SCHEDULE)
+                }
             }
         }
         compose.onNodeWithText("Choose").performClick()
         compose.onNodeWithText(queue.toString()).performClick()
+        // Choosing only marks it; Back closes the pages, as it does on every choice page.
+        repeat(3) {
+            compose.waitForIdle()
+            if (compose.onAllNodesWithText("Tomorrow").fetchSemanticsNodes().isEmpty()) compose.runOnUiThread { dispatcher!!.onBackPressed() }
+        }
+        compose.waitForIdle()
         compose.onNodeWithText("Tomorrow").performClick()
         compose.onNodeWithText("Enter schedule manually").performScrollTo().performClick()
         compose.onNode(hasSetTextAction()).performTextInput("23:00-24:00")

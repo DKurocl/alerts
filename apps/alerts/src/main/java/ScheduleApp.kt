@@ -133,7 +133,7 @@ internal fun ScheduleApp(
             selected = queue?.let { QueueId.all.indexOf(it) } ?: -1,
             onDismiss = { route = ScheduleRoute.QUEUE },
             footer = "As shown by Khmelnytskoblenergo for your address.",
-            onSelect = { actions.onQueue(QueueId.all[it]); route = ScheduleRoute.SCHEDULE },
+            onSelect = { actions.onQueue(QueueId.all[it]) },
         )
         ScheduleRoute.EDIT -> if (queue != null) {
             EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }

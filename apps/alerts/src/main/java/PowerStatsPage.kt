@@ -113,12 +113,12 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
     Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()
         .semantics(mergeDescendants = true) { contentDescription = "Power on $percent percent of the time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Power on", style = MaterialTheme.typography.titleSmall, color = card.ink.copy(alpha = 0.8f))
+            Text("Power on", style = MaterialTheme.typography.titleSmall, color = card.ink)
             RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = card.ink, tabular = true)
             Text("${stats.totalOff.compact().keepTogether()} off over ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"}, ${stats.averageOff.compact().keepTogether()} a day",
-                style = MaterialTheme.typography.bodyMedium, color = card.ink.copy(alpha = 0.85f))
+                style = MaterialTheme.typography.bodyMedium, color = card.ink)
             stats.rank(queue)?.takeIf { stats.queues.size > 1 }?.let { rank ->
-                Text("Rank $rank of ${stats.queues.size}, where 1 has the least time off", style = MaterialTheme.typography.bodyMedium, color = card.ink.copy(alpha = 0.85f))
+                Text("Rank $rank of ${stats.queues.size}, where 1 has the least time off", style = MaterialTheme.typography.bodyMedium, color = card.ink)
             }
         }
     }
@@ -210,7 +210,7 @@ private fun WeekdayCard(hours: DoubleArray) {
                     Row(Modifier.height(72.dp), verticalAlignment = Alignment.Bottom) {
                         Bar(if (value.isNaN()) 0.0 else value / peak, if (i == worst) cs.primary else cs.primary.copy(alpha = 0.45f), Modifier.width(24.dp))
                     }
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (i >= 5) cs.error else cs.onSurfaceVariant)
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                 }
             }
         }

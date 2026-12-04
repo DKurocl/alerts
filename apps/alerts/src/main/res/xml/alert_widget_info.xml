@@ -4,6 +4,8 @@
     android:previewLayout="@layout/alert_widget"
     android:targetCellWidth="3"
     android:targetCellHeight="2"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
     android:minWidth="180dp"
     android:minHeight="96dp"
     android:resizeMode="horizontal|vertical"

@@ -93,7 +93,7 @@ internal fun RemindersPage(state: AppState, actions: AppActions, go: (Overlay) -
     val access = state.schedule.access
     PageScaffold("Reminders", onBack) {
         FamilyGroup("Allowed", listOf(
-            { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow.", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
+            { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
             { p -> FamilyRow(p, "Live updates", if (access.liveUpdates) "Allowed. The time left shows in the status bar" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.UPDATE) }, onClick = actions.schedule.onNotifications) },
             { p -> FamilyRow(p, "Exact alarms", if (access.exactAlarms) "Allowed" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.TIMER) }, onClick = actions.schedule.onExact) },
         ))
@@ -131,7 +131,7 @@ internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boo
             FamilyRow(p, titles[i].first, titles[i].second + (if (m != PollMode.OFF) drainLine(state, m)?.let { ". $it" }.orEmpty() else ""), selected = m == mode,
                 leading = { androidx.compose.material3.RadioButton(selected = m == mode, onClick = null) }, onClick = { if (m != mode) onMode(m) })
         } })
-        FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "Every 45 s while calm, 30 s otherwise", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null, onChange = onSmart) })
+        FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "Every 45 s while calm, 30 s otherwise", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null && mode == PollMode.LIVE, onChange = onSmart) })
         // Honest about deep sleep: Android may stretch the wait of an app that is not unrestricted while the phone sleeps unplugged.
         if (!state.schedule.access.unrestricted && mode != PollMode.OFF) Text("While the phone sleeps, Android can delay checks of an app with restricted background activity. Allow unrestricted background activity in Air alerts for steady intervals.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))

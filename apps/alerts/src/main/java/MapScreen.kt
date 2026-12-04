@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -209,7 +210,8 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     var selected by rememberSaveable { mutableStateOf("") }
     var showTargets by rememberSaveable { mutableStateOf(true) }
     // While the map is open the Air Force channel is read every 45 seconds; closed, nothing is fetched.
-    LaunchedEffect(Unit) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(45_000) } }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(45_000) } } }
     PageScaffold("Map", onBack = null, modifier = modifier, bottomBar = bottomBar, scroll = false, actions = {
         val g = geometry
         if (air != null && g != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", { actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now)) })

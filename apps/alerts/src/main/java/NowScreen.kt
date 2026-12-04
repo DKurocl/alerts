@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -79,7 +80,8 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val settings = state.schedule.settings
     val now = state.schedule.now
     // While the screen is open the answer is kept current without a tap; the source is about 2 KB and answers "not modified".
-    LaunchedEffect(Unit) { while (true) { actions.onRefreshAir(); kotlinx.coroutines.delay(30_000) } }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshAir(); kotlinx.coroutines.delay(30_000) } } }
     PageScaffold("Alerts", onBack = null, modifier = modifier, bottomBar = bottomBar,
         actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) },
         onRefresh = { actions.onRefreshAir(); actions.schedule.onRefresh() },

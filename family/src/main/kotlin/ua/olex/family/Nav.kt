@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -108,7 +109,7 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
     }
     val progress = indicator.value
     val ink = lerp(cs.onSurfaceVariant, cs.onSecondaryContainer, progress)
-    Column(modifier.fillMaxHeight().semantics { role = Role.Tab; this.selected = selected }
+    Column(modifier.fillMaxHeight().semantics { role = Role.Tab; this.selected = selected; onClick(label = item.label) { if (!selectedNow) haptics.tick(); clickNow(); true } }
         .pointerInput(Unit) {
             detectTapGestures(onPress = { at ->
                 pressX = at.x

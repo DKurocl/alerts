@@ -251,9 +251,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         readAccess()
-        refresh()
+        // The schedule page of the operator is asked again only after a few minutes, however often the app is opened and closed.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastResumeRefresh > 3 * 60_000L) { lastResumeRefresh = now; refresh() }
         refreshAir()
     }
+    private var lastResumeRefresh = -10 * 60_000L
 
     private fun refresh() {
         if (refreshJob?.isActive == true) return
