@@ -6,7 +6,7 @@
     android:background="@drawable/widget_unknown"
     android:orientation="vertical"
     android:paddingHorizontal="16dp"
-    android:paddingVertical="12dp">
+    android:paddingVertical="10dp">
     <LinearLayout
         tools:ignore="UseCompoundDrawables"
         android:layout_width="match_parent"
@@ -27,14 +27,14 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
             android:layout_weight="1"
-            android:autoSizeMaxTextSize="24sp"
+            android:autoSizeMaxTextSize="20sp"
             android:autoSizeMinTextSize="14sp"
             android:autoSizeTextType="uniform"
             android:fontFamily="sans-serif-medium"
             android:maxLines="2"
             android:text="@string/widget_unknown"
             android:textColor="@color/widget_text"
-            android:textSize="24sp" />
+            android:textSize="20sp" />
     </LinearLayout>
     <LinearLayout
         android:layout_width="match_parent"
@@ -55,7 +55,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:maxLines="2"
+        android:maxLines="1"
         android:textColor="@color/widget_text"
         android:textSize="14sp" />
     </LinearLayout>
