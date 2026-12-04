@@ -2,11 +2,11 @@
     <!-- Calm is a fixed green, as in the app: "nothing is wrong" must not take a hue from the wallpaper. The rest follow the system pairs. -->
     <color name="widget_calm_bg">#C9F0D6</color>
     <color name="widget_calm_text">#00210F</color>
-    <color name="widget_partial_bg">#F9DEDC</color>
-    <color name="widget_partial_text">#410E0B</color>
+    <color name="widget_partial_bg">#FFDEA6</color>
+    <color name="widget_partial_text">#271900</color>
     <color name="widget_alert_bg">#B3261E</color>
     <color name="widget_alert_text">#FFFFFF</color>
-    <color name="widget_unknown_bg">@android:color/system_neutral2_100</color>
-    <color name="widget_unknown_text">@android:color/system_on_surface_light</color>
-    <color name="widget_text">@android:color/system_on_surface_light</color>
+    <color name="widget_unknown_bg">@android:color/system_accent2_100</color>
+    <color name="widget_unknown_text">@android:color/system_accent2_900</color>
+    <color name="widget_text">@android:color/system_accent2_900</color>
 </resources>

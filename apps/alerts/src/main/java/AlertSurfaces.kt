@@ -68,7 +68,7 @@ internal object AlertSurfaces {
     suspend fun refresh(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, AlertWidget::class.java))
-        if (ids.isNotEmpty()) manager.updateAppWidget(ids, AlertWidget.views(context, current(context)))
+        if (ids.isNotEmpty()) manager.updateAppWidget(ids, AlertWidget.sized(context, current(context)))
         TileService.requestListeningState(context, ComponentName(context, AlertTile::class.java))
     }
 }

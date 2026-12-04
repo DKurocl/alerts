@@ -77,14 +77,14 @@ class SurfacesTest {
         val out = File("build/reports/ui-previews").apply { mkdirs() }
         val cases = mapOf("calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
             "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
-        for ((name, c) in cases) {
-            val view = AlertWidget.views(context, c).apply(context, FrameLayout(context))
-            val w = (context.resources.displayMetrics.density * 200).toInt(); val h = (context.resources.displayMetrics.density * 110).toInt()
+        for ((name, c) in cases) for (compact in listOf(false, true)) {
+            val view = AlertWidget.views(context, c, compact).apply(context, FrameLayout(context))
+            val w = (context.resources.displayMetrics.density * 200).toInt(); val h = (context.resources.displayMetrics.density * (if (compact) 64 else 110)).toInt()
             view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, w, h)
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
-            File(out, "widget-$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            File(out, "widget-$name${if (compact) "-compact" else ""}.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 }

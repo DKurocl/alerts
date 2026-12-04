@@ -195,7 +195,7 @@ internal fun ScheduleApp(
 @Composable
 private fun NoQueue(enabled: Boolean, onAddress: () -> Unit, onList: () -> Unit) {
     val card = powerColors(PowerMode.OFF)
-    Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(80.dp).background(card.accent, androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
                 Symbol(Glyph.BOLT, size = 36.dp, color = card.onAccent, filled = true)

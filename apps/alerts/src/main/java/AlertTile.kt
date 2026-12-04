@@ -23,7 +23,7 @@ class AlertTile : TileService() {
             tile.label = "Alerts"
             tile.subtitle = content.tileSubtitle
             tile.contentDescription = content.description
-            tile.state = if (content.tone == Tone.ALERT || content.tone == Tone.PARTIAL) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            tile.state = if (content.tone == Tone.ALERT) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             tile.updateTile()
         }
     }

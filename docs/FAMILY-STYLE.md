@@ -104,7 +104,9 @@ Not used: large titles under the bar, centred titles, bare back arrows, differen
 ## 9. Dialogs, sheets, empty states
 
 - **No bottom sheets.** Use a full-screen page (it has the top bar and Back). Dialogs only for a short
-  confirmation or one input: corner 28 dp.
+  confirmation or one input: corner 28 dp. The one exception is a map: its list of areas is a persistent
+  sheet over the map, as in Google Maps, because the map must stay in view. A short overflow menu of a
+  top-bar action may be a dropdown menu; that is not a settings dropdown.
 - An empty page: a cookie shape with a symbol, a title, one line, one action.
 
 ## 10. Motion

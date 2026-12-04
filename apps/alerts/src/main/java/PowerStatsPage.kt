@@ -110,7 +110,7 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
     val cs = MaterialTheme.colorScheme
     val percent = Math.round(stats.powerShare * 100).toInt().coerceIn(0, 100)
     val card = powerColors(PowerMode.ON)
-    Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(40.dp), modifier = Modifier.fillMaxWidth()
+    Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()
         .semantics(mergeDescendants = true) { contentDescription = "Power on $percent percent of the time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Power on", style = MaterialTheme.typography.titleSmall, color = card.ink.copy(alpha = 0.8f))
@@ -210,7 +210,7 @@ private fun WeekdayCard(hours: DoubleArray) {
                     Row(Modifier.height(72.dp), verticalAlignment = Alignment.Bottom) {
                         Bar(if (value.isNaN()) 0.0 else value / peak, if (i == worst) cs.primary else cs.primary.copy(alpha = 0.45f), Modifier.width(24.dp))
                     }
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (i >= 5) cs.error.copy(alpha = 0.8f) else cs.onSurfaceVariant)
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = if (i >= 5) cs.error else cs.onSurfaceVariant)
                 }
             }
         }

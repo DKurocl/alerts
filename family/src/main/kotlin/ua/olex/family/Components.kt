@@ -234,31 +234,19 @@ fun SwitchRow(place: RowPlace, title: String, summary: String?, checked: Boolean
 @Composable
 fun ChoicePage(title: String, options: List<String>, selected: Int, onDismiss: () -> Unit, footer: String? = null, onSelect: (Int) -> Unit) {
     val haptics = rememberHaptics()
-    val body: @Composable () -> Unit = {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = "Back" }) { Symbol(Glyph.ARROW_BACK) }
-                    Text(title, style = MaterialTheme.typography.headlineSmall)
+    // A page like every other (top bar, Back, the page's arrival), not a dialog: Back moves between pages the same way everywhere.
+    PageScaffold(title, onBack = onDismiss) {
+        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(ROW_GAP_DP.dp)) {
+            options.forEachIndexed { i, label ->
+                FamilyRow(RowPlace(i == 0, i == options.lastIndex), label, null, selected = i == selected,
+                    leading = { RadioButton(selected = i == selected, onClick = null) }) {
+                    if (i != selected) { haptics.tick(); onSelect(i) }
                 }
-                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(ROW_GAP_DP.dp)) {
-                    options.forEachIndexed { i, label ->
-                        FamilyRow(RowPlace(i == 0, i == options.lastIndex), label, null, selected = i == selected,
-                            leading = { RadioButton(selected = i == selected, onClick = null) }) {
-                            if (i != selected) { haptics.tick(); onSelect(i) }
-                        }
-                    }
-                }
-                if (footer != null) Text(footer, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp))
             }
         }
+        if (footer != null) Text(footer, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp))
     }
-    if (LocalInline.current) body()
-    else androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { body() }
 }
 
 /** Builds a group of rows that know their place in it, for groups whose rows are decided at runtime. */
@@ -302,7 +290,7 @@ fun PageScaffold(
     onRefresh: (() -> Unit)? = null, busy: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (onBack != null) androidx.activity.compose.BackHandler(onBack = onBack)
+    if (onBack != null && !LocalBackHost.current) androidx.activity.compose.BackHandler(onBack = onBack)
     // How the page arrives, as Google's apps move: a tab fades through (fades in while it grows from 92 %), a page deeper in
     // slides in from the end, and the page you come back to slides in from the start. Read once, when the page is first drawn.
     val asked = LocalPageEnter.current
@@ -382,6 +370,9 @@ fun ChoiceContent(index: Int, modifier: Modifier = Modifier, content: @Composabl
 enum class PageEnter { THROUGH, FORWARD, BACK, NONE }
 
 /** Set by an app's navigation for the page it is about to show; without it a page with a back arrow comes from the end, any other fades through. */
+/** True when the app itself handles Back for its pages (with the predictive animation), so a page registers no handler of its own. */
+val LocalBackHost = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 val LocalPageEnter = androidx.compose.runtime.staticCompositionLocalOf<PageEnter?> { null }
 
 /** A top bar action: its own tonal circle, 48 dp, that rounds toward a square while pressed. */

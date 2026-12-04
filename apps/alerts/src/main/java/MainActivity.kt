@@ -6,7 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,6 +81,7 @@ class MainActivity : ComponentActivity() {
         override suspend fun houses(streetId: String) = withContext(Dispatchers.IO) { source.houses(streetId) }
         override suspend fun queues(streetId: String, house: String) = withContext(Dispatchers.IO) { source.queues(streetId, house).queues }
     }
+    private val messages = ua.olex.family.Messages()
     private var refreshJob: Job? = null
     private var mutationJob: Job? = null
 
@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
                 runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().take(2_000_000).toByteArray().decodeToString() } }.getOrNull()
             }
             val message = if (text == null) "That file could not be opened." else saveTimetable(text)
-            Toast.makeText(this@MainActivity, message ?: "Timetable imported", Toast.LENGTH_LONG).show()
+            messages.show(message ?: "Timetable imported")
         }
     }
 
@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch(Dispatchers.IO) { AlertWidget.publishPreview(applicationContext) }
         val reveal = RevealState(start = if (savedInstanceState == null) 0f else 1f)
         SplashHandoff.install(this, reveal)
         window.decorView.postDelayed({ if (reveal.value < 1f) reveal.value = 1f }, 1500)
@@ -188,6 +189,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             FamilyTheme {
                 AlertsApp(
+                    messages = messages,
                     initialTab = intent.getStringExtra("tab")?.let { name -> Tab.entries.firstOrNull { it.name == name } } ?: Tab.NOW,
                     state = AppState(ScheduleState(now, settings, schedules, source, refreshing, access, pastSchedules,
                         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, now.atZone(outageZone).toLocalDate(), HOME_OBLAST) { oblastNames[it] ?: it }), air, airStatus, history, pastSchedules,
@@ -336,7 +338,7 @@ class MainActivity : ComponentActivity() {
         try {
             startActivity(intent)
         } catch (_: android.content.ActivityNotFoundException) {
-            android.widget.Toast.makeText(this, "No app can open this page.", android.widget.Toast.LENGTH_SHORT).show()
+            messages.show("No app can open this page.")
         }
     }
 }

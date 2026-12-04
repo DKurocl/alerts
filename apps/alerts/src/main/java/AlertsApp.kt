@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.data.AlertSettings
@@ -77,7 +80,7 @@ internal enum class Overlay { SETTINGS, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, 
 
 /** The five tabs and the settings pages above them. */
 @Composable
-internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null, initialDay: Int = 0) {
+internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, messages: ua.olex.family.Messages = androidx.compose.runtime.remember { ua.olex.family.Messages() }, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null, initialDay: Int = 0) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Classes", "schedule"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("History", "history")) }
@@ -90,7 +93,31 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     val enter = when { level > lastLevel -> ua.olex.family.PageEnter.FORWARD; level < lastLevel -> ua.olex.family.PageEnter.BACK; tab != lastTab -> ua.olex.family.PageEnter.THROUGH; else -> null }
     androidx.compose.runtime.SideEffect { lastLevel = level; lastTab = tab }
     val back = { overlay = when (overlay) { Overlay.QUEUE_LIST -> Overlay.QUEUE; Overlay.TOKEN, Overlay.MODE, Overlay.CHARGE, Overlay.QUEUE, Overlay.TIMETABLE, Overlay.RAION -> Overlay.SETTINGS; Overlay.OUTLOOK -> null; Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE; else -> null } }
-    androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalPageEnter provides enter) { when (overlay) {
+    // Predictive Back: while the gesture is held the page shrinks and slides toward the edge it came from; letting go commits and the page
+    // before it arrives, pulling back cancels and it springs back.
+    val drag = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    var fromRight by androidx.compose.runtime.remember { mutableStateOf(false) }
+    androidx.activity.compose.PredictiveBackHandler(enabled = overlay != null) { events ->
+        try {
+            events.collect { e -> fromRight = e.swipeEdge == androidx.activity.BackEventCompat.EDGE_RIGHT; drag.snapTo(e.progress) }
+            back()
+            drag.snapTo(0f)
+        } catch (c: kotlin.coroutines.cancellation.CancellationException) {
+            drag.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
+            throw c
+        }
+    }
+    val travel = with(androidx.compose.ui.platform.LocalDensity.current) { 32.dp.toPx() }
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().graphicsLayer {
+        val p = drag.value
+        val k = 1f - 0.1f * p
+        scaleX = k; scaleY = k
+        translationX = p * travel * (if (fromRight) -1f else 1f)
+        shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * p).dp)
+        clip = p > 0f
+    }) {
+    androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalPageEnter provides enter, ua.olex.family.LocalBackHost provides true) { when (overlay) {
         Overlay.SETTINGS -> SettingsPage(state, actions, { overlay = it }, { overlay = null })
         Overlay.TIMETABLE -> TimetablePage(state, actions, { overlay = it }, back)
         Overlay.IMPORT_TIMETABLE -> ImportTimetablePage(actions, back)
@@ -111,7 +138,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         }
         // One bar under every tab, outside the pages: a page is replaced when the tab changes, and a bar inside it would be
         // replaced with it, drawn at once in its end state, so the pill and the icon gestures would never play.
-        null -> androidx.compose.foundation.layout.Column(modifier.fillMaxSize()) {
+        null -> androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
             // Fade through, as Material asks for the destinations of a bottom bar: the page you leave fades out first (90 ms),
             // then the new one fades in as it grows from 92 % (210 ms). The bar stays where it is. The pages draw themselves
             // in once, so a tab page asks for no arrival of its own.
@@ -143,4 +170,8 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             nav()
         }
     } }
+    }
+    // Messages sit above the bottom bar on a tab, and above the system bar on a page.
+    ua.olex.family.MessageHost(messages, (if (overlay == null) 64.dp else 0.dp) + 8.dp, Modifier.fillMaxSize().navigationBarsPadding())
+    }
 }
