@@ -103,8 +103,12 @@ class GalleryTest {
                 listOf("Бучанський", "Броварський", "Фастівський").forEach { put("14/$it район", now.minusSeconds(1200)) }
             }
         }
+        // As the live feed has it: Kharkiv red (the front), Kyiv oblast yellow, and the occupied oblasts always on.
+        val levels = if (others.isEmpty()) emptyMap() else raions.keys.associateWith { if (it.startsWith("22/")) ua.olex.alerts.model.AirAlertLevel.RED else ua.olex.alerts.model.AirAlertLevel.YELLOW } +
+            mapOf("16" to ua.olex.alerts.model.AirAlertLevel.RED)
+        val always = if (others.isEmpty()) emptyMap() else mapOf("16" to AirAlertState.ACTIVE, "29" to AirAlertState.ACTIVE, "30" to AirAlertState.ACTIVE)
         // In the feed an oblast is ACTIVE only when the whole oblast is; the owner's raion alone makes it PARTIAL.
-        return AirSnapshot(base + others + (HOME_OBLAST to if (value == AirAlertState.ACTIVE) AirAlertState.PARTIAL else value), checked, raions)
+        return AirSnapshot(base + always + others + (HOME_OBLAST to if (value == AirAlertState.ACTIVE) AirAlertState.PARTIAL else value), checked, raions, levels)
     }
 
     private fun period(start: String, end: String?) = ua.olex.alerts.model.AirAlertPeriod(start + end, "3", "3", Instant.parse(start), end?.let(Instant::parse), null)

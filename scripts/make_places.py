@@ -2,7 +2,7 @@
 
     python3 scripts/make_places.py <ukr_adminpoints.geojson>
 
-Source: OCHA COD-AB Ukraine (https://data.humdata.org/dataset/cod-ab-ukr), CC BY-IGO. Each output line is "lon|lat|name".
+Source: OCHA COD-AB Ukraine (https://data.humdata.org/dataset/cod-ab-ukr), CC BY-IGO. Each output line is "lon|lat|name"; scripts/place_oblasts.py then adds the oblast uid as a fourth field.
 About 1,900 places: enough for every city and town, and the larger villages that give a hromada its name.
 """
 import json, sys

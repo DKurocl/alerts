@@ -60,6 +60,12 @@ class SourceFixtureTest {
         assertEquals(java.time.Instant.parse("2026-12-01T20:53:54.558Z"), feed.raions.getValue("9/Синельниківський район").since)
         // Luhansk is an oblast wide alert, so all of its raions count as under it.
         assertEquals(true, feed.raions.getValue("16/Сватівський район").active)
+        // Levels as the feed marks them: red near the front, yellow elsewhere, none on a calm raion.
+        assertEquals(ua.olex.alerts.model.AirAlertLevel.RED, feed.raions.getValue("22/Харківський район").level)
+        assertEquals(ua.olex.alerts.model.AirAlertLevel.YELLOW, feed.raions.getValue("14/Броварський район").level)
+        assertEquals(null, feed.raions.getValue("3/Хмельницький район").level)
+        assertEquals(ua.olex.alerts.model.AirAlertLevel.YELLOW, feed.oblasts.getValue("31").level)
+        assertEquals(ua.olex.alerts.model.AirAlertLevel.RED, feed.raions.getValue("16/Сватівський район").level)
         assertThrows(SourceFormatException::class.java) { KlymenkoParser.parse("{\"states\":{}}") }
         assertThrows(SourceFormatException::class.java) { KlymenkoParser.parse("[]") }
     }
@@ -94,11 +100,15 @@ class SourceFixtureTest {
 
     @Test fun readsTheAirForceChannelIntoThreatsOnTheMap() {
         val places = java.io.File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map { l ->
-            val (lon, lat, name) = l.split('|', limit = 3); ua.olex.alerts.model.Place(name, lon.toDouble(), lat.toDouble())
+            val f = l.split('|'); ua.olex.alerts.model.Place(f[2], f[0].toDouble(), f[1].toDouble(), f.getOrNull(3))
         }
         val gazetteer = ua.olex.alerts.model.Gazetteer(places)
-        val threats = ThreatParser.parse(TelegramParser.parse(fixture("telegram/kpszsu-2026-12-02.html")), gazetteer)
+        val posts = TelegramParser.parse(fixture("telegram/kpszsu-2026-12-02.html"))
+        val threats = posts.mapNotNull { ThreatParser.read(it, gazetteer) }
         assertTrue("most lines are placed, got ${threats.size}", threats.size >= 14)
+        // On the map the same target reported again as it moves keeps one mark: the line about the centre of Kyiv gives way to Вишневе.
+        val marks = ThreatParser.parse(posts, gazetteer)
+        assertTrue(marks.size < threats.size && marks.none { "центру Києва" in it.text } && marks.any { "Вишневого" in it.text })
         fun byText(part: String) = threats.first { part in it.text }
         val brovary = byText("з Чернігівщини на Київщину у напрямку Броварів")
         assertEquals(ua.olex.alerts.model.ThreatType.JET_DRONE, brovary.type)
@@ -109,6 +119,21 @@ class SourceFixtureTest {
         assertEquals(ua.olex.alerts.model.ThreatType.MISSILE, byText("Бандероль").type)
         assertEquals(ua.olex.alerts.model.ThreatType.DRONE, byText("БпЛА на Суми").type)
         assertTrue(byText("БпЛА на Суми").points.any { it.name.startsWith("Сум") })
+        // Two hromadas are called Березанська, in Kyiv and in Mykolaiv oblast: the oblast the post names decides.
+        val berezanka = ThreatParser.parse(listOf(TgPost("b", java.time.Instant.EPOCH, "Миколаївщина: Реактивний БпЛА курсом на Березанку.")), gazetteer).single()
+        assertEquals("17", berezanka.points.first().uid)
+        assertTrue(berezanka.points.last().let { it.name == "Березанська" && it.lat!! < 48.0 })
+        val berezan = ThreatParser.parse(listOf(TgPost("c", java.time.Instant.EPOCH, "БпЛА на Київщині курсом на Березань.")), gazetteer).single()
+        assertTrue(berezan.points.last().lat!! > 50.0)
+        // A group reported again as it moves leaves one mark, the newest; a different type near the same place keeps its own.
+        val moving = ThreatParser.parse(listOf(
+            TgPost("d", java.time.Instant.ofEpochSecond(0), "БпЛА на Сумщині курсом на Конотоп."),
+            TgPost("e", java.time.Instant.ofEpochSecond(600), "БпЛА повз Конотоп на Чернігівщину."),
+            TgPost("f", java.time.Instant.ofEpochSecond(700), "Ракета курсом на Конотоп."),
+        ), gazetteer)
+        assertEquals(listOf("e", "f"), moving.map { it.id })
+        // A name that only exists far from every oblast the post names is a misreading and is left out.
+        assertEquals(null, gazetteer.find("Березанку", setOf("8")))
         // A word that is only a direction or a country is never taken for a place.
         assertTrue(threats.none { t -> t.points.any { it.name.lowercase().startsWith("захід") || it.name.lowercase().startsWith("рос") } })
     }

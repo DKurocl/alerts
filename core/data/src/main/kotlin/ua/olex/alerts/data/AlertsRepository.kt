@@ -43,9 +43,16 @@ data class QueueSchedule(
  * One reading of the alert map. [activeRaions] holds the raions under alert with their start where the feed gives it; null when this
  * reading had no raion detail (the fallback source), which is different from an empty map: every raion is calm.
  */
-data class AirSnapshot(val states: Map<String, AirAlertState>, val checkedAt: Instant, val activeRaions: Map<String, Instant?>? = null) {
+data class AirSnapshot(
+    val states: Map<String, AirAlertState>, val checkedAt: Instant, val activeRaions: Map<String, Instant?>? = null,
+    /** The level of each alert, keyed like [states] (an oblast uid) or like [activeRaions] (a raion); absent when the feed gives none. */
+    val levels: Map<String, ua.olex.alerts.model.AirAlertLevel> = emptyMap(),
+) {
     /** Whether the raion "<oblast uid>/<name>" is under alert; null when this reading cannot say. */
     fun raionActive(key: String): Boolean? = activeRaions?.let { key in it }
+
+    /** The level of the alert on an oblast or raion key, falling back from a raion to its whole oblast. */
+    fun levelOf(key: String): ua.olex.alerts.model.AirAlertLevel? = levels[key] ?: levels[key.substringBefore('/')]
 
     /** The screen's clock ticks once a minute, so a reading taken since the last tick is a little "in the future": that is fresh, not stale. */
     fun isFresh(now: Instant, mode: PollMode): Boolean =
@@ -183,7 +190,8 @@ class AlertsRepository private constructor(context: Context) {
             val response = withContext(Dispatchers.IO) {
                 try {
                     val fresh = feed.current(previous?.lastModified)
-                    if (fresh == null) Reading(null, null, previous?.lastModified) else Reading(fresh.oblasts.mapValues { it.value.state }, fresh.raions, fresh.lastModified)
+                    if (fresh == null) Reading(null, null, previous?.lastModified)
+                    else Reading(fresh.oblasts.mapValues { it.value.state }, fresh.raions, fresh.lastModified, fresh.oblasts.mapNotNull { (k, v) -> v.level?.let { k to it } }.toMap())
                 } catch (error: Exception) {
                     if (error is CancellationException || token == null) throw error
                     Reading(air.current(token, null).states?.mapValues { it.value.state }, null, null)
@@ -192,9 +200,13 @@ class AlertsRepository private constructor(context: Context) {
             val payload = response.oblasts?.let { current ->
                 JSONObject().apply {
                     current.forEach { (id, state) -> put(id, state.name) }
+                    response.levels.forEach { (id, level) -> put(LEVEL_PREFIX + id, level.name) }
                     response.raions?.let { raions ->
                         put(RAIONS_KNOWN, AirAlertState.NO_ALERT_REPORTED.name)
-                        raions.forEach { (key, raion) -> if (raion.active) put(RAION_PREFIX + key, (raion.since?.toEpochMilli() ?: 0L).toString()) }
+                        raions.forEach { (key, raion) ->
+                            if (raion.active) put(RAION_PREFIX + key, (raion.since?.toEpochMilli() ?: 0L).toString())
+                            if (raion.active) raion.level?.let { put(LEVEL_PREFIX + key, it.name) }
+                        }
                     }
                 }.toString()
             } ?: checkNotNull(previous?.payload) { "Missing cached alert response." }
@@ -238,7 +250,8 @@ class AlertsRepository private constructor(context: Context) {
         }
     }
 
-    private class Reading(val oblasts: Map<String, AirAlertState>?, val raions: Map<String, ua.olex.alerts.model.RaionAlert>?, val lastModified: String?)
+    private class Reading(val oblasts: Map<String, AirAlertState>?, val raions: Map<String, ua.olex.alerts.model.RaionAlert>?, val lastModified: String?,
+        val levels: Map<String, ua.olex.alerts.model.AirAlertLevel> = emptyMap())
 
     private companion object {
         const val CURRENT = "current"
@@ -276,14 +289,17 @@ private const val KEEP_DAYS = 730L
 
 private const val RAION_PREFIX = "r:"
 private const val RAIONS_KNOWN = "r:known"
+private const val LEVEL_PREFIX = "l:"
 
 private fun AirRow.toSnapshot(): AirSnapshot {
     val json = JSONObject(payload)
     val keys = json.keys().asSequence().toList()
-    val oblasts = keys.filterNot { it.startsWith(RAION_PREFIX) }.associateWith { AirAlertState.valueOf(json.getString(it)) }
+    val oblasts = keys.filterNot { it.startsWith(RAION_PREFIX) || it.startsWith(LEVEL_PREFIX) }.associateWith { AirAlertState.valueOf(json.getString(it)) }
+    val levels = keys.filter { it.startsWith(LEVEL_PREFIX) }.mapNotNull { k ->
+        runCatching { ua.olex.alerts.model.AirAlertLevel.valueOf(json.getString(k)) }.getOrNull()?.let { k.removePrefix(LEVEL_PREFIX) to it } }.toMap()
     val raions = if (RAIONS_KNOWN !in keys) null else keys.filter { it.startsWith(RAION_PREFIX) && it != RAIONS_KNOWN }
         .associate { it.removePrefix(RAION_PREFIX) to json.getString(it).toLong().takeIf { millis -> millis > 0 }?.let(Instant::ofEpochMilli) }
-    return AirSnapshot(oblasts, Instant.ofEpochMilli(fetchedAt), raions)
+    return AirSnapshot(oblasts, Instant.ofEpochMilli(fetchedAt), raions, levels)
 }
 
 private fun encodeGrid(events: List<ua.olex.alerts.model.GridEvent>): String = JSONArray().apply {

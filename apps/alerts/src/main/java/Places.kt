@@ -10,7 +10,7 @@ internal object Places {
 
     fun get(context: Context): Gazetteer = cached ?: synchronized(this) {
         cached ?: Gazetteer(context.assets.open("places.txt").bufferedReader().useLines { lines ->
-            lines.filter { it.isNotBlank() }.map { l -> val (lon, lat, name) = l.split('|', limit = 3); Place(name, lon.toDouble(), lat.toDouble()) }.toList()
+            lines.filter { it.isNotBlank() }.map { l -> val f = l.split('|'); Place(f[2], f[0].toDouble(), f[1].toDouble(), f.getOrNull(3)) }.toList()
         }).also { cached = it }
     }
 }

@@ -14,19 +14,47 @@ object ThreatParser {
     private val fromWords = setOf("з", "із", "від")
     private val skipWords = setOf("бпла", "бандероль", "ракета", "ракети", "україна", "росія", "рф")
 
-    fun parse(posts: List<TgPost>, gazetteer: Gazetteer): List<Threat> = posts.mapNotNull { post ->
+    fun parse(posts: List<TgPost>, gazetteer: Gazetteer): List<Threat> = latest(posts.mapNotNull { post -> read(post, gazetteer) })
+
+    /**
+     * One mark per target: the channel reports a group again as it moves ("на Житомирщину", then "повз Коростень"), and each post would
+     * otherwise leave its own mark behind. An older line is dropped when a newer one of the same type names a place within [SAME_KM] of
+     * where the older one ended.
+     */
+    internal fun latest(threats: List<Threat>): List<Threat> {
+        val newestFirst = threats.sortedByDescending { it.at }
+        val kept = ArrayList<Threat>()
+        for (t in newestFirst) {
+            val end = t.points.last().takeIf { it.lon != null && it.lat != null }
+            val superseded = end != null && kept.any { k -> k.type == t.type && k.points.any { p ->
+                p.lon != null && p.lat != null && Gazetteer.km(p.lon!!, p.lat!!, end.lon!!, end.lat!!) < SAME_KM } }
+            if (!superseded) kept += t
+        }
+        return kept.sortedBy { it.at }
+    }
+
+    private const val SAME_KM = 35.0
+
+    /** One post read on its own, before [latest] folds the repeats together. */
+    internal fun read(post: TgPost, gazetteer: Gazetteer): Threat? = post.let { post ->
         val lower = post.text.lowercase()
-        val type = typeOf(post.text, lower) ?: return@mapNotNull null
+        val type = typeOf(post.text, lower) ?: return@let null
         val tokens = post.text.split(Regex("[^\\p{L}'ʼ’-]+")).filter { it.isNotEmpty() }
+        fun clean(raw: String) = raw.trim('.', ',', '!', '?', ';', ':', '(', ')', '"', '«', '»', '➡', '️')
+        fun isOblast(word: String): Boolean {
+            val w = word.lowercase()
+            return OblastText.regionsIn("$word ").isNotEmpty() && (w.endsWith("щини") || w.endsWith("щині") || w.endsWith("щину") || w.endsWith("щиною") || w.endsWith("щина") || w.contains("ськ"))
+        }
+        // The oblasts the post names anywhere, first: they decide which of two places with one name it means.
+        val oblasts = tokens.map(::clean).filter { it.length >= 3 && it[0].isUpperCase() && isOblast(it) }.flatMap { OblastText.regionsIn("$it ") }.toSet()
         val points = ArrayList<ThreatPoint>()
+        var last: ua.olex.alerts.model.Place? = null
         tokens.forEachIndexed { i, raw ->
-            val word = raw.trim('.', ',', '!', '?', ';', ':', '(', ')', '"', '«', '»', '➡', '️')
-            if (word.length < 3 || !word[0].isUpperCase() || i == 0 && word.lowercase() in skipWords || word.lowercase() in skipWords) return@forEachIndexed
+            val word = clean(raw)
+            if (word.length < 3 || !word[0].isUpperCase() || word.lowercase() in skipWords) return@forEachIndexed
             val from = i > 0 && tokens[i - 1].lowercase() in fromWords
-            val regions = OblastText.regionsIn(word + " ")
-            if (regions.isNotEmpty() && (word.lowercase().endsWith("щини") || word.lowercase().endsWith("щині") || word.lowercase().endsWith("щину") || word.lowercase().endsWith("щиною") || word.lowercase().endsWith("щина") || word.lowercase().contains("ськ"))) {
-                points += ThreatPoint(word, null, null, regions.first(), from)
-            } else gazetteer.find(word)?.let { points += ThreatPoint(it.name, it.lon, it.lat, null, from) }
+            if (isOblast(word)) points += ThreatPoint(word, null, null, OblastText.regionsIn("$word ").first(), from)
+            else gazetteer.find(word, oblasts, last)?.let { last = it; points += ThreatPoint(it.name, it.lon, it.lat, null, from) }
         }
         if (points.isEmpty()) null else Threat(post.id, post.at, type, points.distinctBy { it.name }, post.text.lineSequence().first().trim(), headingOf(lower))
     }

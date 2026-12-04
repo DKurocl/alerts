@@ -7,26 +7,26 @@
         <vector android:width="108dp" android:height="108dp" android:viewportWidth="432" android:viewportHeight="432">
             <group android:name="icon" android:pivotX="216" android:pivotY="216" android:scaleX="0.6" android:scaleY="0.6">
                 <group android:name="waves_inner" android:pivotX="216" android:pivotY="200" android:scaleX="0.8" android:scaleY="0.8">
-                    <path android:name="inner" android:strokeWidth="11" android:strokeLineCap="round" android:strokeAlpha="0"
-                        android:pathData="M166,177 C156,185 152,197 155,207 M266,177 C276,185 280,197 277,207">
+                    <path android:name="inner" android:strokeWidth="13" android:strokeLineCap="round" android:strokeAlpha="0"
+                        android:pathData="M168,177.5 C160,184 154,193 156,205.5 M263,177.5 C271,184 277,193 275,205.5">
                         <aapt:attr name="android:strokeColor">
                             <gradient android:type="linear" android:startX="0" android:startY="160" android:endX="0" android:endY="216" android:startColor="#BBA6FA" android:endColor="#2E78FB" />
                         </aapt:attr>
                     </path>
                 </group>
                 <group android:name="waves_outer" android:pivotX="216" android:pivotY="200" android:scaleX="0.8" android:scaleY="0.8">
-                    <path android:name="outer" android:strokeWidth="11" android:strokeLineCap="round" android:strokeAlpha="0"
-                        android:pathData="M156,163 C140,175 131,193 137.5,213 M276,163 C292,175 301,193 294.5,213">
+                    <path android:name="outer" android:strokeWidth="13" android:strokeLineCap="round" android:strokeAlpha="0"
+                        android:pathData="M156,161.5 C143,172 134,190 138,213.5 M275,161.5 C288,172 297,190 293,213.5">
                         <aapt:attr name="android:strokeColor">
                             <gradient android:type="linear" android:startX="0" android:startY="160" android:endX="0" android:endY="216" android:startColor="#BBA6FA" android:endColor="#2E78FB" />
                         </aapt:attr>
                     </path>
                 </group>
-                <group android:name="swing" android:pivotX="216" android:pivotY="153">
+                <group android:name="swing" android:pivotX="215.5" android:pivotY="152">
                     <group android:name="clapper" android:pivotX="216" android:pivotY="240">
-                        <path android:fillColor="#2A6EFF" android:pathData="M197.5,276.5 L234.5,276.5 A18.5,18.5 0 0 1 197.5,276.5 Z" />
+                        <path android:fillColor="#2A6EFF" android:pathData="M197,275 L234,275 A18.5,18.5 0 0 1 197,275 Z" />
                     </group>
-                    <path android:pathData="M216,152.5 C226,152.5 233,158.5 233.5,166.5 C255,169 267,182 267,204 C267,222 267,236 271,245 C275,253 281,257 282,264 C283,270 280,271 276,271 L156,271 C152,271 149,270 150,264 C151,257 157,253 161,245 C165,236 165,222 165,204 C165,182 177,169 198.5,166.5 C199,158.5 206,152.5 216,152.5 Z">
+                    <path android:pathData="M215.5,152 C225,152 232,158 232.5,167 C243,169 261,189 262,207 C262,222 263,230 265,236 C268,246 278,252 278,260 C278,266 274,270 267,270 L164,270 C157,270 153,266 153,260 C153,252 163,246 166,236 C168,230 169,222 169,206 C170,189 188,169 198.5,167 C199,158 206,152 215.5,152 Z">
                         <aapt:attr name="android:fillColor">
                             <gradient android:type="linear" android:startX="268" android:startY="158" android:endX="164" android:endY="278">
                                 <item android:offset="0" android:color="#C6B2FF" />

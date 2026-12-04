@@ -1,5 +1,6 @@
 package ua.olex.alerts.sources
 
+import ua.olex.alerts.model.AirAlertLevel
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.RaionAlert
 
@@ -39,21 +40,28 @@ object KlymenkoParser {
             val oblast = value.objectValue("Oblast state")
             val whole = oblast.flag("enabled", name)
             val wholeSince = oblast.instant("enabled_at")
+            val wholeLevel = oblast.level()
             val districts = oblast.get("districts")?.takeIf { it.isJsonObject }?.asJsonObject
             var any = whole
             var every = districts != null && districts.size() > 0
             districts?.entrySet()?.forEach { (district, state) ->
                 val on = state.objectValue("District state").flag("enabled", district)
                 val districtState = state.asJsonObject
-                raions["$uid/$district"] = if (whole) RaionAlert(true, wholeSince) else RaionAlert(on, if (on) districtState.instant("enabled_at") else null)
+                raions["$uid/$district"] = if (whole) RaionAlert(true, wholeSince, wholeLevel ?: districtState.level())
+                    else RaionAlert(on, if (on) districtState.instant("enabled_at") else null, if (on) districtState.level() else null)
                 any = any || on
                 every = every && (on || whole)
             }
-            oblasts[uid] = OblastAlert(when { whole || every -> AirAlertState.ACTIVE; any -> AirAlertState.PARTIAL; else -> AirAlertState.NO_ALERT_REPORTED })
+            oblasts[uid] = OblastAlert(when { whole || every -> AirAlertState.ACTIVE; any -> AirAlertState.PARTIAL; else -> AirAlertState.NO_ALERT_REPORTED },
+                if (whole) wholeLevel else null)
         }
         if (oblasts.size < 20) throw SourceFormatException("Alert feed lists only ${oblasts.size} oblasts.")
         return AirFeed(oblasts, raions, lastModified)
     }
+
+    /** "red" or "yellow"; anything else (null, or a word the feed may add later) is read as no level rather than as an error. */
+    private fun com.google.gson.JsonObject.level(): AirAlertLevel? =
+        when (get("alert_level")?.takeIf { it.isJsonPrimitive }?.asString) { "red" -> AirAlertLevel.RED; "yellow" -> AirAlertLevel.YELLOW; else -> null }
 
     private fun com.google.gson.JsonObject.instant(key: String): java.time.Instant? =
         get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }

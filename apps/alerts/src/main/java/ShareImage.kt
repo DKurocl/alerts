@@ -33,7 +33,8 @@ internal sealed interface ShareCard {
     /** The alert map as it is now. Shapes are in map units; raions go over oblasts. */
     class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>) : ShareCard {
         override val slug = "map"
-        class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean)
+        class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean,
+            val level: ua.olex.alerts.model.AirAlertLevel? = null, val occupied: Boolean = false)
     }
 
     /** Outage bars for one or more subqueues on one day. [now] is the share of the day already past, or null for another day. */
@@ -190,12 +191,18 @@ internal object ShareImage {
                 // lines of the page colour and one red for an alert. No frame, no legend, no empty sea around it.
                 val dark = palette.dark
                 val land = CARD
-                val alert = if (dark) 0xFFFF5A52.toInt() else 0xFFD7261E.toInt()
-                fun colour(state: ua.olex.alerts.model.AirAlertState) = when (state) {
-                    ua.olex.alerts.model.AirAlertState.ACTIVE -> alert
-                    ua.olex.alerts.model.AirAlertState.PARTIAL -> blend(land, alert, 0.45f)
-                    ua.olex.alerts.model.AirAlertState.NO_ALERT_REPORTED -> land
-                    ua.olex.alerts.model.AirAlertState.UNKNOWN -> blend(land, MUTED, 0.18f)
+                // The app map's colours: red near the front, amber elsewhere, a quiet dark red for the occupied oblasts.
+                val red = if (dark) 0xFFFF5A52.toInt() else 0xFFD7261E.toInt()
+                val yellow = if (dark) 0xFFE3A82B.toInt() else 0xFFF2B233.toInt()
+                val occupied = if (dark) 0xFF6B2626.toInt() else 0xFFD9A19C.toInt()
+                fun colour(shape: ShareCard.Map.Shape): Int {
+                    val alert = if (shape.occupied) occupied else if (shape.level == ua.olex.alerts.model.AirAlertLevel.YELLOW) yellow else red
+                    return when (shape.state) {
+                        ua.olex.alerts.model.AirAlertState.ACTIVE -> alert
+                        ua.olex.alerts.model.AirAlertState.PARTIAL -> blend(land, alert, 0.45f)
+                        ua.olex.alerts.model.AirAlertState.NO_ALERT_REPORTED -> land
+                        ua.olex.alerts.model.AirAlertState.UNKNOWN -> blend(land, MUTED, 0.18f)
+                    }
                 }
                 fun path(shape: ShareCard.Map.Shape) = android.graphics.Path().apply {
                     moveTo(shape.xs[0].toFloat(), shape.ys[0].toFloat())
@@ -209,7 +216,7 @@ internal object ShareImage {
                     // A soft drop under the whole country lifts it off the card.
                     paint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(if (dark) 0xFF000000.toInt() else palette.brand, if (dark) 0x50 else 0x22)
                     withTranslation(0f, 8f / k) { oblasts.forEach { drawPath(it, paint) } }
-                    for (shape in card.shapes) { paint.color = colour(shape.state); drawPath(path(shape), paint) }
+                    for (shape in card.shapes) { paint.color = colour(shape); drawPath(path(shape), paint) }
                     val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; color = blend(CARD, PAGE, 0.8f); strokeWidth = 2.4f / k }
                     oblasts.forEach { drawPath(it, edge) }
                 }
