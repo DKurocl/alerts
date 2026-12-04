@@ -381,11 +381,15 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     if (uid == "31" || uid == "30") continue
                     val c = g.centres[uid] ?: continue
                     val p = Offset(c.x * total + o.x, c.y * total + o.y)
-                    val label = measurer.measure(name, TextStyle(color = colours.ink.copy(alpha = 0.78f), fontSize = 9.5f.div(mapFontScale).sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                    // On an oblast filled by its alert the name turns white on a halo of the fill's own deep shade, as on Neptun; elsewhere it stays quiet ink.
+                    val filled = air.stateOf(uid) == AirAlertState.ACTIVE
+                    val ink = if (filled) Color.White else colours.ink.copy(alpha = 0.78f)
+                    val halo = if (filled) androidx.compose.ui.graphics.lerp(colours.levelOf(air, uid), Color.Black, 0.62f) else colours.halo.copy(alpha = 0.85f)
+                    val label = measurer.measure(name, TextStyle(color = ink, fontSize = 10.5f.div(mapFontScale).sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                     val rect = Rect(p.x - label.size.width / 2f, p.y - label.size.height / 2f, p.x + label.size.width / 2f, p.y + label.size.height / 2f)
                     if (rect.left < 4 || rect.right > size.width - 4 || taken.any { it.overlaps(rect) }) continue
                     taken += rect
-                    val edge = measurer.measure(name, TextStyle(color = colours.halo.copy(alpha = 0.85f), fontSize = 9.5f.div(mapFontScale).sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                    val edge = measurer.measure(name, TextStyle(color = halo, fontSize = 10.5f.div(mapFontScale).sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                     val spread = 1.2f * density / 2.6f
                     for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(rect.left + dx * spread, rect.top + dy * spread))
                     drawText(label, topLeft = rect.topLeft)
