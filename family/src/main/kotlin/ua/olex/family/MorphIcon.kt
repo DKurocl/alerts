@@ -125,38 +125,45 @@ object MorphIcons {
         return MorphIcon(name, contours, on, NONE, onMs = ms, offMs = 0)
     }
 
-    /** No move: the icon only changes from outline to filled, as most of Google's bar icons do (person, globe, bookmark, Highlights). */
+    /** No move: the icon only changes from outline to filled, as Contacts' older bar does. */
     val NONE: PartFn = { _, _, _ -> }
 
     /** Icons with a move of their own, for tests and galleries. */
     val moving: Set<String> get() = gestures.keys
 
     /*
-     * Measured on Google Clock and Contacts (owner's recording, 5 Dec 2026): the icon fills at once, in the first frame, and is outlined at
-     * once when let go. Only an icon whose object does something moves, once and calmly, after it has filled: the stopwatch hand sweeps,
-     * the hourglass turns over and fills, a z rises over the bed. No wind up, no squash, no bounce, nothing on letting go. Everything else
-     * is still. Each move here starts and ends at rest, so it can be cut short.
+     * Measured on Google Clock (owner's recording, 5 Dec 2026, pixel change per frame): the icon fills at once, in the first frame, and is
+     * outlined at once when let go. Then each Clock icon seen makes one calm move of about 400 to 450 ms: the globe turns two meridians round
+     * (about 90 degrees), the hourglass turns over and fills, the stopwatch hand sweeps, a z rises over the bed. No wind up, no squash,
+     * no bounce, nothing on letting go. (Contacts' older bar keeps its icons still.) Each move here starts and ends at rest, so it can be cut short.
      */
     private val gestures: Map<String, Pair<PartFn, Int>> = mapOf(
-        // The hand sweeps one turn and slows to a stop, as the stopwatch hand does.
-        "schedule" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i == 0) p.rotation = 360f * settle(t) } to 600),
+        // The hand runs one turn and stops, as Clock's stopwatch hand.
+        "schedule" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i == 0) p.rotation = 360f * glide(t) } to 450),
         // The hands run one turn backwards; the arrow stays.
-        "history" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i > 0) p.rotation = -360f * settle(t) } to 600),
-        // The bell rings: two small swings from its top that die away; the clapper swings against it.
-        "notifications" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -880f; p.rotation = (if (i == 2) -1f else 1f) * ring(t, 12f) } to 500),
-        // The gear turns an eighth of a turn and stops.
-        "settings" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 45f * settle(t) } to 400),
+        "history" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i > 0) p.rotation = -360f * glide(t) } to 450),
+        // The bell rings: two swings from its top that die away; the clapper swings against it.
+        "notifications" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -880f; p.rotation = (if (i == 2) -1f else 1f) * ring(seg(t, 0.08f, 1f), 12f) } to 500),
+        // The map turns once about its upright axis, as Clock's globe turns: seen edge on half way, flat again at the end.
+        "map" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.sx = kotlin.math.cos(2f * PI.toFloat() * glide(t)) } to 450),
+        // The bolt strikes: it drops a little onto its point and rises back, without bouncing.
+        "bolt" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -80f; val k = kotlin.math.sin(PI.toFloat() * glide(t)); p.dy = 70f * k; p.rotation = -6f * k } to 420),
+        // The gear turns an eighth of a turn.
+        "settings" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 45f * glide(t) } to 420),
         // The needle swings round once and settles north.
-        "explore" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = 360f * settle(t) } to 600),
+        "explore" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = 360f * glide(t) } to 450),
         // The arrows turn half a round.
-        "sync" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 180f * settle(t) } to 500),
+        "sync" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 180f * glide(t) } to 450),
         // The arrow drops into the tray and comes back up.
-        "download" to ({ i: Int, t: Float, p: PartPose -> if (i == 0) p.dy = 60f * kotlin.math.sin(PI.toFloat() * settle(t)) } to 400),
+        "download" to ({ i: Int, t: Float, p: PartPose -> if (i == 0) p.dy = 60f * kotlin.math.sin(PI.toFloat() * glide(t)) } to 420),
     )
 
-    /** Material's emphasized decelerate, 0 to 1: most of the travel early, a long calm stop. */
-    private fun settle(t: Float) = decel.transform(t.coerceIn(0f, 1f))
-    private val decel = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    /*
+     * The pace of Clock's globe, measured per frame: still for the first 40 ms (the fill comes first), gathering speed to about 120 ms,
+     * fastest from 120 to 220 ms, then a long slow stop at about 420 ms. Material's standard curve after a short wait matches it.
+     */
+    private fun glide(t: Float) = standard.transform(seg(t, 0.09f, 1f))
+    private val standard = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
     /** A swing that dies away by the end: two cycles. */
     private fun ring(t: Float, amp: Float): Float { val k = t.coerceIn(0f, 1f); return amp * sin(2f * PI.toFloat() * 2f * k) * (1f - k) * (1f - k) }
 }
