@@ -96,9 +96,7 @@ class MorphIcon(val name: String, val contours: List<GlyphContour>, val on: Part
     private val scratch = FloatArray(6)
 }
 
-private fun rank(i: Int, n: Int) = if (n <= 1) 0f else i.toFloat() / (n - 1)
-
-/** Icons that move by themselves; one hand-made gesture per icon, and a family-wide fallback for the rest. */
+/** The bar's icons: outline and filled masters of each Material Symbol, and a move for the few whose object does something. */
 object MorphIcons {
     private val cache = HashMap<String, MorphIcon>()
 
@@ -123,184 +121,50 @@ object MorphIcons {
 
     private fun build(name: String): MorphIcon {
         val contours = data(name)
-        val centres = MorphIcon(name, contours, { _, _, _ -> }, { _, _, _ -> }).centres
-        val (on, off) = gestures(name, centres)
-        return MorphIcon(name, contours, on, off, onMs = durations[name] ?: 380)
+        val (on, ms) = gestures[name] ?: (NONE to 0)
+        return MorphIcon(name, contours, on, NONE, onMs = ms, offMs = 0)
     }
 
-    private fun pair(on: PartFn, off: PartFn): Pair<PartFn, PartFn> = on to off
+    /** No move: the icon only changes from outline to filled, as most of Google's bar icons do (person, globe, bookmark, Highlights). */
+    val NONE: PartFn = { _, _, _ -> }
 
-    /** One move of about 350 ms, as measured on Google Clock; the pill grows during it, so the eye reads one gesture. */
-    private val durations = mapOf("notifications" to 350, "schedule" to 350, "history" to 350, "bolt" to 350, "map" to 350)
+    /** Icons with a move of their own, for tests and galleries. */
+    val moving: Set<String> get() = gestures.keys
 
-    private fun gestures(name: String, c: List<Pair<Float, Float>>): Pair<PartFn, PartFn> = when (name) {
-        "home" -> pair(home(), { _, t, p -> p.px = 480f; p.py = -120f; p.dy = 16f * bump(t, 0f, 1f); p.sy = 1f - 0.05f * bump(t, 0f, 1f) })
-        "search" -> pair(search(), { _, t, p -> p.px = 380f; p.py = -580f; p.axis = 45f; p.sx = 1f + 0.12f * bump(t, 0f, 0.7f); p.sy = 1f - 0.07f * bump(t, 0f, 0.7f) })
-        "queue_music" -> pair(queue(c), { i, t, p ->
-            if (i == 0) { p.px = 700f; p.py = -170f; p.dy = -22f * bump(t, 0f, 0.7f) }
-            else { val s = (3 - i) * 0.07f; p.dx = 46f * bump(t, s, s + 0.5f) }
-        })
-        "apps" -> pair(apps(c), { i, t, p -> val dx = c[i].first - 480f; val dy = c[i].second + 480f; val k = bump(t, 0f, 0.75f)
-            p.px = c[i].first; p.py = c[i].second; p.dx = dx * 0.28f * k; p.dy = dy * 0.28f * k; p.sx = 1f - 0.18f * k; p.sy = p.sx })
-        "menu_book", "auto_stories" -> pair(book(c), { i, t, p -> p.px = 480f; p.py = -490f
-            if (i >= 4) p.dx = 50f * bump(t, 0.05f * (i - 4), 0.05f * (i - 4) + 0.6f) else if (i == 0) p.sx = 1f - 0.25f * bump(t, 0f, 0.8f) })
-        "folder" -> pair(folder(), { _, t, p -> p.px = 480f; p.py = -160f; p.sy = 1f + 0.06f * bump(t, 0f, 1f); p.sx = 1f - 0.03f * bump(t, 0f, 1f) })
-        "settings" -> pair({ _, t, p -> p.px = 480f; p.py = -480f; p.rotation = 45f * springIn(seg(t, 0f, 0.85f)); val s = 1f + 0.08f * bump(t, 0f, 0.5f); p.sx = s; p.sy = s },
-            { _, t, p -> p.px = 480f; p.py = -480f; p.rotation = -18f * bump(t, 0f, 1f) })
-        "notifications" -> pair(bell(c), { i, t, p -> p.px = 480f; p.py = -880f; p.rotation = (if (i == 2) -9f else 9f) * wobble(seg(t, if (i == 2) 0.06f else 0f, 1f), 1f) * 1.6f })
-        "download" -> pair(download(), { i, t, p -> if (i == 0) { p.dy = -34f * bump(t, 0f, 0.6f) } })
-        "movie", "tv" -> pair({ _, t, p -> p.px = 120f; p.py = -200f; p.rotation = -8f * bump(t, 0f, 0.3f) + 4f * wobble(seg(t, 0.3f, 1f), 1.2f) * 1.6f },
-            { _, t, p -> p.px = 120f; p.py = -200f; p.rotation = 3f * bump(t, 0f, 1f) })
-        "person" -> pair(person(), { i, t, p -> if (i == 0 || i == 3) p.dy = 20f * bump(t, 0f, 1f) })
-        "schedule" -> pair(clock(), { i, t, p -> p.px = 480f; p.py = -480f; if (i == 0) p.rotation = -24f * bump(t, 0f, 1f) })
-        "history" -> pair(rewind(), { _, t, p -> p.px = 480f; p.py = -480f; p.rotation = 16f * bump(t, 0f, 1f) })
-        "bolt" -> pair(strike(), { _, t, p -> p.px = 480f; p.py = -80f; p.dy = 18f * bump(t, 0f, 1f); p.sy = 1f - 0.05f * bump(t, 0f, 1f) })
-        "map" -> pair(unfold(c), { _, t, p -> p.px = 480f; p.py = -480f; p.sx = 1f - 0.1f * bump(t, 0f, 1f) })
-        "explore" -> pair({ i, t, p -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = 150f * springIn(seg(t, 0f, 0.9f)) },
-            { i, t, p -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = -40f * bump(t, 0f, 1f) })
-        else -> pair(scatter(c, 1f), scatter(c, 0.45f))
-    }
+    /*
+     * Measured on Google Clock and Contacts (owner's recording, 5 Dec 2026): the icon fills at once, in the first frame, and is outlined at
+     * once when let go. Only an icon whose object does something moves, once and calmly, after it has filled: the stopwatch hand sweeps,
+     * the hourglass turns over and fills, a z rises over the bed. No wind up, no squash, no bounce, nothing on letting go. Everything else
+     * is still. Each move here starts and ends at rest, so it can be cut short.
+     */
+    private val gestures: Map<String, Pair<PartFn, Int>> = mapOf(
+        // The hand sweeps one turn and slows to a stop, as the stopwatch hand does.
+        "schedule" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i == 0) p.rotation = 360f * settle(t) } to 600),
+        // The hands run one turn backwards; the arrow stays.
+        "history" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i > 0) p.rotation = -360f * settle(t) } to 600),
+        // The bell rings: two small swings from its top that die away; the clapper swings against it.
+        "notifications" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -880f; p.rotation = (if (i == 2) -1f else 1f) * ring(t, 12f) } to 500),
+        // The gear turns an eighth of a turn and stops.
+        "settings" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 45f * settle(t) } to 400),
+        // The needle swings round once and settles north.
+        "explore" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i <= 1) p.rotation = 360f * settle(t) } to 600),
+        // The arrows turn half a round.
+        "sync" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 180f * settle(t) } to 500),
+        // The arrow drops into the tray and comes back up.
+        "download" to ({ i: Int, t: Float, p: PartPose -> if (i == 0) p.dy = 60f * kotlin.math.sin(PI.toFloat() * settle(t)) } to 400),
+    )
 
-    /** The hands draw back, then sweep a whole turn and settle past twelve; the face gives under the push and springs back. */
-    private fun clock(): PartFn = { i, t, p ->
-        p.px = 480f; p.py = -480f
-        if (i == 0) {
-            val back = anticipate.transform(seg(t, 0f, 0.16f)); val sweep = springIn(seg(t, 0.14f, 0.96f))
-            p.rotation = -32f * back * (1f - sweep) + 360f * sweep
-        } else {
-            val s = 1f - 0.09f * bump(t, 0f, 0.24f) + 0.05f * wobble(seg(t, 0.22f, 1f), 1.1f) * 1.6f
-            p.sx = s; p.sy = s
-        }
-    }
-
-    /** Rewinding: the arrow winds up a little forwards, then spins a whole turn backwards; the hands follow late and spin twice. */
-    private fun rewind(): PartFn = { i, t, p ->
-        p.px = 480f; p.py = -480f
-        val wind = anticipate.transform(seg(t, 0f, 0.15f))
-        if (i == 0) {
-            val spin = springIn(seg(t, 0.13f, 0.92f))
-            p.rotation = 18f * wind * (1f - spin) - 360f * spin
-            val s = 1f - 0.07f * bump(t, 0f, 0.3f) + 0.04f * wobble(seg(t, 0.3f, 1f), 1f) * 1.6f; p.sx = s; p.sy = s
-        } else {
-            val spin = springIn(seg(t, 0.2f, 1f))
-            p.rotation = 18f * wind * (1f - spin) - 720f * spin
-        }
-    }
-
-    /** A strike: the bolt draws itself up, leaning back, falls fast onto its point, flattens on impact and springs upright. */
-    private fun strike(): PartFn = { _, t, p ->
-        p.px = 480f; p.py = -80f
-        val k = seg(t, 0f, 0.38f)
-        val up = if (k < 0.62f) { val u = k / 0.62f; 1f - (1f - u) * (1f - u) } else { val d = (k - 0.62f) / 0.38f; 1f - d * d * d }
-        val hit = wobble(seg(t, 0.38f, 1f), 1.25f) * 1.6f
-        p.dy = -78f * up
-        p.rotation = -9f * up + 5f * hit
-        p.sy = 1f + 0.16f * up - 0.24f * hit
-        p.sx = 1f - 0.08f * up + 0.16f * hit
-    }
-
-    /** The map folds up like a paper map, middle first, then opens with the side panels a beat behind. */
-    private fun unfold(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        val side = if (c[i].first < 400f || c[i].first > 560f) 1f else 0f
-        val delay = if (i == 0) 0f else 0.05f * side
-        val close = seg(t, 0f, 0.3f).let { it * it * (3f - 2f * it) }
-        val open = springIn(seg(t, 0.28f + delay, 1f))
-        val folded = if (t < 0.28f + delay) close else 1f - open
-        p.px = 480f; p.py = -480f
-        p.sx = 1f - 0.42f * folded
-        p.sy = 1f + 0.07f * folded
-        // The side panels also tip towards the middle as the paper folds.
-        if (side > 0f) p.dy = -18f * folded
-    }
-
-    private fun home(): PartFn = { _, t, p ->
-        p.px = 480f; p.py = -120f
-        val crouch = anticipate.transform(seg(t, 0f, 0.16f)) * (1f - seg(t, 0.16f, 0.26f))
-        val air = bump(t, 0.16f, 0.58f); val land = wobble(seg(t, 0.56f, 1f), 1.2f)
-        p.dy = -70f * air; p.sy = 1f - 0.14f * crouch + 0.08f * air - 0.1f * land; p.sx = 1f + 0.08f * crouch - 0.04f * air + 0.07f * land
-    }
-
-    /** The lens is squeezed along its handle's diagonal, then springs open past its size and settles. */
-    private fun search(): PartFn = { _, t, p ->
-        p.px = 380f; p.py = -580f; p.axis = 45f
-        p.sx = 1f - 0.24f * bump(t, 0f, 0.42f) + 0.09f * wobble(seg(t, 0.4f, 1f), 1.3f) * 1.6f
-        p.sy = 1f + 0.12f * bump(t, 0f, 0.42f) - 0.04f * wobble(seg(t, 0.4f, 1f), 1.3f) * 1.6f
-    }
-
-    private fun queue(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        if (i == 0) {
-            p.px = 700f; p.py = -170f
-            val air = bump(t, 0.28f, 0.7f); p.dy = -80f * air; p.rotation = -14f * air + 8f * wobble(seg(t, 0.68f, 1f), 1f)
-            val land = wobble(seg(t, 0.68f, 1f), 1f); p.sy = 1f - 0.12f * land; p.sx = 1f + 0.08f * land
-        } else {
-            val start = (3 - i) * 0.08f; val s = springIn(seg(t, start, start + 0.55f))
-            p.px = 120f; p.py = c[i].second; p.dx = -150f * (1f - s); p.sx = 0.35f + 0.65f * s
-        }
-    }
-
-    /** Nine dots close in on the middle, merge into one block, and spread out again with a bounce. */
-    private fun apps(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        val delay = 0.04f * rank(i, c.size)
-        val close = seg(t, delay, 0.38f + delay); val closeE = close * close * (3f - 2f * close)
-        val open = springIn(seg(t, 0.4f + delay, 1f))
-        val k = if (t < 0.4f + delay) 1f - closeE else open
-        p.px = c[i].first; p.py = c[i].second
-        p.dx = (480f - c[i].first) * (1f - k); p.dy = (-480f - c[i].second) * (1f - k)
-        val grow = 1f + 1.2f * (1f - k).coerceIn(0f, 1f); p.sx = grow; p.sy = grow
-    }
-
-    /** The left page folds into the spine and a new one opens; the lines on the right slide in one by one. */
-    private fun book(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        p.px = 480f; p.py = -490f
-        when {
-            i == 0 || i == 3 -> { p.sx = 1f - 0.97f * bump(t, 0.05f, 0.5f) + 0.06f * wobble(seg(t, 0.5f, 1f), 1f) }
-            i >= 4 -> { val s = springIn(seg(t, 0.25f + 0.07f * (i - 4), 0.85f)); p.px = 560f; p.py = c[i].second; p.dx = 90f * (1f - s); p.sx = 0.25f + 0.75f * s }
-            i == 2 -> p.sy = 1f + 0.04f * bump(t, 0f, 0.6f)
-            else -> p.sx = 1f - 0.05f * bump(t, 0.1f, 0.6f)
-        }
-    }
-
-    private fun folder(): PartFn = { _, t, p ->
-        p.px = 480f; p.py = -160f
-        val press = bump(t, 0f, 0.32f); val spring = wobble(seg(t, 0.3f, 1f), 1.2f) * 1.6f
-        p.sy = 1f - 0.14f * press + 0.07f * spring; p.sx = 1f + 0.05f * press - 0.03f * spring; p.rotation = -4f * press
-    }
-
-    private fun bell(c: List<Pair<Float, Float>>): PartFn = { i, t, p ->
-        p.px = 480f; p.py = -880f
-        p.rotation = (if (i == 2) -1f else 1f) * 20f * wobble(seg(t, if (i == 2) 0.08f else 0f, 1f), 2.2f) * 1.6f
-    }
-
-    private fun download(): PartFn = { i, t, p ->
-        if (i == 0) { p.dy = 72f * bump(t, 0f, 0.38f) - 22f * wobble(seg(t, 0.36f, 1f), 1f) }
-        else { p.px = 480f; p.py = -160f; p.sy = 1f - 0.28f * bump(t, 0.18f, 0.55f) + 0.06f * wobble(seg(t, 0.5f, 1f), 1f) }
-    }
-
-    private fun person(): PartFn = { i, t, p ->
-        val s = springIn(seg(t, 0f, 0.7f))
-        when (i) {
-            0, 3 -> { p.dy = 60f * (1f - s); p.px = c0(i); p.py = -640f; p.sx = 0.82f + 0.18f * s; p.sy = p.sx }
-            else -> { p.dy = 80f * (1f - s) }
-        }
-    }
-    private fun c0(i: Int) = 480f
-
-    /** Fallback for icons without a hand-made gesture: every part steps out from the middle, staggered, and returns. */
-    private fun scatter(c: List<Pair<Float, Float>>, amount: Float): PartFn = { i, t, p ->
-        val d = 0.08f * rank(i, c.size)
-        val k = bump(t, d, d + 0.7f)
-        val vx = c[i].first - 480f; val vy = c[i].second + 480f
-        val len = kotlin.math.sqrt(vx * vx + vy * vy).coerceAtLeast(1f)
-        p.px = c[i].first; p.py = c[i].second
-        p.dx = vx / len * 46f * amount * k; p.dy = vy / len * 46f * amount * k
-        p.rotation = (if (i % 2 == 0) 1f else -1f) * 7f * amount * k; val s = 1f + 0.10f * amount * k; p.sx = s; p.sy = s
-    }
+    /** Material's emphasized decelerate, 0 to 1: most of the travel early, a long calm stop. */
+    private fun settle(t: Float) = decel.transform(t.coerceIn(0f, 1f))
+    private val decel = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    /** A swing that dies away by the end: two cycles. */
+    private fun ring(t: Float, amp: Float): Float { val k = t.coerceIn(0f, 1f); return amp * sin(2f * PI.toFloat() * 2f * k) * (1f - k) * (1f - k) }
 }
 
 /**
- * An icon that morphs between outline and filled and plays its own gesture when it is chosen or let
- * go. Interruptible: a gesture cut short hands its current pose to the next one, which eases out of
- * it instead of jumping. Nothing animates at rest, and in Battery Saver it only changes fill, at once.
+ * An icon that changes between outline and filled at once and, if its object does something, plays one calm move when it is chosen.
+ * Interruptible: a move cut short hands its current pose on instead of jumping. Nothing animates at rest or when let go, and in Battery
+ * Saver it only changes fill.
  */
 @Composable
 fun MorphSymbol(icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp, color: Color = LocalContentColor.current) {
@@ -320,17 +184,11 @@ fun MorphSymbol(icon: MorphIcon, active: Boolean, modifier: Modifier = Modifier,
         handing.value = time.value < 1f
         seen.value = active; phaseOn.value = active
         time.snapTo(0f)
-        val gesture = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext)
-        // The fill belongs to the move, as Google's icons do it (measured on Clock: the sand of the hourglass fills in the second half of the turn):
-        // it starts when the gesture is half done and ends with it; letting go empties it in the first part of the gesture.
-        val ms = if (active) icon.onMs else icon.offMs
-        val job = gesture.launch {
-            if (active) fill.animateTo(1f, tween(ms / 2, delayMillis = ms / 2, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-            else fill.animateTo(0f, tween((ms * 2 / 5).coerceAtLeast(80), easing = androidx.compose.animation.core.FastOutSlowInEasing))
-        }
-        time.animateTo(1f, tween(if (active) icon.onMs else icon.offMs, easing = LinearEasing))
+        // Fill and outline change at once, as Google's bar does (measured: complete within one or two frames at 120 Hz).
+        fill.snapTo(if (active) 1f else 0f)
+        if (!active || icon.onMs <= 0) { time.snapTo(1f); handing.value = false; return@LaunchedEffect }
+        time.animateTo(1f, tween(icon.onMs, easing = LinearEasing))
         handing.value = false
-        job.join()
     }
     val path = remember { Path() }
     val now = remember { FloatArray(n * 6) }

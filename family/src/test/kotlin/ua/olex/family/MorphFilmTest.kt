@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Every morph icon ends exactly where it began, really moves, and a film of both gestures is kept for review. */
+/** Every morph icon ends exactly where it began; only the icons with a move of their own move, never on letting go; a film is kept for review. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -34,7 +34,8 @@ class MorphFilmTest {
                 for (i in 0..3) assertEquals("$name $label edge $i", start[i], rest[i], 0.5f)
                 val moved = (1..19).any { k -> val m = FloatArray(icon.contours.size * 6); icon.evaluate(fn, k / 20f, m)
                     (0 until icon.contours.size).any { i -> val o = i * 6; kotlin.math.abs(m[o] - 1f) > 0.02f || kotlin.math.abs(m[o + 3] - 1f) > 0.02f || kotlin.math.abs(m[o + 1]) > 0.02f || kotlin.math.abs(m[o + 4]) > 3f || kotlin.math.abs(m[o + 5]) > 3f } }
-                assertTrue("$name $label never moves", moved)
+                if (label == "on" && name in MorphIcons.moving) assertTrue("$name $label never moves", moved)
+                if (label == "off" || name !in MorphIcons.moving) assertTrue("$name $label moves but should be still", !moved)
             }
         }
     }

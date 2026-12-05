@@ -62,7 +62,7 @@ private val accelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
  *    the grey underlay, which fades; the previous tab's pill shrinks to its centre and goes. Pills never slide;
  *  - each icon morphs by itself ([MorphSymbol]); icon centres and text stay still;
  *  - the pill opens on a critically damped spring (measured on Clock and Play, no overshoot); no haptic, as Google gives none;
- *  - the icon makes one move of about 350 ms and its fill is the second half of it;
+ *  - the icon fills at once; only an icon whose object does something then makes one calm move (a clock hand sweeps, a bell rings);
  *  - 300 to 400 ms in all, interruptible, no jumps when tabs are switched quickly.
  * [floating] draws the same bar as a floating pill instead of a full-width bar.
  */
@@ -136,7 +136,7 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
                         cornerRadius = CornerRadius(size.height / 2f))
                 }
             }
-            // The icon makes one move of about 350 ms; its fill is the second half of it.
+            // The icon fills at once; a few then make one calm move of their own (see MorphIcons).
             MorphSymbol(item.icon, selected, size = 24.dp, color = ink)
         }
         Spacer(Modifier.height(4.dp))
