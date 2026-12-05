@@ -84,7 +84,7 @@ internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN,
 internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, messages: ua.olex.family.Messages = androidx.compose.runtime.remember { ua.olex.family.Messages() }, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null, initialDay: Int = 0) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
-    val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Map", "map"), NavItem("Power", "bolt"), NavItem("Classes", "schedule"), NavItem("History", "history")) }
+    val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications"), NavItem("Map", "radar"), NavItem("Power", "emoji_objects"), NavItem("Classes", "school"), NavItem("History", "bar_chart")) }
     val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
     // Pages move as Material's shared axis (X): the page you leave slides a little toward the start and fades out, the next one slides in from
     // the end and fades in; going back is the same in reverse. Deeper pages have a higher depth.

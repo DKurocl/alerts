@@ -111,13 +111,15 @@ object MorphIcons {
         "bolt" -> MorphGlyphData.BOLT; "shield" -> MorphGlyphData.SHIELD; "widgets" -> MorphGlyphData.WIDGETS; "map" -> MorphGlyphData.MAP
         "play_circle" -> MorphGlyphData.PLAY_CIRCLE; "bookmark" -> MorphGlyphData.BOOKMARK; "star" -> MorphGlyphData.STAR; "cloud" -> MorphGlyphData.CLOUD
         "lock" -> MorphGlyphData.LOCK; "battery_full" -> MorphGlyphData.BATTERY_FULL; "sync" -> MorphGlyphData.SYNC; "description" -> MorphGlyphData.DESCRIPTION
-        "image" -> MorphGlyphData.IMAGE
+        "image" -> MorphGlyphData.IMAGE; "radar" -> MorphGlyphData.RADAR; "emoji_objects" -> MorphGlyphData.EMOJI_OBJECTS; "school" -> MorphGlyphData.SCHOOL
+        "bar_chart" -> MorphGlyphData.BAR_CHART
         else -> throw IllegalArgumentException("No morph icon named $name")
     }
 
     /** Every icon that has been drawn, for tests and galleries. */
     val names = listOf("home", "search", "queue_music", "apps", "menu_book", "auto_stories", "folder", "settings", "notifications", "download", "movie", "tv", "person", "explore",
-        "library_music", "storage", "schedule", "history", "computer", "headphones", "bolt", "shield", "widgets", "map", "play_circle", "bookmark", "star", "cloud", "lock", "battery_full", "sync", "description", "image")
+        "library_music", "storage", "schedule", "history", "computer", "headphones", "bolt", "shield", "widgets", "map", "play_circle", "bookmark", "star", "cloud", "lock", "battery_full", "sync", "description", "image",
+        "radar", "emoji_objects", "school", "bar_chart")
 
     private fun build(name: String): MorphIcon {
         val contours = data(name)
@@ -138,16 +140,21 @@ object MorphIcons {
      * no bounce, nothing on letting go. (Contacts' older bar keeps its icons still.) Each move here starts and ends at rest, so it can be cut short.
      */
     private val gestures: Map<String, Pair<PartFn, Int>> = mapOf(
-        // The hand runs one turn and stops, as Clock's stopwatch hand.
-        "schedule" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i == 0) p.rotation = 360f * glide(t) } to 450),
-        // The hands run one turn backwards; the arrow stays.
-        "history" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; if (i > 0) p.rotation = -360f * glide(t) } to 450),
         // The bell rings: two swings from its top that die away; the clapper swings against it.
         "notifications" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -880f; p.rotation = (if (i == 2) -1f else 1f) * ring(seg(t, 0.08f, 1f), 12f) } to 500),
-        // The map turns once about its upright axis, as Clock's globe turns: seen edge on half way, flat again at the end.
-        "map" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.sx = kotlin.math.cos(2f * PI.toFloat() * glide(t)) } to 450),
-        // The bolt strikes: it drops a little onto its point and rises back, without bouncing.
-        "bolt" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -80f; val k = kotlin.math.sin(PI.toFloat() * glide(t)); p.dy = 70f * k; p.rotation = -6f * k } to 420),
+        // The radar sweeps once round; the rings answer the ping from the middle out, one after another.
+        "radar" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f
+            if (i == 2) p.rotation = 360f * glide(t)
+            else { val from = if (i == 1) 0.12f else 0.24f; val s = 1f + (if (i == 1) 0.07f else 0.05f) * bump(t, from, from + 0.42f); p.sx = s; p.sy = s } } to 650),
+        // The bulb sways from its cap as the bell does, and its filament glows up once.
+        "emoji_objects" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -100f; p.rotation = ring(seg(t, 0.08f, 1f), 9f)
+            if (i == 5) { p.px = 480f; p.py = -520f; val s = 1f + 0.22f * bump(t, 0.08f, 0.45f); p.sx = s; p.sy = s } } to 560),
+        // The cap is tossed: it rises tilted, lands and rocks a little.
+        "school" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -200f; val up = bump(t, 0.08f, 0.5f)
+            p.dy = -100f * up; p.rotation = -12f * up + ring(seg(t, 0.5f, 1f), 7f, 1.5f) } to 600),
+        // The bars grow one after another from the left and settle.
+        "bar_chart" to ({ i: Int, t: Float, p: PartPose -> val d = 0.08f + 0.12f * (2 - i); p.px = 480f; p.py = -160f
+            val g = ring(seg(t, d, d + 0.6f), 1f, 0.75f); p.sy = 1f + 0.26f * (if (g < 0f) g * 0.4f else g) } to 600),
         // The gear turns an eighth of a turn.
         "settings" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 45f * glide(t) } to 420),
         // The needle swings round once and settles north.
@@ -164,8 +171,8 @@ object MorphIcons {
      */
     private fun glide(t: Float) = standard.transform(seg(t, 0.09f, 1f))
     private val standard = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    /** A swing that dies away by the end: two cycles. */
-    private fun ring(t: Float, amp: Float): Float { val k = t.coerceIn(0f, 1f); return amp * sin(2f * PI.toFloat() * 2f * k) * (1f - k) * (1f - k) }
+    /** A swing that dies away by the end: [cycles] cycles, two by default. */
+    private fun ring(t: Float, amp: Float, cycles: Float = 2f): Float { val k = t.coerceIn(0f, 1f); return amp * sin(2f * PI.toFloat() * cycles * k) * (1f - k) * (1f - k) }
 }
 
 /**

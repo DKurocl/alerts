@@ -39,7 +39,7 @@ class IconFilmTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun film() {
-        val names = listOf("notifications", "schedule", "map", "bolt", "history")
+        val names = listOf("notifications", "radar", "emoji_objects", "school", "bar_chart")
         var active by mutableStateOf(false)
         compose.setContent {
             FamilyTheme(dark = false) {
@@ -78,8 +78,8 @@ class NavBarFilmTest {
 
     @Test fun film() {
         var tab by mutableStateOf(0)
-        val items = listOf(ua.olex.family.NavItem("Now", "notifications"), ua.olex.family.NavItem("Classes", "schedule"), ua.olex.family.NavItem("Map", "map"),
-            ua.olex.family.NavItem("Power", "bolt"), ua.olex.family.NavItem("History", "history"))
+        val items = listOf(ua.olex.family.NavItem("Now", "notifications"), ua.olex.family.NavItem("Map", "radar"), ua.olex.family.NavItem("Power", "emoji_objects"),
+            ua.olex.family.NavItem("Classes", "school"), ua.olex.family.NavItem("History", "bar_chart"))
         compose.setContent { FamilyTheme(dark = false) { Surface(color = Surfaces.page, modifier = Modifier.fillMaxSize()) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) { ua.olex.family.FamilyNavBar(items, tab, { tab = it }) } } } }
         compose.mainClock.autoAdvance = false
