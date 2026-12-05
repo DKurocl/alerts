@@ -11,7 +11,7 @@ module; never write a second version of a row, a switch, a bar or an icon.
 ## 1. Foundations
 
 - **Type**: Google Sans Flex, standard cut (ROND 0), the same in every app (`familyTypography`).
-  Body 16 / 14 / 12 (Material scale). Page titles 28 sp **Medium**, never large collapsing titles.
+  Body 16 / 14 / 12 (Material scale). Page titles 22 sp **Regular** (as Clock names its tabs and Settings its pages), never large collapsing titles.
 - **Colour**: only the wallpaper's Material You roles. Never recolour from album art or a brand colour.
 - **Surfaces** (`Surfaces`): dark: page `surfaceContainerLow`, rows and cards `surfaceContainerHighest`,
   controls on rows `surfaceContainerHigh`. Light: page `surfaceContainer`, rows `surfaceBright`,
@@ -19,7 +19,7 @@ module; never write a second version of a row, a switch, a bar or an icon.
   bar or card (3 to 4 dp).
 - **Shape and space**: page gutter 16 dp; rows in a group 2 dp apart; group outer corners 28 dp, inner
   corners 4 dp; row minimum height 72 dp; covers 16 dp radius.
-- **Icons**: Material Symbols Rounded, wght 400, FILL 0 at rest and FILL 1 when chosen or on.
+- **Icons**: Material Symbols Outlined (the cut Google's own apps use: square line ends and corners), wght 400, FILL 0 at rest and FILL 1 when chosen or on.
 - **No idle animation.** Everything moves because the user did something; nothing loops. In Battery
   Saver decoration snaps (`LocalPowerSave`).
 
@@ -60,18 +60,19 @@ Not used: large titles under the bar, centred titles, bare back arrows, differen
 ## 5. Navigation
 
 - **Bottom bar** (`FamilyNavBar`), 3 to 5 destinations, full width or floating (`floating = true`) by
-  the app's choice, the same in every screen of the app. Behaviour, exactly as the updated Google Play bar:
-  a press starts a translucent neutral ripple in the pill's shape from the touch point over a grey underlay;
-  icon and label change colour at once; the coloured indicator grows from the centre over the underlay,
-  which fades; the previous pill shrinks into its centre and goes; pills never slide; text and icon
-  centres stay still; 300 to 400 ms; interruptible, no jumps when tabs are switched quickly.
-- **Tab icons morph** (`MorphSymbol`): each icon changes between outline and filled and plays **its own**
-  gesture on both choosing and releasing (Apps' dots close in, merge and spread; the lens squeezes along
-  its diagonal and opens; the book turns its page and its lines slide in). Never one shared scale
-  animation and never a plain cross-fade. A new tab icon gets a hand-made gesture in `MorphIcons` before
-  release; the scatter fallback is only a stop-gap and a test lists icons that still use it.
-- **Transitions**: between tabs, fade through with a small scale; deeper into a hierarchy, shared axis X
-  (30 dp and a fade) with Predictive Back going the other way.
+  the app's choice, the same in every screen of the app. It is Clock's bar, measured every frame (the skill's
+  `google-motion.md` section 8 has the numbers): 64 dp plus the inset; a 56 x 32 dp pill 6 dp from the top; 24 dp
+  **Material Symbols Outlined** icons (never Rounded); an 11 sp Google Sans Flex label, no weight change. On a tap both
+  tabs change ink in one frame and nothing vibrates; the old pill fades in about 40 ms keeping its width; the new one
+  shows at the icon's width at +26 ms, fades in and grows sideways to 56 dp by about 190 ms; the platform ripple with its
+  sparkle fills the pill's shape; no grey underlay; pills never slide; interruptible.
+- **Tab icons** (`MorphSymbol`): the fill changes at once (one frame) both ways. Only an icon whose object acts then makes
+  one calm move of its own, as Clock's do (a hand sweeps, a bell rings); nothing moves on letting go. Never one shared
+  scale animation and never a cross-fade. Before a release, look at every frame of a new move at full size.
+- **Transitions** (measured, see the skill's `google-motion.md`): between tabs, none: the page changes at once and only the bar
+  moves; no haptic on a tab. Deeper into a hierarchy: the new page comes from 48 dp toward the end and fades in (travel nearly done
+  in 100 ms) while the old one fades out in place in 80 ms; Back is the reverse, and Predictive Back finishes in 130 ms. Only a change
+  of shape (the pill, a card growing in place) takes about 300 ms.
 
 ## 6. Buttons and the main action
 
@@ -126,7 +127,7 @@ layers; any animation that loops while nothing happens.
 ## 12. Still open (owner to decide)
 
 Settings search placement; snackbars versus rows' own notes; widgets and Quick Settings tiles in the kit;
-page transition between tabs (fade through chosen provisionally); container transform for cards.
+container transform for cards (Clock grows an alarm card in place in about 300 ms).
 
 ## 13. How a new screen is checked
 

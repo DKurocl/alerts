@@ -10,7 +10,7 @@ the bottom bar (`FamilyNavBar`) with icons that morph (`MorphSymbol`, `MorphIcon
 - Use it as is. If something is missing, add it here and to the Design Lab (`examples/design-lab`), then use it.
 - Icons: `tools/glyphs.txt` lists the static symbols; `python3 tools/symbols.py <rounded.ttf>` rebuilds
   the font and `Glyphs.kt`. `tools/morph_data.py` rebuilds `MorphGlyphData.kt` (the contours of the
-  icons that morph). Both read Google's Material Symbols Rounded variable font.
+  icons that morph). Both read Google's Material Symbols Outlined variable font, the cut Google's own apps draw with.
 - A new bottom-bar icon needs a hand-made gesture in `MorphIcons.gestures`; until it has one it uses
   the scatter fallback, and that is not released.
 - Tests: `MorphFilmTest` checks every icon gesture returns to rest and renders a film strip;
