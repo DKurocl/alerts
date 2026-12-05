@@ -11,7 +11,7 @@ module; never write a second version of a row, a switch, a bar or an icon.
 ## 1. Foundations
 
 - **Type**: Google Sans Flex, standard cut (ROND 0), the same in every app (`familyTypography`).
-  Body 16 / 14 / 12 (Material scale). Page titles 28 sp **Medium**, never large collapsing titles.
+  Body 16 / 14 / 12 (Material scale). Page titles 22 sp **Regular** (as Clock names its tabs and Settings its pages), never large collapsing titles.
 - **Colour**: only the wallpaper's Material You roles. Never recolour from album art or a brand colour.
 - **Surfaces** (`Surfaces`): dark: page `surfaceContainerLow`, rows and cards `surfaceContainerHighest`,
   controls on rows `surfaceContainerHigh`. Light: page `surfaceContainer`, rows `surfaceBright`,
@@ -70,8 +70,10 @@ Not used: large titles under the bar, centred titles, bare back arrows, differen
   its diagonal and opens; the book turns its page and its lines slide in). Never one shared scale
   animation and never a plain cross-fade. A new tab icon gets a hand-made gesture in `MorphIcons` before
   release; the scatter fallback is only a stop-gap and a test lists icons that still use it.
-- **Transitions**: between tabs, fade through with a small scale; deeper into a hierarchy, shared axis X
-  (30 dp and a fade) with Predictive Back going the other way.
+- **Transitions** (measured, see the skill's `google-motion.md`): between tabs, none: the page changes at once and only the bar
+  moves; no haptic on a tab. Deeper into a hierarchy: the new page comes from 48 dp toward the end and fades in (travel nearly done
+  in 100 ms) while the old one fades out in place in 80 ms; Back is the reverse, and Predictive Back finishes in 130 ms. Only a change
+  of shape (the pill, a card growing in place) takes about 300 ms.
 
 ## 6. Buttons and the main action
 
@@ -128,7 +130,7 @@ layers; any animation that loops while nothing happens.
 ## 12. Still open (owner to decide)
 
 Settings search placement; snackbars versus rows' own notes; widgets and Quick Settings tiles in the kit;
-page transition between tabs (fade through chosen provisionally); container transform for cards.
+container transform for cards (Clock grows an alarm card in place in about 300 ms).
 
 ## 13. How a new screen is checked
 

@@ -61,7 +61,7 @@ private val accelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
  *  - the icon and label change colour at once; the coloured indicator then grows from the centre over
  *    the grey underlay, which fades; the previous tab's pill shrinks to its centre and goes. Pills never slide;
  *  - each icon morphs by itself ([MorphSymbol]); icon centres and text stay still;
- *  - the pill opens on the expressive fast spatial spring, a touch past its width;;
+ *  - the pill opens on a critically damped spring (measured on Clock and Play, no overshoot); no haptic, as Google gives none;
  *  - the icon makes one move of about 350 ms and its fill is the second half of it;
  *  - 300 to 400 ms in all, interruptible, no jumps when tabs are switched quickly.
  * [floating] draws the same bar as a floating pill instead of a full-width bar.
@@ -82,8 +82,7 @@ fun FamilyNavBar(items: List<NavItem>, selected: Int, onSelect: (Int) -> Unit, f
 @Composable
 private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
-    val haptics = rememberHaptics()
-    val selectedNow by rememberUpdatedState(selected)
+    // No haptic on a tab change: Google's bars give none.
     val clickNow by rememberUpdatedState(onClick)
     val still = LocalPowerSave.current
     val indicator = remember { Animatable(if (selected) 1f else 0f) }
@@ -111,13 +110,13 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
     val progress = indicator.value
     // The ink of the chosen tab changes in the first frame; only the pill and the icon take time.
     val ink = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant
-    Column(modifier.fillMaxHeight().semantics { role = Role.Tab; this.selected = selected; onClick(label = item.label) { if (!selectedNow) haptics.tick(); clickNow(); true } }
+    Column(modifier.fillMaxHeight().semantics { role = Role.Tab; this.selected = selected; onClick(label = item.label) { clickNow(); true } }
         .pointerInput(Unit) {
             detectTapGestures(onPress = { at ->
                 pressX = at.x
                 pressed = true
                 try { tryAwaitRelease() } finally { pressed = false }
-            }, onTap = { if (!selectedNow) haptics.tick(); clickNow() })
+            }, onTap = { clickNow() })
         }.pointerInput(Unit) { tabWidth = size.width.toFloat() },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(width = 56.dp, height = 32.dp), contentAlignment = Alignment.Center) {
@@ -137,7 +136,7 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
                         cornerRadius = CornerRadius(size.height / 2f))
                 }
             }
-            //: the icon starts moving as an outline at the tap, and the fill arrives 70 ms later, at the peak of the motion.
+            // The icon makes one move of about 350 ms; its fill is the second half of it.
             MorphSymbol(item.icon, selected, size = 24.dp, color = ink)
         }
         Spacer(Modifier.height(4.dp))

@@ -122,21 +122,12 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         // replaced with it, drawn at once in its end state, so the pill and the icon gestures would never play.
         // The tabs keep their own Back: Power opens pages of its own (Statistics, Manual schedule, Subqueue) that handle it themselves.
         null -> androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalBackHost provides false) { androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-            // Fade through, as Material asks for the destinations of a bottom bar: the page you leave fades out first (90 ms),
-            // then the new one fades in as it grows from 96 % (210 ms). The bar stays where it is. The pages draw themselves
-            // in once, so a tab page asks for no arrival of its own.
-            val still = ua.olex.family.LocalPowerSave.current
-            val decelerate = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-            val accelerate = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+            // Tabs change at once, as Google's Clock and Play change them (measured: the new page is there in the next frame).
+            // Only the bar moves: the pill grows and the icon makes its gesture. The pages draw themselves in once, so a tab page asks for no arrival of its own.
             androidx.compose.animation.AnimatedContent(
                 targetState = tab,
                 modifier = Modifier.weight(1f).background(ua.olex.family.Surfaces.page).consumeWindowInsets(WindowInsets.navigationBars),
-                transitionSpec = {
-                    if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                    else (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210, 90, decelerate)) +
-                        androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(210, 90, decelerate), initialScale = 0.96f)) togetherWith
-                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90, 0, accelerate))
-                },
+                transitionSpec = { androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None },
                 label = "tab",
             ) { shown ->
                 val none: @Composable () -> Unit = {}
@@ -174,9 +165,9 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 lift.snapTo(e.touchY - startY)
                 drag.snapTo(e.progress)
             }
-            // Committed: finish the shrink and fade, then show the page before it without a slide of its own.
+            // Committed: finish the shrink and fade in 130 ms, as Settings does, then show the page before it without a slide of its own.
             leaving = true
-            drag.animateTo(1.35f, androidx.compose.animation.core.tween(if (still) 1 else 180, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)))
+            drag.animateTo(1.35f, androidx.compose.animation.core.tween(if (still) 1 else 130, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)))
             skipSlide = true
             back()
             drag.snapTo(0f); lift.snapTo(0f); leaving = false
@@ -190,7 +181,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     }
     androidx.compose.runtime.LaunchedEffect(overlay) { if (skipSlide) { androidx.compose.runtime.withFrameNanos { }; skipSlide = false } }
     val peeking = drag.value > 0f
-    val slide = with(density) { 30.dp.roundToPx() }
+    val slide = with(density) { 48.dp.roundToPx() }
     val margin = with(density) { 8.dp.toPx() }
     val maxLift = with(density) { 40.dp.toPx() }
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -217,19 +208,23 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             shape = androidx.compose.foundation.shape.RoundedCornerShape(with(density) { corner.toDp() })
             clip = pull > 0f
         }.background(ua.olex.family.Surfaces.page)) {
-            // Pages move as Material's shared axis (X): the page you leave slides a little toward the start and fades out, the next one slides
-            // in from the end and fades in; going back is the same in reverse. Deeper pages have a higher depth.
+            // Pages move as Google's Settings moves them (measured from the owner's video): a deeper page comes in from 48 dp toward the end
+            // and fades in, its travel nearly done in 100 ms, while the page you leave only fades out in place (80 ms). Going back with the button
+            // is the reverse: the page you leave slides 48 dp toward the end and fades, the one under it fades in.
+            val decel = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
             androidx.compose.animation.AnimatedContent(
                 targetState = overlay,
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     val forward = depth(targetState) > depth(initialState)
-                    val sign = (if (forward) 1 else -1) * (if (rtl) -1 else 1)
+                    val sign = if (rtl) -1 else 1
                     if (still || skipSlide || depth(targetState) == depth(initialState)) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                    else (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(300, 0, androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) { sign * slide } +
-                        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(210, 90, androidx.compose.animation.core.LinearOutSlowInEasing))) togetherWith
-                        (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(300, 0, androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f))) { -sign * slide } +
-                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90, 0, androidx.compose.animation.core.LinearEasing)))
+                    else if (forward) (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(160, 0, decel)) { sign * slide } +
+                        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(100, 0, androidx.compose.animation.core.LinearEasing))) togetherWith
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(80, 0, androidx.compose.animation.core.LinearEasing))
+                    else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120, 0, androidx.compose.animation.core.LinearEasing)) togetherWith
+                        (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(160, 0, decel)) { sign * slide } +
+                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100, 0, androidx.compose.animation.core.LinearEasing)))
                 },
                 label = "page",
             ) { shown -> pageFor(shown) }

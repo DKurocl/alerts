@@ -262,7 +262,7 @@ fun FamilyGroup(title: String?, rows: List<@Composable (RowPlace) -> Unit>, modi
 }
 
 /**
- * The one top bar of every page in every owner app: left-aligned 28 sp Google Sans Flex Medium title,
+ * The one top bar of every page in every owner app: left-aligned 22 sp title, as Clock names its tabs and Settings its pages,
  * a round tonal back button (none on a root page), actions in the same tonal circles and an optional
  * [overflow] that may be bare. Same height, sizes and tones everywhere; it never changes size while
  * the page scrolls. System Back works through Predictive Back (the page's own BackHandler).
@@ -273,7 +273,7 @@ fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modi
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (onBack != null) HeaderAction(Glyph.ARROW_BACK, "Back", onBack)
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Medium),
+            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal),
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             // A line of context under the title (where and when), as Pixel's Weather names the place under its title.
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -298,14 +298,14 @@ fun PageScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (onBack != null && !LocalBackHost.current) androidx.activity.compose.BackHandler(onBack = onBack)
-    // How the page arrives, as Google's apps move: a tab fades through (fades in while it grows from 92 %), a page deeper in
-    // slides in from the end, and the page you come back to slides in from the start. Read once, when the page is first drawn.
+    // How the page arrives, as Google's apps move (measured on Clock and Settings): a tab page is there at once, a page deeper in comes
+    // from 48 dp toward the end and fades in with its travel nearly done in 100 ms, and the page you come back to fades in. Read once.
     val asked = LocalPageEnter.current
     val enter = remember { asked ?: if (onBack != null) PageEnter.FORWARD else PageEnter.THROUGH }
     val still = LocalPowerSave.current
-    val arrive = remember { androidx.compose.animation.core.Animatable(if (still || enter == PageEnter.NONE) 1f else 0f) }
-    LaunchedEffect(Unit) { arrive.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 420f)) }
-    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
+    val arrive = remember { androidx.compose.animation.core.Animatable(if (still || enter == PageEnter.NONE || enter == PageEnter.THROUGH) 1f else 0f) }
+    LaunchedEffect(Unit) { arrive.animateTo(1f, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) }
+    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     // The top bar below applies the status bar inset itself; Scaffold must not also put it in the content padding, or every page gets
     // a status bar high gap above its title.
@@ -314,12 +314,7 @@ fun PageScaffold(
         Column(Modifier.padding(insets).fillMaxSize().graphicsLayer {
             val p = arrive.value
             alpha = (p * 1.6f).coerceIn(0f, 1f)
-            when (enter) {
-                PageEnter.THROUGH -> { val k = 0.92f + 0.08f * p; scaleX = k; scaleY = k }
-                PageEnter.FORWARD -> translationX = (1f - p) * shift * (if (rtl) -1f else 1f)
-                PageEnter.BACK -> translationX = -(1f - p) * shift * (if (rtl) -1f else 1f)
-                PageEnter.NONE -> {}
-            }
+            if (enter == PageEnter.FORWARD) translationX = (1f - p) * shift * (if (rtl) -1f else 1f)
         }) {
             FamilyTopBar(title, onBack, Modifier.statusBarsPadding().padding(top = 4.dp), actions, overflow, subtitle)
             val page: @Composable (Modifier) -> Unit = { m ->
@@ -373,7 +368,7 @@ fun ChoiceContent(index: Int, modifier: Modifier = Modifier, content: @Composabl
     }) { shown -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content(shown) } }
 }
 
-/** How a [PageScaffold] arrives: fading through (a tab), from the end (deeper), from the start (back), or at once. */
+/** How a [PageScaffold] arrives: at once (a tab, THROUGH kept for old callers), from the end (deeper), fading in (back), or at once. */
 enum class PageEnter { THROUGH, FORWARD, BACK, NONE }
 
 /** Set by an app's navigation for the page it is about to show; without it a page with a back arrow comes from the end, any other fades through. */
