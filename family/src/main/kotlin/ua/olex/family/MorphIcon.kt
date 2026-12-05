@@ -142,19 +142,16 @@ object MorphIcons {
     private val gestures: Map<String, Pair<PartFn, Int>> = mapOf(
         // The bell rings: two swings from its top that die away; the clapper swings against it.
         "notifications" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -880f; p.rotation = (if (i == 2) -1f else 1f) * ring(seg(t, 0.08f, 1f), 12f) } to 500),
-        // The radar sweeps once round; the rings answer the ping from the middle out, one after another.
-        "radar" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f
-            if (i == 2) p.rotation = 360f * glide(t)
-            else { val from = if (i == 1) 0.12f else 0.24f; val s = 1f + (if (i == 1) 0.07f else 0.05f) * bump(t, from, from + 0.42f); p.sx = s; p.sy = s } } to 650),
-        // The bulb sways from its cap as the bell does, and its filament glows up once.
-        "emoji_objects" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -100f; p.rotation = ring(seg(t, 0.08f, 1f), 9f)
-            if (i == 5) { p.px = 480f; p.py = -520f; val s = 1f + 0.22f * bump(t, 0.08f, 0.45f); p.sx = s; p.sy = s } } to 560),
-        // The cap is tossed: it rises tilted, lands and rocks a little.
-        "school" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -200f; val up = bump(t, 0.08f, 0.5f)
-            p.dy = -100f * up; p.rotation = -12f * up + ring(seg(t, 0.5f, 1f), 7f, 1.5f) } to 600),
-        // The bars grow one after another from the left and settle.
+        // The radar sweeps once round. The rings are round, so the whole glyph turns and only the sweep, with the gaps it cuts, is seen to move.
+        "radar" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 360f * glide(t) } to 650),
+        // The bulb sways from its cap as the bell does; every part moves as one, so no seam opens.
+        "emoji_objects" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -80f; p.rotation = ring(seg(t, 0.08f, 1f), 10f) } to 520),
+        // The cap is tossed a little: it lifts tilted about its middle, lands and rocks once, staying inside the icon's box.
+        "school" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; val up = bump(t, 0.08f, 0.48f)
+            p.dy = -55f * up; p.rotation = -7f * up + ring(seg(t, 0.48f, 1f), 5f, 1f) } to 600),
+        // The bars grow one after another from the left and settle, from their foot, by a little so their round ends keep their shape.
         "bar_chart" to ({ i: Int, t: Float, p: PartPose -> val d = 0.08f + 0.12f * (2 - i); p.px = 480f; p.py = -160f
-            val g = ring(seg(t, d, d + 0.6f), 1f, 0.75f); p.sy = 1f + 0.26f * (if (g < 0f) g * 0.4f else g) } to 600),
+            p.sy = 1f + 0.14f * kotlin.math.max(0f, ring(seg(t, d, d + 0.62f), 1f, 0.5f)) } to 620),
         // The gear turns an eighth of a turn.
         "settings" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 45f * glide(t) } to 420),
         // The needle swings round once and settles north.
