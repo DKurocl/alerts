@@ -53,6 +53,12 @@ jobs:
             core/model/build/reports/tests/
             core/sources/build/reports/tests/
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/restyle/v72-gallery'
+        with:
+          name: alerts-restyle-preview
+          path: docs/restyle/gallery/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
         with:
           name: alerts-unsigned
           path: apps/alerts/build/outputs/apk/release/*-unsigned.apk
