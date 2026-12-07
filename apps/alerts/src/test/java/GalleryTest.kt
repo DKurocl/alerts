@@ -177,8 +177,8 @@ class GalleryTest {
             Page("mode", app, "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
-            Page("power-stats", app.copy(schedule = data.copy(past = archive)), "Statistics", tab = Tab.SCHEDULE, open = "Statistics"),
-            Page("power-stats-empty", app.copy(schedule = data.copy(past = emptyList(), rows = emptyList())), "Statistics", tab = Tab.SCHEDULE, open = "Statistics"),
+            Page("power-stats", app.copy(schedule = data.copy(past = archive)), "Statistics", tab = Tab.SCHEDULE, openText = "Statistics"),
+            Page("power-stats-empty", app.copy(schedule = data.copy(past = emptyList(), rows = emptyList())), "Statistics", tab = Tab.SCHEDULE, openText = "Statistics"),
             Page("queue", app, "Subqueue", overlay = Overlay.QUEUE),
             Page("queue-list", app, "Outage subqueue", overlay = Overlay.QUEUE_LIST),
         )
@@ -198,7 +198,6 @@ class GalleryTest {
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
                 page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
-                page.open?.let { compose.waitForIdle(); if (compose.onAllNodesWithContentDescription(it).fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithContentDescription(it).performClick(); compose.waitForIdle() }
                 if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
@@ -487,5 +486,5 @@ class GalleryTest {
     }
 
     private data class Variant(val name: String, val dark: Boolean, val fontScale: Float)
-    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null, val day: Int = 0, val open: String? = null, val openText: String? = null)
+    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null, val day: Int = 0, val openText: String? = null)
 }
