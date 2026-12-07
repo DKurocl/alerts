@@ -66,17 +66,17 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**, **History**. Settings opens from Now or History. Classes has a shortcut to timetable settings.
 
 - **Now** leads with the owner's raion alert in a family hero, its age, source problems and time in state. The no-token state explains where to add the optional backup and history token. The next class and room follow, then current power, the next outage countdown and rolling 24-hour strip. Outlook and grid detail remain available below.
-- **Map** uses the canvas for all 126 raions and 27 oblasts. The header gives the reading time or cached age. Zoom, selection, the existing report layer and the share action remain available. Bundled boundaries and licensing are unchanged.
-- **Power** shows Today and Tomorrow, then the queue's day, countdown and scrubbable strip. An agenda spells out planned and possible intervals. Facts, grid updates, all queues, statistics, address lookup and manual editing are accessible from this screen.
-- **Classes** leads Today with the time until the next class or the time remaining, subject, room, week type and any alert or outage note. A time column anchors the agenda. Week preserves the repeating Friday and both numerator and denominator timetables.
-- **History** puts the week/month selector and four summary readings before the hourly chart and historical rhythm. Individual alerts retain overlap with classes, and scheduled outages remain below.
+- **Map** uses the canvas for all 126 raions and 27 oblasts. The header gives the reading time or cached age. Above the map, a row names the home raion and distinguishes a local alert from one elsewhere in the oblast. Zoom, selection, the existing report layer and the share action remain available. Bundled boundaries and licensing are unchanged.
+- **Power** shows Today and Tomorrow, then the queue's day, countdown and scrubbable strip. An agenda spells out planned and possible intervals. A general grid announcement directs the owner to their subqueue for times. Facts, grid updates, all queues, statistics, address lookup and manual editing are accessible from this screen.
+- **Classes** leads Today with the time until the next class or the time remaining, subject, room, week type for that class date and any alert or outage note. A time column anchors the agenda. Week preserves the repeating Friday and both numerator and denominator timetables.
+- **History** opens on the past week. Week/Month filters the summary and individual alert entries. The source appears above the counts. The alert log precedes the long-term historical pattern. A phone-only record omits the percentage of the period under alert because coverage is unknown. Individual alerts retain overlap with classes, and scheduled outages remain below.
 - **Settings** groups delivery and reminders, then region and timetable, then app information. Pasted timetable text opens in a family editor sheet over the timetable settings. Detail pages retain delivery costs, permissions, data sources, token, alarm-stream opt-in and charge threshold.
 - **About** explains the role of Alerts and directs the owner to official warnings, followed by version, sources and on-device storage.
 
 ## 5. System surfaces
 
 - Quick Settings tile: alert state as the label, next outage time or power as the subtitle, and freshness for cached data; values from the cache in `onStartListening`.
-- Widget (family style): both sizes lead with the alert state. The compact detail shows the next change or freshness. The expanded card also gives current power. Updated when the poller sees a
+- Widget (family style): both sizes lead with the alert state. The compact detail leads with the scheduled switch and clock time, or the last check when stale. The expanded card also gives current power. Updated when the poller sees a
   change or the schedule changes; never on a timer of its own.
 
 ## 6. Design

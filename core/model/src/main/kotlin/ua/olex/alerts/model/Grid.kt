@@ -38,10 +38,10 @@ object GridAssessment {
         within(GridKind.OUTAGES, cutsFor)?.let {
             return GridStatus(GridLevel.CUTS_HERE, "Ukrenergo reports power cuts in your oblast", "Caused by attacks.", it.at)
         }
-        recent.firstOrNull { it.kind == GridKind.SCHEDULES && it.date != null && it.date >= today }?.let { e ->
-            val queues = if (e.queuesFrom != null && e.queuesTo != null) ", up to ${trim(e.queuesTo)} queues off" else ""
+        recent.firstOrNull { it.kind == GridKind.SCHEDULES && it.at <= now && it.date != null && it.date >= today }?.let { e ->
+            val queues = if (e.queuesFrom != null && e.queuesTo != null) " Up to ${trim(e.queuesTo)} queues may be off at once." else ""
             val day = when (e.date) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> e.date.toString() }
-            return GridStatus(GridLevel.SCHEDULES, "Hourly schedules $day", "All day$queues.", e.at, e.queuesFrom, e.queuesTo)
+            return GridStatus(GridLevel.SCHEDULES, "Hourly schedules $day", "Check your subqueue for times.$queues", e.at, e.queuesFrom, e.queuesTo)
         }
         val elsewhere = recent.filter { it.kind in setOf(GridKind.ATTACK, GridKind.EMERGENCY, GridKind.OUTAGES) && Duration.between(it.at, now) <= attackFor && !it.at.isAfter(now) }
         if (elsewhere.isNotEmpty()) {

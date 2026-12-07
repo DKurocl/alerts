@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.mutableIntStateOf
 import ua.olex.family.RowPlace
-import ua.olex.family.FamilyRow
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -198,6 +197,9 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val air = state.air
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     val homeKey = "$HOME_OBLAST/$home"
+    val stale = air != null && (state.airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE ||
+        state.airStatus == ua.olex.alerts.data.SourceStatus.UNAUTHORIZED ||
+        state.schedule.settings?.mode?.let { !air.isFresh(state.schedule.now, it) } == true)
     // Nothing is selected until the owner taps: the map starts as a clean picture, with no names and no card.
     var selected by rememberSaveable { mutableStateOf("") }
     var showTargets by rememberSaveable { mutableStateOf(true) }
@@ -206,9 +208,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(45_000) } } }
     PageScaffold("Map", onBack = null, modifier = modifier, bottomBar = bottomBar, scroll = false,
         subtitle = air?.let {
-            val aged = state.airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE ||
-                state.schedule.settings?.mode?.let { mode -> !it.isFresh(state.schedule.now, mode) } == true
-            if (aged) "Last known · " + java.time.Duration.between(it.checkedAt, state.schedule.now).words() + " ago"
+            if (stale) "Last known · " + java.time.Duration.between(it.checkedAt, state.schedule.now).words() + " ago"
             else "Regional alerts · checked " + it.checkedAt.checkedAt(state.schedule.now)
         }, actions = {
         val g = geometry
@@ -220,6 +220,19 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 airProblem(state.airStatus, null, state.schedule.now, state.schedule.settings?.mode)
                     ?: "Waiting for the first regional alert reading.")
             return@PageScaffold
+        }
+        air.home(home).let { local ->
+            val look = look(local)
+            val status = when {
+                local == AirAlertState.PARTIAL -> "Alert elsewhere in the oblast"
+                air.activeRaions == null && air.states[HOME_OBLAST] == AirAlertState.PARTIAL -> "Alert in the oblast, district unknown"
+                else -> look.headline
+            }
+            ua.olex.family.FamilyGroup(null, listOf { place ->
+                ua.olex.family.FamilyRow(place, home.raionShort() + " raion",
+                    if (stale) "Last known: " + status.replaceFirstChar { it.lowercase() } else status,
+                    leading = { ua.olex.family.Symbol(look.glyph) })
+            })
         }
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }

@@ -110,7 +110,10 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         // The choice stays put at the top; the next class belongs to Today, the week has its own heading and needs the room.
         ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
         ua.olex.family.ChoiceContent(view) { shown ->
-            if (shown == 0) NextClass(timetable, timetable.upcoming(now, shift, offset), now, timetable.week(today, shift), alert, offset, noteOf)
+            if (shown == 0) {
+                val upcoming = timetable.upcoming(now, shift, offset)
+                NextClass(timetable, upcoming, now, timetable.week(upcoming?.date ?: today, shift), alert, offset, noteOf)
+            }
             if (shown == 0) Today(timetable, today, now, shift, offset, noteOf) else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it }, noteOf)
         }
     }

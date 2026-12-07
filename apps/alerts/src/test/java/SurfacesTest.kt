@@ -61,6 +61,8 @@ class SurfacesTest {
         val c = content(AirAlertState.NO_ALERT_REPORTED)
         assertEquals("Power on", c.power); assertEquals("Next outage 14:00-16:00".replace("14:00-16:00", "12:00-14:00"), c.next)
         val during = content(AirAlertState.NO_ALERT_REPORTED, schedule = rows("10:00-12:30"))
+        assertEquals("Off 12:00", c.compactDetail)
+        assertEquals("On 12:30", during.compactDetail)
         assertEquals("Power off until 12:30", during.power); assertEquals("", during.next)
         assertEquals("Choose your subqueue", content(AirAlertState.ACTIVE, q = null).power)
         assertEquals("No schedule yet", content(AirAlertState.ACTIVE, schedule = emptyList()).power)

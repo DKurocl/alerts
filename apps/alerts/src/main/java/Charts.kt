@@ -137,7 +137,7 @@ internal fun AlertRhythm(model: OutlookModel) {
     val dark = cs.surface.luminance() < 0.5f
     val low = cs.onSurface.copy(alpha = 0.08f); val high = if (dark) Color(0xFFFF5A52) else Color(0xFFD7261E)
     val description = "Share of time with an alert, by weekday and hour. Busiest around %02d:00, quietest from %02d:00 for four hours.".format(busiest, quietFrom)
-    GroupTitle("When alerts happen")
+    GroupTitle("Historical alert patterns")
     Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Canvas(Modifier.fillMaxWidth().height(136.dp).semantics { contentDescription = description }) {

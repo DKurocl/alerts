@@ -21,7 +21,9 @@ import java.time.Instant
 internal enum class Tone { CALM, PARTIAL, ALERT, UNKNOWN }
 
 /** What the tile and the widget say, built from the cache alone so neither ever waits for the network. Times are clock times: a countdown would be wrong a minute later and nothing refreshes them on a timer. */
-internal data class SurfaceContent(val tone: Tone, val state: String, val power: String, val next: String, val checked: String) {
+internal data class SurfaceContent(val tone: Tone, val state: String, val power: String, val next: String, val checked: String,
+    val nextStart: String? = null) {
+    val compactDetail: String get() = checked.ifBlank { nextStart ?: power }
     val tileSubtitle: String get() = checked.ifBlank { next.takeIf { it.startsWith("Next outage ") } ?: power }
     val description: String get() = listOf("Khmelnytska oblast", state, power, next, checked).filter { it.isNotBlank() }.joinToString(". ")
 }
@@ -43,17 +45,24 @@ internal object AlertSurfaces {
         val shown = if (stale && air != null) "Last known: " + state.replaceFirstChar { it.lowercase() } else state
         val checked = if (air != null && stale) "Checked ${air.checkedAt.checkedAt(now)}" else ""
         if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked)
+        val (current, upcoming) = outagesAround(rows, queue, now)
         val power = when (scheduledPowerAt(rows.toDays(), queue, now)) {
-            ScheduledPower.PLANNED_OUTAGE -> outagesAround(rows, queue, now).first?.let { "Power off until ${it.end.clock()}" } ?: "Power off"
+            ScheduledPower.PLANNED_OUTAGE -> current?.let { "Power off until ${it.end.clock()}" } ?: "Power off"
             ScheduledPower.POSSIBLE_OUTAGE -> "Power may be off"
             ScheduledPower.NO_SCHEDULED_OUTAGE -> "Power on"
             ScheduledPower.UNKNOWN -> "No schedule yet"
         }
-        val next = outagesAround(rows, queue, now).second?.let {
+        val next = upcoming?.let {
             val tomorrow = it.start.atZone(outageZone).toLocalDate() != now.atZone(outageZone).toLocalDate()
             "Next outage ${it.start.clock()}-${it.end.clock()}" + if (tomorrow) " tomorrow" else ""
         } ?: if (power == "No schedule yet" || power.startsWith("Power off")) "" else "No outage planned"
-        return SurfaceContent(tone, shown, power, next, checked)
+        val nextStart = (current?.end ?: upcoming?.start)?.let { change ->
+            val day = if (change.atZone(outageZone).toLocalDate() == now.atZone(outageZone).toLocalDate()) "" else
+                " " + change.atZone(outageZone).format(java.time.format.DateTimeFormatter.ofPattern("EEE", java.util.Locale.ENGLISH))
+            val label = if (current == null) "Off" else "On"
+            "$label ${change.clock()}$day"
+        }
+        return SurfaceContent(tone, shown, power, next, checked, nextStart)
     }
 
     suspend fun current(context: Context): SurfaceContent {

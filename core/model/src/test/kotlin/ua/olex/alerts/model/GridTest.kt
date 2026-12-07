@@ -21,6 +21,8 @@ class GridTest {
 
     @Test fun schedulesCountForTodayAndLaterButNotForYesterday() {
         val s = level(event(GridKind.SCHEDULES, 1, date = today.plusDays(1), from = 0.5, to = 3.5))
+        assertEquals("Check your subqueue for times. Up to 3.5 queues may be off at once.", s.detail)
+        assertEquals(GridLevel.CALM, level(event(GridKind.SCHEDULES, -1, date = today)).level)
         assertEquals(GridLevel.SCHEDULES, s.level); assertEquals(3.5, s.queuesTo!!, 0.0)
         assertEquals(GridLevel.CALM, level(event(GridKind.SCHEDULES, 20, date = today.minusDays(1), from = 1.0, to = 3.5)).level)
     }
