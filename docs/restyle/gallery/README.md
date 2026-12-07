@@ -1,6 +1,6 @@
 # Alerts gallery
 
-The two overviews show the local restyle. The comparison sheets pair v72 and the restyle at the same state in light and dark. The app and widget renders use Robolectric at Alerts commit ec134a9. The editor capture includes both Android windows and their actual scrim. The Quick Settings captures are from System UI on an API 37 emulator.
+The comparison sheets pair v72 and build 90 in light and dark. The app and widget renders are from the CI gallery tests. The Quick Settings captures show the actual API 35 System UI. The live-theme job kept the editor open, retained its draft and scroll position, and inspected 57 encoded frames going dark and 71 going light. [CI run 47875475510](https://github.com/DKurocl/alerts/actions/runs/47875475510)
 
 [Light overview](overview-light.webp) | [Dark overview](overview-dark.webp)
 
