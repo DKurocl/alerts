@@ -119,10 +119,10 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         ua.olex.family.GroupTitle("Power · next 24 hours")
         PowerBlock(RoundedCornerShape(UiTokens.outerCorner), state, onSchedule)
         val lines = listOfNotNull(
-            outlookLine(state)?.let { it to onOutlook },
             gridLine(state.grid(), now)?.let { it to { actions.onOpenUrl("https://t.me/Ukrenergo") } },
+            state.outlook?.let { InfoLine("Historical patterns", "Past alert data and model accuracy", Glyph.TIMER) to onOutlook },
         )
-        if (lines.isNotEmpty()) FamilyGroup("Outlook and grid", lines.map { (line, open) -> { place ->
+        if (lines.isNotEmpty()) FamilyGroup("More information", lines.map { (line, open) -> { place ->
             FamilyRow(place, line.title, line.summary, danger = line.alert, leading = { EntryIcon(line.glyph) }, onClick = open)
         } })
     }

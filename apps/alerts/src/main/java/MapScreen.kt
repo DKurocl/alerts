@@ -228,9 +228,11 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 air.activeRaions == null && air.states[HOME_OBLAST] == AirAlertState.PARTIAL -> "Alert in the oblast, district unknown"
                 else -> look.headline
             }
+            val started = air.activeRaions?.get(homeKey)?.takeIf { local == AirAlertState.ACTIVE && it <= air.checkedAt }
+            val localStatus = if (started == null) status else "$status · since ${started.dayClock()}"
             ua.olex.family.FamilyGroup(null, listOf { place ->
                 ua.olex.family.FamilyRow(place, home.raionShort() + " raion",
-                    if (stale) "Last known: " + status.replaceFirstChar { it.lowercase() } else status,
+                    if (stale) "Last known: " + localStatus.replaceFirstChar { it.lowercase() } else localStatus,
                     leading = { ua.olex.family.Symbol(look.glyph) })
             })
         }

@@ -46,7 +46,7 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
     val access = state.schedule.access
     PageScaffold("Settings", onBack) {
         FamilyGroup("Alerts and reminders", listOf(
-            { p -> FamilyRow(p, "Air alerts", modeSummary(state, settings?.mode ?: PollMode.OFF), leading = { AccentDisc(Glyph.NOTIFICATIONS, Accent.SOUND) }, onClick = { go(Overlay.ALERTS) }) },
+            { p -> FamilyRow(p, "Air alerts", if (!access.notifications) "Notifications blocked" else if (!(if (settings?.alarmStream == true) access.alarmChannelEnabled else access.airChannelEnabled)) "Air alert channel blocked" else modeSummary(state, settings?.mode ?: PollMode.OFF), leading = { AccentDisc(Glyph.NOTIFICATIONS, Accent.SOUND) }, onClick = { go(Overlay.ALERTS) }) },
             { p -> FamilyRow(p, "Reminders", if (access.notifications) "Power and charge reminders" else "Notifications are not allowed", leading = { AccentDisc(Glyph.BATTERY_CHARGING_FULL, Accent.BATTERY) }, onClick = { go(Overlay.REMINDERS) }) },
         ))
         FamilyGroup("Location and timetable", listOf(
@@ -118,7 +118,7 @@ internal fun AboutPage(state: AppState, onBack: () -> Unit) {
         ua.olex.family.HeroCard {
             Text("Alerts", style = MaterialTheme.typography.headlineMedium)
             Text("Local air alerts, outage schedules and class reminders.", style = MaterialTheme.typography.bodyLarge)
-            Text("Use official warning systems for emergency instructions.", style = MaterialTheme.typography.bodyMedium)
+            Text("Alerts checks public sources for updates. Follow official emergency instructions when an alert is reported.", style = MaterialTheme.typography.bodyMedium)
         }
         FamilyGroup("App information", listOf(
             { p -> FamilyRow(p, "Version", state.versionName) },

@@ -112,8 +112,8 @@ internal fun powerStatus(date: LocalDate, windows: List<OutageInterval>, now: In
     val current = planned.firstOrNull { now >= it.start && now < it.end }
     val next = planned.firstOrNull { it.start > now }
     return when {
-        current != null -> PowerStatus("No power", "back in " + Duration.between(now, current.end).compactClock(), null, PowerMode.OFF)
-        next != null -> PowerStatus("Power is on", "off in " + Duration.between(now, next.start).compactClock(), null, PowerMode.ON)
+        current != null -> PowerStatus("No power", "back in " + Duration.between(now, current.end).compactClock(), "Scheduled to end at ${current.end.clock()}", PowerMode.OFF)
+        next != null -> PowerStatus("Power is on", "off in " + Duration.between(now, next.start).compactClock(), "Scheduled to start at ${next.start.clock()}", PowerMode.ON)
         else -> PowerStatus("Power is on", null, "No more outages today", PowerMode.ON)
     }
 }

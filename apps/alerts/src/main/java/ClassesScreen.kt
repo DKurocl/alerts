@@ -58,7 +58,7 @@ internal fun classWhen(slot: ClassSlot, now: Instant): String {
     val at = timeFormat.format(slot.start.atZone(outageZone))
     return when {
         now in slot -> "${Duration.between(now, slot.end).toMinutes().coerceAtLeast(1)} min left, until ${timeFormat.format(slot.end.atZone(outageZone))}"
-        slot.date == today && Duration.between(now, slot.start) < Duration.ofMinutes(90) -> "in ${Duration.between(now, slot.start).toMinutes().coerceAtLeast(1)} min"
+        slot.date == today && Duration.between(now, slot.start) < Duration.ofMinutes(90) -> "$at · in ${Duration.between(now, slot.start).toMinutes().coerceAtLeast(1)} min"
         slot.date == today -> "today at $at"
         slot.date == today.plusDays(1) -> "tomorrow at $at"
         else -> "${slot.date.dayOfWeek.word()}, ${slot.date.format(shortDate)} at $at"
