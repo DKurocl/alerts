@@ -91,10 +91,16 @@ def tile(device, output):
             device.adb("shell", "cmd", "uimode", "night", mode)
             device.adb("shell", "cmd", "statusbar", "collapse")
             time.sleep(.5)
+            device.adb("shell", "input", "keyevent", "KEYCODE_HOME")
             device.adb("shell", "cmd", "statusbar", "expand-settings")
             # A fresh installation has no outage subqueue. Android composes this
             # tile description with the current alert label on some releases.
-            bounds = device.find("Choose your subqueue", "content-desc", contains=True)
+            try:
+                bounds = device.find("Choose your subqueue", "content-desc", contains=True)
+            except RuntimeError:
+                # System UI can collapse the shade as the new theme is applied.
+                device.adb("shell", "cmd", "statusbar", "expand-settings")
+                bounds = device.find("Choose your subqueue", "content-desc", contains=True)
             time.sleep(.4)
             screen = output / f"quick-settings-{theme}.png"
             device.screenshot(screen)
