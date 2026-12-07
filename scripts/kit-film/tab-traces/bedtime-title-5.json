@@ -1,0 +1,238 @@
+{
+  "source": "video",
+  "clip": "screen-20261207-065209-1796619115168",
+  "roi_px": [
+    30,
+    200,
+    640,
+    391
+  ],
+  "contrast_pixels": 514,
+  "classification": "measured PTS and luma, computed projection and threshold interval",
+  "last_old_s": 8.112189,
+  "stable_new_s": 8.120511,
+  "interval_ms": 8.32,
+  "intervening_frames": 0,
+  "frames": [
+    {
+      "pts_s": 8.091033,
+      "projected_fraction": 0.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.103311,
+      "projected_fraction": 0.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.112189,
+      "projected_fraction": 0.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.120511,
+      "projected_fraction": 0.9983,
+      "rms_gray": 1.249
+    },
+    {
+      "pts_s": 8.129244,
+      "projected_fraction": 0.9987,
+      "rms_gray": 0.739
+    },
+    {
+      "pts_s": 8.137322,
+      "projected_fraction": 0.9991,
+      "rms_gray": 0.7
+    },
+    {
+      "pts_s": 8.1454,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.697
+    },
+    {
+      "pts_s": 8.154878,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.163078,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.170967,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.180022,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.188956,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.195744,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.205622,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.213567,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.221511,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.230311,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.2393,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.248156,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.256244,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.263756,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.270744,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.280989,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.289533,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.2963,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.305333,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.313722,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.322111,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.330022,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.3383,
+      "projected_fraction": 0.9992,
+      "rms_gray": 0.695
+    },
+    {
+      "pts_s": 8.346933,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.356978,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.362789,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.371767,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.379933,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.389056,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.396644,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.404933,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.413833,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.422878,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.430722,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.4381,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.446156,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    },
+    {
+      "pts_s": 8.454933,
+      "projected_fraction": 1.0,
+      "rms_gray": 0.0
+    }
+  ]
+}

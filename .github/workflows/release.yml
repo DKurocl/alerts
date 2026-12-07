@@ -2,9 +2,14 @@ name: Alerts build
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/alerts-restyle-v72]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish after inspecting the gallery for this exact commit"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,7 +21,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
     steps:
@@ -38,11 +43,14 @@ jobs:
       - name: Assemble design gallery
         run: |
           python3 -m venv "$RUNNER_TEMP/gallery"
-          "$RUNNER_TEMP/gallery/bin/pip" install Pillow
+          "$RUNNER_TEMP/gallery/bin/pip" install Pillow numpy
           "$RUNNER_TEMP/gallery/bin/python" scripts/gallery_sheet.py . design-gallery.png
+      - name: Inspect light and dark family films
+        run: '"$RUNNER_TEMP/gallery/bin/python" scripts/check_alerts_films.py'
       - name: Check out the v72 baseline with matching gallery fixtures
         uses: actions/checkout@v5
         with:
+          repository: DKurocl/alerts
           ref: 66973bd63cfc67da1aa965307f61dd32671e308a
           path: before
           persist-credentials: false
@@ -61,6 +69,11 @@ jobs:
             apps/alerts/build/reports/lint-results-release.*
             apps/alerts/build/reports/ui-previews/
             family/build/reports/tests/
+            family/build/reports/film/
+            family/build/reports/light/film/
+            apps/alerts/build/reports/morph/
+            apps/alerts/build/reports/app-tab-film/
+            apps/alerts/build/reports/light/app-tab-film/
             core/model/build/reports/tests/
             core/sources/build/reports/tests/
       - uses: actions/upload-artifact@v4
@@ -71,7 +84,7 @@ jobs:
 
   sign:
     needs: verify
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.repository == 'DKurocl/alerts' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -118,9 +131,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    # Published only for a commit whose message starts with "Release ", after build, tests, lint and the owner signature.
-    needs: [sign]
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release ')
+    needs: [sign, profile, theme, battery]
+    if: github.repository == 'DKurocl/alerts' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -137,10 +149,59 @@ jobs:
           ls -l
           sha256sum alerts-v$GITHUB_RUN_NUMBER.apk > SHA256SUMS
           gh release create "$tag" "alerts-v$GITHUB_RUN_NUMBER.apk" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Alerts $GITHUB_RUN_NUMBER" --notes "Signed with the owner key. Install or update through Obtainium (filter ^alerts-)."
+            --title "$tag" --notes "Signed with the owner key. Install or update through Obtainium (filter ^alerts-)."
+
+  theme:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: DKurocl/alerts
+          ref: 66973bd63cfc67da1aa965307f61dd32671e308a
+          path: before
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Prepare APKs and frame decoder
+        run: |
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          python3 -m venv "$RUNNER_TEMP/theme"
+          "$RUNNER_TEMP/theme/bin/pip" install Pillow numpy
+          ./gradlew :app:assembleDebug
+          (cd before && ./gradlew :app:assembleDebug)
+      - name: Record real editor transitions and System UI tiles
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          script: |
+            adb shell svc wifi disable
+            adb shell svc data disable
+            "$RUNNER_TEMP/theme/bin/python" scripts/check_live_theme.py before/apps/alerts/build/outputs/apk/debug/app-debug.apk emulator-evidence/before --tile-only
+            "$RUNNER_TEMP/theme/bin/python" scripts/check_live_theme.py apps/alerts/build/outputs/apk/debug/app-debug.apk emulator-evidence/after
+            "$RUNNER_TEMP/theme/bin/python" scripts/restyle_sheets.py emulator-evidence/before emulator-evidence/after emulator-evidence/comparison
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alerts-live-theme
+          path: emulator-evidence/
 
   profile:
-    # Baseline profile and cold start on an emulator. Not a release gate: the profile is committed from its log.
+    # Baseline profile and cold start on an emulator.
     needs: verify
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
@@ -180,7 +241,7 @@ jobs:
 
   battery:
     # M6: Live and Saver measured for MINUTES each on an emulator. Started by hand (workflow_dispatch): it takes an hour.
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (github.repository == 'DKurocl/pixel-apk' && github.ref == 'refs/heads/ci/alerts-restyle-v72')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -54,6 +55,73 @@ import java.time.LocalDate
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GalleryTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun restoredSelectionAndReducedMotionUseSettledArtwork() {
+        val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        restoration.setContent {
+            FamilyTheme(dark = false) {
+                CompositionLocalProvider(ua.olex.family.LocalAnimationsDisabled provides true) {
+                    AlertsApp(app, appActions)
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        for (label in listOf("Map", "Power", "Classes", "History", "Now")) {
+            val button = compose.onNode(androidx.compose.ui.test.hasText(label) and androidx.compose.ui.test.isSelectable())
+            button.performClick()
+            repeat(3) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
+            button.assertIsSelected()
+            val before = button.captureToImage().asAndroidBitmap()
+            button.performClick()
+            compose.mainClock.advanceTimeBy(700)
+            compose.waitForIdle()
+            check(before.sameAs(button.captureToImage().asAndroidBitmap())) { "$label moved with animations disabled" }
+            restoration.emulateSavedInstanceStateRestore()
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            button.assertIsSelected()
+            check(before.sameAs(button.captureToImage().asAndroidBitmap())) { "$label did not restore at rest" }
+        }
+    }
+
+    /** Capture the incoming tab in this app at the Compose clock's actual timestamps. */
+    @Test @Config(qualifiers = "w448dp-h997dp-xxhdpi")
+    fun appTabFilm() = recordTab(true)
+
+    @Test @Config(qualifiers = "w448dp-h997dp-xxhdpi")
+    fun appTabFilmLight() = recordTab(false)
+
+    private fun recordTab(dark: Boolean) {
+        compose.setContent { FamilyTheme(dark = dark) { AlertsApp(app, appActions) } }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        val tab = compose.onNode(androidx.compose.ui.test.hasText("History") and androidx.compose.ui.test.isSelectable())
+        val bounds = tab.fetchSemanticsNode().boundsInRoot
+        val folder = File(if (dark) "build/reports/app-tab-film" else "build/reports/light/app-tab-film").apply { mkdirs() }
+        val contentFolder = folder.resolve("content").apply { mkdirs() }
+        val times = mutableListOf<Long>()
+        val origin = compose.mainClock.currentTime
+        fun captureTab() {
+            val t = compose.mainClock.currentTime - origin
+            val root = compose.onRoot().captureToImage().asAndroidBitmap()
+            // Compare only the page body. Omit the moving FAB, bar, system insets and status text.
+            val body = Bitmap.createBitmap(root, root.width / 10, root.height / 5,
+                root.width * 4 / 5, root.height / 3)
+            val reduced = Bitmap.createScaledBitmap(body, 180, 180 * body.height / body.width, true)
+            contentFolder.resolve("$t.png").outputStream().use { check(reduced.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val b = Bitmap.createBitmap(root, bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt())
+            folder.resolve("$t.png").outputStream().use { check(b.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            check(t == compose.mainClock.currentTime - origin)
+            times.add(t)
+        }
+        captureTab()
+        val action = tab.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action
+        compose.runOnUiThread { check(action?.invoke() == true) }
+        repeat(24) { compose.mainClock.advanceTimeByFrame(); captureTab() }
+        val data = org.json.JSONObject().put("density", compose.density.density.toDouble()).put("times_ms", org.json.JSONArray(times))
+        folder.resolve("capture.json").writeText(data.toString())
+    }
+
     private val queue = QueueId(1, 2)
     private val date = LocalDate.of(2026, 11, 30)
     private val now = Instant.parse("2026-11-30T09:00:00Z")

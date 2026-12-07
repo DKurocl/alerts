@@ -1,0 +1,70 @@
+{
+  "fab-expand": {
+    "R6": {
+      "from_ms": 176,
+      "to_ms": 192,
+      "minimum": 0.051142,
+      "maximum": 0.05575
+    },
+    "R9": {
+      "from_ms": 112,
+      "to_ms": 112,
+      "minimum": 3.88,
+      "maximum": 4.12
+    }
+  },
+  "number-tick": {
+    "R4": {
+      "from_ms": 80,
+      "to_ms": 80,
+      "minimum": 0.040774,
+      "maximum": 0.043296
+    },
+    "R9": {
+      "from_ms": 368,
+      "to_ms": 368,
+      "minimum": 1.94,
+      "maximum": 2.06
+    }
+  },
+  "symbol-gesture": {
+    "R0": {
+      "from_ms": 0,
+      "to_ms": 0,
+      "minimum": 0.001541,
+      "maximum": 0.001637
+    }
+  },
+  "tab-bar": {
+    "R9": {
+      "from_ms": 80,
+      "to_ms": 80,
+      "minimum": 1.94,
+      "maximum": 2.06
+    }
+  },
+  "load-busy": {
+    "R9": {
+      "from_ms": 432,
+      "to_ms": 432,
+      "minimum": 13,
+      "maximum": 13
+    }
+  },
+  "predictive-back-commit": {
+    "R4": {
+      "from_ms": 576,
+      "to_ms": 640,
+      "minimum": 0.032,
+      "maximum": 0.0441
+    }
+  },
+  "predictive-back-cancel": {
+    "R9": {
+      "from_ms": 416,
+      "to_ms": 416,
+      "minimum": 9,
+      "maximum": 9
+    }
+  }
+}

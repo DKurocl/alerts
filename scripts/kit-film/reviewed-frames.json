@@ -1,0 +1,206 @@
+{
+  "alarm": {
+    "duplicate_ms": [
+      48
+    ],
+    "reason": "Selection ink and fill already changed. The new capsule is still hidden at this frame, inside the measured interval before its reveal."
+  },
+  "bedtime": {
+    "duplicate_ms": [
+      48
+    ],
+    "reason": "Selection ink and fill already changed. The new capsule is still hidden at this frame, inside the measured interval before its reveal."
+  },
+  "hourglass_empty": {
+    "duplicate_ms": [
+      48
+    ],
+    "reason": "Selection ink and fill already changed. The new capsule is still hidden at this frame, inside the measured interval before its reveal."
+  },
+  "timer": {
+    "duplicate_ms": [
+      48
+    ],
+    "reason": "Selection ink and fill already changed. The new capsule is still hidden at this frame, inside the measured interval before its reveal."
+  },
+  "choice-change": {
+    "duplicate_ms": [
+      48
+    ],
+    "reason": "Selection semantics changed. First tween sample repeats the selected pose."
+  },
+  "fab-collapse": {
+    "duplicate_ms": [
+      48
+    ],
+    "reason": "First layout sample of the width change retains the expanded ink."
+  },
+  "fab-expand": {
+    "duplicate_ms": [
+      48,
+      64,
+      80,
+      320,
+      336,
+      352,
+      368
+    ],
+    "reason": "Early width and label exposure share the collapsed pixels. Late spring samples round to the same visible size."
+  },
+  "load-busy": {
+    "duplicate_ms": [
+      48,
+      64,
+      80,
+      96,
+      112,
+      128,
+      144,
+      160,
+      176,
+      192,
+      224
+    ],
+    "reason": "Observed static content while the busy indicator waits to appear; first indicator sample also holds. Preserves the anti-flash delay."
+  },
+  "load-refresh": {
+    "duplicate_ms": [
+      224
+    ],
+    "reason": "Observed static content while the busy indicator waits to appear; first indicator sample also holds. Preserves the anti-flash delay."
+  },
+  "number-tick": {
+    "duplicate_ms": [
+      336,
+      352,
+      384
+    ],
+    "reason": "Digit translations near rest move by less than a rendered pixel."
+  },
+  "page-back": {
+    "duplicate_ms": [
+      432
+    ],
+    "reason": "Final fraction of the 96 dp translation rounds to the same pixel.",
+    "text_overlap": [
+      {
+        "t_ms": 112,
+        "glyph_pixels": 726
+      },
+      {
+        "t_ms": 128,
+        "glyph_pixels": 726
+      },
+      {
+        "t_ms": 144,
+        "glyph_pixels": 726
+      }
+    ],
+    "overlap_reason": "The two translated text masks intersect during the measured activity crossfade. Keeping the fitted foreground alpha and 96 dp layer separation preserves the observed Settings transition. The detector retains the intersection count."
+  },
+  "page-forward": {
+    "duplicate_ms": [
+      432
+    ],
+    "reason": "Final fraction of the 96 dp translation rounds to the same pixel.",
+    "text_overlap": [
+      {
+        "t_ms": 128,
+        "glyph_pixels": 726
+      },
+      {
+        "t_ms": 144,
+        "glyph_pixels": 726
+      },
+      {
+        "t_ms": 160,
+        "glyph_pixels": 726
+      }
+    ],
+    "overlap_reason": "The two translated text masks intersect during the measured activity crossfade. Keeping the fitted foreground alpha and 96 dp layer separation preserves the observed Settings transition. The detector retains the intersection count."
+  },
+  "switch-toggle": {
+    "duplicate_ms": [
+      48,
+      64,
+      80
+    ],
+    "reason": "At the beginning of the fitted switch curve the centre rounds to the previous pixel."
+  },
+  "symbol-gesture": {
+    "duplicate_ms": [
+      496,
+      544
+    ],
+    "reason": "The bar-chart phase advances; the short late swings quantize to the same raster pose."
+  },
+  "tab-bar": {
+    "duplicate_ms": [
+      48
+    ],
+    "reason": "Selection ink and fill already changed. The new capsule is still hidden at this frame, inside the measured interval before its reveal."
+  },
+  "hold-left": {
+    "duplicate_ms": [
+      64,
+      208
+    ],
+    "reason": "The input holds the full Back progress, then repeats its first release sample."
+  },
+  "hold-right": {
+    "duplicate_ms": [
+      64,
+      208
+    ],
+    "reason": "The input holds the full Back progress, then repeats its first release sample."
+  },
+  "switch-off": {
+    "duplicate_ms": [
+      48,
+      64
+    ],
+    "reason": "At the beginning of the fitted switch curve the centre rounds to the previous pixel."
+  },
+  "tab-hold": {
+    "duplicate_ms": [
+      144,
+      160,
+      176,
+      192,
+      208,
+      224,
+      240,
+      256,
+      272,
+      288,
+      304,
+      320,
+      336,
+      352,
+      368,
+      384,
+      400,
+      416,
+      432,
+      448,
+      464,
+      480,
+      496,
+      512
+    ],
+    "reason": "Stationary full-size press before release. In PR 2 run 47749844198, 14273 changed pixels matched the held endpoint, image-identical from 128 to 512 ms while the new tab remained unselected. The scanner lists each coincident held frame and independently checks the aperture bounds and area."
+  },
+  "editor": {
+    "duplicate_ms": [
+      48,
+      64
+    ],
+    "reason": "First visible popup or sheet root repeats its initial layout while the entrance starts."
+  },
+  "menu": {
+    "duplicate_ms": [
+      48
+    ],
+    "reason": "First visible popup or sheet root repeats its initial layout while the entrance starts."
+  }
+}
