@@ -151,6 +151,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                AlertPolling.restoreMode(this@MainActivity)
+            }
+        }
         lifecycleScope.launch(Dispatchers.IO) { AlertWidget.publishPreview(applicationContext) }
         val reveal = RevealState(start = if (savedInstanceState == null) 0f else 1f)
         SplashHandoff.install(this, reveal)
@@ -218,7 +223,7 @@ class MainActivity : ComponentActivity() {
                         ),
                         onRefreshAir = ::refreshAir,
                         onSaveToken = ::saveToken,
-                        onRemoveToken = { change { repository.updateToken(null); AlertPolling.applyMode(this, PollMode.OFF); repository.preferences.setMode(PollMode.OFF) } },
+                        onRemoveToken = { change { repository.updateToken(null) } },
                         onMode = { mode -> change { repository.preferences.setMode(mode); AlertPolling.applyMode(this, mode) } },
                         onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                         onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
@@ -311,7 +316,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readAccess() {
+        val manager = getSystemService(android.app.NotificationManager::class.java)
         access = ReminderAccess(
+            airChannelEnabled = manager.getNotificationChannel("air_alerts")?.importance != android.app.NotificationManager.IMPORTANCE_NONE,
+            alarmChannelEnabled = manager.getNotificationChannel("air_alarm")?.importance != android.app.NotificationManager.IMPORTANCE_NONE,
             notifications = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED &&
                 getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled(),
             exactAlarms = getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),

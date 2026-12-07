@@ -177,6 +177,9 @@ class OutageAlarmReceiver : BroadcastReceiver() {
                     val start = intent.getLongExtra(OutageAlarms.EXTRA_START, 0)
                     if (start > 0) ClassAlarms(application).deliver(Instant.ofEpochMilli(start))
                 } else {
+                    if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                        AlertPolling.restoreMode(application)
+                    }
                     alarms.reschedule()
                     ClassAlarms(application).reschedule()
                 }

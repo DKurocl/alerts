@@ -36,11 +36,15 @@ internal class AlertNotifications(private val context: Context) {
      * [previous] and [current] are the home state (see [home]): ACTIVE is the owner's raion or the whole oblast, PARTIAL only other raions.
      * [where] says which ("Khmelnytskyi raion", "Khmelnytska oblast"); [nearby] names the other raions under alert.
      */
-    fun air(previous: AirAlertState?, current: AirAlertState, alarmStream: Boolean, where: String, nearby: List<String>) {
-        if (previous == null || previous == AirAlertState.UNKNOWN || current == AirAlertState.UNKNOWN) return
+    fun air(previous: AirAlertState?, current: AirAlertState, alarmStream: Boolean, where: String, nearby: List<String>, recentBaseline: Boolean = true, monitoring: Boolean = true) {
+        if (current == AirAlertState.UNKNOWN) return
+        if (previous == null || previous == AirAlertState.UNKNOWN) {
+            if (monitoring && current == AirAlertState.ACTIVE) alertStarted(where, alarmStream, test = false, inEffect = true)
+            return
+        }
         val wasMine = previous == AirAlertState.ACTIVE
         val isMine = current == AirAlertState.ACTIVE
-        if (!wasMine && isMine) alertStarted(where, alarmStream, test = false)
+        if (!wasMine && isMine) alertStarted(where, alarmStream, test = false, inEffect = !recentBaseline)
         else if (wasMine && !isMine) allClear(where, nearby)
         if (previous != AirAlertState.PARTIAL && current == AirAlertState.PARTIAL) nearbyStarted(nearby)
         if (current == AirAlertState.NO_ALERT_REPORTED) manager.cancel(NEARBY_RAION_ID)
@@ -66,20 +70,20 @@ internal class AlertNotifications(private val context: Context) {
         return channelId
     }
 
-    private fun alertStarted(where: String, alarmStream: Boolean, test: Boolean) {
+    private fun alertStarted(where: String, alarmStream: Boolean, test: Boolean, inEffect: Boolean = false) {
         val channelId = airChannel(alarmStream)
         val shelters = PendingIntent.getActivity(context, 1,
             Intent(Intent.ACTION_VIEW, "geo:0,0?q=${Uri.encode("укриття")}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE)
         // While the alert lasts it is a Live Update: pinned, with a running timer, and a chip in the Pixel status bar.
-        val builder = notification(channelId, if (test) "Test: air alert reported" else "Air alert reported",
-            if (test) "This is how an alert arrives. Nothing is happening." else "Alert in $where. Go to a shelter.")
+        val builder = notification(channelId, if (test) "Test: air alert reported" else if (inEffect) "Air alert in effect" else "Air alert reported",
+            if (test) "This is a test of your alert sound and notification." else "Alert in $where. Go to a shelter.")
             .setCategory(Notification.CATEGORY_ALARM)
-            .setWhen(System.currentTimeMillis()).setUsesChronometer(true)
+            .setWhen(System.currentTimeMillis()).setUsesChronometer(!inEffect)
             .addAction(Notification.Action.Builder(null, "Shelters nearby", shelters).build())
         if (test) builder.setTimeoutAfter(60_000) else builder.setOngoing(true).setAutoCancel(false)
-        if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setShortCriticalText("Alert").setRequestPromotedOngoing(true)
-        notifyIfAllowed(AIR_ID, builder.build())
+        if (Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setShortCriticalText("Alert").setRequestPromotedOngoing(true)
+        notifyIfAllowed(if (test) TEST_AIR_ID else AIR_ID, builder.build())
     }
 
     /** The all-clear replaces the pinned alert on a quieter channel, so it never wakes anyone at alarm volume. */
@@ -145,14 +149,14 @@ internal class AlertNotifications(private val context: Context) {
         val total = java.time.Duration.between(start, end).toMinutes().toInt().coerceAtLeast(1)
         val done = java.time.Duration.between(start, now).toMinutes().toInt().coerceIn(0, total)
         val builder = Notification.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_status_alert).setContentTitle("No power")
-            .setContentText("Back at ${timeFormat.format(end.atZone(outageZone))}")
+            .setSmallIcon(R.drawable.ic_status_alert).setContentTitle("Scheduled outage")
+            .setContentText("Scheduled to end at ${timeFormat.format(end.atZone(outageZone))}")
             .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(opensApp).setCategory(Notification.CATEGORY_STATUS)
             .setWhen(end.toEpochMilli()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
             .setTimeoutAfter(left.toMillis())
         if (android.os.Build.VERSION.SDK_INT >= 36) {
             builder.setStyle(Notification.ProgressStyle().setProgress(done).setProgressSegments(listOf(Notification.ProgressStyle.Segment(total))))
-            if (android.os.Build.VERSION.SDK_INT_FULL >= android.os.Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setRequestPromotedOngoing(true)
+            if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setRequestPromotedOngoing(true)
             builder.setShortCriticalText(if (left.toMinutes() >= 60) "${left.toHours()}h" else "${left.toMinutes().coerceAtLeast(1)}m")
         }
         notifyIfAllowed(POWER_OFF_ID, builder.build())
@@ -201,7 +205,8 @@ internal class AlertNotifications(private val context: Context) {
         const val LIVE_ID = 800
         private const val LIVE_CHANNEL = "live_monitoring"
         private const val AIR_ID = 801
-        private const val NEIGHBOUR_ID = 830
+        private const val TEST_AIR_ID = 803
+        private const val NEIGHBOUR_ID = 9000
         private const val NEARBY_RAION_ID = 835
         private const val NEARBY_CHANNEL = "nearby_raions"
         private const val STALE_ID = 802

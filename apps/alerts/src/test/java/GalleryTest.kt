@@ -234,6 +234,7 @@ class GalleryTest {
             Page("settings-bare", noToken, "Settings", overlay = Overlay.SETTINGS),
             Page("settings-region", app, "Region", overlay = Overlay.REGION),
             Page("settings-alerts", app, "Air alerts", overlay = Overlay.ALERTS),
+            Page("air-channel-blocked", app.copy(schedule = data.copy(access = data.access.copy(airChannelEnabled = false))), "Air alerts", overlay = Overlay.ALERTS),
             Page("settings-reminders", app, "Reminders", overlay = Overlay.REMINDERS),
             Page("notifications-denied", app.copy(schedule = data.copy(access = ReminderAccess(false, true))), "Reminders", overlay = Overlay.REMINDERS),
             Page("exact-alarms-denied", app.copy(schedule = data.copy(access = ReminderAccess(true, false))), "Reminders", overlay = Overlay.REMINDERS),

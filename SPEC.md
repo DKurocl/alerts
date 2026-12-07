@@ -49,10 +49,11 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 
 | Mode | How | For |
 |---|---|---|
-| **Live** (default when a token is set) | A foreground service of type `specialUse` with one ongoing low-priority notification, polling the IoT endpoint every 30 s on any network, with a partial wake lock only for the request itself. | Alerts within a minute. |
+| **Live** (default) | A foreground service of type `specialUse` with one ongoing low-priority notification, checking the public feed every 30 s (45 s in smart quiet periods), with a partial wake lock only for the request itself. | Frequent checks when Android allows network access. |
 | **Saver** | WorkManager every 15 min (Android's minimum), no service. | Schedules and a rough alert state. |
 | **Off** | Only when the app is open. | |
 
+- Restore the selected mode on opening Alerts, boot and app update. Removing the optional backup token preserves that mode. A fresh reading after a gap can notify a change from the last known home state. When monitoring first finds an active home alert without a recent baseline, it reports an alert in effect without a start timer.
 - Outage reminders are exact alarms (`setExactAndAllowWhileIdle`) set from the cached schedule; no
   polling is needed for them. Schedules refresh every 2 hours in Live, every 15 min worth of jobs in
   Saver, and on app open.
@@ -70,7 +71,7 @@ Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**, **Histor
 - **Power** shows Today and Tomorrow, then the queue's day, countdown and scrubbable strip. An agenda spells out planned and possible intervals. A general grid announcement directs the owner to their subqueue for times. Facts, grid updates, all queues, statistics, address lookup and manual editing are accessible from this screen.
 - **Classes** leads Today with the time until the next class or the time remaining, subject, room, week type for that class date and any alert or outage note. A time column anchors the agenda. Week preserves the repeating Friday and both numerator and denominator timetables.
 - **History** opens on the past week. Week/Month filters the summary and individual alert entries. The source appears above the counts. The alert log precedes the long-term historical pattern. A phone-only record omits the percentage of the period under alert because coverage is unknown. Individual alerts retain overlap with classes, and scheduled outages remain below.
-- **Settings** groups delivery and reminders, then region and timetable, then app information. Pasted timetable text opens in a family editor sheet over the timetable settings. Detail pages retain delivery costs, permissions, data sources, token, alarm-stream opt-in and charge threshold.
+- **Settings** groups delivery and reminders, then region and timetable, then app information. Pasted timetable text opens in a family editor sheet over the timetable settings. Air alerts identifies a blocked app permission or blocked channel and opens its Android setting. Monitoring explains that Saver may be deferred while asleep. Detail pages retain delivery costs, permissions, data sources, token, alarm-stream opt-in and charge threshold.
 - **About** explains the role of Alerts and directs the owner to official warnings, followed by version, sources and on-device storage.
 
 ## 5. System surfaces

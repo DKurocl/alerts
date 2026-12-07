@@ -38,6 +38,23 @@ measure() {
     # A run that never polled measured nothing: fail instead of reporting zeros as a result.
     if [ "$air" -eq 0 ]; then cat "emulator-evidence/services-start-$mode.txt" "emulator-evidence/crash-$mode.txt"; exit 1; fi
 }
+# Start through the launcher, as on a clean phone. The measurement helper explicitly
+# sets the mode, so by itself it cannot catch a missing default service or update receiver.
+wait_for_live() {
+    for attempt in $(seq 1 45); do
+        adb shell dumpsys activity services ua.olex.alerts > emulator-evidence/restore-service.txt
+        if grep -q 'isForeground=true foregroundId=800' emulator-evidence/restore-service.txt; then return 0; fi
+        sleep 1
+    done
+    cat emulator-evidence/restore-service.txt
+    return 1
+}
+adb shell am start -W -n ua.olex.alerts/.MainActivity
+wait_for_live
+adb shell input keyevent KEYCODE_HOME
+adb install -r apps/alerts/build/outputs/apk/debug/*.apk
+wait_for_live
+echo "Default Live service present after launch and APK replacement"
 measure LIVE
 measure SAVER
 adb shell am start -n ua.olex.alerts/.MeasureActivity --es mode OFF >/dev/null || true

@@ -75,10 +75,15 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
     val settings = state.schedule.settings
     val access = state.schedule.access
     PageScaffold("Air alerts", onBack) {
+        val channelEnabled = if (settings?.alarmStream == true) access.alarmChannelEnabled else access.airChannelEnabled
+        if (!access.notifications || !channelEnabled) FamilyGroup(null, listOf { p ->
+            FamilyRow(p, "Air notifications are blocked", if (!access.notifications) "Allow notifications for Alerts" else "Enable the air alert channel in Android",
+                leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = if (!access.notifications) actions.schedule.onNotifications else actions.onDoNotDisturb)
+        })
         FamilyGroup("Sources", listOf(
             { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved. Adds history and a backup source" else "Optional. Adds history and a backup source", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
             { p -> FamilyRow(p, "Monitoring", modeSummary(state, settings?.mode ?: PollMode.OFF), leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
-            { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted. Open the app's battery settings" else "Restricted. Tap to lift it", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = actions.onBattery) },
+            { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted. Open the app's battery settings" else "Optimized by Android. Checks may be delayed in sleep", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = actions.onBattery) },
         ))
         FamilyGroup("Alerts", listOf(
             { p -> SwitchRow(p, "Alert sound on the alarm stream", "Sounds in silent mode", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
@@ -133,7 +138,7 @@ private fun modeSummary(state: AppState, mode: PollMode) = when (mode) {
 internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boolean) -> Unit, onBack: () -> Unit) {
     val mode = state.schedule.settings?.mode ?: PollMode.OFF
     val modes = listOf(PollMode.LIVE, PollMode.SAVER, PollMode.OFF)
-    val titles = listOf("Live" to "Within a minute, one quiet notification", "Saver" to "Every 15 minutes, no notification", "Off" to "Only while the app is open")
+    val titles = listOf("Live" to "Frequent checks with an ongoing notification", "Saver" to "Background checks about every 15 minutes or later", "Off" to "Only while the app is open")
     PageScaffold("Monitoring", onBack) {
         FamilyGroup(null, modes.mapIndexed { i, m -> { p: ua.olex.family.RowPlace ->
             FamilyRow(p, titles[i].first, titles[i].second + (if (m != PollMode.OFF) drainLine(state, m)?.let { ". $it" }.orEmpty() else ""), selected = m == mode,
@@ -141,7 +146,7 @@ internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boo
         } })
         FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "Every 45 s while calm, 30 s otherwise", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null && mode == PollMode.LIVE, onChange = onSmart) })
         // Honest about deep sleep: Android may stretch the wait of an app that is not unrestricted while the phone sleeps unplugged.
-        if (!state.schedule.access.unrestricted && mode != PollMode.OFF) Text("While the phone sleeps, Android can delay checks of an app with restricted background activity. Allow unrestricted background activity in Air alerts for steady intervals.",
+        if (!state.schedule.access.unrestricted && mode != PollMode.OFF) Text("Android can delay background checks while the phone sleeps. Saver waits for a system maintenance window.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }

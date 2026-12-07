@@ -53,6 +53,22 @@ class PollingTest {
         assertEquals(live, shadowOf(context).nextStoppedService.component)
     }
 
+    @Test fun recoveredAlertDoesNotInventAStartTimeAndTestLeavesItInPlace() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val notifications = AlertNotifications(context)
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val active = ua.olex.alerts.model.AirAlertState.ACTIVE
+        notifications.air(null, active, false, "Home", emptyList(), recentBaseline = false)
+        notifications.test(false)
+        val real = manager.activeNotifications.single { it.id == 801 }.notification
+        assertEquals("Air alert in effect", real.extras.getString(android.app.Notification.EXTRA_TITLE))
+        assertFalse(real.extras.getBoolean(android.app.Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(manager.activeNotifications.any { it.id == 803 })
+        notifications.air(active, ua.olex.alerts.model.AirAlertState.NO_ALERT_REPORTED, false, "Home", emptyList(), recentBaseline = false)
+        val clear = manager.activeNotifications.single { it.id == 801 }.notification
+        assertEquals("All clear", clear.extras.getString(android.app.Notification.EXTRA_TITLE))
+    }
+
     @Test fun exactAlarmsFollowTheSelectedQueueAndPermission() = runBlocking {
         val platform = context.getSystemService(AlarmManager::class.java)
         val shadow = shadowOf(platform)

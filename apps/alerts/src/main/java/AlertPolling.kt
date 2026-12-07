@@ -37,6 +37,15 @@ import java.util.concurrent.TimeUnit
 internal object AlertPolling {
     private const val SAVER_NAME = "alerts-saver"
 
+    suspend fun restoreMode(context: Context) {
+        val mode = AlertsRepository.Provider.get(context).preferences.snapshot().mode
+        try {
+            applyMode(context, mode)
+        } catch (error: android.app.ForegroundServiceStartNotAllowedException) {
+            android.util.Log.w("AlertsPoll", "Android deferred monitoring until the app is visible", error)
+        }
+    }
+
     fun applyMode(context: Context, mode: PollMode) {
         val live = Intent(context, LiveAlertService::class.java)
         val work = WorkManager.getInstance(context)
@@ -53,6 +62,7 @@ internal object AlertPolling {
 
     suspend fun refresh(context: Context, refreshSchedule: Boolean, refreshAir: Boolean = true) {
         val repository = AlertsRepository.Provider.get(context)
+        if (refreshAir) refreshAir(context, repository)
         if (refreshSchedule) {
             val today = java.time.LocalDate.now(outageZone)
             val queue = repository.preferences.snapshot().queue
@@ -71,24 +81,26 @@ internal object AlertPolling {
             repository.refreshGrid()?.let { fresh -> gridNotices(context, repository, fresh) }
             AlertSurfaces.refresh(context)
         }
-        if (refreshAir) refreshAir(context, repository)
     }
 
     suspend fun refreshAir(context: Context, repository: AlertsRepository) {
         val (previous, current) = repository.refreshAir() ?: return
         val prefs = repository.preferences.snapshot()
         val value = current.home(prefs.raion, prefs.nearbyFull)
-        val prior = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.home(prefs.raion, prefs.nearbyFull)
-        val where = if (current.states[HOME_OBLAST] == AirAlertState.ACTIVE || current.raionActive("$HOME_OBLAST/${prefs.raion}") == null) "Khmelnytska oblast"
+        val recentBaseline = previous?.isFresh(current.checkedAt, prefs.mode) == true
+        val prior = previous?.home(prefs.raion, prefs.nearbyFull)
+        val where = if (prior == AirAlertState.ACTIVE && value != AirAlertState.ACTIVE) "${prefs.raion.raionShort()} raion"
+            else if (current.states[HOME_OBLAST] == AirAlertState.ACTIVE || current.raionActive("$HOME_OBLAST/${prefs.raion}") == null) "Khmelnytska oblast"
             else if (current.raionActive("$HOME_OBLAST/${prefs.raion}") == false) current.homeRaions().joinToString(", ") { it.raionShort() } + " raion"
             else "${prefs.raion.raionShort()} raion"
-        AlertNotifications(context).air(prior, value, prefs.alarmStream, where, current.homeRaions().filter { it != prefs.raion })
+        AlertNotifications(context).air(prior, value, prefs.alarmStream, where, current.homeRaions().filter { it != prefs.raion },
+            recentBaseline = recentBaseline, monitoring = prefs.mode != PollMode.OFF)
         if (prefs.neighbours) {
             val earlier = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states
             val started = NEIGHBOURS.filter { uid -> earlier != null && earlier[uid].isAlert() == false && current.states[uid].isAlert() == true }
             if (started.isNotEmpty() && value.isAlert() != true) AlertNotifications(context).neighbours(started)
         }
-        if (prior != value) AlertSurfaces.refresh(context)
+        if (!recentBaseline || prior != value) AlertSurfaces.refresh(context)
         learn(context, repository, current, prefs.raion, value)
     }
 
@@ -199,14 +211,9 @@ class LiveAlertService : Service() {
                 stopSelf()
             }
             scope.launch {
-                var checkedAt: Instant? = null
                 while (isActive) {
-                    val now = Instant.now()
-                    if (checkedAt?.let { Duration.between(it, now) < SCHEDULE_INTERVAL } != true) {
-                        AlertPolling.refresh(this@LiveAlertService, refreshSchedule = true, refreshAir = false)
-                        checkedAt = now
-                    }
-                    delay(60_000)
+                    AlertPolling.refresh(this@LiveAlertService, refreshSchedule = true, refreshAir = false)
+                    delay(SCHEDULE_INTERVAL.toMillis())
                 }
             }
         }
