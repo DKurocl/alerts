@@ -172,6 +172,7 @@ class SaverAlertWorker(context: Context, parameters: WorkerParameters) : Corouti
         if (AlertsRepository.Provider.get(applicationContext).preferences.snapshot().mode == PollMode.SAVER) {
             AlertPolling.refresh(applicationContext, refreshSchedule = true)
             BatteryStore.sample(applicationContext, AlertsRepository.Provider.get(applicationContext), PollMode.SAVER)
+            android.util.Log.i("AlertsPoll", "Saver worker finished")
         }
         return Result.success()
     }

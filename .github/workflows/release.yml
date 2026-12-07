@@ -131,7 +131,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [sign, profile, theme, battery]
+    needs: [sign, profile, theme]
     if: github.repository == 'DKurocl/alerts' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-24.04
     permissions:
@@ -197,6 +197,7 @@ jobs:
             "$RUNNER_TEMP/theme/bin/python" scripts/check_live_theme.py before/apps/alerts/build/outputs/apk/debug/app-debug.apk emulator-evidence/before --tile-only
             "$RUNNER_TEMP/theme/bin/python" scripts/check_live_theme.py apps/alerts/build/outputs/apk/debug/app-debug.apk emulator-evidence/after
             "$RUNNER_TEMP/theme/bin/python" scripts/restyle_sheets.py emulator-evidence/before emulator-evidence/after emulator-evidence/comparison
+            bash scripts/check_delivery_switch.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
