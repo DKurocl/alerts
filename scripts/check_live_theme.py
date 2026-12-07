@@ -47,6 +47,7 @@ class Emulator:
 
     def find(self, label, attribute="text", tap_target=False):
         deadline = time.monotonic() + 40
+        visible = []
         while time.monotonic() < deadline:
             path = "/data/local/tmp/alerts-theme.xml"
             if "dumped to" not in self.adb("shell", "uiautomator", "dump", path):
@@ -54,6 +55,8 @@ class Emulator:
                 continue
             root = ET.fromstring(self.adb("shell", "cat", path))
             parents = {child: parent for parent in root.iter() for child in parent}
+            visible = [(n.get("text") or n.get("content-desc")) for n in root.iter("node")
+                       if n.get("text") or n.get("content-desc")]
             for n in root.iter("node"):
                 if n.get(attribute) == label:
                     if tap_target:
@@ -61,7 +64,7 @@ class Emulator:
                             n = parents[n]
                     return list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
             time.sleep(.25)
-        raise RuntimeError(f"Missing {attribute} {label}")
+        raise RuntimeError(f"Missing {attribute} {label}. Visible labels: {visible}")
 
     def tap(self, bounds):
         x1, y1, x2, y2 = bounds
@@ -70,6 +73,7 @@ class Emulator:
     def install(self, apk):
         self.adb("install", "-r", "-d", apk)
         self.adb("shell", "pm", "grant", "ua.olex.alerts", "android.permission.POST_NOTIFICATIONS")
+        self.adb("shell", "am", "start", "-W", "-n", "ua.olex.alerts/.MainActivity")
 
     def screenshot(self, path):
         path.write_bytes(sp.check_output([*self.prefix, "exec-out", "screencap", "-p"], timeout=20))

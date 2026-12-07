@@ -187,6 +187,7 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
+          disk-size: 2048M
           disable-animations: false
           script: |
             adb shell svc wifi disable
