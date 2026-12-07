@@ -2,7 +2,7 @@ name: Alerts build
 
 on:
   push:
-    branches: [main]
+    branches: [main, restyle/v72-gallery]
   pull_request:
   workflow_dispatch:
 
@@ -131,7 +131,7 @@ jobs:
   profile:
     # Baseline profile and cold start on an emulator. Not a release gate: the profile is committed from its log.
     needs: verify
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
