@@ -50,7 +50,7 @@ class PollingTest {
             .get(5, TimeUnit.SECONDS)?.state)
 
         AlertPolling.applyMode(context, PollMode.OFF)
-        assertEquals(live, shadowOf(context).nextStoppedService.component)
+        assertEquals(null, shadowOf(context).nextStoppedService)
     }
 
     @Test fun recoveredAlertDoesNotInventAStartTimeAndTestLeavesItInPlace() {

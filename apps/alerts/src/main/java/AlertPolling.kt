@@ -49,7 +49,7 @@ internal object AlertPolling {
     fun applyMode(context: Context, mode: PollMode) {
         val live = Intent(context, LiveAlertService::class.java)
         val work = WorkManager.getInstance(context)
-        if (mode == PollMode.LIVE) context.startForegroundService(live) else context.stopService(live)
+        if (mode == PollMode.LIVE) context.startForegroundService(live)
         if (mode == PollMode.SAVER) {
             val request = PeriodicWorkRequestBuilder<SaverAlertWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -180,6 +180,7 @@ class SaverAlertWorker(context: Context, parameters: WorkerParameters) : Corouti
 class LiveAlertService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var polling: Job? = null
+    private var modeWatcher: Job? = null
     private val watchdog by lazy { Watchdog(AlertNotifications(this)) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -187,6 +188,12 @@ class LiveAlertService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(AlertNotifications.LIVE_ID, AlertNotifications(this).live(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        // A pending foreground start must promote before any mode change can stop it.
+        modeWatcher?.cancel()
+        modeWatcher = scope.launch {
+            AlertsRepository.Provider.get(this@LiveAlertService).preferences.settings.first { it.mode != PollMode.LIVE }
+            stopSelf(startId)
+        }
         if (polling?.isActive != true) {
             val repository = AlertsRepository.Provider.get(this)
             polling = scope.launch {
@@ -208,7 +215,6 @@ class LiveAlertService : Service() {
                     BatteryStore.sample(this@LiveAlertService, repository, settings.mode)
                     delay((AlertPolling.pollDelay(this@LiveAlertService, repository, settings) - (android.os.SystemClock.elapsedRealtime() - began)).coerceAtLeast(1L))
                 }
-                stopSelf()
             }
             scope.launch {
                 while (isActive) {
