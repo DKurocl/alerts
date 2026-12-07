@@ -79,25 +79,68 @@ fun FamilyTheme(round: Float = 0f, motion: MotionScheme = MotionScheme.expressiv
     }
     val typography = androidx.compose.runtime.remember(round) { familyTypography(round) }
     MaterialExpressiveTheme(colorScheme = colors, motionScheme = motion, typography = typography) {
-        CompositionLocalProvider(LocalPowerSave provides rememberPowerSave(), content = content)
+        CompositionLocalProvider(LocalFamilyDark provides dark, LocalPowerSave provides rememberPowerSave(),
+            LocalAnimationsDisabled provides rememberAnimationsDisabled(), content = content)
     }
 }
 
-/** The three tones of the family: the page, a row or card on it, a control on a row. */
+internal val LocalFamilyDark = androidx.compose.runtime.compositionLocalOf { false }
+/** Host override for Remove animations in rendered previews and tests. */
+val LocalAnimationsDisabled = androidx.compose.runtime.compositionLocalOf { false }
+
+internal val decorationOff: Boolean
+    @Composable get() = LocalPowerSave.current || LocalAnimationsDisabled.current
+
+@Composable
+private fun rememberAnimationsDisabled(): Boolean {
+    val context = LocalContext.current
+    var disabled by remember { mutableStateOf(!android.animation.ValueAnimator.areAnimatorsEnabled()) }
+    DisposableEffect(context) {
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { disabled = !android.animation.ValueAnimator.areAnimatorsEnabled() }
+        }
+        context.contentResolver.registerContentObserver(android.provider.Settings.Global.getUriFor(
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        observer.onChange(false)
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+    return disabled
+}
+
+private val LocalInstrumentSurfaces = staticCompositionLocalOf { false }
+
+/** Clock and Calculator use a deeper dark canvas than Settings on the same Pixel palette. */
+@Composable
+fun InstrumentSurfaces(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalInstrumentSurfaces provides true, content = content)
+}
+
 object Surfaces {
-    // The owner's pick, closest to Android's Settings: in dark, a low page under the brightest rows; in light, a grey page under white rows.
-    val page: Color @Composable get() = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainer
-    val card: Color @Composable get() = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceBright
-    val control: Color @Composable get() = if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest
+    val page: Color @Composable get() =
+        if (LocalFamilyDark.current && LocalInstrumentSurfaces.current) MaterialTheme.colorScheme.surface
+        else MaterialTheme.colorScheme.surfaceContainer
+
+    val card: Color @Composable get() {
+        val colors = MaterialTheme.colorScheme
+        return if (LocalFamilyDark.current && LocalInstrumentSurfaces.current)
+            androidx.compose.ui.graphics.lerp(colors.surfaceContainerLow, colors.surfaceContainer, .5f)
+        else colors.surfaceBright
+    }
+
+    val control: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainerHighest
 }
 
 object UiTokens {
     val pageGutter = 16.dp
     val rowGap = 2.dp
+    val rowOuterCorner = 20.dp
     val outerCorner = 28.dp
     val innerCorner = 4.dp
     val rowMinHeight = 72.dp
     val sectionTitleGap = 8.dp
+    // Fitted Display subpage baselines, relative to the block after its 8 dp content inset.
+    val sectionBaselineFromTop = 30.dp
+    val sectionBaselineToGroup = (49f / 3f).dp
 }
 
 /** Battery Saver: decoration that costs power stops while it is on. Provided by [FamilyTheme]. */

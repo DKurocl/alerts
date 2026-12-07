@@ -32,11 +32,36 @@ class MorphFilmTest {
             listOf("on" to icon.on, "off" to icon.off).forEach { (label, fn) ->
                 val rest = bounds(icon, fn, 1f, 1f); val start = bounds(icon, fn, 1f, 0f)
                 for (i in 0..3) assertEquals("$name $label edge $i", start[i], rest[i], 0.5f)
-                val moved = (1..19).any { k -> val m = FloatArray(icon.contours.size * 6); icon.evaluate(fn, k / 20f, m)
-                    (0 until icon.contours.size).any { i -> val o = i * 6; kotlin.math.abs(m[o] - 1f) > 0.02f || kotlin.math.abs(m[o + 3] - 1f) > 0.02f || kotlin.math.abs(m[o + 1]) > 0.02f || kotlin.math.abs(m[o + 4]) > 3f || kotlin.math.abs(m[o + 5]) > 3f } }
+                fun geometry(time: Float): FloatArray {
+                    val matrices = FloatArray(icon.contours.size * 6)
+                    icon.evaluate(fn, time, matrices)
+                    val path = Path()
+                    icon.build(1f, matrices, path, if (label == "on") time else 1f)
+                    return path.asAndroidPath().approximate(.5f)
+                }
+                val stable = geometry(1f)
+                val moved = (1..19).any { k ->
+                    val sample = geometry(k / 20f)
+                    sample.size != stable.size || sample.indices.any { kotlin.math.abs(sample[it] - stable[it]) > .5f }
+                }
                 if (label == "on" && name in MorphIcons.moving) assertTrue("$name $label never moves", moved)
                 if (label == "off" || name !in MorphIcons.moving) assertTrue("$name $label moves but should be still", !moved)
             }
+        }
+    }
+
+    @Test fun rotatingGlobeKeepsItsCircularSilhouette() {
+        val icon = MorphIcons.of("language")
+        val matrices = FloatArray(icon.contours.size * 6)
+        for (frame in 0..24) {
+            val phase = frame / 24f
+            icon.evaluate(icon.on, phase, matrices)
+            val shape = Path()
+            icon.build(1f, matrices, shape, phase)
+            val rect = android.graphics.RectF()
+            shape.asAndroidPath().computeBounds(rect, true)
+            assertEquals(800f, rect.width(), 1f)
+            assertEquals(800f, rect.height(), 1f)
         }
     }
 
@@ -54,7 +79,7 @@ class MorphFilmTest {
                 val fn = if (phase == 0) icon.on else icon.off
                 val fill = if (phase == 0) springIn(seg(t, 0f, 0.9f)).coerceIn(0f, 1f) else 1f - seg(t, 0f, 0.9f)
                 val m = FloatArray(icon.contours.size * 6); icon.evaluate(fn, t, m)
-                val p = Path(); icon.build(fill, m, p)
+                val p = Path(); icon.build(fill, m, p, if (phase == 0) t else 1f)
                 c.save(); c.translate((phase * steps + i) * cell + (if (phase == 1) 40f else 0f) + 8f, row * cell + 8f); c.scale(48f / 960f, 48f / 960f); c.translate(0f, 960f)
                 c.drawPath(p.asAndroidPath(), paint); c.restore()
             }

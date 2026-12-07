@@ -48,7 +48,7 @@ fun Symbol(
 ) {
     val ctx = LocalContext.current
     val motion = MaterialTheme.motionScheme
-    val still = LocalPowerSave.current
+    val still = decorationOff
     val fill by animateFloatAsState(if (filled) 1f else 0f, if (still) snap() else motion.defaultEffectsSpec(), label = "fill")
     val weight by animateFloatAsState(if (bold) 600f else 400f, if (still) snap() else motion.fastSpatialSpec(), label = "weight")
     val press by animateFloatAsState(if (pressed && !still) 0.92f else 1f, if (still) snap() else motion.fastSpatialSpec(), label = "press")

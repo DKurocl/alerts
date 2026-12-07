@@ -36,12 +36,18 @@ import kotlin.math.sin
  * shape is ever drawn. The house hops and lands, the lens looks around, the queue's lines
  * slide in and its note jumps, sparkles turn and twinkle, the heart beats, rain falls from the cloud.
  */
+// motion: MM-03 choice none
 enum class MotionGlyph(val contours: List<GlyphContour>, val durationMs: Int) {
-    HOME(MotionGlyphData.HOME, 560), QUEUE(MotionGlyphData.QUEUE, 640), SEARCH(MotionGlyphData.SEARCH, 620),
-    SMART(MotionGlyphData.SMART, 760), ENERGY(MotionGlyphData.ENERGY, 560), HAPPY(MotionGlyphData.HAPPY, 700),
-    RELAX(MotionGlyphData.RELAX, 820), PARTY(MotionGlyphData.PARTY, 760), WORKOUT(MotionGlyphData.WORKOUT, 720),
-    COMMUTE(MotionGlyphData.COMMUTE, 680), FAVOURITE(MotionGlyphData.FAVOURITE, 720), RAIN(MotionGlyphData.RAIN, 820),
-    FOCUS(MotionGlyphData.FOCUS, 760), SLEEP(MotionGlyphData.SLEEP, 760), NOTE(MotionGlyphData.NOTE, 600);
+    // motion: MM-03 choice none
+    HOME(MotionGlyphData.HOME, FamilyMotion.symbolHome), QUEUE(MotionGlyphData.QUEUE, FamilyMotion.symbolQueue), SEARCH(MotionGlyphData.SEARCH, FamilyMotion.symbolSearch),
+    // motion: MM-03 choice none
+    SMART(MotionGlyphData.SMART, FamilyMotion.symbolSmart), ENERGY(MotionGlyphData.ENERGY, FamilyMotion.symbolEnergy), HAPPY(MotionGlyphData.HAPPY, FamilyMotion.symbolHappy),
+    // motion: MM-03 choice none
+    RELAX(MotionGlyphData.RELAX, FamilyMotion.symbolRelax), PARTY(MotionGlyphData.PARTY, FamilyMotion.symbolParty), WORKOUT(MotionGlyphData.WORKOUT, FamilyMotion.symbolWorkout),
+    // motion: MM-03 choice none
+    COMMUTE(MotionGlyphData.COMMUTE, FamilyMotion.symbolCommute), FAVOURITE(MotionGlyphData.FAVOURITE, FamilyMotion.symbolFavourite), RAIN(MotionGlyphData.RAIN, FamilyMotion.symbolRain),
+    // motion: MM-03 choice none
+    FOCUS(MotionGlyphData.FOCUS, FamilyMotion.symbolFocus), SLEEP(MotionGlyphData.SLEEP, FamilyMotion.symbolSleep), NOTE(MotionGlyphData.NOTE, FamilyMotion.symbolNote);
 
     companion object {
         fun of(glyph: Glyph): MotionGlyph? = when (glyph) {
@@ -67,10 +73,11 @@ internal fun seg(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).
 /** 0 at the ends, 1 in the middle: a there-and-back. */
 internal fun bump(t: Float, from: Float, to: Float) = sin(PI * seg(t, from, to)).toFloat()
 /** 0 to 1 with one soft overshoot, like a medium-bouncy spring. */
+// motion: MM-03 choice none
 internal fun springIn(p: Float): Float = if (p <= 0f) 0f else if (p >= 1f) 1f else (1f - exp(-5.2f * p) * cos(2f * PI.toFloat() * 1.1f * p))
 /** A swing that dies away: [cycles] there-and-backs, ending at rest. */
 internal fun wobble(p: Float, cycles: Float): Float = if (p <= 0f || p >= 1f) 0f else exp(-3.6f * p) * sin(2f * PI.toFloat() * cycles * p) * (1f - p)
-internal val anticipate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+internal val anticipate = FamilyMotion.accelerate
 
 /**
  * The gesture of part [index] of [glyph] at time [t] (0 to 1). Parts are the font's contours, in
@@ -285,11 +292,11 @@ fun MotionSymbol(
     glyph: MotionGlyph, active: Boolean, modifier: Modifier = Modifier, size: Dp = 24.dp,
     color: Color = LocalContentColor.current, pressed: Boolean = false, fillWhenActive: Boolean = true,
 ) {
-    val still = LocalPowerSave.current
+    val still = decorationOff
     val fill by animateFloatAsState(if (active && fillWhenActive) 1f else 0f,
-        if (still) snap() else tween(if (active) 320 else 200, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)), label = "Symbol fill")
+        if (still) snap() else tween(if (active) FamilyMotion.symbolFill else FamilyMotion.symbolUnfill, easing = FamilyMotion.decelerate), label = "Symbol fill")
     val push by animateFloatAsState(if (pressed && !still) 1f else 0f,
-        if (pressed) tween(90) else androidx.compose.animation.core.spring(dampingRatio = 0.5f, stiffness = 700f), label = "Symbol press")
+        if (still) snap() else if (pressed) tween(FamilyMotion.symbolPress) else FamilyMotion.symbolRelease, label = "Symbol press")
     val time = remember { Animatable(1f) }
     var seen by remember { mutableStateOf(active) }
     LaunchedEffect(active, still) {

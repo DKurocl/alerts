@@ -38,9 +38,9 @@ class NavFilmTest {
         fun grab() { frames += compose.onRoot().captureToImage().asAndroidBitmap() }
         grab()
         compose.onNodeWithText("Apps").performTouchInput { down(center) }
-        for (i in 0 until 3) { compose.mainClock.advanceTimeBy(40); grab() }
+        for (i in 0 until 3) { repeat(3) { compose.mainClock.advanceTimeByFrame() }; grab() }
         compose.onNodeWithText("Apps").performTouchInput { up() }
-        for (i in 0 until 8) { compose.mainClock.advanceTimeBy(50); grab() }
+        for (i in 0 until 8) { repeat(4) { compose.mainClock.advanceTimeByFrame() }; grab() }
         compose.mainClock.advanceTimeBy(600); grab()
         val w = frames[0].width; val h = frames[0].height
         val crop = 260
@@ -82,15 +82,16 @@ class NavUnderlayTest {
         pressAndSlideAway("Home"); pressAndSlideAway("Books")
         compose.mainClock.advanceTimeBy(1000)
         val b = compose.onRoot().captureToImage().asAndroidBitmap()
-        val density = 2.5f
         java.io.File("build/reports/morph").apply { mkdirs() }.resolve("underlay.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        // The pills of the two tabs that are not chosen (Home and Books) must be the bar's own colour.
-        val y = b.height - (64 * density / 2f).toInt() - 20 - (12 * density).toInt()
-        val bar = b.getPixel(4, y)
-        for (tab in listOf(0, 2)) {
-            val cx = (b.width / 3f * (tab + 0.5f)).toInt()
-            val pill = b.getPixel(cx - (20 * density).toInt(), y)
-            org.junit.Assert.assertEquals("tab $tab kept a grey underlay", bar, pill)
+        // Sample the measured 56 x 32 dp pill, away from its icon. Check the selected tab as a positive control.
+        val density = compose.density.density
+        for (label in listOf("Home", "Apps", "Books")) {
+            val bounds = compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+            val y = (bounds.top + 22 * density).toInt()
+            val bar = b.getPixel(4, y)
+            val pill = b.getPixel((bounds.center.x - 20 * density).toInt(), y)
+            if (label == "Apps") org.junit.Assert.assertNotEquals("Selected indicator is missing", bar, pill)
+            else org.junit.Assert.assertEquals("$label kept a grey underlay", bar, pill)
         }
     }
 }

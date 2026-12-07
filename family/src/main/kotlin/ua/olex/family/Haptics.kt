@@ -28,7 +28,7 @@ class Haptics(private val view: View) {
         if (v == null || !supported(*parts.map { it.first }.toIntArray()) || !view.isHapticFeedbackEnabled) { perform(fallback); return }
         val c = android.os.VibrationEffect.startComposition()
         parts.forEach { (p, scale, delay) -> c.addPrimitive(p, scale, delay) }
-        runCatching { v.vibrate(c.compose(), touch) }
+        runCatching { v.vibrate(c.compose(), touch) }.onFailure { perform(fallback) }
     }
 
     /**
@@ -48,12 +48,15 @@ class Haptics(private val view: View) {
     }
 
     /** Play: a quick rise into a click, something starting. */
+    // motion: MM-20 choice none
     fun play() { if (!envelope(0.3f, Triple(0.35f, 0.4f, 25L), Triple(0.75f, 0.9f, 12L), Triple(0f, 0.9f, 25L)))
         compose(HapticFeedbackConstants.TOGGLE_ON, Triple(Composition.PRIMITIVE_QUICK_RISE, 0.45f, 0), Triple(Composition.PRIMITIVE_CLICK, 0.7f, 0)) }
     /** Pause: a quick fall settling on a low tick. */
+    // motion: MM-20 choice none
     fun pause() { if (!envelope(0.6f, Triple(0.55f, 0.55f, 12L), Triple(0.15f, 0.3f, 50L), Triple(0f, 0.2f, 30L)))
         compose(HapticFeedbackConstants.TOGGLE_OFF, Triple(Composition.PRIMITIVE_QUICK_FALL, 0.45f, 0), Triple(Composition.PRIMITIVE_LOW_TICK, 0.7f, 20)) }
     /** Skip: two taps leaning the way it goes, light then firm forward, firm then light back. */
+    // motion: MM-20 choice none
     fun skip(forward: Boolean) = if (forward) compose(HapticFeedbackConstants.SEGMENT_TICK, Triple(Composition.PRIMITIVE_TICK, 0.5f, 0), Triple(Composition.PRIMITIVE_CLICK, 0.85f, 35))
         else compose(HapticFeedbackConstants.SEGMENT_TICK, Triple(Composition.PRIMITIVE_CLICK, 0.85f, 0), Triple(Composition.PRIMITIVE_TICK, 0.5f, 35))
     /** Like: a slow bloom into a bright click; unlike: a soft fall. */
@@ -63,10 +66,13 @@ class Haptics(private val view: View) {
         else if (!envelope(0.5f, Triple(0.35f, 0.4f, 10L), Triple(0f, 0.2f, 70L))) compose(HapticFeedbackConstants.TOGGLE_OFF, Triple(Composition.PRIMITIVE_QUICK_FALL, 0.3f, 0))
     }
     /** Something new spinning up: a mix, a cover swiped to the next song. */
+    // motion: MM-20 choice none
     fun spin() = compose(HapticFeedbackConstants.GESTURE_END, Triple(Composition.PRIMITIVE_SPIN, 0.5f, 0))
     /** A detent while scrubbing; firmer when moving fast. */
+    // motion: MM-20 choice none
     fun scrub(speed: Float) = compose(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, Triple(Composition.PRIMITIVE_LOW_TICK, (0.3f + speed * 0.5f).coerceIn(0.3f, 0.8f), 0))
     /** Reaching an end (start or end of the song): a soft thud. */
+    // motion: MM-20 choice none
     fun edge() { if (!envelope(0.15f, Triple(0.6f, 0.15f, 25L), Triple(0f, 0.1f, 90L))) compose(HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE, Triple(Composition.PRIMITIVE_THUD, 0.6f, 0)) }
 
     fun toggle(on: Boolean) = perform(if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF)

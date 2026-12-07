@@ -4,6 +4,12 @@ package ua.olex.family
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -28,8 +34,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -39,12 +47,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -56,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -116,10 +123,7 @@ fun EmptyState(glyph: Glyph, title: String, line: String, modifier: Modifier = M
         }
         Text(title, style = MaterialTheme.typography.titleLarge, color = cs.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text(line, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (action != null && onAction != null) {
-            val haptics = rememberHaptics()
-            androidx.compose.material3.FilledTonalButton(onClick = { haptics.tick(); onAction() }, shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text(action) }
-        }
+        if (action != null && onAction != null) FamilyButton(action, onAction)
     }
 }
 
@@ -134,15 +138,34 @@ fun PixelSwitch(
     enabled: Boolean = true, interactionSource: MutableInteractionSource? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    MaterialTheme(motionScheme = MotionScheme.standard()) {
-        Switch(
-            checked = checked, onCheckedChange = onCheckedChange, modifier = modifier, enabled = enabled, interactionSource = interactionSource,
-            colors = SwitchDefaults.colors(uncheckedThumbColor = cs.outline, uncheckedIconColor = cs.surfaceContainerHighest),
-            thumbContent = {
-                Symbol(if (checked) Glyph.CHECK else Glyph.CLOSE, size = SwitchDefaults.IconSize,
-                    color = if (checked) cs.primary else cs.surfaceContainerHighest, pressed = false)
-            },
-        )
+    val inspecting = LocalMotionProbe.current != null
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val target = if (checked) 1f else 0f
+    val position by animateFloatAsState(target,
+        if (decorationOff) snap() else tween(FamilyMotion.switchDuration, easing = FamilyMotion.switchCurve(checked)),
+        label = "Switch travel")
+    val colors = SwitchDefaults.colors(uncheckedThumbColor = cs.outline,
+        uncheckedTrackColor = cs.surfaceContainerHighest, uncheckedIconColor = cs.surfaceContainerHighest)
+    val track = lerp(if (enabled) colors.uncheckedTrackColor else colors.disabledUncheckedTrackColor,
+        if (enabled) colors.checkedTrackColor else colors.disabledCheckedTrackColor, position)
+    val thumb = lerp(if (enabled) colors.uncheckedThumbColor else colors.disabledUncheckedThumbColor,
+        if (enabled) colors.checkedThumbColor else colors.disabledCheckedThumbColor, position)
+    val border = lerp(if (enabled) colors.uncheckedBorderColor else colors.disabledUncheckedBorderColor, track, position)
+    val ink = lerp(if (enabled) colors.uncheckedIconColor else colors.disabledUncheckedIconColor,
+        if (enabled) cs.primary else colors.disabledCheckedIconColor, position)
+    val input = if (onCheckedChange == null) Modifier else Modifier.minimumInteractiveComponentSize()
+        .toggleable(value = checked, interactionSource = source, indication = androidx.compose.material3.ripple(),
+            enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+    val diameter = if (pressed && enabled) 28.dp else 24.dp
+    Box(modifier.then(input).size(52.dp, 32.dp).background(track, CircleShape).border(2.dp, border, CircleShape),
+        contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.offset(x = 16.dp + 20.dp * position - diameter / 2).size(diameter).background(thumb, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Symbol(if (checked) Glyph.CHECK else Glyph.CLOSE,
+                modifier = if (inspecting) Modifier.testTag("film-switch-thumb") else Modifier,
+                size = SwitchDefaults.IconSize, color = ink, pressed = false)
+        }
     }
 }
 
@@ -150,7 +173,9 @@ fun PixelSwitch(
 @Composable
 fun GroupTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.semantics { heading() }.padding(start = 16.dp, top = 20.dp, bottom = 8.dp))
+        modifier = modifier.padding(start = 16.dp)
+            .paddingFromBaseline(top = UiTokens.sectionBaselineFromTop, bottom = UiTokens.sectionBaselineToGroup)
+            .semantics { heading() })
 }
 
 /** Where a row sits in its group: the group's outer corners are round, the inner ones tight. */
@@ -161,7 +186,7 @@ data class RowPlace(val first: Boolean, val last: Boolean) {
 const val ROW_GAP_DP = 2
 
 /**
- * One row of a settings group, as Android 17 draws it: the group's outer corners round (28 dp), the
+ * One row of a settings group, as Android 17 draws it: the group's outer corners round (20 dp), the
  * joins tight (4 dp) with a 2 dp gap. A press is the system ripple and nothing else (the owner's pick:
  * rows never change shape). Text only: a title and at most one grey summary line, never a value on the
  * side; [leading] is only for entries that open a section ([AccentDisc] at the top level, [EntryIcon] one level down).
@@ -179,9 +204,10 @@ fun FamilyRow(
     onClick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
-    val enter = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val exit = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val outer = UiTokens.outerCorner; val inner = UiTokens.innerCorner
+    val still = decorationOff
+    val enter = if (still) snap<Float>() else MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val exit = if (still) snap<Float>() else MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val outer = UiTokens.rowOuterCorner; val inner = UiTokens.innerCorner
     val shape = RoundedCornerShape(if (place.first) outer else inner, if (place.first) outer else inner, if (place.last) outer else inner, if (place.last) outer else inner)
     val semantics = Modifier.semantics {
         when {
@@ -190,13 +216,15 @@ fun FamilyRow(
             onLongClick != null -> this.selected = highlighted
         }
     }
-    val paper by animateColorAsState(if (highlighted) cs.secondaryContainer else Surfaces.card, MaterialTheme.motionScheme.fastEffectsSpec(), label = "Row tone")
+    val paper by animateColorAsState(if (highlighted) cs.secondaryContainer else Surfaces.card, if (still) snap() else MaterialTheme.motionScheme.fastEffectsSpec(), label = "Row tone")
     val content: @Composable () -> Unit = {
-        Row(Modifier.heightIn(min = UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        val topPadding = if (summary == null) 12.dp else 16.dp
+        val bottomPadding = if (summary == null) 12.dp else 14.dp
+        Row(Modifier.heightIn(min = UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             leading?.invoke()
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = if (danger) cs.error else if (highlighted) cs.onSecondaryContainer else if (!enabled) cs.onSurfaceVariant else cs.onSurface)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium), color = if (danger) cs.error else if (highlighted) cs.onSecondaryContainer else if (!enabled) cs.onSurfaceVariant else cs.onSurface)
                 if (summary != null) AnimatedContent(summary, label = "Row summary", transitionSpec = { fadeIn(enter) togetherWith fadeOut(exit) }) {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = if (highlighted) cs.onSecondaryContainer else if (!enabled) cs.outline else cs.onSurfaceVariant)
                 }
@@ -204,12 +232,18 @@ fun FamilyRow(
             trailing?.invoke()
         }
     }
-    if (onClick != null && onLongClick != null) Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics)) {
-        Box(Modifier.combinedClickable(enabled = enabled, interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick, onLongClick = onLongClick)) { content() }
+    val ripple = androidx.compose.material3.RippleConfiguration(color = cs.onSurface,
+        rippleAlpha = androidx.compose.material.ripple.RippleAlpha(
+            draggedAlpha = .16f, focusedAlpha = .1f, hoveredAlpha = .08f,
+            pressedAlpha = if (LocalFamilyDark.current) .12f else .21f))
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides ripple) {
+        if (onClick != null && onLongClick != null) Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics)) {
+            Box(Modifier.combinedClickable(enabled = enabled, interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick, onLongClick = onLongClick)) { content() }
+        }
+        else if (onClick != null) Surface(onClick = onClick, enabled = enabled, shape = shape, color = paper, interactionSource = interaction,
+            modifier = modifier.fillMaxWidth().then(semantics), content = content)
+        else Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics), content = content)
     }
-    else if (onClick != null) Surface(onClick = onClick, enabled = enabled, shape = shape, color = paper, interactionSource = interaction,
-        modifier = modifier.fillMaxWidth().then(semantics), content = content)
-    else Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics), content = content)
 }
 
 /** The bare light-grey icon of an entry that opens a sub-page one level below the top: no container, no colour. */
@@ -269,12 +303,21 @@ fun FamilyGroup(title: String?, rows: List<@Composable (RowPlace) -> Unit>, modi
  */
 @Composable
 fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, overflow: (() -> Unit)? = null, subtitle: String? = null) {
-    Row(modifier.fillMaxWidth().padding(horizontal = UiTokens.pageGutter).heightIn(min = 64.dp),
+    Row(modifier.fillMaxWidth().padding(start = if (onBack == null) 24.dp else 20.dp, end = UiTokens.pageGutter)
+        .heightIn(min = if (onBack == null) 64.dp else 56.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (onBack != null) HeaderAction(Glyph.ARROW_BACK, "Back", onBack)
+        if (onBack != null) {
+            val haptics = rememberHaptics()
+            androidx.compose.material3.IconButton(onClick = { haptics.tick(); onBack() },
+                modifier = Modifier.size(48.dp).semantics { contentDescription = "Back" }) {
+                Box(Modifier.size(40.dp).background(Surfaces.control, CircleShape), contentAlignment = Alignment.Center) {
+                    Symbol(Glyph.ARROW_BACK, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal),
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal),
+                maxLines = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1f) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             // A line of context under the title (where and when), as Pixel's Weather names the place under its title.
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -302,21 +345,30 @@ fun PageScaffold(
     // from 48 dp toward the end and fades in with its travel nearly done in 100 ms, and the page you come back to fades in. Read once.
     val asked = LocalPageEnter.current
     val enter = remember { asked ?: if (onBack != null) PageEnter.FORWARD else PageEnter.THROUGH }
-    val still = LocalPowerSave.current
+    val still = decorationOff
     val arrive = remember { androidx.compose.animation.core.Animatable(if (still || enter == PageEnter.NONE || enter == PageEnter.THROUGH) 1f else 0f) }
-    LaunchedEffect(Unit) { arrive.animateTo(1f, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))) }
-    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
+    LaunchedEffect(still) {
+        if (still) arrive.snapTo(1f)
+        else arrive.animateTo(1f, androidx.compose.animation.core.tween(FamilyMotion.pageTravel, easing = FamilyMotion.decelerate))
+    }
+    val shift = with(androidx.compose.ui.platform.LocalDensity.current) { FamilyMotion.pageOffset.toPx() }
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     // The top bar below applies the status bar inset itself; Scaffold must not also put it in the content padding, or every page gets
     // a status bar high gap above its title.
-    androidx.compose.material3.Scaffold(modifier = modifier, containerColor = Surfaces.page, bottomBar = bottomBar, floatingActionButton = floatingActionButton,
+    val dockAction = fab != null
+    androidx.compose.material3.Scaffold(modifier = modifier, containerColor = Surfaces.page, bottomBar = {
+        if (dockAction) Column(Modifier.fillMaxWidth().navigationBarsPadding(), horizontalAlignment = Alignment.End) {
+            floatingActionButton()
+            bottomBar()
+        } else bottomBar()
+    }, floatingActionButton = { if (!dockAction) floatingActionButton() },
         contentWindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.statusBars)) { insets ->
         Column(Modifier.padding(insets).fillMaxSize().graphicsLayer {
             val p = arrive.value
             alpha = (p * 1.6f).coerceIn(0f, 1f)
             if (enter == PageEnter.FORWARD) translationX = (1f - p) * shift * (if (rtl) -1f else 1f)
         }) {
-            FamilyTopBar(title, onBack, Modifier.statusBarsPadding().padding(top = 4.dp), actions, overflow, subtitle)
+            FamilyTopBar(title, onBack, Modifier.statusBarsPadding(), actions, overflow, subtitle)
             val page: @Composable (Modifier) -> Unit = { m ->
                 Column(m.let { if (fab != null) it.fabScroll(fab) else it }.let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
                     .padding(horizontal = UiTokens.pageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
@@ -330,9 +382,11 @@ fun PageScaffold(
                 val haptics = rememberHaptics()
                 LaunchedEffect(pulled) {
                     if (!pulled) return@LaunchedEffect
-                    kotlinx.coroutines.delay(700)
+                    // motion: MM-18 choice none
+                    kotlinx.coroutines.delay(FamilyMotion.busyAnnounce.toLong())
                     var waited = 0
-                    while (busyNow && waited < 8000) { kotlinx.coroutines.delay(100); waited += 100 }
+                    // motion: MM-18 choice none
+                    while (busyNow && waited < FamilyMotion.busyTimeout) { kotlinx.coroutines.delay(FamilyMotion.busyPoll.toLong()); waited += FamilyMotion.busyPoll }
                     pulled = false
                 }
                 val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
@@ -351,12 +405,12 @@ fun PageScaffold(
  */
 @Composable
 fun ChoiceContent(index: Int, modifier: Modifier = Modifier, content: @Composable ColumnScope.(Int) -> Unit) {
-    val still = LocalPowerSave.current
+    val still = decorationOff
     val slide = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     val size = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
     // Material's shared axis timing: the old view is gone in 90 ms, then the new one fades in, so the two never show over each other.
-    val fadeIn = androidx.compose.animation.core.tween<Float>(210, delayMillis = 90, easing = androidx.compose.animation.core.LinearOutSlowInEasing)
-    val fadeOut = androidx.compose.animation.core.tween<Float>(90, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+    val fadeIn = FamilyMotion.choiceIn
+    val fadeOut = FamilyMotion.choiceOut
     androidx.compose.animation.AnimatedContent(index, modifier, label = "Choice content", transitionSpec = {
         if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
         else {
@@ -390,17 +444,22 @@ fun HeaderAction(glyph: Glyph, description: String, onClick: () -> Unit, filled:
 fun RollingNumber(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified, spacing: Float = -0.02f, tabular: Boolean = false) {
     val spatial = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
     val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val still = LocalPowerSave.current
+    val still = decorationOff
     val base = style.copy(letterSpacing = (spacing * (if (style.fontSize.isSp) style.fontSize.value else 16f)).sp, fontFeatureSettings = if (tabular) "tnum" else null, color = if (color != Color.Unspecified) color else style.color)
     Row(modifier.semantics(mergeDescendants = true) { contentDescription = text }) {
         text.forEachIndexed { i, ch ->
             key(text.length - i) {
                 AnimatedContent(ch, label = "Digit", transitionSpec = {
                     val up = targetState > initialState
-                    if (still || !initialState.isDigit() || !targetState.isDigit()) fadeIn(effects) togetherWith fadeOut(effects)
+                    if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    else if (!initialState.isDigit() || !targetState.isDigit()) fadeIn(effects) togetherWith fadeOut(effects)
                     else (slideInVertically(spatial) { h -> if (up) h else -h } + fadeIn(effects)) togetherWith
                         (slideOutVertically(spatial) { h -> if (up) -h else h } + fadeOut(effects)) using SizeTransform(clip = true)
-                }) { c -> Text(c.toString(), style = base, maxLines = 1, softWrap = false) }
+                }) { c ->
+                    val density = androidx.compose.ui.platform.LocalDensity.current.density
+                    LocalMotionProbe.current?.observe("digit:$i:$c") { transition.layerValues(density) }
+                    Text(c.toString(), style = base, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
@@ -414,7 +473,7 @@ fun RollingNumber(text: String, style: TextStyle, modifier: Modifier = Modifier,
 @Composable
 fun FamilyChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, glyph: Glyph? = null, motion: MotionGlyph? = null) {
     val cs = MaterialTheme.colorScheme
-    val still = LocalPowerSave.current
+    val still = decorationOff
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -458,28 +517,55 @@ fun MainSwitchBar(title: String, checked: Boolean, enabled: Boolean = true, onCh
  */
 @Composable
 fun Modifier.cardPress(depth: Float = 0.96f): Modifier {
-    if (LocalPowerSave.current) return this
+    if (decorationOff) return this
     var down by remember { mutableStateOf(false) }
     val scale by androidx.compose.animation.core.animateFloatAsState(if (down) depth else 1f,
-        if (down) androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 1400f) else androidx.compose.animation.core.spring(dampingRatio = 0.66f, stiffness = 380f), label = "card press")
+        if (down) FamilyMotion.cardDown else FamilyMotion.cardUp, label = "card press")
     return this.pointerInput(Unit) {
         awaitEachGesture { awaitFirstDown(requireUnconsumed = false); down = true; try { waitForUpOrCancellation() } finally { down = false } }
     }.graphicsLayer { scaleX = scale; scaleY = scale }
 }
 
 
-/** 2 to 4 short options for the mode of the content being viewed (Today, Week, Month) as one connected button group; the chosen one fills and rounds fully. */
+/**
+ * 2 to 4 short options for the mode of the content being viewed (Today, Week, Month) as one connected button group; the chosen one fills and rounds fully.
+ * The options not chosen sit on the control tone ([Surfaces.control]), because Material's own unchosen tone is the page's tone in the light theme
+ * and the group would vanish there.
+ */
 @Composable
 fun ConnectedChoice(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val haptics = rememberHaptics()
-    Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween)) {
-        options.forEachIndexed { i, text ->
-            androidx.compose.material3.ToggleButton(checked = i == selected, onCheckedChange = { if (i != selected) { haptics.tick(); onSelect(i) } },
-                shapes = when (i) {
-                    0 -> androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    options.lastIndex -> androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
-                }, modifier = Modifier.weight(1f).semantics { role = Role.RadioButton }) { Text(text, maxLines = 1) }
+    val colors = androidx.compose.material3.ToggleButtonDefaults.colors(containerColor = Surfaces.control)
+    val spacing = androidx.compose.material3.ButtonGroupDefaults.ConnectedSpaceBetween
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    LocalMotionProbe.current?.observe("choice") { mapOf("selected" to selected) }
+    val option: @Composable (Int, String, Modifier) -> Unit = { i, text, segment ->
+        androidx.compose.material3.ToggleButton(checked = i == selected, onCheckedChange = { if (i != selected) { haptics.tick(); onSelect(i) } },
+            colors = colors, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+            shapes = when (i) {
+                0 -> androidx.compose.material3.ButtonGroupDefaults.connectedLeadingButtonShapes()
+                options.lastIndex -> androidx.compose.material3.ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> androidx.compose.material3.ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }, modifier = segment.semantics { role = Role.RadioButton; this.selected = i == selected }) {
+            Text(text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.selectableGroup()) {
+        val cellWidth = (maxWidth - spacing * (options.size - 1).coerceAtLeast(0)) / options.size.coerceAtLeast(1)
+        val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+        val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val textWidth = with(androidx.compose.ui.platform.LocalDensity.current) {
+            (cellWidth - padding.calculateLeftPadding(direction) - padding.calculateRightPadding(direction)).roundToPx()
+        }
+        val stack = options.any { label -> measurer.measure(label, style, softWrap = false).size.width > textWidth }
+        if (stack) FamilyGroup(null, options.mapIndexed { i, label ->
+            { place -> FamilyRow(place, label, null, selected = i == selected, highlighted = i == selected,
+                leading = { RadioButton(selected = i == selected, onClick = null) }) {
+                if (i != selected) { haptics.tick(); onSelect(i) }
+            } }
+        }) else Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
+            options.forEachIndexed { i, label -> option(i, label, Modifier.weight(1f)) }
         }
     }
 }
