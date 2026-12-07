@@ -95,73 +95,76 @@ internal fun ScheduleApp(
     val date = today.plusDays(day.toLong())
     val queue = state.settings?.queue
     val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
-    val midnight = date.atStartOfDay(outageZone).toInstant()
-    val carryOver = state.rows.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }
-        ?.intervals.orEmpty().filter { it.end > midnight }.map { it.copy(start = midnight) }
-    val back = { route = ScheduleRoute.SCHEDULE }
-    when (route) {
-        ScheduleRoute.QUEUE -> QueuePage(queue, actions.address, actions.onQueue, { route = ScheduleRoute.LIST }, back)
-        ScheduleRoute.LIST -> ChoicePage(
-            title = "Outage subqueue",
-            options = QueueId.all.map(QueueId::toString),
-            selected = queue?.let { QueueId.all.indexOf(it) } ?: -1,
-            onDismiss = { route = ScheduleRoute.QUEUE },
-            footer = "As shown by Khmelnytskoblenergo for your address.",
-            onSelect = { actions.onQueue(QueueId.all[it]) },
-        )
-        ScheduleRoute.EDIT -> if (queue != null) {
-            EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }
-        }
-        ScheduleRoute.STATS -> PowerStatsPage(state, back)
-        ScheduleRoute.SCHEDULE -> PageScaffold(
-            title = "Power",
-            onBack = null,
-            modifier = modifier.swipeSwitch(onNext = if (day == 0) ({ day = 1 }) else null, onPrevious = if (day == 1) ({ day = 0 }) else null),
-            bottomBar = bottomBar,
-            actions = {
-                HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onShareImage(powerCard(state, date)) })
-            },
-            onRefresh = actions.onRefresh,
-            busy = state.refreshing || state.source == SourceStatus.CHECKING,
-        ) {
-            ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
-            // Today and tomorrow switch like two views of one page: each side computes its own day, so the leaving one keeps its content.
-            ua.olex.family.ChoiceContent(day) { shown ->
-                val date = today.plusDays(shown.toLong())
-                val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
-                val midnight = date.atStartOfDay(outageZone).toInstant()
-                val carryOver = state.rows.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }
-                    ?.intervals.orEmpty().filter { it.end > midnight }.map { it.copy(start = midnight) }
-                if (queue == null) {
-                    NoQueue(enabled = state.settings != null, onAddress = { route = ScheduleRoute.QUEUE }, onList = { route = ScheduleRoute.LIST })
-                    AllQueues(state, date, null, actions.onQueue)
-                } else {
-                    if (row == null) {
-                        NoSchedule(state, carryOver, date, actions.onRefresh)
+    var listFromAddress by rememberSaveable { mutableStateOf(false) }
+    fun parent(current: ScheduleRoute?): ScheduleRoute? =
+        if (current == ScheduleRoute.LIST && listFromAddress) ScheduleRoute.QUEUE else null
+    val back = { route = parent(route) ?: ScheduleRoute.SCHEDULE }
+    ua.olex.family.PageHost(route.takeUnless { it == ScheduleRoute.SCHEDULE }, ::parent,
+        { if (it == null) 0 else if (parent(it) == null) 1 else 2 }, back) { shown ->
+        when (shown) {
+            ScheduleRoute.QUEUE -> QueuePage(queue, actions.address, actions.onQueue, { listFromAddress = true; route = ScheduleRoute.LIST }, back)
+            ScheduleRoute.LIST -> ChoicePage(
+                title = "Outage subqueue",
+                options = QueueId.all.map(QueueId::toString),
+                selected = queue?.let { QueueId.all.indexOf(it) } ?: -1,
+                onDismiss = back,
+                footer = "As shown by Khmelnytskoblenergo for your address.",
+                onSelect = { actions.onQueue(QueueId.all[it]) },
+            )
+            ScheduleRoute.EDIT -> if (queue != null) {
+                EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }
+            }
+            ScheduleRoute.STATS -> PowerStatsPage(state, back)
+            null, ScheduleRoute.SCHEDULE -> PageScaffold(
+                title = "Power",
+                onBack = null,
+                modifier = modifier.swipeSwitch(onNext = if (day == 0) ({ day = 1 }) else null, onPrevious = if (day == 1) ({ day = 0 }) else null),
+                bottomBar = bottomBar,
+                actions = {
+                    HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onShareImage(powerCard(state, date)) })
+                },
+                onRefresh = actions.onRefresh,
+                busy = state.refreshing || state.source == SourceStatus.CHECKING,
+            ) {
+                ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
+                // Today and tomorrow switch like two views of one page: each side computes its own day, so the leaving one keeps its content.
+                ua.olex.family.ChoiceContent(day) { shown ->
+                    val date = today.plusDays(shown.toLong())
+                    val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
+                    val midnight = date.atStartOfDay(outageZone).toInstant()
+                    val carryOver = state.rows.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }
+                        ?.intervals.orEmpty().filter { it.end > midnight }.map { it.copy(start = midnight) }
+                    if (queue == null) {
+                        NoQueue(enabled = state.settings != null, onAddress = { route = ScheduleRoute.QUEUE }, onList = { listFromAddress = false; route = ScheduleRoute.LIST })
+                        AllQueues(state, date, null, actions.onQueue)
                     } else {
-                        val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
-                        val note = when {
-                            row.manual -> "Manual schedule, saved $updated"
-                            state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
-                            else -> null
+                        if (row == null) {
+                            NoSchedule(state, carryOver, date, actions.onRefresh)
+                        } else {
+                            val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
+                            val note = when {
+                                row.manual -> "Manual schedule, saved $updated"
+                                state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
+                                else -> null
+                            }
+                            PowerHero(date, queue, windowsOf(state, date, queue), state.now, shown == 0, note) { route = ScheduleRoute.QUEUE }
+                            val intervals = windowsOf(state, date, queue).sortedBy { it.start }
+                            if (intervals.isNotEmpty()) FamilyGroup("Outage intervals", intervals.map { interval -> { p ->
+                                FamilyRow(p, interval.label(date), if (interval.kind == OutageKind.POSSIBLE) "Possible outage" else "Planned outage")
+                            } })
+                            PowerFacts(state, date, queue, shown == 0) { day = 1 - day }
                         }
-                        PowerHero(date, queue, windowsOf(state, date, queue), state.now, shown == 0, note) { route = ScheduleRoute.QUEUE }
-                        val intervals = windowsOf(state, date, queue).sortedBy { it.start }
-                        if (intervals.isNotEmpty()) FamilyGroup("Outage intervals", intervals.map { interval -> { p ->
-                            FamilyRow(p, interval.label(date), if (interval.kind == OutageKind.POSSIBLE) "Possible outage" else "Planned outage")
-                        } })
-                        PowerFacts(state, date, queue, shown == 0) { day = 1 - day }
+                        state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
+                        AllQueues(state, date, queue, null)
+                        // The statistics are the page's second answer: a row that says the headline number, not an unlabelled icon in the header.
+                        val month = androidx.compose.runtime.remember(state.past, state.rows, queue, today) { powerStats(state.past + state.rows, queue, today.minusDays(29), today) }
+                        FamilyGroup(null, listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
+                            { p -> FamilyRow(p, "Statistics", month?.let { "Power on ${Math.round(it.powerShare * 100)}% of the last ${it.days.size} days" } ?: "Hours off, records, all subqueues",
+                                leading = { EntryIcon(Glyph.INSIGHTS) }, onClick = { route = ScheduleRoute.STATS }) },
+                            { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
+                            if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
+                        ))
                     }
-                    state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
-                    AllQueues(state, date, queue, null)
-                    // The statistics are the page's second answer: a row that says the headline number, not an unlabelled icon in the header.
-                    val month = androidx.compose.runtime.remember(state.past, state.rows, queue, today) { powerStats(state.past + state.rows, queue, today.minusDays(29), today) }
-                    FamilyGroup(null, listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
-                        { p -> FamilyRow(p, "Statistics", month?.let { "Power on ${Math.round(it.powerShare * 100)}% of the last ${it.days.size} days" } ?: "Hours off, records, all subqueues",
-                            leading = { EntryIcon(Glyph.INSIGHTS) }, onClick = { route = ScheduleRoute.STATS }) },
-                        { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
-                        if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
-                    ))
                 }
             }
         }
@@ -242,14 +245,14 @@ private fun EditSchedule(
             label = { Text("Outage times") }, minLines = 3, isError = error != null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
             supportingText = { Text(error ?: "Example 08:00-10:00; 19:00-22:00. Paste a schedule post or enter No outages.") })
-        Button(
+        ua.olex.family.FamilyButton("Save schedule",
             onClick = {
                 error = onSave(input)
                 if (error == null) onBack()
             },
             enabled = input.isNotBlank(),
-            shapes = ButtonDefaults.shapes(),
-        ) { Text("Save schedule") }
+            kind = ua.olex.family.ButtonKind.PRIMARY,
+        )
     }
 }
 

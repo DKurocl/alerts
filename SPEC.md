@@ -70,7 +70,7 @@ Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**, **Histor
 - **Power** shows Today and Tomorrow, then the queue's day, countdown and scrubbable strip. An agenda spells out planned and possible intervals. Facts, grid updates, all queues, statistics, address lookup and manual editing are accessible from this screen.
 - **Classes** leads Today with the time until the next class or the time remaining, subject, room, week type and any alert or outage note. A time column anchors the agenda. Week preserves the repeating Friday and both numerator and denominator timetables.
 - **History** puts the week/month selector and four summary readings before the hourly chart and historical rhythm. Individual alerts retain overlap with classes, and scheduled outages remain below.
-- **Settings** groups delivery and reminders, then region and timetable, then app information. Detail pages retain delivery costs, permissions, data sources, token, alarm-stream opt-in and charge threshold.
+- **Settings** groups delivery and reminders, then region and timetable, then app information. Pasted timetable text opens in a family editor sheet over the timetable settings. Detail pages retain delivery costs, permissions, data sources, token, alarm-stream opt-in and charge threshold.
 - **About** explains the role of Alerts and directs the owner to official warnings, followed by version, sources and on-device storage.
 
 ## 5. System surfaces

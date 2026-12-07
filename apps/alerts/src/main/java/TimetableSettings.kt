@@ -4,10 +4,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,15 +81,24 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ImportTimetablePage(actions: AppActions, onBack: () -> Unit) {
-    var input by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    PageScaffold("Paste a timetable", onBack, modifier = Modifier.imePadding()) {
-        OutlinedTextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
-            label = { Text("Timetable JSON or page") }, minLines = 8, isError = error != null,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-            supportingText = { Text(error ?: "Format: docs/TIMETABLE.md") })
-        Button(onClick = { error = actions.onImportTimetable(input); if (error == null) onBack() }, enabled = input.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text("Import") }
-        OutlinedButton(onClick = actions.onPickTimetable, shapes = ButtonDefaults.shapes()) { Text("Choose a file instead") }
+internal fun ImportTimetableSheet(visible: Boolean, actions: AppActions, onBack: () -> Unit) {
+    ua.olex.family.FamilyEditorSheet(visible, onBack) {
+        var input by rememberSaveable { mutableStateOf("") }
+        var error by rememberSaveable { mutableStateOf<String?>(null) }
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            Text("Paste a timetable", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+
+            OutlinedTextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
+                label = { Text("Timetable JSON or page") }, minLines = 8, isError = error != null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                supportingText = { Text(error ?: "Format: docs/TIMETABLE.md") })
+            ua.olex.family.FamilyButton("Import", {
+                error = actions.onImportTimetable(input)
+                if (error == null) onBack()
+            }, kind = ua.olex.family.ButtonKind.PRIMARY, enabled = input.isNotBlank())
+            ua.olex.family.FamilyButton("Choose a file instead", actions.onPickTimetable)
+        }
     }
 }

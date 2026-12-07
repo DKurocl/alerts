@@ -168,7 +168,7 @@ private fun BarsCard(values: List<Double>, highlight: Int, height: Dp, unit: Str
 
 @Composable
 private fun Bar(fraction: Double, color: Color, modifier: Modifier) {
-    val still = LocalPowerSave.current
+    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     var shown by remember { mutableStateOf(still) }
     LaunchedEffect(Unit) { shown = true }
     val grown by animateFloatAsState(if (shown) fraction.toFloat().coerceIn(0f, 1f) else 0f,
@@ -242,7 +242,7 @@ private fun QueuesCard(stats: PowerStats, mine: QueueId) {
 
 @Composable
 private fun HorizontalFill(fraction: Double, color: Color) {
-    val still = LocalPowerSave.current
+    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     var shown by remember { mutableStateOf(still) }
     LaunchedEffect(Unit) { shown = true }
     val grown by animateFloatAsState(if (shown) fraction.toFloat().coerceIn(0f, 1f) else 0f,

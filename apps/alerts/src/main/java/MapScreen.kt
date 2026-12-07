@@ -247,7 +247,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     var tab by remember { mutableIntStateOf(0) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val spring = remember { Animatable(0f) }
-    val still = ua.olex.family.LocalPowerSave.current
+    val still = ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     // An alert is a solid colour: a pulse would redraw the whole map every frame for nothing the edge and the list do not already say.
     val pulse = 0.92f
     val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys
@@ -493,7 +493,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 }
             }
             // The list rises from the bottom edge like a sheet and sinks back when closed.
-            val still = ua.olex.family.LocalPowerSave.current
+            val still = ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
             androidx.compose.animation.AnimatedVisibility(menuOpen, Modifier.align(Alignment.BottomCenter),
                 enter = if (still) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
                 exit = if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {

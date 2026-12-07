@@ -169,8 +169,9 @@ internal fun TokenPage(hasToken: Boolean, actions: AppActions, onBack: () -> Uni
                 focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, errorIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
             ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
-        Button(onClick = { error = actions.onSaveToken(token); if (error == null) onBack() }, enabled = token.isNotBlank(), shapes = ButtonDefaults.shapes(),
-            modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Save token") }
-        if (hasToken) OutlinedButton(onClick = { actions.onRemoveToken(); onBack() }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Remove token") }
+        ua.olex.family.FamilyButton("Save token", { error = actions.onSaveToken(token); if (error == null) onBack() },
+            Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.PRIMARY, enabled = token.isNotBlank())
+        if (hasToken) ua.olex.family.FamilyButton("Remove token", { actions.onRemoveToken(); onBack() },
+            Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.OUTLINED)
     }
 }

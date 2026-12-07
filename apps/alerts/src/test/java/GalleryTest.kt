@@ -200,7 +200,11 @@ class GalleryTest {
                 page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
                 if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
-                val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+                val root = if (page.overlay == Overlay.IMPORT_TIMETABLE) compose.onNode(
+                    androidx.compose.ui.test.isRoot() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Paste a timetable")),
+                    useUnmergedTree = true,
+                ) else compose.onRoot()
+                val bitmap = root.captureToImage().asAndroidBitmap()
                 output.resolve("${page.name}-${variant.name}.png").outputStream().use {
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }

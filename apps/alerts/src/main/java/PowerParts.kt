@@ -163,8 +163,17 @@ internal fun PowerHero(
         status.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
         HourCells(date, windows, if (today) now else null, colors.ink, colors.paper, colors.ink)
         HourAxis(color = colors.ink)
-        Text(if (windows.any { it.kind == OutageKind.POSSIBLE }) "Planned and possible outages" else "Planned outages",
-            style = MaterialTheme.typography.labelMedium, color = colors.ink)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val labels = listOf("Planned" to 1f) + if (windows.any { it.kind == OutageKind.POSSIBLE }) {
+                listOf("Possible" to .55f)
+            } else emptyList()
+            for ((label, opacity) in labels) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(10.dp).background(colors.ink.copy(alpha = opacity), RoundedCornerShape(2.dp)))
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.ink)
+                }
+            }
+        }
         if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
         ua.olex.family.FamilyButton("Subqueue $queue", onQueue,
             Modifier.semantics { contentDescription = "Subqueue $queue. Change" }, glyph = Glyph.BOLT)
@@ -179,7 +188,7 @@ internal fun PowerHero(
  */
 @Composable
 internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, accent: Color, modifier: Modifier = Modifier, scrubbable: Boolean = true, animateIn: Boolean = true) {
-    val still = LocalPowerSave.current
+    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     val haptics = rememberHaptics()
     val start = date.atStartOfDay(outageZone).toInstant()
     val grow = androidx.compose.runtime.remember(date) { androidx.compose.animation.core.Animatable(if (still || !animateIn) 1f else 0f) }
@@ -329,7 +338,7 @@ internal fun DayBar(
     modifier: Modifier = Modifier, colors: BarColors = BarColors.theme(), bounce: Boolean = false,
 ) {
     val corner = minOf(barHeight / 2, 10.dp)
-    val still = LocalPowerSave.current
+    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     val start = date.atStartOfDay(outageZone).toInstant()
     val end = date.plusDays(1).atStartOfDay(outageZone).toInstant()
     val millis = Duration.between(start, end).toMillis().toFloat()
@@ -389,7 +398,7 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
     val byQueue = queueDay(state, date)
     if (byQueue.values.all { it == null }) return
     val cs = MaterialTheme.colorScheme
-    val still = LocalPowerSave.current
+    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     val haptics = rememberHaptics()
     var open by rememberSaveable { mutableStateOf(selected == null) }
     val turn by animateFloatAsState(if (open) 180f else 0f, if (still) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "Chevron")
