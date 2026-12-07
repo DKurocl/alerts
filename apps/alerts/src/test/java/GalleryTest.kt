@@ -334,7 +334,7 @@ class GalleryTest {
             AlertsApp(app, appActions, initialTab = Tab.SCHEDULE)
         } } }
         compose.waitForIdle()
-        compose.onNodeWithText("Statistics").performClick()
+        compose.onNodeWithText("Statistics").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Back").assertIsDisplayed()
         compose.runOnUiThread { dispatcher!!.onBackPressed() }

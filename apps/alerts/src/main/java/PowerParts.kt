@@ -154,72 +154,20 @@ internal class MorphShape(private val morph: Morph, private val progress: Float)
 internal fun PowerHero(
     date: LocalDate, queue: QueueId, windows: List<OutageInterval>, now: Instant, today: Boolean, note: String?, onQueue: () -> Unit,
 ) {
-    val still = LocalPowerSave.current
     val status = powerStatus(date, windows, now, today)
     val colors = powerColors(status.mode)
-    val colorSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
-    val paper by animateColorAsState(colors.paper, if (still) snap() else colorSpec, label = "Hero paper")
-    val ink by animateColorAsState(colors.ink, if (still) snap() else colorSpec, label = "Hero ink")
-    val accent by animateColorAsState(colors.accent, if (still) snap() else colorSpec, label = "Hero accent")
-    val onAccent by animateColorAsState(colors.onAccent, if (still) snap() else colorSpec, label = "Hero glyph")
-    val morph = androidx.compose.runtime.remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.SoftBurst) }
-    val progress by animateFloatAsState(if (status.mode == PowerMode.OFF) 1f else 0f, if (still) snap() else MaterialTheme.motionScheme.slowSpatialSpec(), label = "Hero shape")
-    // On the calm green card green cells would read as power; the outage is drawn in the ink instead.
-    val cells = if (status.mode == PowerMode.ON) ink else accent
-    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-    val slide = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-    val description = status.headline + (status.countdown?.let { ", $it" } ?: "") + (status.detail?.let { ", $it" } ?: "")
-
-    Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            // Side by side while they fit; the date above the button with a big system font, never cut.
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(date.format(shortDayFormat), style = MaterialTheme.typography.titleSmall, color = ink, modifier = Modifier.padding(end = 12.dp))
-                FilledTonalButton(
-                    onClick = onQueue, shapes = ButtonDefaults.shapes(),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = ink.copy(alpha = 0.16f), contentColor = ink),
-                    contentPadding = ButtonDefaults.ContentPadding,
-                    modifier = Modifier.semantics { contentDescription = "Subqueue $queue. Change" },
-                ) {
-                    Symbol(Glyph.BOLT, size = 18.dp, color = ink, filled = true)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Subqueue $queue", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AnimatedContent(status.headline, transitionSpec = { (slideInVertically(slide) { it / 2 } + fadeIn()) togetherWith (slideOutVertically(slide) { -it / 2 } + fadeOut()) }, label = "Hero headline") { headline ->
-                        Text(headline, style = MaterialTheme.typography.headlineLargeEmphasized, color = ink)
-                    }
-                    if (status.countdown != null) {
-                        // A big system font leaves no room for rolling digits beside the shape: plain wrapping text then, and no shape.
-                        if (large) Text(status.countdown, style = MaterialTheme.typography.titleLargeEmphasized, color = ink)
-                        else RollingNumber(status.countdown, MaterialTheme.typography.titleLargeEmphasized, color = ink, tabular = true)
-                    }
-                    if (status.detail != null) Text(status.detail, style = MaterialTheme.typography.bodyMedium, color = ink)
-                }
-                if (!large) Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(76.dp)
-                        .background(accent, MorphShape(morph, progress)))
-                    Symbol(Glyph.BOLT, size = 32.dp, color = onAccent, filled = status.mode != PowerMode.OFF, bold = status.mode == PowerMode.OFF)
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                HourCells(date, windows, if (today) now else null, ink, paper, cells)
-                HourAxis(color = ink)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(width = 20.dp, height = 12.dp).background(cells, RoundedCornerShape(4.dp)))
-                Text("No power", style = MaterialTheme.typography.labelMedium, color = ink)
-                if (windows.any { it.kind == OutageKind.POSSIBLE }) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(Modifier.size(width = 20.dp, height = 12.dp).background(cells.copy(alpha = 0.55f), RoundedCornerShape(4.dp)))
-                    Text("Possible", style = MaterialTheme.typography.labelMedium, color = ink)
-                }
-            }
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = ink)
-        }
+    ua.olex.family.HeroCard(container = colors.paper) {
+        Text(date.format(shortDayFormat), style = MaterialTheme.typography.labelLarge, color = colors.ink)
+        Text(status.headline, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
+        status.countdown?.let { Text(it, style = MaterialTheme.typography.titleLarge, color = colors.ink) }
+        status.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
+        HourCells(date, windows, if (today) now else null, colors.ink, colors.paper, colors.ink)
+        HourAxis(color = colors.ink)
+        Text(if (windows.any { it.kind == OutageKind.POSSIBLE }) "Planned and possible outages" else "Planned outages",
+            style = MaterialTheme.typography.labelMedium, color = colors.ink)
+        if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+        ua.olex.family.FamilyButton("Subqueue $queue", onQueue,
+            Modifier.semantics { contentDescription = "Subqueue $queue. Change" }, glyph = Glyph.BOLT)
     }
 }
 

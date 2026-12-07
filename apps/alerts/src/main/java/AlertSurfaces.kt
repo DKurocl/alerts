@@ -22,7 +22,7 @@ internal enum class Tone { CALM, PARTIAL, ALERT, UNKNOWN }
 
 /** What the tile and the widget say, built from the cache alone so neither ever waits for the network. Times are clock times: a countdown would be wrong a minute later and nothing refreshes them on a timer. */
 internal data class SurfaceContent(val tone: Tone, val state: String, val power: String, val next: String, val checked: String) {
-    val tileSubtitle: String get() = listOf(state, next.removePrefix("Next outage ").takeIf { it.isNotBlank() && next.startsWith("Next") }?.let { "outage $it" }).filterNotNull().joinToString(", ")
+    val tileSubtitle: String get() = checked.ifBlank { next.takeIf { it.startsWith("Next outage ") } ?: power }
     val description: String get() = listOf("Khmelnytska oblast", state, power, next, checked).filter { it.isNotBlank() }.joinToString(". ")
 }
 

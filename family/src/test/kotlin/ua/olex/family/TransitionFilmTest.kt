@@ -127,15 +127,19 @@ open class TransitionFilmTest {
             FamilyNavBar(listOf(NavItem("First", "home"), NavItem("Map", "radar", true)), selected, { selected = it })
         }
         fun phase() = compose.runOnIdle { probe.read().getJSONObject("symbol:radar").getDouble("phase") }
+        fun advance(frames: Int) = repeat(frames) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
         click("Map")
-        compose.mainClock.advanceTimeBy(224)
+        advance(14)
         val moving = phase()
-        check(moving > 0.1 && moving < 0.8)
+        check(moving > 0.1 && moving < 0.8) { "Expected an intermediate radar pose, got $moving (tab $selected)" }
         click("Map")
-        compose.mainClock.advanceTimeBy(112)
+        advance(7)
         val returning = phase()
-        check(returning > 0 && returning < moving)
-        compose.mainClock.advanceTimeBy(700)
+        check(returning > 0 && returning < moving) { "Expected reversal from $moving, got $returning" }
+        advance(45)
         check(phase() == 0.0 && selected == 1)
     }
 

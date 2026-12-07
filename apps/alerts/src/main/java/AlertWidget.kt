@@ -66,8 +66,8 @@ class AlertWidget : AppWidgetProvider() {
                 val lines = if (compact) listOf(R.id.widget_state, R.id.widget_power) else listOf(R.id.widget_state, R.id.widget_power, R.id.widget_next)
                 for (id in lines) setTextColor(id, ink)
                 setTextViewText(R.id.widget_state, content.state)
-                setTextViewText(R.id.widget_power, content.power)
-                if (!compact) setTextViewText(R.id.widget_next, content.checked.ifBlank { content.next })
+                setTextViewText(R.id.widget_power, if (compact) content.tileSubtitle else content.power)
+                if (!compact) setTextViewText(R.id.widget_next, listOf(content.checked, content.next).filter { it.isNotBlank() }.joinToString(" · "))
                 setContentDescription(root, content.description)
                 setOnClickPendingIntent(root, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }

@@ -63,26 +63,20 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 
 ## 4. Screens
 
-Bottom navigation: **Now**, **Classes**, **Map**, **Power** (the outage schedule), **History**. Settings from the Now header.
+Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**, **History**. Settings opens from Now or History. Classes has a shortcut to timetable settings.
 
-- **Now**: the oblast's alert state in large words and colour (never colour alone) with how long it has
-  lasted; the next outage for the owner's queue with a countdown; power is on or off now according
-  to the schedule; source and fetch time in small text.
-- **Map**: all 126 raions and 27 oblasts drawn from a bundled simplified boundary file (OCHA, CC BY-IGO), zoomable, with targets read from the Air Force channel (public-domain or OSM-derived;
-  licence recorded in `assets/licenses`), coloured by alert state, tap an oblast for its state and
-  duration. No map SDK, no tiles, no network for the map itself.
-- **Power** (outage schedule): today and tomorrow for the chosen queue as a 24 hour bar and a list of intervals;
-  switch queue; edit manually; "Possible outages" shown differently from "Planned".
-- **History**: alerts in the oblast for the last 30 days (count, total time, longest), and outages that
-  were scheduled.
-- **Classes**: the owner's group timetable (KI2-23-4) with numerator and denominator weeks and Fridays that repeat Monday to Thursday in turn; the class now or next with its room, a reminder 10 minutes before, and a note when an air alert is on. The Now screen shows the next class.
-- **Settings**: region and queue (with lookup if available), alert mode with its measured cost, token,
-  notification sounds, alarm stream opt-in, charge reminder threshold.
+- **Now** leads with the owner's raion alert in a family hero, its age, source problems and time in state. The next class and room follow, then current power, the next outage countdown and rolling 24-hour strip. Outlook and grid detail remain available below.
+- **Map** uses the canvas for all 126 raions and 27 oblasts. The header gives the reading time or cached age. Zoom, selection, the existing report layer and the share action remain available. Bundled boundaries and licensing are unchanged.
+- **Power** shows Today and Tomorrow, then the queue's day, countdown and scrubbable strip. An agenda spells out planned and possible intervals. Facts, grid updates, all queues, statistics, address lookup and manual editing are accessible from this screen.
+- **Classes** leads Today with the time until the next class or the time remaining, subject, room, week type and any alert or outage note. A time column anchors the agenda. Week preserves the repeating Friday and both numerator and denominator timetables.
+- **History** puts the week/month selector and four summary readings before the hourly chart and historical rhythm. Individual alerts retain overlap with classes, and scheduled outages remain below.
+- **Settings** groups delivery and reminders, then region and timetable, then app information. Detail pages retain delivery costs, permissions, data sources, token, alarm-stream opt-in and charge threshold.
+- **About** explains the role of Alerts and directs the owner to official warnings, followed by version, sources and on-device storage.
 
 ## 5. System surfaces
 
-- Quick Settings tile: alert state and next outage time; values from the cache in `onStartListening`.
-- Widget (family style): alert state, next outage with time, power now. Updated when the poller sees a
+- Quick Settings tile: alert state as the label, next outage time or power as the subtitle, and freshness for cached data; values from the cache in `onStartListening`.
+- Widget (family style): both sizes lead with the alert state. The compact detail shows the next change or freshness. The expanded card also gives current power. Updated when the poller sees a
   change or the schedule changes; never on a timer of its own.
 
 ## 6. Design

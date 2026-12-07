@@ -1,31 +1,23 @@
 package ua.olex.alerts
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,14 +37,12 @@ import ua.olex.family.HeaderAction
 import ua.olex.family.PageScaffold
 import ua.olex.family.RowPlace
 import ua.olex.family.Symbol
-import ua.olex.family.UiTokens
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
@@ -130,45 +120,28 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
 @Composable
 private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week: WeekKind, alert: Boolean, offset: Int, note: (ClassSlot) -> String?) {
     val cs = MaterialTheme.colorScheme
-    // The week is told by the hue (numerator primary, denominator tertiary). At night the container goes deeper, and the text is pushed to 7:1 on it.
-    val dark = cs.surface.luminance() < 0.5f
-    val basePaper = if (week == WeekKind.NUMERATOR) cs.primaryContainer else cs.tertiaryContainer
-    val groundTarget = when {
-        dark -> androidx.compose.ui.graphics.lerp(basePaper, androidx.compose.ui.graphics.Color.Black, 0.4f)
-        basePaper.luminance() < 0.3f -> androidx.compose.ui.graphics.lerp(basePaper, androidx.compose.ui.graphics.Color.Black, 0.3f)
-        else -> basePaper
-    }
-    val inkTarget = (if (week == WeekKind.NUMERATOR) cs.onPrimaryContainer else cs.onTertiaryContainer).withContrast(groundTarget, 7f)
-    val paper by animateColorAsState(groundTarget, label = "Week paper")
-    val ink by animateColorAsState(inkTarget, label = "Week ink")
+    val paper = if (week == WeekKind.NUMERATOR) cs.primaryContainer else cs.tertiaryContainer
+    val ink = if (week == WeekKind.NUMERATOR) cs.onPrimaryContainer else cs.onTertiaryContainer
     val live = slot != null && now in slot
     val follows = slot?.date?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }?.let { timetable.fridayRepeats(it, offset) }
     val lede = (if (live) "Now" else "Next") + (follows?.let { ". Friday as ${DayOfWeek.of(it).word()}" } ?: "")
     val headline = slot?.lesson?.subject ?: "No more classes this term"
     val words = slot?.let { "${it.lesson.kind.label}, ${it.place()}, ${it.lesson.teacher}" }
-    Surface(color = paper, contentColor = ink, shape = RoundedCornerShape(UiTokens.outerCorner),
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-            contentDescription = listOfNotNull(lede, headline, words, slot?.let { classWhen(it, now) }).joinToString(". ")
-        }) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(lede, style = MaterialTheme.typography.labelLarge)
-            Text(headline, style = MaterialTheme.typography.titleLarge)
-            if (slot != null) {
-                Text(words!!, style = MaterialTheme.typography.bodyMedium)
-                Text(classWhen(slot, now), style = MaterialTheme.typography.titleMedium)
-                if (live) {
-                    val done = Duration.between(slot.start, now).toMillis().toFloat() / Duration.between(slot.start, slot.end).toMillis()
-                    LinearWavyProgressIndicator(progress = { done.coerceIn(0f, 1f) }, color = ink, trackColor = ink.copy(alpha = 0.22f),
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                }
-                if (alert && slot.date == now.atZone(outageZone).toLocalDate()) {
-                    Text("Air alert in the oblast now", style = MaterialTheme.typography.titleSmall, color = ink)
-                }
-                note(slot)?.let { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Symbol(Glyph.POWER_SETTINGS_NEW, size = 20.dp, color = ink, bold = true)
-                    Text(it, style = MaterialTheme.typography.titleSmall)
-                } }
+    ua.olex.family.HeroCard(container = paper) {
+        Text("$lede · ${week.word()} week", style = MaterialTheme.typography.labelLarge, color = ink)
+        if (slot != null) Text(classWhen(slot, now), style = MaterialTheme.typography.headlineMedium, color = ink)
+        Text(headline, style = MaterialTheme.typography.titleLarge, color = ink)
+        if (slot != null) {
+            Text(words.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = ink)
+            if (live) {
+                val done = Duration.between(slot.start, now).toMillis().toFloat() / Duration.between(slot.start, slot.end).toMillis()
+                LinearWavyProgressIndicator(progress = { done.coerceIn(0f, 1f) }, color = ink,
+                    modifier = Modifier.fillMaxWidth())
             }
+            if (alert && slot.date == now.atZone(outageZone).toLocalDate()) {
+                Text("Air alert in the oblast now", style = MaterialTheme.typography.titleSmall, color = ink)
+            }
+            note(slot)?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = ink) }
         }
     }
 }

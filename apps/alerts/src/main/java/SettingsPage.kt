@@ -9,7 +9,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,11 +45,15 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
     val settings = state.schedule.settings
     val access = state.schedule.access
     PageScaffold("Settings", onBack) {
-        FamilyGroup(null, listOf(
-            { p -> FamilyRow(p, "Region", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, subqueue " + (settings?.queue?.toString() ?: "not chosen"), leading = { AccentDisc(Glyph.LOCATION_ON, Accent.CONNECTION) }, onClick = { go(Overlay.REGION) }) },
+        FamilyGroup("Alerts and reminders", listOf(
             { p -> FamilyRow(p, "Air alerts", modeSummary(state, settings?.mode ?: PollMode.OFF), leading = { AccentDisc(Glyph.NOTIFICATIONS, Accent.SOUND) }, onClick = { go(Overlay.ALERTS) }) },
-            { p -> FamilyRow(p, "Classes", state.timetable.group.ifEmpty { "Built in timetable" }, leading = { AccentDisc(Glyph.SCHEDULE, Accent.DISPLAY) }, onClick = { go(Overlay.TIMETABLE) }) },
             { p -> FamilyRow(p, "Reminders", if (access.notifications) "Power and charge reminders" else "Notifications are not allowed", leading = { AccentDisc(Glyph.BATTERY_CHARGING_FULL, Accent.BATTERY) }, onClick = { go(Overlay.REMINDERS) }) },
+        ))
+        FamilyGroup("Location and timetable", listOf(
+            { p -> FamilyRow(p, "Region", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, subqueue " + (settings?.queue?.toString() ?: "not chosen"), leading = { AccentDisc(Glyph.LOCATION_ON, Accent.CONNECTION) }, onClick = { go(Overlay.REGION) }) },
+            { p -> FamilyRow(p, "Classes", state.timetable.group.ifEmpty { "Built in timetable" }, leading = { AccentDisc(Glyph.SCHEDULE, Accent.DISPLAY) }, onClick = { go(Overlay.TIMETABLE) }) },
+        ))
+        FamilyGroup("App", listOf(
             { p -> FamilyRow(p, "About", "Version " + state.versionName, leading = { AccentDisc(Glyph.INFO, Accent.SYSTEM) }, onClick = { go(Overlay.ABOUT) }) },
         ))
     }
@@ -92,7 +95,7 @@ internal fun RemindersPage(state: AppState, actions: AppActions, go: (Overlay) -
     val settings = state.schedule.settings
     val access = state.schedule.access
     PageScaffold("Reminders", onBack) {
-        FamilyGroup("Allowed", listOf(
+        FamilyGroup("System access", listOf(
             { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
             { p -> FamilyRow(p, "Live updates", if (access.liveUpdates) "Allowed. The time left shows in the status bar" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.UPDATE) }, onClick = actions.schedule.onNotifications) },
             { p -> FamilyRow(p, "Exact alarms", if (access.exactAlarms) "Allowed" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.TIMER) }, onClick = actions.schedule.onExact) },
@@ -107,10 +110,15 @@ internal fun RemindersPage(state: AppState, actions: AppActions, go: (Overlay) -
 @Composable
 internal fun AboutPage(state: AppState, onBack: () -> Unit) {
     PageScaffold("About", onBack) {
-        FamilyGroup(null, listOf(
+        ua.olex.family.HeroCard {
+            Text("Alerts", style = MaterialTheme.typography.headlineMedium)
+            Text("Local air alerts, outage schedules and class reminders.", style = MaterialTheme.typography.bodyLarge)
+            Text("Use official warning systems for emergency instructions.", style = MaterialTheme.typography.bodyMedium)
+        }
+        FamilyGroup("App information", listOf(
             { p -> FamilyRow(p, "Version", state.versionName) },
-            { p -> FamilyRow(p, "Sources", "vadimklimenko.com, alerts.in.ua, Ukrenergo, hoe.com.ua. No server of its own.") },
-            { p -> FamilyRow(p, "Please note", "A convenience, not an official warning system") },
+            { p -> FamilyRow(p, "Sources", "vadimklimenko.com, alerts.in.ua, Ukrenergo, the Air Force and hoe.com.ua") },
+            { p -> FamilyRow(p, "Storage", "Your data stays on this phone. Alerts has no server of its own.") },
         ))
     }
 }

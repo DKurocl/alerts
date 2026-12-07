@@ -1,30 +1,23 @@
 package ua.olex.alerts
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import ua.olex.family.Surfaces
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,8 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -45,14 +36,11 @@ import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.data.SourceStatus
-import ua.olex.alerts.data.toDays
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.OutageInterval
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.QueueId
-import ua.olex.alerts.model.ScheduledPower
 import ua.olex.alerts.model.mergeOutages
-import ua.olex.alerts.model.scheduledPowerAt
 import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
@@ -100,24 +88,43 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         onRefresh = { actions.onRefreshAir(); actions.schedule.onRefresh() },
         busy = state.schedule.refreshing || state.airStatus == SourceStatus.CHECKING) {
         val value = state.home
-        val hasAnswer = state.air != null
         val stale = state.air != null && (state.airStatus == SourceStatus.UNAVAILABLE || state.airStatus == SourceStatus.UNAUTHORIZED ||
             settings?.mode?.let { !state.air.isFresh(now, it) } == true)
-        airProblem(state.airStatus, state.air, now, settings?.mode)?.let { problem ->
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Source problem", problem) })
+        val problem = airProblem(state.airStatus, state.air, now, settings?.mode)
+        val look = state.homeLook() ?: look(null)
+        val scheme = MaterialTheme.colorScheme
+        val (paper, ink) = when {
+            stale || value == null || value == AirAlertState.UNKNOWN -> scheme.secondaryContainer to scheme.onSecondaryContainer
+            value == AirAlertState.ACTIVE -> scheme.errorContainer to scheme.onErrorContainer
+            value == AirAlertState.PARTIAL -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+            else -> ua.olex.family.Status.good().let { it.paper to it.ink }
         }
-        // Group one: the air. The answer, then what is coming (the next hour's risk, or how long this alert usually lasts) and what Ukrenergo says.
-        val lines = listOfNotNull(outlookLine(state)?.let { it to onOutlook }, gridLine(state.grid(), now)?.let { it to { actions.onOpenUrl("https://t.me/Ukrenergo") } })
-        JoinedGroup(UiTokens.outerCorner, 6.dp, listOf<@Composable (Shape) -> Unit>(
-            { shape -> StatusCard(shape, value.takeIf { hasAnswer }, state.homeLook() ?: look(null), since = sinceText(state, value).takeUnless { stale },
-                checked = state.air?.checkedAt?.let { "Checked " + it.checkedAt(now) }, stale = stale) },
-        ) + lines.map { (line, open) -> { shape: Shape -> LineBlock(shape, line, open) } })
-        Spacer(Modifier.height(6.dp))
-        // Group two: the power and the next thing in the day, on one card tone.
-        JoinedGroup(24.dp, 8.dp, listOfNotNull<@Composable (Shape) -> Unit>(
-            { shape -> PowerBlock(shape, state, onSchedule) },
-            nextEvent(state)?.let { event -> { shape: Shape -> EventBlock(shape, event, onClasses) } },
-        ))
+        ua.olex.family.HeroCard(container = paper) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Symbol(if (stale) Glyph.HISTORY else look.glyph, size = 24.dp, color = ink)
+                Text(if (stale) "Last known" else "Air alert status", style = MaterialTheme.typography.labelLarge, color = ink)
+            }
+            Text(look.headline, style = MaterialTheme.typography.headlineMedium, color = ink)
+            if (look.detail.isNotBlank()) Text(look.detail, style = MaterialTheme.typography.bodyLarge, color = ink)
+            sinceText(state, value)?.takeUnless { stale }?.let { Text(it, color = ink) }
+            if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = ink)
+            state.air?.let { air ->
+                Text("Checked " + air.checkedAt.checkedAt(now), style = MaterialTheme.typography.labelLarge, color = ink)
+            }
+        }
+        val event = nextEvent(state)
+        if (event != null) FamilyGroup("Next class", listOf { place ->
+            FamilyRow(place, event.title, event.summary, leading = { EntryIcon(Glyph.SCHEDULE) }, onClick = onClasses)
+        })
+        ua.olex.family.GroupTitle("Power · next 24 hours")
+        PowerBlock(RoundedCornerShape(UiTokens.outerCorner), state, onSchedule)
+        val lines = listOfNotNull(
+            outlookLine(state)?.let { it to onOutlook },
+            gridLine(state.grid(), now)?.let { it to { actions.onOpenUrl("https://t.me/Ukrenergo") } },
+        )
+        if (lines.isNotEmpty()) FamilyGroup("Outlook and grid", lines.map { (line, open) -> { place ->
+            FamilyRow(place, line.title, line.summary, danger = line.alert, leading = { EntryIcon(line.glyph) }, onClick = open)
+        } })
     }
 }
 
@@ -130,112 +137,10 @@ private fun sinceText(state: AppState, value: AirAlertState?): String? {
     return if (active) "For $length, since ${since.clock()}" else "Quiet for $length"
 }
 
-/**
- * The answer to "is there an alert": a card in the colour of the answer, the sentence large, and a shape beside it that says the same without
- * words: a slow cookie with a check while calm, a faster burst with a warning when there is an alert. Out-of-date data is never coloured:
- * a calm colour on an old answer would be trusted.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun StatusCard(shape: Shape, value: AirAlertState?, look: AlertLook, since: String?, checked: String?, stale: Boolean) {
-    val cs = MaterialTheme.colorScheme
-    val still = ua.olex.family.LocalPowerSave.current
-    val dark = cs.surface.luminance() < 0.5f
-    val tones = when {
-        stale -> HeroColors(cs.surfaceContainerHighest, cs.onSurfaceVariant, cs.onSurfaceVariant, cs.surfaceContainerHighest)
-        value == AirAlertState.ACTIVE -> if (dark) HeroColors(cs.errorContainer, cs.onErrorContainer, cs.onErrorContainer, cs.errorContainer) else HeroColors(cs.error, cs.onError, cs.onError, cs.error)
-        value == AirAlertState.PARTIAL -> if (dark) HeroColors(cs.surfaceContainerHighest, cs.onSurface, cs.error, cs.onError) else HeroColors(cs.errorContainer, cs.onErrorContainer, cs.error, cs.onError)
-        value == AirAlertState.NO_ALERT_REPORTED -> calmColors(dark)
-        else -> HeroColors(cs.surfaceContainerHigh, cs.onSurfaceVariant, cs.onSurfaceVariant, cs.surfaceContainerHigh)
-    }
-    val accentTone = tones.accent.withContrast(tones.paper, 3f)
-    val glyphTone = tones.onAccent.withContrast(accentTone, 4.5f)
-    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
-    val paper by animateColorAsState(tones.paper, spec, label = "Alert paper")
-    val ink by animateColorAsState(tones.ink, spec, label = "Alert ink")
-    val accent by animateColorAsState(accentTone, spec, label = "Alert shape")
-    val onAccent by animateColorAsState(glyphTone, spec, label = "Alert glyph")
-    val headline = when {
-        stale && value != null && value != AirAlertState.UNKNOWN -> "Last known: " + look.headline.replaceFirstChar { it.lowercase() }
-        else -> look.headline
-    }
-    val detail = look.detail
-    val alerting = !stale && (value == AirAlertState.ACTIVE || value == AirAlertState.PARTIAL)
-    val morph = androidx.compose.runtime.remember { androidx.graphics.shapes.Morph(androidx.compose.material3.MaterialShapes.Cookie12Sided, androidx.compose.material3.MaterialShapes.SoftBurst) }
-    val progress by androidx.compose.animation.core.animateFloatAsState(if (alerting) 1f else 0f, if (still) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.slowSpatialSpec(), label = "Alert shape morph")
-    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-    Surface(color = paper, contentColor = ink, shape = shape, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$headline. $detail Khmelnytska oblast" }) {
-        Column(Modifier.heightIn(min = 112.dp).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    // A new answer rolls in from below, as the Power page's headline does; nothing moves in Battery Saver.
-                    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-                    androidx.compose.animation.AnimatedContent(headline, label = "Alert headline", transitionSpec = {
-                        if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                        else (androidx.compose.animation.slideInVertically(slide) { it / 2 } + androidx.compose.animation.fadeIn()) togetherWith
-                            (androidx.compose.animation.slideOutVertically(slide) { -it / 2 } + androidx.compose.animation.fadeOut())
-                    }) { Text(it, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)) }
-                    if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = ink)
-                }
-                if (!large) Box(Modifier.padding(start = 12.dp).size(52.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(52.dp).background(accent, MorphShape(morph, progress)))
-                    val glyph = if (stale) Glyph.HISTORY else look.glyph.takeUnless { it == Glyph.CHECK_CIRCLE } ?: Glyph.CHECK
-                    // The sign inside the shape swaps with a small pop, while the shape itself morphs around it.
-                    val pop = MaterialTheme.motionScheme.fastSpatialSpec<Float>(); val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                    androidx.compose.animation.AnimatedContent(glyph, label = "Alert glyph", transitionSpec = {
-                        if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                        else (androidx.compose.animation.scaleIn(pop, initialScale = 0.4f) + androidx.compose.animation.fadeIn(fade)) togetherWith
-                            (androidx.compose.animation.scaleOut(pop, targetScale = 0.4f) + androidx.compose.animation.fadeOut(fade))
-                    }) { Symbol(it, size = 28.dp, color = onAccent, filled = true, bold = alerting) }
-                }
-            }
-            if (since != null || checked != null) {
-                // A big system font leaves no room for both on one line: the time since first, the check under it.
-                val sinceText: @Composable (Modifier) -> Unit = { m -> Text(since.orEmpty(), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), modifier = m) }
-                val checkedText: @Composable () -> Unit = { if (checked != null) Text(checked, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = ink) }
-                if (large) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { if (since != null) sinceText(Modifier); checkedText() }
-                else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) { sinceText(Modifier.weight(1f)); checkedText() }
-            }
-        }
-    }
-}
-
-/** Shape of block [i] of [count] in a joined group: the group's outer corner on its edge, the inner corner where blocks meet. */
-private fun joined(i: Int, count: Int, outer: Dp, inner: Dp): Shape {
-    val top = if (i == 0) outer else inner
-    val bottom = if (i == count - 1) outer else inner
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom)
-}
-
-/** Blocks that read as one thing: a 3 dp seam, the outer corners round the group, the inner ones are tight. Each block is as tall as its content. */
-@Composable
-private fun JoinedGroup(outer: Dp, inner: Dp, blocks: List<@Composable (Shape) -> Unit>) {
-    if (blocks.isEmpty()) return
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        blocks.forEachIndexed { i, block -> block(joined(i, blocks.size, outer, inner)) }
-    }
-}
-
 @Composable
 private fun Block(shape: Shape, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, color: Color = Surfaces.card, content: @Composable () -> Unit) {
     if (onClick != null) Surface(onClick = onClick, color = color, shape = shape, modifier = modifier.fillMaxWidth(), content = content)
     else Surface(color = color, shape = shape, modifier = modifier.fillMaxWidth(), content = content)
-}
-
-/** A glyph and two lines: the next hour's risk, the grid. Tapping opens what explains it. */
-@Composable
-private fun LineBlock(shape: Shape, line: InfoLine, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val ink = if (line.alert) cs.onErrorContainer else cs.onSurface
-    Block(shape, onClick = onClick, color = if (line.alert) cs.errorContainer else Surfaces.card) {
-        Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Symbol(line.glyph, size = 18.dp, color = if (line.alert) cs.onErrorContainer else cs.onSurfaceVariant)
-            Column(Modifier.weight(1f)) {
-                Text(line.title, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = ink)
-                Text(line.summary, style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, fontFeatureSettings = "tnum"), color = if (line.alert) cs.onErrorContainer else cs.onSurfaceVariant)
-            }
-        }
-    }
 }
 
 /**
@@ -364,18 +269,4 @@ private fun nextEvent(state: AppState): EventLine? {
     // Line one says when and what; line two what the power does during it and how many more follow.
     val second = listOfNotNull(powerNoteFor(state.schedule, queue, first), if (rest.size > 1) "+${rest.size - 1} more today" else null).joinToString(" · ")
     return EventLine(first.lesson.subject, "$time · ${kindRoom(first)}" + if (second.isEmpty()) "" else "\n$second")
-}
-
-@Composable
-private fun EventBlock(shape: Shape, event: EventLine, onClasses: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Block(shape, onClick = onClasses, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(36.dp).background(Surfaces.control, CircleShape), contentAlignment = Alignment.Center) { Symbol(Glyph.SCHEDULE, size = 18.dp, color = cs.onSurfaceVariant) }
-            Column(Modifier.weight(1f)) {
-                Text(event.title, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(event.summary, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
 }

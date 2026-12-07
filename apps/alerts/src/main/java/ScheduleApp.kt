@@ -1,38 +1,17 @@
 package ua.olex.alerts
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.toShape
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Alignment
 import ua.olex.family.EmptyState
-import ua.olex.family.Symbol
 import androidx.compose.material3.Text
-import android.content.Intent
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,13 +19,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import ua.olex.alerts.data.AlertSettings
-import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.data.SourceStatus
 import ua.olex.alerts.model.OutageInterval
@@ -64,8 +40,6 @@ import ua.olex.family.GroupTitle
 import ua.olex.family.HeaderAction
 import ua.olex.family.PageScaffold
 import ua.olex.family.RowPlace
-import ua.olex.family.Surfaces
-import ua.olex.family.SwitchRow
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -172,6 +146,10 @@ internal fun ScheduleApp(
                             else -> null
                         }
                         PowerHero(date, queue, windowsOf(state, date, queue), state.now, shown == 0, note) { route = ScheduleRoute.QUEUE }
+                        val intervals = windowsOf(state, date, queue).sortedBy { it.start }
+                        if (intervals.isNotEmpty()) FamilyGroup("Outage intervals", intervals.map { interval -> { p ->
+                            FamilyRow(p, interval.label(date), if (interval.kind == OutageKind.POSSIBLE) "Possible outage" else "Planned outage")
+                        } })
                         PowerFacts(state, date, queue, shown == 0) { day = 1 - day }
                     }
                     state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
@@ -194,28 +172,11 @@ internal fun ScheduleApp(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoQueue(enabled: Boolean, onAddress: () -> Unit, onList: () -> Unit) {
-    val card = powerColors(PowerMode.OFF)
-    Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(80.dp).background(card.accent, androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape()), contentAlignment = Alignment.Center) {
-                Symbol(Glyph.BOLT, size = 36.dp, color = card.onAccent, filled = true)
-            }
-            Text("Which subqueue is yours?", style = MaterialTheme.typography.headlineMediumEmphasized)
-            Text("Then this page tells you when the power goes and comes back.", style = MaterialTheme.typography.bodyLarge, color = card.ink.copy(alpha = 0.9f))
-            // A big system font stacks the two actions instead of cutting a label.
-            val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-            val find: @Composable (Modifier) -> Unit = { m ->
-                // The card's own tones: the theme's primary would melt into this card.
-                Button(onClick = onAddress, enabled = enabled, shapes = ButtonDefaults.shapes(), modifier = m.heightIn(min = 52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = card.ink, contentColor = card.paper)) { Text("Find by address", maxLines = if (stacked) 2 else 1) }
-            }
-            val choose: @Composable (Modifier) -> Unit = { m ->
-                FilledTonalButton(onClick = onList, enabled = enabled, shapes = ButtonDefaults.shapes(), modifier = m.heightIn(min = 52.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = card.ink.copy(alpha = 0.16f), contentColor = card.ink)) { Text("Choose", maxLines = 1) }
-            }
-            if (stacked) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { find(Modifier.fillMaxWidth()); choose(Modifier.fillMaxWidth()) }
-            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { find(Modifier.weight(1f)); choose(Modifier) }
-        }
+    ua.olex.family.HeroCard {
+        Text("Choose your subqueue", style = MaterialTheme.typography.headlineSmall)
+        Text("Use your address or select the subqueue on your electricity bill.")
+        ua.olex.family.FamilyButton("Find by address", onAddress, kind = ua.olex.family.ButtonKind.PRIMARY, enabled = enabled)
+        ua.olex.family.FamilyButton("Choose", onList, enabled = enabled)
     }
 }
 

@@ -1,8 +1,6 @@
 package ua.olex.alerts
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.luminance
@@ -15,14 +13,12 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.mutableIntStateOf
 import ua.olex.family.RowPlace
 import ua.olex.family.FamilyRow
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,16 +64,12 @@ import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.MapOutline
 import ua.olex.alerts.model.Threat
-import ua.olex.alerts.model.ThreatType
 import ua.olex.alerts.model.UkraineMap
 import ua.olex.family.EmptyState
-import ua.olex.family.EntryIcon
-import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import ua.olex.family.HeaderAction
 import ua.olex.family.PageScaffold
-import ua.olex.family.Surfaces
 import ua.olex.family.rememberHaptics
 import java.time.Duration
 import java.time.Instant
@@ -150,12 +142,12 @@ private class MapColors(cs: androidx.compose.material3.ColorScheme) {
     val oblastLine = cs.onSurfaceVariant.copy(alpha = 0.55f)
     // Two levels, as the feed marks them and as the other alert maps draw them: red near the front, where the warning is short,
     // and amber everywhere else. The occupied oblasts that never leave alert are a dark, quiet red: always on, never news.
-    val alert = if (dark) Color(0xFFFF5A52) else Color(0xFFD7261E)
-    val alertEdge = if (dark) Color(0xFFFFB4AB) else Color(0xFF8C0009)
-    val yellow = if (dark) Color(0xFFE3A82B) else Color(0xFFF2B233)
-    val yellowEdge = if (dark) Color(0xFFFFDE9A) else Color(0xFF8A5A00)
-    val occupied = if (dark) Color(0xFF6B2626) else Color(0xFFD9A19C)
-    val occupiedEdge = if (dark) Color(0xFF9E4A45) else Color(0xFFA0524C)
+    val alert = cs.error
+    val alertEdge = cs.onErrorContainer
+    val yellow = cs.tertiary
+    val yellowEdge = cs.onTertiaryContainer
+    val occupied = cs.errorContainer
+    val occupiedEdge = cs.onErrorContainer
     val unknown = androidx.compose.ui.graphics.lerp(land, water, 0.45f)
 
     /** The fill of an alert on an oblast or raion key: quiet for the occupied oblasts, else by the level (red when the feed gives none). */
@@ -212,13 +204,21 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     // While the map is open the Air Force channel is read every 45 seconds; closed, nothing is fetched.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(45_000) } } }
-    PageScaffold("Map", onBack = null, modifier = modifier, bottomBar = bottomBar, scroll = false, actions = {
+    PageScaffold("Map", onBack = null, modifier = modifier, bottomBar = bottomBar, scroll = false,
+        subtitle = air?.let {
+            val aged = state.airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE ||
+                state.schedule.settings?.mode?.let { mode -> !it.isFresh(state.schedule.now, mode) } == true
+            if (aged) "Last known · " + java.time.Duration.between(it.checkedAt, state.schedule.now).words() + " ago"
+            else "Regional alerts · checked " + it.checkedAt.checkedAt(state.schedule.now)
+        }, actions = {
         val g = geometry
         if (air != null && g != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", { actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now)) })
     }) {
         val g = geometry
         if (air == null || g == null) {
-            if (air == null) EmptyState(Glyph.MAP, "No alert data yet", "The map fills in as soon as the first answer arrives.")
+            if (air == null) EmptyState(Glyph.MAP, "No alert data yet",
+                airProblem(state.airStatus, null, state.schedule.now, state.schedule.settings?.mode)
+                    ?: "Waiting for the first regional alert reading.")
             return@PageScaffold
         }
         val scheme = MaterialTheme.colorScheme

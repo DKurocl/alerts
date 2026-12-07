@@ -40,12 +40,23 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/gallery"
           "$RUNNER_TEMP/gallery/bin/pip" install Pillow
           "$RUNNER_TEMP/gallery/bin/python" scripts/gallery_sheet.py . design-gallery.png
+      - name: Check out the v72 baseline with matching gallery fixtures
+        uses: actions/checkout@v5
+        with:
+          ref: 66973bd63cfc67da1aa965307f61dd32671e308a
+          path: before
+          persist-credentials: false
+      - name: Render v72 and pair screens in both themes
+        run: |
+          (cd before && ./gradlew :app:testDebugUnitTest --tests '*GalleryTest*' --tests '*SurfacesTest*' --max-workers=1)
+          "$RUNNER_TEMP/gallery/bin/python" scripts/restyle_sheets.py before/apps/alerts/build/reports/ui-previews apps/alerts/build/reports/ui-previews comparison
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: alerts-checks
           path: |
             design-gallery.png
+            comparison/
             apps/alerts/build/reports/tests/
             apps/alerts/build/reports/lint-results-release.*
             apps/alerts/build/reports/ui-previews/

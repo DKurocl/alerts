@@ -1,39 +1,25 @@
 package ua.olex.alerts
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ua.olex.alerts.model.AlertStats
 import ua.olex.alerts.model.alertsByHour
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.mergeOutages
 import ua.olex.family.EmptyState
-import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import ua.olex.family.HeaderAction
 import ua.olex.family.PageScaffold
-import ua.olex.family.Surfaces
-import ua.olex.family.UiTokens
 import java.time.Duration
 
 /** The last 30 days: alerts in the oblast (count, total, longest, each one) and the outages that were scheduled for the chosen subqueue. */
@@ -42,7 +28,6 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
     val now = state.schedule.now
     val queue = state.schedule.settings?.queue
     PageScaffold("History", onBack = null, modifier = modifier, bottomBar = bottomBar, actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) }) {
-        state.outlook?.let { AlertRhythm(it) }
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (history == null && state.schedule.settings?.hasToken != true) {
@@ -61,6 +46,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
                 AlertStats.of(periods.filter { it.startedAt < cut }.map { if ((it.finishedAt ?: now) > cut) it.copy(finishedAt = cut) else it }, cut, 7)
             } else null
             StatsCard(AlertStats.of(periods, now, days), days, before, if (periods.firstOrNull()?.id?.startsWith("own-") == true) "Recorded by this phone since " + (periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))) else "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now), alertsByHour(periods, now, days = days)) }
+            state.outlook?.let { AlertRhythm(it) }
             if (periods.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts in 30 days", "Nothing reported for Khmelnytska oblast.")
             else FamilyGroup("Alerts", periods.sortedByDescending { it.startedAt }.take(60).map { p -> { place ->
                 val length = Duration.between(p.startedAt, p.finishedAt ?: now)
@@ -70,6 +56,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
                         inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"))
             } })
         }
+        if (history == null) state.outlook?.let { AlertRhythm(it) }
         val outages = state.pastSchedules.filter { it.queue == queue }.sortedByDescending { it.date }
             .map { it to mergeOutages(it.intervals).filter { i -> i.kind == OutageKind.PLANNED } }.filter { it.second.isNotEmpty() }
         if (queue != null && outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { (row, planned) -> { place ->
@@ -81,37 +68,24 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
 
 @Composable
 private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, checked: String, hours: IntArray) {
-    Surface(color = Surfaces.card, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 2) {
-                Stat("${stats.count}", if (stats.count == 1) "alert" else "alerts")
-                Stat(if (stats.count == 0) "0" else stats.total.words(), "in total")
-                Stat(if (stats.count == 0) "0" else stats.longest.words(), "longest")
-                // How much of the period the oblast spent under alert.
-                val share = stats.total.toMillis() * 100.0 / Duration.ofDays(days).toMillis()
-                Stat(if (share < 10) "%.1f%%".format(java.util.Locale.ENGLISH, share) else "%.0f%%".format(java.util.Locale.ENGLISH, share), "of the time")
-            }
-            before?.let { b ->
-                val change = stats.count - b.count
-                Text("Week before: ${b.count} ${if (b.count == 1) "alert" else "alerts"}, ${if (b.count == 0) "0" else b.total.words()}. " +
-                    when { change > 0 -> "$change more this week."; change < 0 -> "${-change} fewer this week."; else -> "The same number this week." },
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (stats.count > 0) {
-                Text("Hours of the day under alert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                HoursChart(hours)
-            }
-            Text(checked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val share = stats.total.toMillis() * 100.0 / Duration.ofDays(days).toMillis()
+        ua.olex.family.StatGrid(
+            "Alerts" to stats.count.toString(),
+            "Total time" to if (stats.count == 0) "0 min" else stats.total.words(),
+            "Longest" to if (stats.count == 0) "0 min" else stats.longest.words(),
+            "Time under alert" to (if (share < 10) "%.1f%%" else "%.0f%%").format(java.util.Locale.ENGLISH, share),
+        )
+        before?.let { b ->
+            val change = stats.count - b.count
+            Text("Week before: ${b.count} ${if (b.count == 1) "alert" else "alerts"}, ${if (b.count == 0) "0" else b.total.words()}. " +
+                when { change > 0 -> "$change more this week."; change < 0 -> "${-change} fewer this week."; else -> "The same number this week." },
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (stats.count > 0) {
+            Text("Hours of the day under alert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HoursChart(hours)
+        }
+        Text(checked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
-
-@Composable
-private fun Stat(value: String, label: String) {
-    Column {
-        Text(value, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-

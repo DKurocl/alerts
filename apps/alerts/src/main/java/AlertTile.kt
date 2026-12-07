@@ -23,7 +23,7 @@ class AlertTile : TileService() {
         reading = scope.launch {
             val content = withContext(Dispatchers.IO) { AlertSurfaces.current(this@AlertTile) }
             val tile = qsTile ?: return@launch
-            tile.label = "Alerts"
+            tile.label = content.state
             tile.subtitle = content.tileSubtitle
             tile.contentDescription = content.description
             tile.icon = android.graphics.drawable.Icon.createWithResource(this@AlertTile, when (content.tone) {
