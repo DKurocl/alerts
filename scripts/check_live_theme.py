@@ -45,7 +45,7 @@ class Emulator:
     def adb(self, *args):
         return run(*self.prefix, *map(str, args))
 
-    def find(self, label, attribute="text", tap_target=False):
+    def find(self, label, attribute="text", tap_target=False, contains=False):
         deadline = time.monotonic() + 40
         visible = []
         while time.monotonic() < deadline:
@@ -58,7 +58,9 @@ class Emulator:
             visible = [(n.get("text") or n.get("content-desc")) for n in root.iter("node")
                        if n.get("text") or n.get("content-desc")]
             for n in root.iter("node"):
-                if n.get(attribute) == label:
+                value = n.get(attribute, "")
+                matches = label in value if contains else value == label
+                if matches:
                     if tap_target:
                         while n.get("clickable") != "true" and n in parents:
                             n = parents[n]
@@ -90,7 +92,9 @@ def tile(device, output):
             device.adb("shell", "cmd", "statusbar", "collapse")
             time.sleep(.5)
             device.adb("shell", "cmd", "statusbar", "expand-settings")
-            bounds = device.find("Khmelnytska oblast. No data yet. Choose your subqueue", "content-desc")
+            # A fresh installation has no outage subqueue. Android composes this
+            # tile description with the current alert label on some releases.
+            bounds = device.find("Choose your subqueue", "content-desc", contains=True)
             time.sleep(.4)
             screen = output / f"quick-settings-{theme}.png"
             device.screenshot(screen)
