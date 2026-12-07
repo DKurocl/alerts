@@ -64,7 +64,7 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
     val age = air?.let { Duration.between(it.checkedAt, now) }
     val stale = air != null && mode != null && !air.isFresh(now, mode)
     return when {
-        status == SourceStatus.NO_TOKEN -> null
+        status == SourceStatus.NO_TOKEN -> "No backup token. Add an alerts.in.ua token in Settings for backup alerts and history."
         status == SourceStatus.UNAUTHORIZED -> "alerts.in.ua refused the token. Check it in Settings."
         status == SourceStatus.RATE_LIMITED -> "alerts.in.ua asked Alerts to slow down. Showing the last answer."
         status == SourceStatus.UNAVAILABLE && age != null -> "The alert source is unreachable. Last known ${age.words()} ago, so this may be out of date."

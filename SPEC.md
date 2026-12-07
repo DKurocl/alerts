@@ -65,7 +65,7 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 
 Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**, **History**. Settings opens from Now or History. Classes has a shortcut to timetable settings.
 
-- **Now** leads with the owner's raion alert in a family hero, its age, source problems and time in state. The next class and room follow, then current power, the next outage countdown and rolling 24-hour strip. Outlook and grid detail remain available below.
+- **Now** leads with the owner's raion alert in a family hero, its age, source problems and time in state. The no-token state explains where to add the optional backup and history token. The next class and room follow, then current power, the next outage countdown and rolling 24-hour strip. Outlook and grid detail remain available below.
 - **Map** uses the canvas for all 126 raions and 27 oblasts. The header gives the reading time or cached age. Zoom, selection, the existing report layer and the share action remain available. Bundled boundaries and licensing are unchanged.
 - **Power** shows Today and Tomorrow, then the queue's day, countdown and scrubbable strip. An agenda spells out planned and possible intervals. Facts, grid updates, all queues, statistics, address lookup and manual editing are accessible from this screen.
 - **Classes** leads Today with the time until the next class or the time remaining, subject, room, week type and any alert or outage note. A time column anchors the agenda. Week preserves the repeating Friday and both numerator and denominator timetables.

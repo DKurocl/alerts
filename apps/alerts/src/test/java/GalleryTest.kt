@@ -268,11 +268,19 @@ class GalleryTest {
                 page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
                 if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
-                val root = if (page.overlay == Overlay.IMPORT_TIMETABLE) compose.onNode(
-                    androidx.compose.ui.test.isRoot() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Paste a timetable")),
-                    useUnmergedTree = true,
-                ) else compose.onRoot()
-                val bitmap = root.captureToImage().asAndroidBitmap()
+                val bitmap = if (page.overlay == Overlay.IMPORT_TIMETABLE) {
+                    compose.mainClock.advanceTimeBy(900)
+                    compose.waitForIdle()
+                    val pageRoot = compose.onNode(androidx.compose.ui.test.isRoot() and
+                        androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Paste text")),
+                        useUnmergedTree = true)
+                    val background = pageRoot.captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, true)
+                    val dialog = compose.onNode(androidx.compose.ui.test.isDialog(), useUnmergedTree = true)
+                        .captureToImage().asAndroidBitmap()
+                    check(background.width == dialog.width && background.height == dialog.height)
+                    android.graphics.Canvas(background).drawBitmap(dialog, 0f, 0f, null)
+                    background
+                } else compose.onRoot().captureToImage().asAndroidBitmap()
                 output.resolve("${page.name}-${variant.name}.png").outputStream().use {
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
