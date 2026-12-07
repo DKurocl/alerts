@@ -142,10 +142,13 @@ class GalleryTest {
             Page("now-stale", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(3 * 3600)), airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
             Page("now-unauthorized", app.copy(airStatus = SourceStatus.UNAUTHORIZED), "Alerts"),
             Page("now-no-token", noToken, "Alerts"),
+            Page("now-offline-empty", noToken.copy(airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
             Page("now-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Alerts"),
             Page("map", alert.copy(threats = threats), "Map", tab = Tab.MAP),
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
+            Page("schedule-manual", app.copy(schedule = data.copy(rows = listOf(published.copy(manual = true)))), "Power", tab = Tab.SCHEDULE),
+            Page("manual-editor", app, "Manual schedule", tab = Tab.SCHEDULE, openText = "Enter schedule manually"),
             Page("schedule-off", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:30:00Z"))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-halves", halves, "Power", tab = Tab.SCHEDULE),
             Page("schedule-tomorrow", app.copy(schedule = data.copy(rows = data.rows + data.rows.map { it.copy(date = date.plusDays(1), intervals = it.intervals.map { w -> w.copy(start = w.start.plus(java.time.Duration.ofDays(1)), end = w.end.plus(java.time.Duration.ofDays(1))) }) })), "Power", tab = Tab.SCHEDULE, day = 1),
@@ -154,6 +157,8 @@ class GalleryTest {
             Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, rows = emptyList())), "Power", tab = Tab.SCHEDULE),
             Page("classes", app, "Classes", tab = Tab.CLASSES),
+            Page("classes-alert", alert, "Classes", tab = Tab.CLASSES),
+            Page("classes-week-view", app, "Classes", tab = Tab.CLASSES, openText = "Week"),
             Page("history", app, "History", tab = Tab.HISTORY),
             Page("history-loading", app.copy(history = null), "History", tab = Tab.HISTORY),
             Page("history-no-token", noToken, "History", tab = Tab.HISTORY),
@@ -162,14 +167,18 @@ class GalleryTest {
             Page("settings-region", app, "Region", overlay = Overlay.REGION),
             Page("settings-alerts", app, "Air alerts", overlay = Overlay.ALERTS),
             Page("settings-reminders", app, "Reminders", overlay = Overlay.REMINDERS),
+            Page("notifications-denied", app.copy(schedule = data.copy(access = ReminderAccess(false, true))), "Reminders", overlay = Overlay.REMINDERS),
+            Page("exact-alarms-denied", app.copy(schedule = data.copy(access = ReminderAccess(true, false))), "Reminders", overlay = Overlay.REMINDERS),
+            Page("raion", app, "Your raion", overlay = Overlay.RAION),
+            Page("timetable-import", app, "Paste a timetable", overlay = Overlay.IMPORT_TIMETABLE),
             Page("settings-about", app, "About", overlay = Overlay.ABOUT),
             Page("timetable", app, "Timetable", overlay = Overlay.TIMETABLE),
             Page("token", app, "alerts.in.ua token", overlay = Overlay.TOKEN),
             Page("mode", app, "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
-            Page("power-stats", app.copy(schedule = data.copy(past = archive)), "Statistics", tab = Tab.SCHEDULE, open = "Statistics"),
-            Page("power-stats-empty", app.copy(schedule = data.copy(past = emptyList(), rows = emptyList())), "Statistics", tab = Tab.SCHEDULE, open = "Statistics"),
+            Page("power-stats", app.copy(schedule = data.copy(past = archive)), "Statistics", tab = Tab.SCHEDULE, openText = "Statistics"),
+            Page("power-stats-empty", app.copy(schedule = data.copy(past = emptyList(), rows = emptyList())), "Statistics", tab = Tab.SCHEDULE, openText = "Statistics"),
             Page("queue", app, "Subqueue", overlay = Overlay.QUEUE),
             Page("queue-list", app, "Outage subqueue", overlay = Overlay.QUEUE_LIST),
         )
@@ -181,14 +190,14 @@ class GalleryTest {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, variant.fontScale), LocalInline provides true) {
                 FamilyTheme(dark = variant.dark) {
-                    key(page.name) { AlertsApp(page.state, appActions, initialTab = page.tab, initialOverlay = page.overlay, initialDay = page.day) }
+                    key(page.name, variant.name) { AlertsApp(page.state, appActions, initialTab = page.tab, initialOverlay = page.overlay, initialDay = page.day) }
                 }
             }
         }
         pages.forEachIndexed { pageIndex, page ->
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
-                page.open?.let { compose.waitForIdle(); if (compose.onAllNodesWithContentDescription(it).fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithContentDescription(it).performClick(); compose.waitForIdle() }
+                page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
                 if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
@@ -477,5 +486,5 @@ class GalleryTest {
     }
 
     private data class Variant(val name: String, val dark: Boolean, val fontScale: Float)
-    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null, val day: Int = 0, val open: String? = null)
+    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null, val day: Int = 0, val openText: String? = null)
 }

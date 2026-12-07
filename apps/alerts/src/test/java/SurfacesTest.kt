@@ -72,7 +72,13 @@ class SurfacesTest {
         assertTrue(content(AirAlertState.ACTIVE).description.startsWith("Khmelnytska oblast. Air alert"))
     }
 
-    @Test fun theWidgetRendersEveryToneIntoThePreviewFolder() {
+    @Test @Config(qualifiers = "w412dp-h915dp-notnight-xhdpi")
+    fun lightWidgets() = renderWidgets("light")
+
+    @Test @Config(qualifiers = "w412dp-h915dp-night-xhdpi")
+    fun darkWidgets() = renderWidgets("dark")
+
+    private fun renderWidgets(theme: String) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val out = File("build/reports/ui-previews").apply { mkdirs() }
         val cases = mapOf("calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
@@ -84,7 +90,7 @@ class SurfacesTest {
             view.layout(0, 0, w, h)
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
-            File(out, "widget-$name${if (compact) "-compact" else ""}.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            File(out, "widget-$name${if (compact) "-compact" else ""}-$theme.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 }
