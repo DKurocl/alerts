@@ -48,9 +48,7 @@ class AlertsProfile {
                 device.tab(name)
                 device.waitForIdle()
                 if (name == "Map") {
-                    val history = checkNotNull(device.wait(Until.findObject(By.desc("Alert history")), 8_000))
-                    history.click()
-                    check(device.wait(Until.hasObject(By.text("Alert history")), 8_000))
+                    device.openAlertHistory()
                     device.pressBack()
                     check(device.wait(Until.hasObject(By.desc("Alert history")), 8_000))
                 }
@@ -69,4 +67,19 @@ private fun UiDevice.clickWhenSettings() {
         val gear = wait(Until.findObject(By.desc("Settings")), 5_000) ?: return
         try { gear.click(); wait(Until.hasObject(By.text("Region")), 8_000); pressBack(); return } catch (_: StaleObjectException) { }
     }
+}
+
+private fun UiDevice.openAlertHistory() {
+    repeat(3) {
+        val action = wait(Until.findObject(By.desc("Alert history")), 5_000)
+        if (action != null) {
+            try {
+                var target: androidx.test.uiautomator.UiObject2 = action
+                while (!target.isClickable) target = target.parent ?: break
+                target.click()
+            } catch (_: StaleObjectException) { }
+        }
+        if (wait(Until.hasObject(By.text("Alert history")), 5_000)) return
+    }
+    error("Alert history did not open. On screen: ${onScreen()}")
 }
