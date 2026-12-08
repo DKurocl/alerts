@@ -1,8 +1,10 @@
 plugins {
+    id("com.google.gms.google-services") version "4.4.4" apply false
     alias(libs.plugins.android)
     alias(libs.plugins.compose)
     alias(libs.plugins.baselineprofile)
 }
+if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
 android {
     namespace = "ua.olex.alerts"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
@@ -35,6 +37,8 @@ android {
     }
 }
 dependencies {
+    implementation(libs.firebase.messaging)
+    constraints { implementation(libs.fragment) }
     implementation(project(":family"))
     implementation(project(":core:data"))
     implementation(project(":core:model"))

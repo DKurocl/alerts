@@ -92,6 +92,7 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
             { p -> FamilyRow(p, "Alerts in Do Not Disturb", "So a night alert still sounds", leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = actions.onDoNotDisturb) },
             { p -> FamilyRow(p, "Test the alert", "A sample alert, with its sound", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
         ))
+        PushDiagnostics()
     }
 }
 

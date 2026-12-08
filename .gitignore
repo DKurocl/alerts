@@ -7,3 +7,4 @@ local.properties
 AGENTS.md
 CLAUDE.md
 .agents/
+google-services.json
