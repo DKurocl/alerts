@@ -26,6 +26,13 @@ jobs:
       JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
     steps:
       - uses: actions/checkout@v5
+      - name: Configure Firebase for the release APK
+        if: github.repository == 'DKurocl/alerts' && github.event_name != 'pull_request'
+        env:
+          FIREBASE_CONFIG: ${{ secrets.ALERTS_ANDROID_FIREBASE_CONFIG }}
+        run: |
+          test -n "$FIREBASE_CONFIG"
+          printf '%s' "$FIREBASE_CONFIG" > apps/alerts/google-services.json
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
