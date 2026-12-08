@@ -21,6 +21,10 @@ compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 [libraries]
+firebase-bom = { module = "com.google.firebase:firebase-bom", version = "35.2.0" }
+firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+fragment = { module = "androidx.fragment:fragment", version = "1.8.9" }
+play-coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version = "1.11.0" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "bom" }
 material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
