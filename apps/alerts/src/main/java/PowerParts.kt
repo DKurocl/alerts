@@ -98,11 +98,17 @@ internal data class PowerStatus(val headline: String, val countdown: String?, va
 /** Power on, power off, or another day (neither): each is its own colour and its own shape on the hero. */
 internal enum class PowerMode { ON, OFF, OTHER }
 
+internal fun scheduleHeading(manual: Boolean, source: ua.olex.alerts.data.SourceStatus): String? = when {
+    manual -> "Manual schedule"
+    source == ua.olex.alerts.data.SourceStatus.UNAVAILABLE -> "Last published schedule"
+    else -> null
+}
+
 internal fun powerStatus(date: LocalDate, windows: List<OutageInterval>, now: Instant, today: Boolean): PowerStatus {
     val planned = windows.filter { it.kind == OutageKind.PLANNED }.sortedBy { it.start }
     val possible = windows.filter { it.kind == OutageKind.POSSIBLE }
     if (planned.isEmpty()) {
-        return if (possible.isEmpty()) PowerStatus("No outages", null, "Nothing planned", if (today) PowerMode.ON else PowerMode.OTHER)
+        return if (possible.isEmpty()) PowerStatus("No planned outages", null, "Nothing planned", if (today) PowerMode.ON else PowerMode.OTHER)
         else PowerStatus("Outages are possible", null, null, if (today) PowerMode.ON else PowerMode.OTHER)
     }
     if (!today) {
@@ -112,9 +118,9 @@ internal fun powerStatus(date: LocalDate, windows: List<OutageInterval>, now: In
     val current = planned.firstOrNull { now >= it.start && now < it.end }
     val next = planned.firstOrNull { it.start > now }
     return when {
-        current != null -> PowerStatus("No power", "back in " + Duration.between(now, current.end).compactClock(), "Scheduled to end at ${current.end.clock()}", PowerMode.OFF)
-        next != null -> PowerStatus("Power is on", "off in " + Duration.between(now, next.start).compactClock(), "Scheduled to start at ${next.start.clock()}", PowerMode.ON)
-        else -> PowerStatus("Power is on", null, "No more outages today", PowerMode.ON)
+        current != null -> PowerStatus("Scheduled outage", "back in " + Duration.between(now, current.end).compactClock(), "Scheduled to end at ${current.end.clock()}", PowerMode.OFF)
+        next != null -> PowerStatus("No scheduled outage now", "off in " + Duration.between(now, next.start).compactClock(), "Scheduled to start at ${next.start.clock()}", PowerMode.ON)
+        else -> PowerStatus("No scheduled outage now", null, "No more outages today", PowerMode.ON)
     }
 }
 
@@ -152,13 +158,14 @@ internal class MorphShape(private val morph: Morph, private val progress: Float)
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PowerHero(
-    date: LocalDate, queue: QueueId, windows: List<OutageInterval>, now: Instant, today: Boolean, note: String?, onQueue: () -> Unit,
+    date: LocalDate, queue: QueueId, windows: List<OutageInterval>, now: Instant, today: Boolean, note: String?, heading: String?, onQueue: () -> Unit,
 ) {
     val status = powerStatus(date, windows, now, today)
     val colors = powerColors(status.mode)
     ua.olex.family.HeroCard(container = colors.paper) {
         Text(date.format(shortDayFormat), style = MaterialTheme.typography.labelLarge, color = colors.ink)
-        Text(status.headline, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
+        Text(heading ?: status.headline, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
+        if (heading != null) Text(status.headline, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
         status.countdown?.let { Text(it, style = MaterialTheme.typography.titleLarge, color = colors.ink) }
         status.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
         HourCells(date, windows, if (today) now else null, colors.ink, colors.paper, colors.ink)

@@ -133,11 +133,11 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                                 val none: @Composable () -> Unit = {}
                                 when (Tab.entries[tab]) {
                                     Tab.NOW -> NowScreen(state, actions, none, { open(Overlay.SETTINGS) },
-                                        { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal }, { open(Overlay.OUTLOOK) })
+                                        { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal })
                                     Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) })
                                     Tab.MAP -> MapScreen(state, actions, none)
                                     Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = initialDay)
-                                    Tab.HISTORY -> HistoryScreen(state, none, { open(Overlay.SETTINGS) })
+                                    Tab.HISTORY -> HistoryScreen(state, none, { open(Overlay.SETTINGS) }, { open(Overlay.OUTLOOK) })
                                 }
                             }
                         }

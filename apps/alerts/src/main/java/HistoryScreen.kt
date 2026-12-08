@@ -24,7 +24,7 @@ import java.time.Duration
 
 /** The last 30 days: alerts in the oblast (count, total, longest, each one) and the outages that were scheduled for the chosen subqueue. */
 @Composable
-internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
     val now = state.schedule.now
     val queue = state.schedule.settings?.queue
     PageScaffold("History", onBack = null, modifier = modifier, bottomBar = bottomBar, actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) }) {
@@ -58,7 +58,10 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
                         inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"))
             } })
         }
-        state.outlook?.let { AlertRhythm(it) }
+        state.outlook?.let {
+            AlertRhythm(it)
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical model", "Validation and phone observations", onClick = onOutlook) })
+        }
         val outages = state.pastSchedules.filter { it.queue == queue }.sortedByDescending { it.date }
             .map { it to mergeOutages(it.intervals).filter { i -> i.kind == OutageKind.PLANNED } }.filter { it.second.isNotEmpty() }
         if (queue != null && outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { (row, planned) -> { place ->
@@ -85,7 +88,8 @@ private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, offici
                 when { change > 0 -> "$change more this week."; change < 0 -> "${-change} fewer this week."; else -> "The same number this week." },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (stats.count > 0) {
+        if (!official) Text("Only alerts observed by this phone are counted. Add a history token in Settings for the regional 30-day record.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (official && stats.count > 0) {
             Text("Hours of the day under alert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HoursChart(hours)
         }

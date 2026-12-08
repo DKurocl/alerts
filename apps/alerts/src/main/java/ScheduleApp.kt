@@ -148,7 +148,7 @@ internal fun ScheduleApp(
                                 state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
                                 else -> null
                             }
-                            PowerHero(date, queue, windowsOf(state, date, queue), state.now, shown == 0, note) { route = ScheduleRoute.QUEUE }
+                            PowerHero(date, queue, windowsOf(state, date, queue), state.now, shown == 0, note, scheduleHeading(row.manual, state.source)) { route = ScheduleRoute.QUEUE }
                             val intervals = windowsOf(state, date, queue).sortedBy { it.start }
                             if (intervals.isNotEmpty()) FamilyGroup("Outage intervals", intervals.map { interval -> { p ->
                                 FamilyRow(p, interval.label(date), if (interval.kind == OutageKind.POSSIBLE) "Possible outage" else "Planned outage")

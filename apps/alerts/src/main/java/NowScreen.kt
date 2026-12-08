@@ -75,7 +75,7 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
 }
 
 @Composable
-internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
+internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier) {
     val settings = state.schedule.settings
     val now = state.schedule.now
     // While the screen is open the answer is kept current without a tap; the source is about 2 KB and answers "not modified".
@@ -118,13 +118,12 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         })
         ua.olex.family.GroupTitle("Power · next 24 hours")
         PowerBlock(RoundedCornerShape(UiTokens.outerCorner), state, onSchedule)
-        val lines = listOfNotNull(
-            gridLine(state.grid(), now)?.let { it to { actions.onOpenUrl("https://t.me/Ukrenergo") } },
-            state.outlook?.let { InfoLine("Historical patterns", "Past alert data and model accuracy", Glyph.TIMER) to onOutlook },
-        )
-        if (lines.isNotEmpty()) FamilyGroup("More information", lines.map { (line, open) -> { place ->
-            FamilyRow(place, line.title, line.summary, danger = line.alert, leading = { EntryIcon(line.glyph) }, onClick = open)
-        } })
+        gridLine(state.grid(), now)?.let { line ->
+            FamilyGroup("Grid updates", listOf { place ->
+                FamilyRow(place, line.title, line.summary, danger = line.alert, leading = { EntryIcon(line.glyph) },
+                    onClick = { actions.onOpenUrl("https://t.me/Ukrenergo") })
+            })
+        }
     }
 }
 
@@ -190,7 +189,8 @@ private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
     val dark = cs.surface.luminance() < 0.5f
     val tone = outageTones(dark)
     val today = now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
-    if (queue == null || state.schedule.rows.none { it.queue == queue && it.date == today }) {
+    val row = state.schedule.rows.firstOrNull { it.queue == queue && it.date == today }
+    if (queue == null || row == null) {
         val title = if (queue == null) "Choose your subqueue" else "No schedule for today yet"
         val summary = if (queue == null) "Needed for outage times" else "Power, subqueue $queue"
         Block(shape, onClick = onSchedule) {
@@ -206,6 +206,7 @@ private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
     }
     val windows = windowsOf(state.schedule, today, queue)
     val status = powerStatus(today, windows, now, true)
+    val heading = scheduleHeading(row.manual, state.schedule.source) ?: status.headline
     val upcoming = outagesAround(state.schedule.rows, queue, now).second
     val off = status.mode == PowerMode.OFF
     val line = when {
@@ -219,14 +220,14 @@ private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
     val discInk by animateColorAsState(if (off) tone.discInkOff else tone.discInkOn, spec, label = "Power disc glyph")
     val cells = rollingCells(state.schedule, queue, now)
     val firstHour = now.atZone(ua.olex.alerts.model.outageZone).hour
-    Block(shape, onClick = onSchedule, modifier = Modifier.semantics { contentDescription = status.headline + (if (line.isNotEmpty()) ", $line" else "") + ". Next 24 hours. Open the power page" }) {
+    Block(shape, onClick = onSchedule, modifier = Modifier.semantics { contentDescription = heading + (if (line.isNotEmpty()) ", $line" else "") + ". Next 24 hours. Open the power page" }) {
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(36.dp).background(disc, CircleShape), contentAlignment = Alignment.Center) {
                     Symbol(if (off) Glyph.POWER_SETTINGS_NEW else Glyph.BOLT, size = 20.dp, color = discInk, filled = !off, bold = off)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(status.headline, style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium))
+                    Text(heading, style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium))
                     if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, fontFeatureSettings = "tnum"), color = cs.onSurfaceVariant)
                 }
             }
