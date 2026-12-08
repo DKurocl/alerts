@@ -320,7 +320,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
         return s to clamp(Offset(box.width / 2f - c.x * b * s, box.height / 2f - c.y * b * s), s)
     }
     var opened by remember { mutableStateOf(false) }
-    LaunchedEffect(box) { if (!opened && box.width > 0 && box.height > 0) { opened = true; homeView().let { (s, off) -> scale = s; offset = off } } }
+
 
     var request by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     LaunchedEffect(request) { request?.invoke() }
@@ -334,7 +334,15 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     val chosenState = if (selected.startsWith("t:")) AirAlertState.NO_ALERT_REPORTED else air.stateOf(selected)
     Surface(color = colours.water, shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxSize()) {
-            Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).onSizeChanged { box = it }
+            Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).onSizeChanged { measured ->
+                box = measured
+                if (!opened && measured.width > 0 && measured.height > 0) {
+                    val (initialScale, initialOffset) = homeView()
+                    scale = initialScale
+                    offset = initialOffset
+                    opened = true
+                }
+            }
                 .semantics { contentDescription = "Map of Ukraine by raion. $summary" }
                 .pointerInput(map) {
                     detectTransformGestures { centroid, pan, zoom, _ ->

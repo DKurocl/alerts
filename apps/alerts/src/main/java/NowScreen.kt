@@ -142,52 +142,11 @@ private fun Block(shape: Shape, modifier: Modifier = Modifier, onClick: (() -> U
     else Surface(color = color, shape = shape, modifier = modifier.fillMaxWidth(), content = content)
 }
 
-/**
- * Colours of the power strip. Fixed, like the calm green of the status card: "the power is on" is green and "an outage" is amber whatever the wallpaper is.
- * [light] is a future hour with power, [off] a planned outage, the two [now] colours the hour you are in.
- */
-private class OutageTones(val light: Color, val lightNow: Color, val off: Color, val offNow: Color, val discInkOn: Color, val discInkOff: Color)
-
-private fun outageTones(dark: Boolean) =
-    if (dark) OutageTones(Color(0xFF384A40), Color(0xFF7BD89E), Color(0xFF7C581D), Color(0xFFF5B841), Color(0xFF082113), Color(0xFF3B2600))
-    else OutageTones(Color(0xFFBFD8C7), Color(0xFF1B6C3E), Color(0xFFF0C86A), Color(0xFF8A5A00), Color.White, Color.White)
-
-private enum class Cell { LIGHT, PLANNED, POSSIBLE, UNKNOWN }
-
-/**
- * The 24 hours from the one you are in, so tomorrow's outages are visible tonight. An hour is an outage when at least half of it is covered;
- * hours after midnight with no schedule published for tomorrow are unknown, never "light".
- */
-private fun rollingCells(schedule: ScheduleState, queue: QueueId, now: Instant): List<Cell> {
-    val zone = ua.olex.alerts.model.outageZone
-    val today = now.atZone(zone).toLocalDate()
-    val tomorrow = today.plusDays(1)
-    val known = schedule.rows.any { it.queue == queue && it.date == tomorrow }
-    val firstHour = now.atZone(zone).truncatedTo(java.time.temporal.ChronoUnit.HOURS).toInstant()
-    val midnight = tomorrow.atStartOfDay(zone).toInstant()
-    val windows = windowsOf(schedule, today, queue) + windowsOf(schedule, tomorrow, queue)
-    fun minutes(from: Instant, to: Instant, kind: OutageKind) = windows.filter { it.kind == kind }.sumOf { w ->
-        val s = maxOf(w.start, from); val e = minOf(w.end, to); if (e > s) Duration.between(s, e).toMinutes() else 0L
-    }
-    return List(24) { h ->
-        val from = firstHour.plus(Duration.ofHours(h.toLong())); val to = from.plus(Duration.ofHours(1))
-        when {
-            from >= midnight && !known -> Cell.UNKNOWN
-            minutes(from, to, OutageKind.PLANNED) >= 30 -> Cell.PLANNED
-            minutes(from, to, OutageKind.POSSIBLE) >= 30 -> Cell.POSSIBLE
-            else -> Cell.LIGHT
-        }
-    }
-}
-
-/** The power: what it is doing and when that changes, then the next 24 hours as a strip. Opens the Power page. */
 @Composable
 private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
     val queue = state.schedule.settings?.queue
     val now = state.schedule.now
     val cs = MaterialTheme.colorScheme
-    val dark = cs.surface.luminance() < 0.5f
-    val tone = outageTones(dark)
     val today = now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
     val row = state.schedule.rows.firstOrNull { it.queue == queue && it.date == today }
     if (queue == null || row == null) {
@@ -216,11 +175,9 @@ private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
         else -> status.detail.orEmpty()
     }
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
-    val disc by animateColorAsState(if (off) tone.offNow else tone.lightNow, spec, label = "Power disc")
-    val discInk by animateColorAsState(if (off) tone.discInkOff else tone.discInkOn, spec, label = "Power disc glyph")
-    val cells = rollingCells(state.schedule, queue, now)
-    val firstHour = now.atZone(ua.olex.alerts.model.outageZone).hour
-    Block(shape, onClick = onSchedule, modifier = Modifier.semantics { contentDescription = heading + (if (line.isNotEmpty()) ", $line" else "") + ". Next 24 hours. Open the power page" }) {
+    val disc by animateColorAsState(if (off) cs.tertiaryContainer else cs.secondaryContainer, spec, label = "Power disc")
+    val discInk by animateColorAsState(if (off) cs.onTertiaryContainer else cs.onSecondaryContainer, spec, label = "Power disc glyph")
+    Block(shape, onClick = onSchedule, modifier = Modifier.semantics { contentDescription = heading + (if (line.isNotEmpty()) ", $line" else "") + ". Today's schedule. Open the power page" }) {
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(36.dp).background(disc, CircleShape), contentAlignment = Alignment.Center) {
@@ -231,22 +188,7 @@ private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
                     if (line.isNotEmpty()) Text(line, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp, fontFeatureSettings = "tnum"), color = cs.onSurfaceVariant)
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(now.clock(), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium))
-                Row(Modifier.fillMaxWidth().height(26.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    cells.forEachIndexed { i, cell ->
-                        val color = when {
-                            i == 0 -> if (off) tone.offNow else tone.lightNow
-                            cell == Cell.PLANNED -> tone.off
-                            cell == Cell.POSSIBLE -> lerp(tone.light, tone.off, 0.5f)
-                            cell == Cell.UNKNOWN -> cs.outlineVariant
-                            else -> tone.light
-                        }
-                        Box(Modifier.weight(1f).fillMaxHeight().background(color, RoundedCornerShape(4.dp)))
-                    }
-                }
-                HourAxis(labels = listOf(0, 6, 12, 18, 24).map { "%02d".format((firstHour + it) % 24) })
-            }
+            PowerDayStrip(today, windows, now, interactive = false)
         }
     }
 }

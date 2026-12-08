@@ -19,6 +19,7 @@ class MeasureActivity : Activity() {
             if (token != null) repository.updateToken(token)
             repository.preferences.setMode(mode)
             AlertPolling.applyMode(applicationContext, mode)
+            android.util.Log.i("AlertsMeasure", "Applied mode: $mode")
             runOnUiThread { finish() }
         }
     }

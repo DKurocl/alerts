@@ -168,22 +168,32 @@ internal fun PowerHero(
         if (heading != null) Text(status.headline, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
         status.countdown?.let { Text(it, style = MaterialTheme.typography.titleLarge, color = colors.ink) }
         status.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
-        HourCells(date, windows, if (today) now else null, colors.ink, colors.paper, colors.ink)
-        HourAxis(color = colors.ink)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            val labels = listOf("Planned" to 1f) + if (windows.any { it.kind == OutageKind.POSSIBLE }) {
-                listOf("Possible" to .55f)
-            } else emptyList()
-            for ((label, opacity) in labels) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(10.dp).background(colors.ink.copy(alpha = opacity), RoundedCornerShape(2.dp)))
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.ink)
-                }
-            }
-        }
+        PowerDayStrip(date, windows, if (today) now else null)
         if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
         ua.olex.family.FamilyButton("Subqueue $queue", onQueue,
             Modifier.semantics { contentDescription = "Subqueue $queue. Change" }, glyph = Glyph.BOLT)
+    }
+}
+
+@Composable
+internal fun PowerDayStrip(date: LocalDate, windows: List<OutageInterval>, now: Instant?, interactive: Boolean = true) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().background(scheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        HourCells(date, windows, now, scheme.onSurface, scheme.surfaceContainer, scheme.tertiary,
+            scrubbable = interactive, animateIn = false)
+        HourAxis(color = scheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val labels = listOf("Planned" to 1f) + if (windows.any { it.kind == OutageKind.POSSIBLE }) listOf("Possible" to 0.55f) else emptyList()
+            for ((label, opacity) in labels) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(10.dp).background(scheme.tertiary.copy(alpha = opacity), RoundedCornerShape(2.dp)))
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 
@@ -271,7 +281,7 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
             drawLine(ink, from, to, 3.5.dp.toPx(), cap = cap)
             val layout = measurer.measure(if (scrub != null) describe(marked) else clock(instantOf(marked)), pillStyle)
             val pw = layout.size.width + 20.dp.toPx(); val ph = 24.dp.toPx()
-            val left = (x - pw / 2).coerceIn(0f, size.width - pw)
+            val left = (x - pw / 2).coerceIn(0f, (size.width - pw).coerceAtLeast(0f))
             drawRoundRect(ink, Offset(left, 0f), Size(pw, ph), CornerRadius(ph / 2))
             drawText(layout, topLeft = Offset(left + 10.dp.toPx(), (ph - layout.size.height) / 2))
         }

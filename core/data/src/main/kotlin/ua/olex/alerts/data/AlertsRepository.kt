@@ -182,6 +182,7 @@ class AlertsRepository private constructor(context: Context) {
     suspend fun refreshAir(): Pair<AirSnapshot?, AirSnapshot>? = airLock.withLock {
         val now = Instant.now()
         if (retryAirAfter?.let { now < it } == true || lastAirAttempt?.let { now < it.plusSeconds(30) } == true) {
+            android.util.Log.i("AlertsPoll", "air check coalesced")
             return@withLock null
         }
         try {

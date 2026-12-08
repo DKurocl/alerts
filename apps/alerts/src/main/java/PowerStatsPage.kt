@@ -79,7 +79,7 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
             return@PageScaffold
         }
         PowerShareCard(stats, queue)
-        GroupTitle("Hours off per day")
+        GroupTitle("Scheduled hours off per day")
         BarsCard(
             values = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 },
             highlight = stats.days.takeLast(31).indexOfFirst { it.date == today },
@@ -89,7 +89,7 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
             average = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 }.average(),
         )
         FamilyGroup("Records", records(stats))
-        GroupTitle("When it is usually off")
+        GroupTitle("Scheduled outages by hour")
         HourCard(stats.hourShare)
         GroupTitle("By weekday")
         WeekdayCard(stats.weekdayHours)
@@ -111,9 +111,9 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
     val percent = Math.round(stats.powerShare * 100).toInt().coerceIn(0, 100)
     val card = powerColors(PowerMode.ON)
     Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()
-        .semantics(mergeDescendants = true) { contentDescription = "Power on $percent percent of the time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
+        .semantics(mergeDescendants = true) { contentDescription = "No outage scheduled for $percent percent of the recorded time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Power on", style = MaterialTheme.typography.titleSmall, color = card.ink)
+            Text("Time without a scheduled outage", style = MaterialTheme.typography.titleSmall, color = card.ink)
             RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = card.ink, tabular = true)
             Text("${stats.totalOff.compact().keepTogether()} off over ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"}, ${stats.averageOff.compact().keepTogether()} a day",
                 style = MaterialTheme.typography.bodyMedium, color = card.ink)
