@@ -1,0 +1,1 @@
+- R0, 2026-12-08. No configured SSH host entry was found on the workstation. Known gaps: no server connection, resource measurements or VPN observations; R1 and deployment pending. Resume read-only preflight after the owner configures the SSH alias.
