@@ -69,6 +69,23 @@ class PollingTest {
         assertEquals("All clear", clear.extras.getString(android.app.Notification.EXTRA_TITLE))
     }
 
+    @Test fun comparisonUsesSilentChannelForOnsetAndClear() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val prefs = QuietComparison.store(context)
+        prefs.edit().putBoolean("enabled", true).apply()
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val alerts = AlertNotifications(context)
+        val active = ua.olex.alerts.model.AirAlertState.ACTIVE
+        val clear = ua.olex.alerts.model.AirAlertState.NO_ALERT_REPORTED
+        alerts.air(clear, active, true, "Home", emptyList())
+        assertEquals(QuietComparison.CHANNEL, manager.activeNotifications.single().notification.channelId)
+        alerts.air(active, clear, true, "Home", emptyList())
+        val channel = manager.getNotificationChannel(QuietComparison.CHANNEL)
+        assertEquals(null, channel.sound)
+        assertFalse(channel.shouldVibrate())
+        assertEquals(2, org.json.JSONArray(prefs.getString("entries", "[]")).length())
+    }
+
     @Test fun exactAlarmsFollowTheSelectedQueueAndPermission() = runBlocking {
         val platform = context.getSystemService(AlarmManager::class.java)
         val shadow = shadowOf(platform)
