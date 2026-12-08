@@ -247,8 +247,8 @@ class GalleryTest {
             Page("mode", app, "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
-            Page("power-stats", app.copy(schedule = data.copy(past = archive)), "Statistics", tab = Tab.SCHEDULE, openText = "Statistics"),
-            Page("power-stats-empty", app.copy(schedule = data.copy(past = emptyList(), rows = emptyList())), "Statistics", tab = Tab.SCHEDULE, openText = "Statistics"),
+            Page("power-stats", app.copy(schedule = data.copy(past = archive)), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
+            Page("power-stats-empty", app.copy(schedule = data.copy(past = emptyList(), rows = emptyList())), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("queue", app, "Subqueue", overlay = Overlay.QUEUE),
             Page("queue-list", app, "Outage subqueue", overlay = Overlay.QUEUE_LIST),
         )
@@ -267,6 +267,7 @@ class GalleryTest {
         pages.forEachIndexed { pageIndex, page ->
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
+                page.openAction?.let { compose.onNodeWithContentDescription(it).performClick() }
                 page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
                 if (page.tab == Tab.MAP && page.overlay == null && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
@@ -428,12 +429,12 @@ class GalleryTest {
             AlertsApp(app, appActions, initialTab = Tab.SCHEDULE)
         } } }
         compose.waitForIdle()
-        compose.onNodeWithText("Statistics").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Power statistics").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Back").assertIsDisplayed()
         compose.runOnUiThread { dispatcher!!.onBackPressed() }
         compose.waitForIdle()
-        compose.onNodeWithText("Statistics").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Power statistics").assertIsDisplayed()
     }
 
     /** Frames of a view switch (Power, Today to Tomorrow) and of the map's list rising. */
@@ -584,5 +585,5 @@ class GalleryTest {
     }
 
     private data class Variant(val name: String, val dark: Boolean, val fontScale: Float)
-    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null, val day: Int = 0, val openText: String? = null)
+    private data class Page(val name: String, val state: AppState, val heading: String, val tab: Tab = Tab.NOW, val overlay: Overlay? = null, val day: Int = 0, val openText: String? = null, val openAction: String? = null)
 }

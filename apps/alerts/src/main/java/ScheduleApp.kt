@@ -124,6 +124,7 @@ internal fun ScheduleApp(
                 bottomBar = bottomBar,
                 actions = {
                     HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onSharePower(date) })
+                    HeaderAction(Glyph.INSIGHTS, "Power statistics", { route = ScheduleRoute.STATS })
                 },
                 onRefresh = actions.onRefresh,
                 busy = state.refreshing || state.source == SourceStatus.CHECKING,
@@ -158,11 +159,7 @@ internal fun ScheduleApp(
                         }
                         state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
                         AllQueues(state, date, queue, null)
-                        // The statistics are the page's second answer: a row that says the headline number, not an unlabelled icon in the header.
-                        val month = androidx.compose.runtime.remember(state.past, state.rows, queue, today) { powerStats(state.past + state.rows, queue, today.minusDays(29), today) }
                         FamilyGroup(null, listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
-                            { p -> FamilyRow(p, "Statistics", month?.let { "Power on ${Math.round(it.powerShare * 100)}% of the last ${it.days.size} days" } ?: "Hours off, records, all subqueues",
-                                leading = { EntryIcon(Glyph.INSIGHTS) }, onClick = { route = ScheduleRoute.STATS }) },
                             { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
                             if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
                         ))

@@ -27,15 +27,28 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var portalOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val preferences = remember(context) { context.getSharedPreferences("journal-options", Context.MODE_PRIVATE) }
+    var rememberRow by remember { mutableStateOf(preferences.contains("row")) }
+    fun save(subject: JournalSubject, student: ua.olex.alerts.sources.JournalStudent) {
+        val entries = JSONArray()
+        student.entries.forEach { (label, value) -> entries.put(JSONArray().put(label).put(value)) }
+        store.edit { putString(subject.title, entries.toString()) }
+        preferences.edit { if (rememberRow) putString("row", student.name) else remove("row") }
+        titles = store.all.keys.sorted()
+        imported = null
+        selected = subject.title
+    }
     fun readJournal(source: () -> java.io.InputStream?) {
         scope.launch {
             busy = true
             message = null
             try {
-                imported = withContext(Dispatchers.IO) {
+                val subject = withContext(Dispatchers.IO) {
                     source()?.use(GradeJournal::read)
                         ?: throw java.io.IOException()
                 }
+                val match = subject.students.singleOrNull { it.name == preferences.getString("row", null) }
+                if (match == null) imported = subject else save(subject, match)
                 portalOpen = false
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
@@ -72,14 +85,10 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
             subject != null -> {
                 Text(subject.title, style = MaterialTheme.typography.titleMedium)
                 Text("Choose your row. Only its grades will be saved on this device.")
+                SwitchRow(RowPlace.Alone, "Remember my row", "Select my name automatically next time", rememberRow) { rememberRow = it }
                 subject.students.forEachIndexed { index, student ->
                     FamilyRow(RowPlace(index == 0, index == subject.students.lastIndex), student.name, null) {
-                        val entries = JSONArray()
-                        student.entries.forEach { (label, value) -> entries.put(JSONArray().put(label).put(value)) }
-                        store.edit { putString(subject.title, entries.toString()) }
-                        titles = store.all.keys.sorted()
-                        imported = null
-                        selected = subject.title
+                        save(subject, student)
                     }
                 }
             }
@@ -99,10 +108,11 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
             }
             else -> {
                 FamilyButton("Connect to university journal", { message = null; portalOpen = true })
-                Text("Sign in, open a subject and tap Import this subject. You can also import a saved HTML page.")
+                Text("Open a subject after signing in. Alerts reads its grade table when the page loads.")
                 FamilyButton("Import HTML file", { picker.launch(arrayOf("text/html", "application/xhtml+xml")) }, enabled = !busy)
                 FamilyButton("Open in browser", openPortal)
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (rememberRow && preferences.contains("row")) FamilyButton("Forget my row", { preferences.edit { remove("row") }; rememberRow = false })
                 titles.forEachIndexed { index, name ->
                     FamilyRow(RowPlace(index == 0, index == titles.lastIndex), name, null) { selected = name }
                 }

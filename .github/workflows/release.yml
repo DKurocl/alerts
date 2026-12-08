@@ -38,6 +38,8 @@ jobs:
           packages: ""
       - name: Install pinned Android SDK
         run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Check split journal layout in Chromium
+        run: python3 scripts/check_journal_layout.py google-chrome
       - name: Test, lint and optimize APK
         run: ./gradlew :core:model:test :core:sources:test :family:testDebugUnitTest :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --continue --max-workers=1 -Pheavy=true
       - name: Assemble design gallery
