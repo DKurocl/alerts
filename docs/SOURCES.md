@@ -78,3 +78,4 @@ Read every 30 seconds while the map is open. A report stays on the map as long a
 | alerts.in.ua and optional UkraineAlarm | No authenticated server measurement | Keep existing on-device access. No owner credential was transferred. |
 
 Known gaps: server-side schedule parsing and continuous source availability have not been measured.
+Deployment follow-up: the production Kotlin client successfully parsed the regional feed on the dedicated server on 2026-12-08. The collector then committed a regional observation and freshness timestamp to SQLite.
