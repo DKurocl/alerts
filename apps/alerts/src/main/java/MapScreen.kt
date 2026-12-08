@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -212,11 +213,14 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     // While the map is open the Air Force channel is read every 45 seconds; closed, nothing is fetched.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(45_000) } } }
-    PageScaffold("Map", onBack = null, modifier = modifier, bottomBar = bottomBar, scroll = false,
-        subtitle = air?.let {
+    var detailsOpen by rememberSaveable { mutableStateOf(false) }
+    val showDetails = detailsOpen && air != null && geometry != null
+    PageScaffold(if (showDetails) "Map details" else "Map", onBack = if (showDetails) ({ detailsOpen = false }) else null, modifier = modifier, bottomBar = bottomBar, scroll = false,
+        subtitle = air?.takeUnless { showDetails }?.let {
             if (stale) "Last known · " + java.time.Duration.between(it.checkedAt, state.schedule.now).words() + " ago"
             else "Checked " + it.checkedAt.checkedAt(state.schedule.now)
         }, actions = {
+        if (showDetails) return@PageScaffold
         HeaderAction(Glyph.HISTORY, "Alert history", onHistory)
         val g = geometry
         if (air != null && g != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", { actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now)) })
@@ -228,7 +232,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                     ?: "Waiting for the first regional alert reading.")
             return@PageScaffold
         }
-        air.home(home).let { local ->
+        if (!showDetails) air.home(home).let { local ->
             val look = look(local)
             val status = when {
                 local == AirAlertState.PARTIAL -> "Alert elsewhere in the oblast"
@@ -245,12 +249,12 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         }
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }
-        MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, showTargets, { showTargets = !showTargets }, actions.onRaion, Modifier.weight(1f).padding(bottom = 8.dp)) { selected = it }
+        MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, showTargets, { showTargets = !showTargets }, actions.onRaion, showDetails, { detailsOpen = it }, Modifier.weight(1f).padding(bottom = 8.dp)) { selected = it }
     }
 }
 
 @Composable
-private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, threatsReadAt: Instant?, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, threatsReadAt: Instant?, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
@@ -268,8 +272,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val mapPreferences = remember(appContext) { appContext.getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE) }
     var cityLabels by remember { mutableStateOf(mapPreferences.getBoolean("cities", false)) }
-    var menuOpen by remember { mutableStateOf(false) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val spring = remember { Animatable(0f) }
     val still = ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
@@ -336,12 +339,65 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     LaunchedEffect(request) { request?.invoke() }
 
     // Back closes what the map opened (the list, then the chosen area) before it leaves the screen.
-    androidx.activity.compose.BackHandler(enabled = menuOpen || selected.isNotEmpty()) { if (menuOpen) menuOpen = false else onSelect("") }
+    androidx.activity.compose.BackHandler(enabled = menuOpen || selected.isNotEmpty()) { if (menuOpen) setMenuOpen(false) else onSelect("") }
     val targetWords = if (showTargets) markers.take(5).joinToString(". ", prefix = if (markers.isEmpty()) "" else ". Targets: ") { m ->
         m.threat.type.label + " near " + (m.threat.points.last().name.let { n -> if (m.threat.points.last().uid != null) n else ua.olex.alerts.model.Translit.latin(n) }) + ", " + Duration.between(m.threat.at, now).words() + " ago"
     } else ""
     val summary = (if (under.isEmpty()) "No oblast reports an alert" else "Alerts in ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}") + targetWords
     val chosenState = if (selected.startsWith("t:")) AirAlertState.NO_ALERT_REPORTED else air.stateOf(selected)
+    if (menuOpen) {
+        val sorted = under.sortedWith(compareBy({ it in ALWAYS_ON }, { oblastNames[it] }))
+        Column(modifier.fillMaxWidth()) {
+            ua.olex.family.ConnectedChoice(listOf("Alerts", "Targets"), tab, { tab = it }, Modifier.padding(bottom = 8.dp))
+            androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (tab == 0) {
+                    item {
+                        ua.olex.family.SwitchRow(RowPlace.Alone, "City names", null, cityLabels) { enabled ->
+                            cityLabels = enabled
+                            mapPreferences.edit { putBoolean("cities", enabled) }
+                        }
+                    }
+
+                    if (sorted.isEmpty()) item { Text("No active alerts reported.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                    itemsIndexed(sorted, key = { _, id -> id }) { _, id ->
+                        val raions = air.activeRaions?.filterKeys { it.startsWith("$id/") }.orEmpty()
+                        val all = map.raionNames(id).size
+                        val since = raions.values.filterNotNull().minOrNull()
+                        val whole = air.states[id] == AirAlertState.ACTIVE
+                        val what = if (id in ALWAYS_ON) "Occupied, always under alert" else if (whole) "Whole oblast" else if (air.activeRaions == null || all == 0) "Districts unspecified" else "${raions.size} of $all raions"
+                        // The oblast's dot takes its loudest level: one red raion makes the oblast red.
+                        val loud = if (id in ALWAYS_ON) id else raions.keys.firstOrNull { air.levelOf(it) == ua.olex.alerts.model.AirAlertLevel.RED } ?: raions.keys.firstOrNull() ?: id
+                        androidx.compose.material3.ListItem(
+                            headlineContent = { Text(oblastNames[id] ?: id) },
+                            supportingContent = { Text(listOfNotNull(air.levelOf(loud)?.takeIf { id !in ALWAYS_ON }?.let { levelWord(it).removeSuffix(" alert") }, what, since?.takeIf { id !in ALWAYS_ON }?.let { "for " + Duration.between(it, now).words() }).joinToString(", ")) },
+                            leadingContent = { Box(Modifier.size(10.dp).clip(CircleShape).background(colours.levelOf(air, loud))) },
+                            colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable {
+                                setMenuOpen(false)
+                                onSelect(id)
+                                request = { g.oblastBounds(id)?.let { b -> val (s, off) = viewOf(b); animateTo(s, off) } }
+                            }
+                        )
+                    }
+                } else {
+                    item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show on the map", threatsReadAt?.let { "Air Force channel, read " + it.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) } ?: "Air Force channel, not read yet", showTargets) { onToggleTargets() } }
+                    if (markers.isEmpty()) item { Text("No targets reported.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                    itemsIndexed(markers, key = { _, m -> m.threat.id }) { i, m ->
+                        val t = m.threat
+                        val where = t.points.joinToString(" \u2192 ") { it.name }
+                        val how = t.heading?.let { "heading " + compass(it) }
+                        FamilyRow(RowPlace(i == 0, i == markers.lastIndex), t.type.label, listOfNotNull(where.ifBlank { null }, how, Duration.between(t.at, now).words() + " ago").joinToString(", "),
+                            modifier = Modifier.padding(top = if (i == 0) 8.dp else 0.dp),
+                            leading = { ThreatGlyph(t.type, 28.dp, t.heading?.toFloat(), Color.Transparent) }) {
+                            setMenuOpen(false); onSelect("t:" + t.id)
+                            request = { val p = m.points.last(); val d = map.width * 0.05f; val (s, off) = viewOf(Rect(p.x - d, p.y - d, p.x + d, p.y + d)); animateTo(s, off) }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Surface(color = colours.water, shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxSize()) {
             Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).onSizeChanged { measured ->
@@ -500,7 +556,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             }
             // Two round buttons in the corner: the menu (what is under alert, which targets), and the view (around home, and back to the whole country).
             Row(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MapButton(if (menuOpen) Glyph.CLOSE else Glyph.VIEW_LIST, if (menuOpen) "Close the list" else "Alerts and targets") { menuOpen = !menuOpen }
+                MapButton(Glyph.VIEW_LIST, "Alerts and targets") { setMenuOpen(true) }
                 MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {
                     request = { if (scale > 1.5f) animateTo(1f, clamp(Offset.Zero, 1f)) else homeView().let { (s, off) -> animateTo(s, off) } }
                 }
@@ -514,7 +570,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 else if (chosenState == AirAlertState.ACTIVE) levelWord(air.levelOf(selected)) + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") else look(chosenState).headline
             val canMakeHome = raion != null && selected.substringBefore('/') == HOME_OBLAST && selected != homeKey
             // The foot of the map is empty until something is chosen: then one card says what it is. The list lives behind the menu button.
-            if (selected.isNotEmpty() && !menuOpen) Surface(color = cs.surface.copy(alpha = 0.96f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()) {
+            if (selected.isNotEmpty()) Surface(color = cs.surface.copy(alpha = 0.96f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()) {
                 Row(Modifier.padding(start = 14.dp, end = if (canMakeHome) 6.dp else 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (threat != null) ThreatGlyph(threat.type, 30.dp, threat.heading?.toFloat(), cs.surface)
                     else Box(Modifier.size(10.dp).clip(CircleShape).background(if (chosenState == AirAlertState.ACTIVE || chosenState == AirAlertState.PARTIAL) colours.levelOf(air, selected) else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
@@ -525,54 +581,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     if (canMakeHome) androidx.compose.material3.TextButton(onClick = { onMakeHome(raion!!) }) { Text("My raion") }
                 }
             }
-            if (menuOpen) {
-                val sorted = under.sortedWith(compareBy({ it in ALWAYS_ON }, { oblastNames[it] }))
-                Surface(color = cs.surface, modifier = Modifier.fillMaxSize()) {
-                    PageScaffold("Map details", onBack = { menuOpen = false }, scroll = false) {
-                        ua.olex.family.ConnectedChoice(listOf("Alerts", "Targets"), tab, { tab = it }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
-                        androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            if (tab == 0) {
-                                item {
-                                    ua.olex.family.SwitchRow(RowPlace.Alone, "City names", null, cityLabels) { enabled ->
-                                        cityLabels = enabled
-                                        mapPreferences.edit { putBoolean("cities", enabled) }
-                                    }
-                                }
 
-                                if (sorted.isEmpty()) item { Text("No active alerts reported.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
-                                itemsIndexed(sorted, key = { _, id -> id }) { i, id ->
-                                    val raions = air.activeRaions?.filterKeys { it.startsWith("$id/") }.orEmpty()
-                                    val all = map.raionNames(id).size
-                                    val since = raions.values.filterNotNull().minOrNull()
-                                    val whole = air.states[id] == AirAlertState.ACTIVE
-                                    val what = if (id in ALWAYS_ON) "Occupied, always under alert" else if (whole) "Whole oblast" else if (air.activeRaions == null || all == 0) "Districts unspecified" else "${raions.size} of $all raions"
-                                    // The oblast's dot takes its loudest level: one red raion makes the oblast red.
-                                    val loud = if (id in ALWAYS_ON) id else raions.keys.firstOrNull { air.levelOf(it) == ua.olex.alerts.model.AirAlertLevel.RED } ?: raions.keys.firstOrNull() ?: id
-                                    FamilyRow(RowPlace(i == 0, i == sorted.lastIndex), oblastNames[id] ?: id, listOfNotNull(air.levelOf(loud)?.takeIf { id !in ALWAYS_ON }?.let { levelWord(it).removeSuffix(" alert") }, what, since?.takeIf { id !in ALWAYS_ON }?.let { "for " + Duration.between(it, now).words() }).joinToString(", "),
-                                        leading = { Box(Modifier.size(12.dp).clip(CircleShape).background(colours.levelOf(air, loud))) }) {
-                                        menuOpen = false; onSelect(id)
-                                        request = { g.oblastBounds(id)?.let { b -> val (s, off) = viewOf(b); animateTo(s, off) } }
-                                    }
-                                }
-                            } else {
-                                item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show on the map", threatsReadAt?.let { "Air Force channel, read " + it.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) } ?: "Air Force channel, not read yet", showTargets) { onToggleTargets() } }
-                                if (markers.isEmpty()) item { Text("No targets reported.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
-                                itemsIndexed(markers, key = { _, m -> m.threat.id }) { i, m ->
-                                    val t = m.threat
-                                    val where = t.points.joinToString(" \u2192 ") { it.name }
-                                    val how = t.heading?.let { "heading " + compass(it) }
-                                    FamilyRow(RowPlace(i == 0, i == markers.lastIndex), t.type.label, listOfNotNull(where.ifBlank { null }, how, Duration.between(t.at, now).words() + " ago").joinToString(", "),
-                                        modifier = Modifier.padding(top = if (i == 0) 8.dp else 0.dp),
-                                        leading = { ThreatGlyph(t.type, 28.dp, t.heading?.toFloat(), Color.Transparent) }) {
-                                        menuOpen = false; onSelect("t:" + t.id)
-                                        request = { val p = m.points.last(); val d = map.width * 0.05f; val (s, off) = viewOf(Rect(p.x - d, p.y - d, p.x + d, p.y + d)); animateTo(s, off) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

@@ -23,3 +23,4 @@ The v72 CI screenshots are Robolectric renders. System UI owns the tile. The v72
 ## Later
 
 No new reference recordings requested.
+- Personal grade import: validate a consented, anonymized single-student export or a documented student API before building sync. Keep portal credentials, group records and session URLs out of the relay and public fixtures.
