@@ -67,3 +67,14 @@ The statistics on the History screen come from the alerts.in.ua history when a t
 ## Air Force channel reading (t.me/s/kpszsu)
 
 Read every 30 seconds while the map is open. A report stays on the map as long as its kind flies: a guided bomb 20 minutes, a missile or aircraft 30, a jet drone 45, a drone an hour. The morning summary of what was shot down and stand-downs are not drawn. "На півночі Чернігівщини" puts the mark toward that side of the oblast, "Обухів/Узин" is one target between two towns, "КАБи", "КАБ" and "керованих авіаційних бомб" are guided bombs. The map says when the channel was last read.
+
+## Dedicated relay measurements, 2026-12-08
+
+| Source | Measured HTTP result and elapsed time | Delivery decision |
+|---|---|---|
+| Public regional alert feed | curl GET 200 in 61 ms, then 304 in 128 ms using its Last-Modified. Python urllib default agent received 403 in 132 ms. | Validate with the production HTTP client. Cache only after successful parsing. |
+| Ukrenergo public preview | GET 200 in 150 ms | Reachable for civilian grid notices. |
+| Operator schedule, December 8 daily post, queue form | GET 200 in 291, 571, 318 ms respectively | Reachable. These measurements cover HTTP only. Keep address lookup directly on the phone. |
+| alerts.in.ua and optional UkraineAlarm | No authenticated server measurement | Keep existing on-device access. No owner credential was transferred. |
+
+Known gaps: server-side schedule parsing and continuous source availability have not been measured.
