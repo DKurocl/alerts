@@ -45,8 +45,8 @@ class Emulator:
     def adb(self, *args):
         return run(*self.prefix, *map(str, args))
 
-    def find(self, label, attribute="text", tap_target=False, contains=False):
-        deadline = time.monotonic() + 40
+    def find(self, label, attribute="text", tap_target=False, contains=False, timeout=40):
+        deadline = time.monotonic() + timeout
         visible = []
         while time.monotonic() < deadline:
             path = "/data/local/tmp/alerts-theme.xml"
@@ -119,8 +119,16 @@ def editor(device, output):
     device.adb("shell", "cmd", "uimode", "night", "no")
     device.adb("shell", "am", "start", "-S", "-W", "-n", "ua.olex.alerts/.MainActivity")
     device.tap(device.find("Classes", tap_target=True))
-    device.tap(device.find("Timetable settings", "content-desc"))
-    initial = device.find("Paste text")
+    for attempt in range(3):
+        device.tap(device.find("Timetable settings", "content-desc", tap_target=True))
+        try:
+            initial = device.find("Paste text", timeout=8)
+            break
+        except RuntimeError:
+            if attempt == 2:
+                raise
+            # Retry only while the Classes toolbar is still on screen.
+            device.find("Timetable settings", "content-desc", timeout=4)
     device.adb("shell", "input", "swipe", 400, 910, 400, 760, 500)
     anchor = device.find("Paste text")
     if anchor == initial:
