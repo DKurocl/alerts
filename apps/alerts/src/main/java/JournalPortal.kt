@@ -2,6 +2,7 @@ package ua.olex.alerts
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import androidx.core.net.toUri
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -16,13 +17,13 @@ import org.json.JSONTokener
 import ua.olex.family.FamilyButton
 import ua.olex.family.PageScaffold
 
-private const val portal = "https://isu1.khmnu.edu.ua/isu/"
+internal const val universityPortal = "https://isu1.khmnu.edu.ua/isu/"
 
-private fun university(url: Uri) = url.scheme == "https" && url.host == "isu1.khmnu.edu.ua" && url.port in listOf(-1, 443)
+internal fun university(url: Uri) = url.scheme == "https" && url.host == "isu1.khmnu.edu.ua" && url.port in listOf(-1, 443)
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun JournalPortal(close: () -> Unit, onImport: (String) -> Unit, error: String?, busy: Boolean) {
+internal fun JournalPortal(startUrl: String, progress: String?, onSubjects: (List<String>) -> Unit, close: () -> Unit, onImport: (String) -> Unit, error: String?, busy: Boolean) {
     var pageLoad by remember { mutableIntStateOf(0) }
     var browser by remember { mutableStateOf<WebView?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -30,8 +31,18 @@ internal fun JournalPortal(close: () -> Unit, onImport: (String) -> Unit, error:
     val script = remember(context) { context.assets.open("journal-table.js").bufferedReader().use { it.readText() } }
     val latestImport by rememberUpdatedState(onImport)
     val importing by rememberUpdatedState(busy)
+    val indexScript = remember(context) { context.assets.open("journal-subjects.js").bufferedReader().use { it.readText() } }
+    val latestSubjects by rememberUpdatedState(onSubjects)
     fun extract(view: WebView, manual: Boolean) {
         if (importing) return
+        if (progress == null) view.evaluateJavascript(indexScript) { raw ->
+            if (browser !== view || importing) return@evaluateJavascript
+            val list = runCatching { org.json.JSONArray(raw) }.getOrNull()
+            if (list != null && list.length() > 0) {
+                val urls = (0 until list.length()).map { list.getString(it) }.filter(::subjectUrl).distinct()
+                if (urls.isNotEmpty()) latestSubjects(urls)
+            }
+        }
         view.evaluateJavascript(script) { result ->
             if (browser !== view || importing) return@evaluateJavascript
             val html = runCatching { JSONTokener(result).nextValue() as? String }.getOrNull()
@@ -54,7 +65,7 @@ internal fun JournalPortal(close: () -> Unit, onImport: (String) -> Unit, error:
         val view = browser
         if (view?.canGoBack() == true) view.goBack() else close()
     }
-    PageScaffold("University journal", onBack = ::previous, scroll = false) {
+    PageScaffold(progress ?: "University journal", onBack = { if (progress == null) previous() else close() }, scroll = false) {
         FamilyButton("Import this subject", {
             browser?.let { extract(it, true) }
         }, enabled = !busy)
@@ -75,9 +86,14 @@ internal fun JournalPortal(close: () -> Unit, onImport: (String) -> Unit, error:
                         !university(request.url)
                 }
                 browser = this
-                loadUrl(portal)
+                loadUrl(startUrl)
             }
         }, onRelease = { it.stopLoading(); it.destroy(); browser = null })
     }
-    BackHandler { previous() }
+    BackHandler { if (progress == null) previous() else close() }
+}
+
+internal fun subjectUrl(value: String): Boolean {
+    val uri = value.toUri()
+    return university(uri) && uri.userInfo == null && uri.path?.endsWith("/journals.php") == true
 }

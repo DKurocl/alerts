@@ -8,6 +8,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.withContext
 import java.io.File
 import android.content.pm.PackageManager
@@ -208,13 +210,7 @@ class MainActivity : ComponentActivity() {
                             onClearManual = { date, queue -> change { repository.clearManual(date, queue) } },
                             onNotifications = ::requestNotifications,
                             onExact = ::openExactAlarmSettings,
-                            onBackgroundRefresh = { enabled ->
-                                change {
-                                    val mode = if (enabled) PollMode.SAVER else PollMode.OFF
-                                    repository.preferences.setMode(mode)
-                                    AlertPolling.applyMode(this, mode)
-                                }
-                            },
+                            onBackgroundRefresh = { enabled -> selectMonitoringMode(if (enabled) PollMode.SAVER else PollMode.OFF) },
                             onShareImage = ::shareImage,
                             onSharePower = { date -> lifecycleScope.launch { shareImage(powerCard(repository.publishedSchedules(date), date)) } },
                             onShareFile = ::shareFile,
@@ -225,7 +221,7 @@ class MainActivity : ComponentActivity() {
                         onRefreshAir = ::refreshAir,
                         onSaveToken = ::saveToken,
                         onRemoveToken = { change { repository.updateToken(null) } },
-                        onMode = { mode -> change { repository.preferences.setMode(mode); AlertPolling.applyMode(this, mode) } },
+                        onMode = ::selectMonitoringMode,
                         onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                         onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
                         onRefreshThreats = { lifecycleScope.launch { repository.refreshThreats(gazetteer) } },
@@ -294,6 +290,23 @@ class MainActivity : ComponentActivity() {
             repository.refreshHistory(AlertPolling.KH_MELNYTSKA_UID)
         }
         return null
+    }
+
+    private fun selectMonitoringMode(mode: PollMode) = change {
+        val previous = repository.preferences.snapshot().mode
+        if (mode == PollMode.PUSH) {
+            try {
+                FirebaseMessaging.getInstance().subscribeToTopic(CIVIL_TOPIC).await()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(this, "Could not connect to server push. Try again.", android.widget.Toast.LENGTH_LONG).show()
+                return@change
+            }
+        }
+        repository.preferences.setMode(mode)
+        AlertPolling.applyMode(this, mode)
+        if (previous == PollMode.PUSH && mode != previous) FirebaseMessaging.getInstance().unsubscribeFromTopic(CIVIL_TOPIC)
     }
 
     private fun change(block: suspend () -> Unit) {

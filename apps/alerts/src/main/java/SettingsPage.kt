@@ -129,6 +129,7 @@ internal fun AboutPage(state: AppState, onBack: () -> Unit) {
 }
 
 private fun modeSummary(state: AppState, mode: PollMode) = when (mode) {
+    PollMode.PUSH -> "Server push"
     PollMode.LIVE -> "Live" + (drainLine(state, mode)?.let { ". $it" }.orEmpty())
     PollMode.SAVER -> "Saver" + (drainLine(state, mode)?.let { ". $it" }.orEmpty())
     PollMode.OFF -> "Off"
@@ -137,8 +138,8 @@ private fun modeSummary(state: AppState, mode: PollMode) = when (mode) {
 @Composable
 internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boolean) -> Unit, onBack: () -> Unit) {
     val mode = state.schedule.settings?.mode ?: PollMode.OFF
-    val modes = listOf(PollMode.LIVE, PollMode.SAVER, PollMode.OFF)
-    val titles = listOf("Live" to "Frequent checks with an ongoing notification", "Saver" to "Background checks about every 15 minutes or later", "Off" to "Only while the app is open")
+    val modes = listOf(PollMode.PUSH, PollMode.LIVE, PollMode.SAVER, PollMode.OFF)
+    val titles = listOf("Server push" to "Khmelnytskyi district updates with periodic backup checks", "Live" to "Frequent checks with an ongoing notification", "Saver" to "Background checks about every 15 minutes or later", "Off" to "Only while the app is open")
     PageScaffold("Monitoring", onBack) {
         FamilyGroup(null, modes.mapIndexed { i, m -> { p: ua.olex.family.RowPlace ->
             FamilyRow(p, titles[i].first, titles[i].second + (if (m != PollMode.OFF) drainLine(state, m)?.let { ". $it" }.orEmpty() else ""), selected = m == mode,

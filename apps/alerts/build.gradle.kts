@@ -40,6 +40,8 @@ android {
 dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-messaging")
+    constraints { implementation("androidx.fragment:fragment:1.8.9") }
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
     implementation(project(":family"))
     implementation(project(":core:data"))
     implementation(project(":core:model"))

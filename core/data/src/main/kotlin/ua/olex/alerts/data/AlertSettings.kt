@@ -22,7 +22,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-enum class PollMode { LIVE, SAVER, OFF }
+enum class PollMode { LIVE, SAVER, OFF, PUSH }
 
 const val DEFAULT_RAION = "Хмельницький район"
 
@@ -54,7 +54,7 @@ private val Context.alertPreferences by preferencesDataStore("alerts_settings")
 
 class AlertPreferences internal constructor(context: Context) {
     private val store = context.alertPreferences
-    private val credentials = TokenCipher()
+    private val credentials = DeviceCipher("alerts_api_token")
     val settings: Flow<AlertSettings> = store.data.map(::read)
 
     suspend fun snapshot(): AlertSettings = settings.first()
@@ -119,15 +119,15 @@ class AlertPreferences internal constructor(context: Context) {
     }
 }
 
-private class TokenCipher {
+class DeviceCipher(private val alias: String) {
     @Synchronized
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val existing = store.getKey(ALIAS, null) as? SecretKey
+        val existing = store.getKey(alias, null) as? SecretKey
         if (existing != null) return existing
         check(create) { "The API token encryption key is unavailable." }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
@@ -150,9 +150,7 @@ private class TokenCipher {
         return cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)).decodeToString()
     }
 
-    private companion object {
-        const val ALIAS = "alerts_api_token"
-    }
+
 }
 
 /** The imported timetable, or the built-in one while none is imported or the stored one cannot be read. */

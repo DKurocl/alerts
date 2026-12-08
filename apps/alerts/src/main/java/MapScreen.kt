@@ -194,12 +194,23 @@ private fun AirSnapshot.stateOf(key: String): AirAlertState {
     }
 }
 
+private object CivilMapGeometry {
+    @Volatile var cached: MapGeometry? = null
+        private set
+
+    @Synchronized fun load(assets: android.content.res.AssetManager): MapGeometry =
+        cached ?: MapGeometry(
+            UkraineMap.parse(assets.open("map.txt").bufferedReader().use { it.readText() }),
+            assets.open("towns.txt").bufferedReader().use { it.readText() }
+        ).also { cached = it }
+}
+
 /** Ukraine with its 126 raions, coloured by alert state, that zooms and pans. No map SDK, no tiles, no network. */
 @Composable
 internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, modifier: Modifier = Modifier, onHistory: () -> Unit = {}) {
     val context = LocalContext.current
-    val geometry by produceState<MapGeometry?>(null) {
-        value = withContext(Dispatchers.Default) { MapGeometry(UkraineMap.parse(context.assets.open("map.txt").bufferedReader().use { it.readText() }), context.assets.open("towns.txt").bufferedReader().use { it.readText() }) }
+    val geometry by produceState(CivilMapGeometry.cached) {
+        if (value == null) value = withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
     }
     val air = state.air
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
@@ -226,8 +237,8 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         HeaderAction(Glyph.INSIGHTS, "Alert history", onHistory)
     }) {
         val g = geometry
-        if (air == null || g == null) {
-            if (air == null) EmptyState(Glyph.MAP, "No alert data yet",
+        if (air == null) {
+            EmptyState(Glyph.MAP, "No alert data yet",
                 airProblem(state.airStatus, null, state.schedule.now, state.schedule.settings?.mode)
                     ?: "Waiting for the first regional alert reading.")
             return@PageScaffold
@@ -247,6 +258,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                     leading = { ua.olex.family.Symbol(look.glyph) })
             })
         }
+        if (g == null) return@PageScaffold
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }
         MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, showTargets, { showTargets = !showTargets }, actions.onRaion, showDetails, { detailsOpen = it }, Modifier.weight(1f).padding(bottom = 8.dp)) { selected = it }

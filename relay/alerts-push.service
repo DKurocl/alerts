@@ -1,0 +1,22 @@
+[Unit]
+Description=Alerts civil warning push
+After=network-online.target alerts-relay.service
+
+[Service]
+User=alerts-relay
+Group=alerts-relay
+StateDirectory=alerts-push
+StateDirectoryMode=0700
+LoadCredential=fcm.json:/etc/alerts-push/fcm.json
+ExecStart=/usr/bin/python3 /opt/alerts-relay/civil_push.py
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+MemoryMax=96M
+
+[Install]
+WantedBy=multi-user.target

@@ -50,7 +50,7 @@ internal object AlertPolling {
         val live = Intent(context, LiveAlertService::class.java)
         val work = WorkManager.getInstance(context)
         if (mode == PollMode.LIVE) context.startForegroundService(live)
-        if (mode == PollMode.SAVER) {
+        if (mode == PollMode.SAVER || mode == PollMode.PUSH) {
             val request = PeriodicWorkRequestBuilder<SaverAlertWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
@@ -169,9 +169,10 @@ internal object AlertPolling {
 
 class SaverAlertWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        if (AlertsRepository.Provider.get(applicationContext).preferences.snapshot().mode == PollMode.SAVER) {
+        val mode = AlertsRepository.Provider.get(applicationContext).preferences.snapshot().mode
+        if (mode == PollMode.SAVER || mode == PollMode.PUSH) {
             AlertPolling.refresh(applicationContext, refreshSchedule = true)
-            BatteryStore.sample(applicationContext, AlertsRepository.Provider.get(applicationContext), PollMode.SAVER)
+            BatteryStore.sample(applicationContext, AlertsRepository.Provider.get(applicationContext), mode)
             android.util.Log.i("AlertsPoll", "Saver worker finished")
         }
         return Result.success()

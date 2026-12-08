@@ -168,7 +168,7 @@ internal fun PowerHero(
         if (heading != null) Text(status.headline, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
         val timing = if (today) status.detail?.takeIf { status.countdown != null } else status.countdown
         timing?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
-        PowerDayStrip(date, windows, if (today) now else null)
+        PowerDayStrip(date, windows, if (today) now else null, paper = colors.paper, ink = colors.ink, accent = colors.accent)
         if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
         ua.olex.family.FamilyButton("Subqueue $queue", onQueue,
             Modifier.semantics { contentDescription = "Subqueue $queue. Change" }, glyph = Glyph.BOLT)
@@ -176,21 +176,22 @@ internal fun PowerHero(
 }
 
 @Composable
-internal fun PowerDayStrip(date: LocalDate, windows: List<OutageInterval>, now: Instant?, interactive: Boolean = true) {
-    val scheme = MaterialTheme.colorScheme
+internal fun PowerDayStrip(date: LocalDate, windows: List<OutageInterval>, now: Instant?, interactive: Boolean = true,
+    paper: Color = ua.olex.family.Surfaces.card, ink: Color = MaterialTheme.colorScheme.onSurface,
+    accent: Color = MaterialTheme.colorScheme.tertiary) {
     Column(
-        Modifier.fillMaxWidth().background(scheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(12.dp),
+        Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        HourCells(date, windows, now, scheme.onSurface, scheme.surfaceContainer, scheme.tertiary,
+        HourCells(date, windows, now, ink, paper, accent,
             scrubbable = interactive, animateIn = false)
-        HourAxis(color = scheme.onSurfaceVariant)
+        HourAxis(color = ink)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             val labels = listOf("Planned" to 1f) + if (windows.any { it.kind == OutageKind.POSSIBLE }) listOf("Possible" to 0.55f) else emptyList()
             for ((label, opacity) in labels) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(10.dp).background(scheme.tertiary.copy(alpha = opacity), RoundedCornerShape(2.dp)))
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                    Box(Modifier.size(10.dp).background(accent.copy(alpha = opacity), RoundedCornerShape(2.dp)))
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = ink)
                 }
             }
         }

@@ -146,8 +146,6 @@ private class ChatImage(private val palette: SharePalette) {
         val scale = inner.toFloat() / card.mapWidth
         val top = y
         val colors = MapColors(scheme)
-        val active = colors.alert.toArgb()
-        val amber = colors.yellow.toArgb()
         fun partial(shape: ShareCard.Map.Shape) = androidx.compose.ui.graphics.lerp(colors.land, colors.alertFill(shape.level, shape.continuous), 0.55f).toArgb()
         val pen = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas?.withTranslation(pad.toFloat(), top) {
@@ -171,23 +169,7 @@ private class ChatImage(private val palette: SharePalette) {
             pen.color = scheme.outline.toArgb()
             card.shapes.filterNot { it.raion }.forEach { drawPath(path(it), pen) }
         }
-        y += card.mapHeight * scale + 28
-        line()
-        y += 20
-        val legend = buildList {
-            add("Alert" to active)
-            if (card.shapes.any { it.level == ua.olex.alerts.model.AirAlertLevel.YELLOW }) add("Yellow level" to amber)
-            if (card.shapes.any { it.continuous && it.state == ua.olex.alerts.model.AirAlertState.ACTIVE }) add("Continuous" to scheme.errorContainer.toArgb())
-            card.shapes.firstOrNull { it.state == ua.olex.alerts.model.AirAlertState.PARTIAL }?.let { add("Partial alert" to partial(it)) }
-            if (card.shapes.any { it.state == ua.olex.alerts.model.AirAlertState.UNKNOWN }) add("No data" to colors.unknown.toArgb())
-        }
-        legend.forEachIndexed { i, (name, color) ->
-            val x = pad + (i % 2) * inner / 2
-            val top = y + (i / 2) * 55f
-            canvas?.drawCircle(x+12f, top+22, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
-            label(name, 38f, ink, 500, x+38, top)
-        }
-        y += ((legend.size + 1) / 2) * 55
+        y += card.mapHeight * scale
     }
 
     private fun compose(card: ShareCard) {

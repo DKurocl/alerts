@@ -83,7 +83,13 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications", replayOnTap = true), NavItem("Map", "radar", replayOnTap = true), NavItem("Power", "emoji_objects", replayOnTap = true), NavItem("Classes", "school", replayOnTap = true)) }
     androidx.activity.compose.BackHandler(enabled = overlay == null && tab != Tab.NOW.ordinal) { savedTab = Tab.NOW.ordinal }
-    val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { savedTab = it }) }
+    val palette = androidx.compose.material3.MaterialTheme.colorScheme
+    val navigationPalette = androidx.compose.runtime.remember(palette) { palette.copy(surfaceContainer = palette.surfaceContainerHigh) }
+    val nav: @Composable () -> Unit = {
+        androidx.compose.material3.MaterialTheme(colorScheme = navigationPalette) {
+            FamilyNavBar(items, tab, { savedTab = it })
+        }
+    }
     var timetableFromRoot by rememberSaveable { mutableStateOf(false) }
     fun open(destination: Overlay) {
         if (destination == Overlay.TIMETABLE) timetableFromRoot = overlay == null

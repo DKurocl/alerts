@@ -29,6 +29,35 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     val scope = rememberCoroutineScope()
     val preferences = remember(context) { context.getSharedPreferences("journal-options", Context.MODE_PRIVATE) }
     var rememberRow by remember { mutableStateOf(preferences.contains("row")) }
+    val cipher = remember { ua.olex.alerts.data.DeviceCipher("alerts_journal_links") }
+    var queue by remember { mutableStateOf(emptyList<String>()) }
+    var position by remember { mutableIntStateOf(0) }
+    var batchName by remember { mutableStateOf<String?>(null) }
+    val batch = queue.isNotEmpty()
+    val currentUrl = queue.getOrNull(position) ?: universityPortal
+    fun stopBatch() {
+        queue = emptyList()
+        position = 0
+        batchName = null
+        portalOpen = false
+        imported = null
+    }
+    fun startBatch(links: List<String>) {
+        queue = links
+        position = 0
+        batchName = preferences.getString("row", null)
+        portalOpen = true
+        message = null
+    }
+    fun refreshSaved() {
+        val saved = preferences.getString("subjects", null) ?: return
+        val urls = runCatching {
+            val array = JSONArray(cipher.decrypt(saved))
+            (0 until array.length()).map { array.getString(it) }.filter(::subjectUrl).distinct()
+        }.getOrDefault(emptyList())
+        if (urls.isEmpty()) message = "Open the semester list to reconnect." else startBatch(urls)
+    }
+    LaunchedEffect(Unit) { if (rememberRow) refreshSaved() }
     fun save(subject: JournalSubject, student: ua.olex.alerts.sources.JournalStudent) {
         val entries = JSONArray()
         student.entries.forEach { (label, value) -> entries.put(JSONArray().put(label).put(value)) }
@@ -36,7 +65,20 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
         preferences.edit { if (rememberRow) putString("row", student.name) else remove("row") }
         titles = store.all.keys.sorted()
         imported = null
-        selected = subject.title
+        if (!batch) {
+            selected = subject.title
+            portalOpen = false
+        } else {
+            batchName = student.name
+            if (rememberRow) preferences.edit { putString("subjects", cipher.encrypt(JSONArray(queue).toString())) }
+            if (position == queue.lastIndex) {
+                message = "Updated ${queue.size} subject journals."
+                stopBatch()
+            } else {
+                position++
+                portalOpen = true
+            }
+        }
     }
     fun readJournal(source: () -> java.io.InputStream?) {
         scope.launch {
@@ -47,9 +89,12 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                     source()?.use(GradeJournal::read)
                         ?: throw java.io.IOException()
                 }
-                val match = subject.students.singleOrNull { it.name == preferences.getString("row", null) }
-                if (match == null) imported = subject else save(subject, match)
-                portalOpen = false
+                val name = batchName ?: preferences.getString("row", null)
+                val match = subject.students.singleOrNull { it.name == name }
+                if (match != null) save(subject, match) else {
+                    imported = subject
+                    portalOpen = false
+                }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (invalid: IllegalArgumentException) {
@@ -65,14 +110,16 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
         if (uri != null) readJournal { context.contentResolver.openInputStream(uri) }
     }
     if (portalOpen) {
-        JournalPortal({ portalOpen = false; message = null }, { html ->
-            readJournal { html.byteInputStream() }
-        }, message, busy)
+        key(currentUrl) {
+            JournalPortal(currentUrl, if (batch) "Subject ${position + 1} of ${queue.size}" else null,
+                { links -> if (queue.isEmpty()) startBatch(links) },
+                { stopBatch(); message = null }, { html -> readJournal { html.byteInputStream() } }, message, busy)
+        }
         return
     }
     fun close() {
         when {
-            imported != null -> imported = null
+            imported != null -> stopBatch()
             selected != null -> selected = null
             else -> back()
         }
@@ -108,11 +155,12 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
             }
             else -> {
                 FamilyButton("Connect to university journal", { message = null; portalOpen = true })
-                Text("Open a subject after signing in. Alerts reads its grade table when the page loads.")
+                Text("Open the semester journal list after signing in. Choose your row once for the whole list.")
+                if (preferences.contains("subjects")) FamilyButton("Refresh semester", ::refreshSaved)
                 FamilyButton("Import HTML file", { picker.launch(arrayOf("text/html", "application/xhtml+xml")) }, enabled = !busy)
                 FamilyButton("Open in browser", openPortal)
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (rememberRow && preferences.contains("row")) FamilyButton("Forget my row", { preferences.edit { remove("row") }; rememberRow = false })
+                if (rememberRow && preferences.contains("row")) FamilyButton("Forget my row", { preferences.edit { remove("row"); remove("subjects") }; rememberRow = false })
                 titles.forEachIndexed { index, name ->
                     FamilyRow(RowPlace(index == 0, index == titles.lastIndex), name, null) { selected = name }
                 }
