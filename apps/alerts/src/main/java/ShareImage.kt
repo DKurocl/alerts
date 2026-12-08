@@ -67,16 +67,16 @@ private class ChatImage(private val palette: SharePalette) {
     private val muted = scheme.onSurfaceVariant.toArgb()
     private val accent = scheme.primary.toArgb()
 
-    private fun label(value: String, size: Float, color: Int, weight: Int, x: Int = pad, top: Float = y): Float {
+    private fun label(value: String, size: Float, color: Int, weight: Int, x: Int = pad, top: Float = y, maxWidth: Int = width - pad - x, target: Canvas? = canvas): Float {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = color
             typeface = Typeface.create(palette.face ?: Typeface.SANS_SERIF, weight, false)
             fontFeatureSettings = "tnum"
         }
-        val block = StaticLayout.Builder.obtain(value, 0, value.length, paint, width - pad - x)
+        val block = StaticLayout.Builder.obtain(value, 0, value.length, paint, maxWidth)
             .setIncludePad(false).setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_SIMPLE).build()
-        canvas?.withTranslation(x.toFloat(), top) { block.draw(this) }
+        target?.withTranslation(x.toFloat(), top) { block.draw(this) }
         return block.height.toFloat()
     }
 
@@ -90,19 +90,34 @@ private class ChatImage(private val palette: SharePalette) {
     }
 
     private fun power(card: ShareCard.Power) {
-        heading("Power outages", "Khmelnytska oblast  ·  " + card.date)
-        val timesX = pad + 175
-        label("Queue", 35f, accent, 600)
-        y += label("Outage times", 35f, accent, 600, timesX) + 14
-        card.rows.forEach { row ->
-            line()
-            y += 18
-            val number = label(row.queue, 47f, ink, 600)
-            val times = label(row.times, 43f, ink, 450, timesX)
-            y += maxOf(number, times) + 18
+        y += label("Khmelnytska oblast", 38f, accent, 550) + 12
+        y += label("Power outages", 84f, ink, 570) + 4
+        y += label(card.date, 46f, muted, 450) + 34
+        val gap = 18
+        val cellWidth = (inner - gap) / 2
+        val inset = 28
+        val textWidth = cellWidth - 2 * inset
+        val surface = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = scheme.surfaceContainer.toArgb() }
+        val badge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = scheme.primaryContainer.toArgb() }
+        fun ranges(row: ShareCard.Power.Row, x: Int, top: Float, target: Canvas?): Float {
+            return label(row.times, 43f, ink, 460, x + inset, top, textWidth, target)
         }
-        line()
-        y += 24
+        card.rows.chunked(2).forEach { pair ->
+            // Measure the longer column before painting either background.
+            val origin = y
+            val bodyHeight = pair.maxOf { ranges(it, pad, origin, null) }
+            val h = 26f + 66 + 16 + bodyHeight + 24
+            pair.forEachIndexed { column, row ->
+                val x = pad + column * (cellWidth + gap)
+                val left = x + inset
+                canvas?.drawRoundRect(x.toFloat(), origin, (x + cellWidth).toFloat(), origin + h, 32f, 32f, surface)
+                canvas?.drawRoundRect(left.toFloat(), origin + 24, left + 120f, origin + 90, 24f, 24f, badge)
+                label(row.queue, 46f, scheme.onPrimaryContainer.toArgb(), 600, left + 20, origin + 29, 100)
+                ranges(row, x, origin + 108, canvas)
+            }
+            y += h + gap
+        }
+        y += 8
         y += label(listOfNotNull("Khmelnytskoblenergo", card.checked?.let { "Checked " + it }).joinToString("  ·  "), 34f, muted, 400)
     }
 

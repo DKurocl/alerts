@@ -227,7 +227,7 @@ internal fun powerCard(published: List<QueueSchedule>, date: LocalDate): ShareCa
             if (from >= to) null else it.copy(start = from, end = to)
         }
         val ranges = intervals?.groupBy { it.kind }?.toSortedMap(compareBy { it != OutageKind.PLANNED })?.entries?.joinToString("\n") { (kind, items) ->
-            (if (kind == OutageKind.POSSIBLE) "Possible: " else "") + items.joinToString("   ") { it.label(date) }
+            (if (kind == OutageKind.POSSIBLE) "Possible\n" else "") + items.joinToString("\n") { it.label(date) }
         }
         ShareCard.Power.Row(queue.toString(), ranges?.ifEmpty { "No outages planned" } ?: "Not published")
     }
