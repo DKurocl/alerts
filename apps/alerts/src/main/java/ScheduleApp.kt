@@ -234,7 +234,7 @@ internal fun powerCard(state: ScheduleState, date: LocalDate): ShareCard.Power {
     }
     val checked = records.minOfOrNull { it.fetchedAt }?.atZone(outageZone)?.format(
         java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))
-    val detail = listOfNotNull(date.format(dayFormat), source, checked?.let { "Data as of $it" }).joinToString(" · ")
+    val detail = listOfNotNull(date.format(dayFormat), source, checked?.let { "Data as of $it" }).joinToString(" Â· ")
     return ShareCard.Power("Khmelnytska power schedule", detail, rows, mine?.toString(),
         if (mine != null && selected == null) "Schedule not published for this subqueue" else summary, now)
 }

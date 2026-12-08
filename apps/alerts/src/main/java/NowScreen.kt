@@ -116,7 +116,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         if (event != null) FamilyGroup("Next class", listOf { place ->
             FamilyRow(place, event.title, event.summary, leading = { EntryIcon(Glyph.SCHEDULE) }, onClick = onClasses)
         })
-        ua.olex.family.GroupTitle("Power · next 24 hours")
+        ua.olex.family.GroupTitle("Power today")
         PowerBlock(RoundedCornerShape(UiTokens.outerCorner), state, onSchedule)
         gridLine(state.grid(), now)?.let { line ->
             FamilyGroup("Grid updates", listOf { place ->

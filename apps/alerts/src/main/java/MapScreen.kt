@@ -601,6 +601,6 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard
     val provider = if (air.activeRaions == null) "Oblast feed" else "Public regional feed"
     val age = if (Duration.between(air.checkedAt, now) > Duration.ofMinutes(4)) "Cached" else "Checked"
     val summary = "$count " + (if (count == 1) "oblast" else "oblasts") + " reporting an alert outside continuously alerted areas."
-    return ShareCard.Map("Ukraine air alert status", "$summary $provider � $age $checked",
+    return ShareCard.Map("Ukraine air alert status", "$summary $provider · $age $checked",
         map.width, map.height, fills)
 }
