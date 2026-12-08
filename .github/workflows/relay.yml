@@ -1,0 +1,23 @@
+name: Regional relay
+on:
+  push:
+    paths: ['relay/**', 'core/model/**', 'core/sources/**', '.github/workflows/relay.yml', 'gradle/**', 'settings.gradle.kts']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :core:model:test :core:sources:test :relay:distZip
+      - run: cd relay/build/distributions && sha256sum relay.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: regional-relay
+          path: relay/build/distributions/

@@ -1,0 +1,29 @@
+[Unit]
+Description=Alerts regional civil warning collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=alerts-relay
+Group=alerts-relay
+StateDirectory=alerts-relay
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/alerts-relay
+ExecStart=/opt/alerts-relay/current/relay/bin/relay collect /var/lib/alerts-relay/region.db
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CPUQuota=40%
+Nice=10
+IOSchedulingClass=idle
+IOWeight=10
+MemoryMax=256M
+MemoryHigh=200M
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

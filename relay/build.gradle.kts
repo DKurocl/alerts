@@ -1,0 +1,21 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    application
+}
+
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+application {
+    mainClass = "ua.olex.alerts.relay.RegionalCollectorKt"
+    applicationDefaultJvmArgs = listOf("-Xms12m", "-Xmx56m", "-XX:+UseSerialGC", "-XX:ActiveProcessorCount=1")
+}
+
+dependencies {
+    implementation(project(":core:sources"))
+    implementation(project(":core:model"))
+    implementation("org.xerial:sqlite-jdbc:3.47.2.0")
+}
