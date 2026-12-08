@@ -209,7 +209,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     PageScaffold("Map", onBack = null, modifier = modifier, bottomBar = bottomBar, scroll = false,
         subtitle = air?.let {
             if (stale) "Last known · " + java.time.Duration.between(it.checkedAt, state.schedule.now).words() + " ago"
-            else "Regional alerts · checked " + it.checkedAt.checkedAt(state.schedule.now)
+            else "Checked " + it.checkedAt.checkedAt(state.schedule.now)
         }, actions = {
         val g = geometry
         if (air != null && g != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", { actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now)) })
@@ -515,20 +515,14 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     if (canMakeHome) androidx.compose.material3.TextButton(onClick = { onMakeHome(raion!!) }) { Text("My raion") }
                 }
             }
-            // The list rises from the bottom edge like a sheet and sinks back when closed.
-            val still = ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
-            androidx.compose.animation.AnimatedVisibility(menuOpen, Modifier.align(Alignment.BottomCenter),
-                enter = if (still) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + androidx.compose.animation.fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-                exit = if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it } + androidx.compose.animation.fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
-                // News first: the occupied oblasts that never leave alert go to the end of the list.
+            if (menuOpen) {
                 val sorted = under.sortedWith(compareBy({ it in ALWAYS_ON }, { oblastNames[it] }))
-                val maxHeight = with(LocalDensity.current) { (box.height * 0.6f).toDp() }
-                Surface(color = cs.surface, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), shadowElevation = 6.dp, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight)) {
-                    Column(Modifier.padding(top = 12.dp)) {
-                        ua.olex.family.ConnectedChoice(listOf("Alerts " + sorted.size, "Targets " + markers.size), tab, { tab = it }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+                Surface(color = cs.surface, modifier = Modifier.fillMaxSize()) {
+                    PageScaffold("Map details", onBack = { menuOpen = false }, scroll = false) {
+                        ua.olex.family.ConnectedChoice(listOf("Alerts", "Targets"), tab, { tab = it }, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
                         androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             if (tab == 0) {
-                                if (sorted.isEmpty()) item { Text("No alerts anywhere in Ukraine.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                                if (sorted.isEmpty()) item { Text("No active alerts reported.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
                                 itemsIndexed(sorted, key = { _, id -> id }) { i, id ->
                                     val raions = air.activeRaions?.filterKeys { it.startsWith("$id/") }.orEmpty()
                                     val all = map.raionNames(id).size
@@ -589,18 +583,18 @@ private fun MapButton(glyph: Glyph, description: String, onClick: () -> Unit) {
 internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard.Map {
     val fills = buildList {
         fun shape(o: ua.olex.alerts.model.MapOutline, state: AirAlertState, raion: Boolean) =
-            ShareCard.Map.Shape(o.xs, o.ys, state, raion, air.levelOf(o.key), o.uid in ALWAYS_ON)
-        map.oblasts.forEach { o -> add(shape(o, if (map.raions.none { it.uid == o.uid }) air.stateOf(o.key) else AirAlertState.NO_ALERT_REPORTED, false)) }
-        map.raions.forEach { o -> add(shape(o, air.stateOf(o.key), true)) }
+            ShareCard.Map.Shape(o.xs, o.ys, state, raion)
+        map.oblasts.forEach { o -> add(shape(o, if (air.activeRaions == null || map.raions.none { it.uid == o.uid }) air.stateOf(o.key) else AirAlertState.NO_ALERT_REPORTED, false)) }
+        if (air.activeRaions != null) map.raions.forEach { o -> add(shape(o, air.stateOf(o.key), true)) }
     }
-    // The occupied oblasts are under alert all the time: they are drawn, not counted.
-    val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys.filter { it !in ALWAYS_ON }
+    // Count the civil alert states represented in this reading.
+    val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys
     val checked = air.checkedAt.atZone(ua.olex.alerts.model.outageZone)
         .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))
     val count = under.size
     val provider = if (air.activeRaions == null) "Oblast feed" else "Public regional feed"
     val age = if (Duration.between(air.checkedAt, now) > Duration.ofMinutes(4)) "Cached" else "Checked"
-    val summary = "$count " + (if (count == 1) "oblast" else "oblasts") + " reporting an alert outside continuously alerted areas."
-    return ShareCard.Map("Ukraine air alert status", "$summary $provider · $age $checked",
+    val summary = if (count == 1) "1 oblast reporting" else "$count oblasts reporting"
+    return ShareCard.Map("Air alerts in Ukraine", "$summary  ·  $age $checked\n$provider",
         map.width, map.height, fills)
 }

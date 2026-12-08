@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onShareImage = ::shareImage,
+                            onSharePower = { date -> lifecycleScope.launch { shareImage(powerCard(repository.publishedSchedules(date), date)) } },
                             onShareFile = ::shareFile,
                             onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
                             address = operatorAddress,

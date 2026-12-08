@@ -20,3 +20,19 @@ Use the v1.1.0 Clock navigation shell, kit surface roles and Settings row hierar
 | About | What does this app do? | HeroCard with purpose and official-warning guidance, then version, sources and storage. |
 | Widget | Is there an alert and when does power change? | Compact prioritises state and next change. Expanded gives power, next outage and reading age. |
 | Quick Settings tile | What is the current alert state? | State as the system label, secondary line for cached age, upcoming outage or power. The state icon and accessibility description carry the same meaning. |
+
+## Chat exports and tab review, 8 December
+
+Compared the seven page pairs from the hosted API 35 design workflow against the kit Google parity guide. This is a gallery assessment. Physical Pixel and third-party messenger scaling remain unmeasured.
+
+| Page | Observation and decision |
+|---|---|
+| Now | The civil status and next scheduled event are legible in both palettes. Keep the single Settings entry and the shared Power today chart. |
+| Map | The repeated regional label and sliding list compete with geography. Keep time and cached age in the header. Open details on demand as a page with Back. |
+| Power | Calm green made a published schedule resemble a measured live condition. Use a neutral dynamic surface for scheduled availability. |
+| Classes | The global Settings gear duplicated Now. A pencil now identifies the timetable-specific action. Keep the Calendar-style time column. |
+| History | Remove the second global Settings entry. Keep period, source and coverage above the event list. |
+| Settings | Keep the three groups and separate detail pages. The coloured discs distinguish actionable rows in either theme. |
+| About | Replace the obsolete server claim with a precise description of on-device storage. |
+
+The share renderer uses a flat Material surface, a typographic heading and thin dividers. Power shows all published queue ranges as clock times in numerical order. Map exports civil states at national scale. Classes exports time, subject and class type. The sender's queue, manual edits, group, rooms, teachers and home marker are excluded.

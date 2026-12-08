@@ -321,7 +321,7 @@ internal fun powerColors(mode: PowerMode): HeroColors {
     // at night is exactly wrong when the lights are out, so both states stay dark containers and the state is carried by the hue and the shape.
     val dark = cs.surface.luminance() < 0.5f
     val base = when {
-        mode == PowerMode.ON -> calmColors(dark)
+        mode == PowerMode.ON -> HeroColors(cs.surfaceContainerLow, cs.onSurface, cs.primary, cs.onPrimary)
         mode == PowerMode.OFF && dark -> HeroColors(cs.primaryContainer, cs.onPrimaryContainer, cs.primary, cs.onPrimary)
         mode == PowerMode.OFF -> HeroColors(cs.primary, cs.onPrimary, cs.primaryContainer, cs.onPrimaryContainer)
         // Another day is not a state: a neutral card, with the day told by the cells.

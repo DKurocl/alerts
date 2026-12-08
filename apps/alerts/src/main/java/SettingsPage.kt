@@ -123,7 +123,7 @@ internal fun AboutPage(state: AppState, onBack: () -> Unit) {
         FamilyGroup("App information", listOf(
             { p -> FamilyRow(p, "Version", state.versionName) },
             { p -> FamilyRow(p, "Sources", "vadimklimenko.com, alerts.in.ua, Ukrenergo, the Air Force and hoe.com.ua") },
-            { p -> FamilyRow(p, "Storage", "Your data stays on this phone. Alerts has no server of its own.") },
+            { p -> FamilyRow(p, "Storage", "Your timetable, settings and local history are stored on this phone.") },
         ))
     }
 }

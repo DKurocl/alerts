@@ -70,14 +70,14 @@ private fun dayBlock(timetable: Timetable, date: LocalDate, shift: Boolean, offs
     val slots = timetable.slots(date, shift, offset)
     val follows = if (date.dayOfWeek == DayOfWeek.FRIDAY) timetable.fridayRepeats(date, offset)?.let { "Follows ${DayOfWeek.of(it).word()}" } else null
     return ShareCard.Classes.Day("$label, ${date.format(shortDate)}", follows ?: if (slots.isEmpty()) "No classes" else null,
-        slots.map { ShareCard.Classes.Row(timeFormat.format(it.start.atZone(outageZone)), it.lesson.subject, "${it.lesson.kind.label}, ${it.place()}, ${it.lesson.teacher}".trimEnd(',', ' ')) })
+        slots.map { ShareCard.Classes.Row(timeFormat.format(it.start.atZone(outageZone)), it.lesson.subject, it.lesson.kind.label) })
 }
 
 internal fun classesCard(timetable: Timetable, dates: List<LocalDate>, shift: Boolean, offset: Int, title: String): ShareCard.Classes {
     val first = dates.first()
     val subtitle = (if (dates.size == 1) "${first.dayOfWeek.word()}, ${first.format(shortDate)}"
         else "${first.format(shortDate)} to ${dates.last().format(shortDate)}") +
-        ", ${timetable.week(first, shift).word().lowercase()} week" + if (timetable.group.isEmpty()) "" else ", group ${timetable.group}"
+        ", ${timetable.week(first, shift).word().lowercase()} week"
     return ShareCard.Classes(title, subtitle, dates.map { dayBlock(timetable, it, shift, offset, it.dayOfWeek.word()) })
 }
 
@@ -98,7 +98,7 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
             actions.schedule.onShareImage(if (view == 0) classesCard(timetable, listOf(today), shift, offset, "Classes today")
                 else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, "Classes this week"))
         })
-        HeaderAction(Glyph.SETTINGS, "Timetable settings", onTimetable)
+        HeaderAction(Glyph.EDIT, "Timetable settings", onTimetable)
     }) {
         if (today > timetable.termEnd && view == 0) {
             EmptyState(Glyph.SCHEDULE, "The term is over", "It ended on ${timetable.termEnd.format(shortDate)}. Import the next one.", action = "Timetable settings", onAction = onTimetable)

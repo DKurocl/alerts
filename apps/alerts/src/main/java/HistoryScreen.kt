@@ -24,10 +24,10 @@ import java.time.Duration
 
 /** The last 30 days: alerts in the oblast (count, total, longest, each one) and the outages that were scheduled for the chosen subqueue. */
 @Composable
-internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
     val now = state.schedule.now
     val queue = state.schedule.settings?.queue
-    PageScaffold("History", onBack = null, modifier = modifier, bottomBar = bottomBar, actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) }) {
+    PageScaffold("History", onBack = null, modifier = modifier, bottomBar = bottomBar) {
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (history == null && state.schedule.settings?.hasToken != true) {

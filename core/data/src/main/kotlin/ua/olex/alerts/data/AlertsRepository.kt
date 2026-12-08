@@ -86,6 +86,9 @@ class AlertsRepository private constructor(context: Context) {
     fun scheduleHistory(today: LocalDate): Flow<List<QueueSchedule>> =
         dao.observeSchedule(today.minusDays(KEEP_DAYS).toString(), today.toString()).map(::selectSchedules)
 
+    suspend fun publishedSchedules(date: LocalDate): List<QueueSchedule> =
+        selectSchedules(dao.schedule(date.minusDays(1).toString(), date.toString()).filterNot { it.manual })
+
     suspend fun scheduleNow(today: LocalDate): List<QueueSchedule> =
         selectSchedules(dao.schedule(today.minusDays(1).toString(), today.plusDays(1).toString()))
 

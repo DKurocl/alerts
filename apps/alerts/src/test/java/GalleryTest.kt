@@ -322,6 +322,18 @@ class GalleryTest {
     }
 
     @Test
+    fun sharedScheduleUsesOnlyPublicIntervalsAndAllQueues() {
+        val source = data.rows.filterNot { it.manual }
+        val original = powerCard(source, date)
+        val withOverride = powerCard(source + published.copy(manual = true, intervals = emptyList()), date)
+        check(original.rows.map { it.queue } == QueueId.all.map(QueueId::toString))
+        check(original.rows.map { it.times } == withOverride.rows.map { it.times })
+        check(powerCard(emptyList(), date).rows.all { it.times == "Not published" })
+        check(powerCard(listOf(published.copy(intervals = emptyList(), manual = false)), date)
+            .rows.single { it.queue == published.queue.toString() }.times == "No outages planned")
+    }
+
+    @Test
     fun rendersTheWeekViewAndTheSharePictures() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(app, appActions, initialTab = Tab.CLASSES) } } }
@@ -333,12 +345,12 @@ class GalleryTest {
         listOf(
             "share-classes-today" to classesCard(timetable, listOf(tuesday), false, 0, "Classes today"),
             "share-classes-week" to classesCard(timetable, timetable.weekDays(tuesday), false, 0, "Classes this week"),
-            "share-power" to powerCard(data, date),
+            "share-power" to powerCard(data.rows, date),
             "share-map" to mapCard(ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText()), air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), now),
         ).forEach { (name, card) ->
-            val (face, mark) = SharePalette.assets(androidx.test.core.app.ApplicationProvider.getApplicationContext())
-            output.resolve("$name-dark.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.darkColorScheme(), dark = true, face, mark)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            output.resolve("$name.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.expressiveLightColorScheme(), dark = false, face, mark)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            val face = SharePalette.font(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+            output.resolve("$name-dark.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.darkColorScheme(), face)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            output.resolve("$name.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.expressiveLightColorScheme(), face)).compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 
@@ -481,7 +493,7 @@ class GalleryTest {
         compose.onNode(androidx.compose.ui.test.hasText("Targets", substring = true)).performClick()
         compose.waitForIdle()
         output.resolve("map-menu-targets-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNode(androidx.compose.ui.test.hasText("Alerts ", substring = true)).performClick()
+        compose.onNode(androidx.compose.ui.test.hasText("Alerts", substring = false)).performClick()
         compose.waitForIdle()
         compose.onNode(androidx.compose.ui.test.hasText("Kyiv", substring = true)).performClick()
         compose.mainClock.advanceTimeBy(1500)
