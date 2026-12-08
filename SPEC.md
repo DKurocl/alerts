@@ -18,7 +18,7 @@ It shows a map of alerts across Ukraine, today's and tomorrow's outage schedule,
   Other regions selectable later, but everything is built and tested for this one first.
 - minSdk and targetSdk per the pixel-apk skill, arm64-v8a only.
 - Releases `alerts-v<versionCode>`, signed with the owner key, Obtainium (`^alerts-`).
-- No analytics, accounts, own backend or ads. Network only to the sources in SPEC 2.
+- One owner-operated relay for regional civil alerts. No accounts, analytics or ads. The relay reads the public sources in section 2 and uses Firebase Cloud Messaging HTTP v1. A configured phone registers with Firebase and subscribes to its regional topic. Keep server credentials off the phone.
 - Alerts is a convenience, not a replacement for official warning systems. The About page says so
   in one sentence, and the app never claims a delivery guarantee it has not measured.
 
@@ -44,12 +44,13 @@ always works even when no source does.
 
 ## 3. Delivery and battery
 
-Without an own backend there is no push, so alerts are polled. The owner chooses the mode in
+Push is the intended default in builds with a verified relay and Firebase configuration. Released polling-only builds default to Live. Keep existing installations on the owner's selected mode. The owner chooses the mode in
 Settings; the cost of each mode is measured in M6 and shown next to it in Settings.
 
 | Mode | How | For |
 |---|---|---|
-| **Live** (default) | A foreground service of type `specialUse` with one ongoing low-priority notification, checking the public feed every 30 s (45 s in smart quiet periods), with a partial wake lock only for the request itself. | Frequent checks when Android allows network access. |
+| **Push** (planned) | Regional civil alert changes arrive by FCM. Silent, collapsible heartbeats track relay freshness. No permanent notification or frequent phone polling. | A configured device with Google Play services. |
+| **Live** | A foreground service of type `specialUse` with one ongoing low-priority notification, checking the public feed every 30 s (45 s in smart quiet periods), with a partial wake lock only for the request itself. | Frequent checks when Android allows network access. |
 | **Saver** | WorkManager every 15 min (Android's minimum), no service. | Schedules and a rough alert state. |
 | **Off** | Only when the app is open. | |
 
@@ -88,3 +89,5 @@ in dark theme.
 
 Every state designed: no token, source unreachable (last known with its age), schedule not published
 yet, manual schedule, no queue chosen, notifications denied, exact alarms denied.
+
+When relay freshness expires, show the last confirmed time, preserve the last known regional state, and offer the available local delivery modes. Missing heartbeats alone never clear an alert.
