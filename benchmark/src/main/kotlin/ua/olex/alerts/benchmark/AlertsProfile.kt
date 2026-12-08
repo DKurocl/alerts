@@ -81,5 +81,7 @@ private fun UiDevice.openAlertHistory() {
         }
         if (wait(Until.hasObject(By.text("Alert history")), 5_000)) return
     }
-    error("Alert history did not open. On screen: ${onScreen()}")
+    val hierarchy = java.io.ByteArrayOutputStream()
+    dumpWindowHierarchy(hierarchy)
+    error("Alert history did not open. Foreground: $currentPackageName. Hierarchy: ${hierarchy.toString("UTF-8").take(12000)}")
 }

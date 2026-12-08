@@ -221,9 +221,9 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             else "Checked " + it.checkedAt.checkedAt(state.schedule.now)
         }, actions = {
         if (showDetails) return@PageScaffold
-        HeaderAction(Glyph.HISTORY, "Alert history", onHistory)
         val g = geometry
         if (air != null && g != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", { actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now)) })
+        HeaderAction(Glyph.HISTORY, "Alert history", onHistory)
     }) {
         val g = geometry
         if (air == null || g == null) {
