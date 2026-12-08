@@ -73,7 +73,7 @@ internal class AppActions(
 )
 
 internal enum class Tab { NOW, MAP, SCHEDULE, CLASSES }
-internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK, HISTORY }
+internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK, HISTORY, JOURNAL }
 
 /** The main destinations and their detail pages. */
 @Composable
@@ -113,6 +113,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 Overlay.ABOUT -> AboutPage(state, back)
                 Overlay.TIMETABLE -> TimetablePage(state, actions, ::open, back)
                 Overlay.IMPORT_TIMETABLE -> Unit
+                Overlay.JOURNAL -> JournalPage(back) { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") }
                 Overlay.HISTORY -> HistoryScreen(state, back, { open(Overlay.OUTLOOK) })
                 Overlay.OUTLOOK -> OutlookPage(state, back)
                 Overlay.RAION -> androidx.compose.runtime.key("raion") {
@@ -138,7 +139,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                                 when (Tab.entries[tab]) {
                                     Tab.NOW -> NowScreen(state, actions, none, { open(Overlay.SETTINGS) },
                                         { savedTab = Tab.SCHEDULE.ordinal }, { savedTab = Tab.CLASSES.ordinal })
-                                    Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) })
+                                    Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) }, { open(Overlay.JOURNAL) })
                                     Tab.MAP -> MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
                                     Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = initialDay)
                                 }

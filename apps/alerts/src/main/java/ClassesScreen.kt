@@ -82,7 +82,7 @@ internal fun classesCard(timetable: Timetable, dates: List<LocalDate>, shift: Bo
 }
 
 @Composable
-internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onTimetable: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onTimetable: () -> Unit, onJournal: () -> Unit, modifier: Modifier = Modifier) {
     val settings = state.schedule.settings
     val timetable = state.timetable
     val shift = settings?.weekShift == true
@@ -101,7 +101,7 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         HeaderAction(Glyph.EDIT, "Timetable settings", onTimetable)
     }) {
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ua.olex.family.FamilyButton("Grade journal", { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") })
+            ua.olex.family.FamilyButton("Grade journal", onJournal)
             ua.olex.family.FamilyButton("Moodle", { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") })
         }
         if (today > timetable.termEnd && view == 0) {
