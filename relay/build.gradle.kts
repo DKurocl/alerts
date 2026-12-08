@@ -17,5 +17,8 @@ application {
 dependencies {
     implementation(project(":core:sources"))
     implementation(project(":core:model"))
+    implementation(libs.gson)
+    implementation("com.google.auth:google-auth-library-oauth2-http:1.33.1")
+    testImplementation(libs.junit)
     implementation("org.xerial:sqlite-jdbc:3.47.2.0")
 }
