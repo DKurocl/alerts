@@ -2,6 +2,9 @@
 # Exercise the release-blocking transition on the same API 35 emulator as the theme check.
 set -euo pipefail
 pkg=ua.olex.alerts
+# The preceding offline editor test may leave this process in source backoff.
+# Start Live in a fresh process, then keep it running through the switch to Saver.
+adb shell am force-stop "$pkg"
 adb shell svc wifi enable
 adb shell svc data enable
 adb logcat -b all -c
