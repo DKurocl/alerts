@@ -595,7 +595,12 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard
     }
     // The occupied oblasts are under alert all the time: they are drawn, not counted.
     val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys.filter { it !in ALWAYS_ON }
-    val clock = air.checkedAt.atZone(ua.olex.alerts.model.outageZone).format(timeFormat)
-    return ShareCard.Map("Air alerts now", if (under.isEmpty()) "No oblast reports an alert. Checked $clock" else "${under.size} oblasts under alert. Checked $clock",
+    val checked = air.checkedAt.atZone(ua.olex.alerts.model.outageZone)
+        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))
+    val count = under.size
+    val provider = if (air.activeRaions == null) "Oblast feed" else "Public regional feed"
+    val age = if (Duration.between(air.checkedAt, now) > Duration.ofMinutes(4)) "Cached" else "Checked"
+    val summary = "$count " + (if (count == 1) "oblast" else "oblasts") + " reporting an alert outside continuously alerted areas."
+    return ShareCard.Map("Ukraine air alert status", "$summary $provider � $age $checked",
         map.width, map.height, fills)
 }

@@ -40,7 +40,7 @@ internal sealed interface ShareCard {
     /** Outage bars for one or more subqueues on one day. [now] is the share of the day already past, or null for another day. */
     class Power(val title: String, val subtitle: String, val rows: List<Row>, val mine: String?, val summary: String?, val now: Float?) : ShareCard {
         override val slug = "power"
-        class Row(val label: String, val segments: List<ClosedFloatingPointRange<Float>>)
+        class Row(val label: String, val segments: List<ClosedFloatingPointRange<Float>>, val published: Boolean = true)
     }
 }
 
@@ -160,7 +160,7 @@ internal object ShareImage {
     private fun header(canvas: Canvas?, title: String, subtitle: String, top: Float): Float {
         var y = label(canvas, top) + 44
         val titleLayout = layout(title, text(88f, INK, 500, -0.015f), (WIDTH - 2 * PAD).toInt(), 2)
-        val subLayout = layout(subtitle, text(38f, MUTED), (WIDTH - 2 * PAD).toInt(), 2)
+        val subLayout = layout(subtitle, text(38f, MUTED), (WIDTH - 2 * PAD).toInt(), 4)
         if (canvas != null) {
             titleLayout.drawAt(canvas, PAD, y)
             subLayout.drawAt(canvas, PAD, y + titleLayout.height + 14)
@@ -297,6 +297,11 @@ internal object ShareImage {
                     if (mine) canvas.drawRoundRect(RectF(PAD + 16, rowY + 4, WIDTH - PAD - 16, rowY + rowHeight - 4), 32f, 32f, fill(blend(CARD, palette.brandSoft, 0.8f)))
                     val cy = rowY + rowHeight / 2
                     canvas.drawText(row.label, PAD + INSET, cy + 13, text(36f, if (mine) INK else MUTED, if (mine) 600 else 400))
+                    if (!row.published) {
+                        canvas.drawText("Not published", barLeft, cy + 12, text(32f, MUTED))
+                        rowY += rowHeight
+                        return@forEach
+                    }
                     canvas.drawRoundRect(RectF(barLeft, cy - 14, barRight, cy + 14), 14f, 14f, fill(TRACK))
                     val bar = fill(if (mine || card.mine == null) BRAND else other)
                     row.segments.forEach { s ->
