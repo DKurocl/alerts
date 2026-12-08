@@ -197,6 +197,23 @@ internal class AlertNotifications(private val context: Context) {
 
     private fun notifyIfAllowed(id: Int, notice: Notification) {
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            if (notice.channelId in setOf("air_alarm", "air_alerts", CLEAR_CHANNEL, NEARBY_CHANNEL, NEIGHBOUR_CHANNEL) && QuietComparison.enabled(context)) {
+                val channel = NotificationChannel(QuietComparison.CHANNEL, "Quiet air alert comparison", NotificationManager.IMPORTANCE_LOW)
+                channel.setSound(null, null)
+                channel.enableVibration(false)
+                manager.createNotificationChannel(channel)
+                if (!manager.areNotificationsEnabled() || manager.getNotificationChannel(channel.id).importance == NotificationManager.IMPORTANCE_NONE) return
+                val title = notice.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+                val detail = notice.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+                val now = System.currentTimeMillis()
+                val quiet = notification(channel.id, title, detail).setWhen(now).setShowWhen(true)
+                    .setGroup("quiet_civil").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+                    .setTimeoutAfter(24 * 60 * 60 * 1000L).build()
+                manager.cancel(id)
+                manager.notify(id, quiet)
+                QuietComparison.record(context, "Alerts posted: $title", now)
+                return
+            }
             manager.notify(id, notice)
         }
     }

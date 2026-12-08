@@ -75,6 +75,7 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
     val settings = state.schedule.settings
     val access = state.schedule.access
     PageScaffold("Air alerts", onBack) {
+        QuietComparisonSettings()
         val channelEnabled = if (settings?.alarmStream == true) access.alarmChannelEnabled else access.airChannelEnabled
         if (!access.notifications || !channelEnabled) FamilyGroup(null, listOf { p ->
             FamilyRow(p, "Air notifications are blocked", if (!access.notifications) "Allow notifications for Alerts" else "Enable the air alert channel in Android",

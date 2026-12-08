@@ -38,3 +38,4 @@
 - Configure the Firebase Messaging SDK for owner builds with token auto-init off. Known gaps: relay sender authorization, device enrollment and locked-device delivery test.
 - Civil push: deploy Oracle sender and add opt-in topic registration, event refresh and periodic backup. Correct the Firebase transitive Fragment lint issue. Semester journal discovery, map geometry reuse, tonal nav, unboxed power strip and legend-free shared map. Known gaps: CI, live journal, locked physical Pixel and battery measurement.
 - Label idle discharge as a whole-phone reading and clarify what the push fallback checks. Known gap: physical Pixel app-attributed drain.
+- Quiet comparison keeps the latest 48 local posting and manually marked Pixel observation times. Independent notification channel for civil warnings. Known gaps: real paired events, locked physical Pixel, and measured battery attribution.
