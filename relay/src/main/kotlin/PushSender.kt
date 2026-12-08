@@ -54,7 +54,7 @@ internal class PushCursor(private val db: Connection) {
         val data = db.prepareStatement("SELECT id,detected,district,province,onset FROM observations WHERE id>? ORDER BY id DESC LIMIT 1").use { query ->
             query.setLong(1, lastEvent)
             query.executeQuery().use { rows ->
-                if (!rows.next()) null else buildMap {
+                if (!rows.next()) null else buildMap<String, String> {
                     put("kind", "region")
                     put("id", rows.getLong(1).toString())
                     put("detected", rows.getString(2))
