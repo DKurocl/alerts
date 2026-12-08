@@ -44,9 +44,18 @@ class AlertsProfile {
             pressHome()
             startActivityAndWait()
             nowShown()
-            for (name in listOf("Classes", "Map", "Power", "History", "Now")) {
+            for (name in listOf("Classes", "Map", "Power")) {
                 device.tab(name)
                 device.waitForIdle()
+                if (name == "Map") {
+                    val history = checkNotNull(device.wait(Until.findObject(By.desc("Alert history")), 8_000))
+                    history.click()
+                    check(device.wait(Until.hasObject(By.text("Alert history")), 8_000))
+                    device.pressBack()
+                    check(device.wait(Until.hasObject(By.desc("Alert history")), 8_000))
+                }
+                device.pressBack()
+                nowShown()
             }
             device.clickWhenSettings()
         }

@@ -91,6 +91,13 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
         FamilyGroup("Records", records(stats))
         GroupTitle("Scheduled outages by hour")
         HourCard(stats.hourShare)
+        val visibleDates = stats.days.map { it.date }.toSet()
+        val outages = rows.distinctBy { it.date to it.queue }.filter { it.queue == queue && it.date in visibleDates }.sortedByDescending { it.date }
+            .map { it to ua.olex.alerts.model.mergeOutages(it.intervals).filter { i -> i.kind == ua.olex.alerts.model.OutageKind.PLANNED } }.filter { it.second.isNotEmpty() }
+        if (outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { (row, planned) -> { place ->
+            FamilyRow(place, row.date.format(dayFormat), planned.joinToString(", ") { it.label(row.date) },
+                trailing = { Text(Duration.ofMillis(planned.sumOf { Duration.between(it.start, it.end).toMillis() }).hm(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false) })
+        } })
         GroupTitle("By weekday")
         WeekdayCard(stats.weekdayHours)
         GroupTitle("All subqueues")

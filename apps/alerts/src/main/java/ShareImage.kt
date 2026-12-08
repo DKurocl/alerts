@@ -25,7 +25,7 @@ internal sealed interface ShareCard {
     /** The alert map as it is now. Shapes are in map units; raions go over oblasts. */
     class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>) : ShareCard {
         override val slug = "map"
-        class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean)
+        class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean, val level: ua.olex.alerts.model.AirAlertLevel?, val continuous: Boolean)
     }
 
     class Power(val date: String, val rows: List<Row>, val checked: String?) : ShareCard {
@@ -145,9 +145,10 @@ private class ChatImage(private val palette: SharePalette) {
         heading(card.title, card.subtitle)
         val scale = inner.toFloat() / card.mapWidth
         val top = y
-        val active = scheme.error.toArgb()
-        val partial = scheme.tertiary.toArgb()
-        val quiet = scheme.surfaceContainerHighest.toArgb()
+        val colors = MapColors(scheme)
+        val active = colors.alert.toArgb()
+        val amber = colors.yellow.toArgb()
+        fun partial(shape: ShareCard.Map.Shape) = androidx.compose.ui.graphics.lerp(colors.land, colors.alertFill(shape.level, shape.continuous), 0.55f).toArgb()
         val pen = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas?.withTranslation(pad.toFloat(), top) {
             scale(scale, scale)
@@ -158,10 +159,10 @@ private class ChatImage(private val palette: SharePalette) {
             }
             card.shapes.forEach { shape ->
                 pen.color = when (shape.state) {
-                    ua.olex.alerts.model.AirAlertState.ACTIVE -> active
-                    ua.olex.alerts.model.AirAlertState.PARTIAL -> partial
-                    ua.olex.alerts.model.AirAlertState.UNKNOWN -> scheme.outlineVariant.toArgb()
-                    else -> quiet
+                    ua.olex.alerts.model.AirAlertState.ACTIVE -> colors.alertFill(shape.level, shape.continuous).toArgb()
+                    ua.olex.alerts.model.AirAlertState.PARTIAL -> partial(shape)
+                    ua.olex.alerts.model.AirAlertState.UNKNOWN -> colors.unknown.toArgb()
+                    else -> colors.land.toArgb()
                 }
                 drawPath(path(shape), pen)
             }
@@ -174,16 +175,19 @@ private class ChatImage(private val palette: SharePalette) {
         line()
         y += 20
         val legend = buildList {
-            add("Active alert" to active)
-            if (card.shapes.any { it.state == ua.olex.alerts.model.AirAlertState.PARTIAL }) add("Partial alert" to partial)
-            if (card.shapes.any { it.state == ua.olex.alerts.model.AirAlertState.UNKNOWN }) add("No data" to scheme.outlineVariant.toArgb())
+            add("Alert" to active)
+            if (card.shapes.any { it.level == ua.olex.alerts.model.AirAlertLevel.YELLOW }) add("Yellow level" to amber)
+            if (card.shapes.any { it.continuous && it.state == ua.olex.alerts.model.AirAlertState.ACTIVE }) add("Continuous" to scheme.errorContainer.toArgb())
+            card.shapes.firstOrNull { it.state == ua.olex.alerts.model.AirAlertState.PARTIAL }?.let { add("Partial alert" to partial(it)) }
+            if (card.shapes.any { it.state == ua.olex.alerts.model.AirAlertState.UNKNOWN }) add("No data" to colors.unknown.toArgb())
         }
         legend.forEachIndexed { i, (name, color) ->
-            val x = pad + i * (inner / legend.size)
-            canvas?.drawCircle(x+12f, y+22, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
-            label(name, 38f, ink, 500, x+38)
+            val x = pad + (i % 2) * inner / 2
+            val top = y + (i / 2) * 55f
+            canvas?.drawCircle(x+12f, top+22, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+            label(name, 38f, ink, 500, x+38, top)
         }
-        y += 50
+        y += ((legend.size + 1) / 2) * 55
     }
 
     private fun compose(card: ShareCard) {

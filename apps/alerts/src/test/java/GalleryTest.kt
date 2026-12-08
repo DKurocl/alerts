@@ -66,7 +66,7 @@ class GalleryTest {
             }
         }
         compose.mainClock.autoAdvance = false
-        for (label in listOf("Map", "Power", "Classes", "History", "Now")) {
+        for (label in listOf("Map", "Power", "Classes", "Now")) {
             val button = compose.onNode(androidx.compose.ui.test.hasText(label) and androidx.compose.ui.test.isSelectable())
             button.performClick()
             repeat(3) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
@@ -95,7 +95,7 @@ class GalleryTest {
         compose.setContent { FamilyTheme(dark = dark) { AlertsApp(app, appActions) } }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        val tab = compose.onNode(androidx.compose.ui.test.hasText("History") and androidx.compose.ui.test.isSelectable())
+        val tab = compose.onNode(androidx.compose.ui.test.hasText("Classes") and androidx.compose.ui.test.isSelectable())
         val bounds = tab.fetchSemanticsNode().boundsInRoot
         val folder = File(if (dark) "build/reports/app-tab-film" else "build/reports/light/app-tab-film").apply { mkdirs() }
         val contentFolder = folder.resolve("content").apply { mkdirs() }
@@ -227,9 +227,9 @@ class GalleryTest {
             Page("classes", app, "Classes", tab = Tab.CLASSES),
             Page("classes-alert", alert, "Classes", tab = Tab.CLASSES),
             Page("classes-week-view", app, "Classes", tab = Tab.CLASSES, openText = "Week"),
-            Page("history", app, "History", tab = Tab.HISTORY),
-            Page("history-loading", app.copy(history = null), "History", tab = Tab.HISTORY),
-            Page("history-no-token", noToken, "History", tab = Tab.HISTORY),
+            Page("history", app, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("history-loading", app.copy(history = null), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("history-no-token", noToken, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("settings", app, "Settings", overlay = Overlay.SETTINGS),
             Page("settings-bare", noToken, "Settings", overlay = Overlay.SETTINGS),
             Page("settings-region", app, "Region", overlay = Overlay.REGION),
@@ -267,7 +267,7 @@ class GalleryTest {
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
                 page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
-                if (page.tab == Tab.MAP && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+                if (page.tab == Tab.MAP && page.overlay == null && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = if (page.overlay == Overlay.IMPORT_TIMETABLE) {
                     compose.mainClock.advanceTimeBy(900)

@@ -100,6 +100,10 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         })
         HeaderAction(Glyph.EDIT, "Timetable settings", onTimetable)
     }) {
+        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ua.olex.family.FamilyButton("Grade journal", { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") })
+            ua.olex.family.FamilyButton("Moodle", { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") })
+        }
         if (today > timetable.termEnd && view == 0) {
             EmptyState(Glyph.SCHEDULE, "The term is over", "It ended on ${timetable.termEnd.format(shortDate)}. Import the next one.", action = "Timetable settings", onAction = onTimetable)
             return@PageScaffold

@@ -24,10 +24,10 @@ import java.time.Duration
 
 /** The last 30 days: alerts in the oblast (count, total, longest, each one) and the outages that were scheduled for the chosen subqueue. */
 @Composable
-internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
     val now = state.schedule.now
     val queue = state.schedule.settings?.queue
-    PageScaffold("History", onBack = null, modifier = modifier, bottomBar = bottomBar) {
+    PageScaffold("Alert history", onBack = onBack, modifier = modifier) {
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (history == null && state.schedule.settings?.hasToken != true) {
@@ -62,12 +62,7 @@ internal fun HistoryScreen(state: AppState, bottomBar: @Composable () -> Unit, o
             AlertRhythm(it)
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical model", "Validation and phone observations", onClick = onOutlook) })
         }
-        val outages = state.pastSchedules.filter { it.queue == queue }.sortedByDescending { it.date }
-            .map { it to mergeOutages(it.intervals).filter { i -> i.kind == OutageKind.PLANNED } }.filter { it.second.isNotEmpty() }
-        if (queue != null && outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { (row, planned) -> { place ->
-            FamilyRow(place, row.date.format(dayFormat), planned.joinToString(", ") { it.label(row.date) },
-                trailing = { Text(Duration.ofMillis(planned.sumOf { Duration.between(it.start, it.end).toMillis() }).hm(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false) })
-        } })
+
     }
 }
 

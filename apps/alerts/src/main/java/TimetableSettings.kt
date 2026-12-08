@@ -53,8 +53,8 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
             if (imported) add { p -> FamilyRow(p, "Use the built-in timetable", "Forget the imported one", leading = { EntryIcon(Glyph.REFRESH) }, onClick = actions.onResetTimetable) }
         })
         FamilyGroup("University", listOf(
-            { p -> FamilyRow(p, "Timetable site", "isu1.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") }) },
-            { p -> FamilyRow(p, "Student portal", "msn.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") }) },
+            { p -> FamilyRow(p, "Grade journal", "isu1.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") }) },
+            { p -> FamilyRow(p, "Moodle", "msn.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") }) },
         ))
         FamilyGroup("Calendar", listOf(
             { p -> FamilyRow(p, "Export to a calendar", "Every class of the term as an .ics file",

@@ -166,8 +166,8 @@ internal fun PowerHero(
         Text(date.format(shortDayFormat), style = MaterialTheme.typography.labelLarge, color = colors.ink)
         Text(heading ?: status.headline, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
         if (heading != null) Text(status.headline, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
-        status.countdown?.let { Text(it, style = MaterialTheme.typography.titleLarge, color = colors.ink) }
-        status.detail?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
+        val timing = if (today) status.detail?.takeIf { status.countdown != null } else status.countdown
+        timing?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
         PowerDayStrip(date, windows, if (today) now else null)
         if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
         ua.olex.family.FamilyButton("Subqueue $queue", onQueue,

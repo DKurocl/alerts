@@ -72,16 +72,18 @@ internal class AppActions(
     val onOpenUrl: (String) -> Unit,
 )
 
-internal enum class Tab { NOW, MAP, SCHEDULE, CLASSES, HISTORY }
-internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK }
+internal enum class Tab { NOW, MAP, SCHEDULE, CLASSES }
+internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK, HISTORY }
 
-/** The five tabs and the settings pages above them. */
+/** The main destinations and their detail pages. */
 @Composable
 internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, messages: ua.olex.family.Messages = androidx.compose.runtime.remember { ua.olex.family.Messages() }, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null, initialDay: Int = 0) {
-    var tab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
+    var savedTab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
+    val tab = savedTab.takeIf { it in Tab.entries.indices } ?: Tab.MAP.ordinal
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
-    val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications", replayOnTap = true), NavItem("Map", "radar", replayOnTap = true), NavItem("Power", "emoji_objects", replayOnTap = true), NavItem("Classes", "school", replayOnTap = true), NavItem("History", "bar_chart", replayOnTap = true)) }
-    val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { tab = it }) }
+    val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications", replayOnTap = true), NavItem("Map", "radar", replayOnTap = true), NavItem("Power", "emoji_objects", replayOnTap = true), NavItem("Classes", "school", replayOnTap = true)) }
+    androidx.activity.compose.BackHandler(enabled = overlay == null && tab != Tab.NOW.ordinal) { savedTab = Tab.NOW.ordinal }
+    val nav: @Composable () -> Unit = { FamilyNavBar(items, tab, { savedTab = it }) }
     var timetableFromRoot by rememberSaveable { mutableStateOf(false) }
     fun open(destination: Overlay) {
         if (destination == Overlay.TIMETABLE) timetableFromRoot = overlay == null
@@ -94,6 +96,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         Overlay.CHARGE -> Overlay.REMINDERS
         Overlay.REGION, Overlay.ALERTS, Overlay.REMINDERS, Overlay.ABOUT -> Overlay.SETTINGS
         Overlay.TIMETABLE -> if (timetableFromRoot) null else Overlay.SETTINGS
+        Overlay.OUTLOOK -> Overlay.HISTORY
         Overlay.IMPORT_TIMETABLE -> Overlay.TIMETABLE
         else -> null
     }
@@ -110,6 +113,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 Overlay.ABOUT -> AboutPage(state, back)
                 Overlay.TIMETABLE -> TimetablePage(state, actions, ::open, back)
                 Overlay.IMPORT_TIMETABLE -> Unit
+                Overlay.HISTORY -> HistoryScreen(state, back, { open(Overlay.OUTLOOK) })
                 Overlay.OUTLOOK -> OutlookPage(state, back)
                 Overlay.RAION -> androidx.compose.runtime.key("raion") {
                     val raions = HOME_RAIONS
@@ -133,11 +137,10 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                                 val none: @Composable () -> Unit = {}
                                 when (Tab.entries[tab]) {
                                     Tab.NOW -> NowScreen(state, actions, none, { open(Overlay.SETTINGS) },
-                                        { tab = Tab.SCHEDULE.ordinal }, { tab = Tab.CLASSES.ordinal })
+                                        { savedTab = Tab.SCHEDULE.ordinal }, { savedTab = Tab.CLASSES.ordinal })
                                     Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) })
-                                    Tab.MAP -> MapScreen(state, actions, none)
+                                    Tab.MAP -> MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
                                     Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = initialDay)
-                                    Tab.HISTORY -> HistoryScreen(state, none, { open(Overlay.OUTLOOK) })
                                 }
                             }
                         }
