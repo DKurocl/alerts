@@ -506,6 +506,19 @@ class GalleryTest {
     }
 
     @Test
+    fun allClearWithAnOlderPublicationKeepsTheTwoClocksSeparate() {
+        val report = threats.last()
+        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), threats = listOf(report), threatsReadAt = now)
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Alerts checked", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
+        compose.onNodeWithText("Reports").performClick()
+        compose.onNodeWithText("Channel last read", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Published 31 min ago", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun rendersEveryThreatSilhouette() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         compose.setContent {
