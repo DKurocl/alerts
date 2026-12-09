@@ -69,6 +69,8 @@ Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**. System B
 
 In Map details, the Alerts tab searches the bundled town names offline. Selecting a result centres its location and selects its containing civil alert area when known. Double tap zooms in around the tap. The country button restores the overview.
 
+The launcher offers separate country and home oblast civil map widgets. They draw the saved observation, label its date, time and source, and open Map on tap. Neither requests data or schedules a periodic update.
+
 The one-tap map legend names each fill. Red uses the scheme error colour and yellow uses errorContainer. An unspecified active level uses the stronger fill. Both the map and its export use these roles. Fixed oblast IDs do not establish territorial control. The map displays civil alert state only.
 
 - **Now** leads with the owner's raion alert in a family hero, its age, source problems and time in state. The no-token state explains where to add the optional backup and history token. The next class and room follow, then current power, the next outage countdown and day strip shared with Power, without an inner card, including its clock axis, outage legend and current-time marker. Relevant grid bulletins follow. History owns the historical model detail page.

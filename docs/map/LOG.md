@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-09 M7: added launcher choices for the country and home oblast, snapshot time and source on each bitmap widget, plus light/dark gallery cases. Known gaps: release and launcher verification pending.
+
 - 2026-12-09 M3 partial: one-tap civil legend and matching error-family levels on the map and share image. Removed hardcoded occupied classifications, with no licensed control boundary supplied. Known gaps: CVD validation, ended-state age, type symbols, gallery inspection.
 - 2026-12-09 M5 deployment: relay CI 48391136391 passed including the observation-gap regression. Deployed its checked distribution to the dedicated instance. Production SQLite measured one interval with confirmations spanning 10.561 seconds. No national alerts.in.ua archive. Client playback is pending.
 

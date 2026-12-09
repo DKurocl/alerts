@@ -101,6 +101,7 @@ internal object AlertPolling {
             if (started.isNotEmpty() && value.isAlert() != true) AlertNotifications(context).neighbours(started)
         }
         if (!recentBaseline || prior != value) AlertSurfaces.refresh(context)
+        if (previous?.copy(checkedAt = current.checkedAt) != current) CivilMapWidget.update(context)
         learn(context, repository, current, prefs.raion, value)
     }
 

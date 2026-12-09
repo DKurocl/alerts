@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:orientation="vertical" android:padding="10dp"
+    android:background="@android:color/system_neutral1_800" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:id="@+id/map_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="16sp"/>
+    <ImageView android:id="@+id/map_picture" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter"/>
+    <TextView android:id="@+id/map_time" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#ffffff" android:textSize="12sp"/>
+</LinearLayout>
