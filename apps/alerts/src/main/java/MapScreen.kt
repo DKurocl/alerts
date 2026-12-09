@@ -88,7 +88,7 @@ private fun parseTowns(text: String, map: UkraineMap): List<Town> = text.lineSeq
     Town(f[0].toInt(), at.first, at.second, f[3])
 }.toList()
 
-private class MapGeometry(val map: UkraineMap, townsText: String = "") {
+private class MapGeometry(val map: UkraineMap, val hromadas: List<Hromada>, townsText: String = "") {
     val towns: List<Town> = parseTowns(townsText, map)
     /** Rounded through the midpoints of the segments, so the simplified outlines read as a coastline and not as a polygon. */
     private fun MapOutline.path() = Path().apply {
@@ -191,6 +191,7 @@ private object CivilMapGeometry {
     @Synchronized fun load(assets: android.content.res.AssetManager): MapGeometry =
         cached ?: MapGeometry(
             UkraineMap.parse(assets.open("map.txt").bufferedReader().use { it.readText() }),
+            readHromadas(assets.open("hromadas.bin")),
             assets.open("towns.txt").bufferedReader().use { it.readText() }
         ).also { cached = it }
 }
@@ -367,16 +368,33 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             val name = ua.olex.alerts.model.Translit.latin(search.trim())
             if (name.isBlank()) emptyList() else townOrder.filter { it.name.contains(name, ignoreCase = true) }
         }
+        val communities = remember(g, search) {
+            val name = ua.olex.alerts.model.Translit.latin(search.trim())
+            if (name.isBlank()) emptyList() else g.hromadas.filter { it.name.contains(name, ignoreCase = true) }
+        }
         Column(modifier.fillMaxWidth()) {
             ua.olex.family.ConnectedChoice(listOf("Alerts", "Reports"), tab, { tab = it }, Modifier.padding(bottom = 8.dp))
             androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (tab == 0) {
                     item {
                         androidx.compose.material3.OutlinedTextField(search, { search = it },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find a town") })
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find a town or hromada") })
                     }
                     if (search.isNotBlank()) {
-                        if (matches.isEmpty()) item { Text("No matching towns", Modifier.padding(16.dp)) }
+                        if (matches.isEmpty() && communities.isEmpty()) item { Text("No matching places", Modifier.padding(16.dp)) }
+                        itemsIndexed(communities) { index, community ->
+                            val centre = community.bounds.center
+                            val area = remember(community) { map.at(centre.x, centre.y) }
+                            FamilyRow(RowPlace(index == 0, index == communities.lastIndex), community.name,
+                                listOfNotNull("Hromada", area?.let { oblastNames[it.uid] }).joinToString(" · ")) {
+                                setMenuOpen(false)
+                                onSelect("")
+                                request = {
+                                    val (s, off) = viewOf(community.bounds)
+                                    if (still) { scale = s; offset = off } else animateTo(s, off)
+                                }
+                            }
+                        }
                         itemsIndexed(matches) { index, town ->
                             val area = remember(town, map) { map.at(town.x, town.y) }
                             FamilyRow(RowPlace(index == 0, index == matches.lastIndex), town.name,
@@ -443,6 +461,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
         androidx.compose.material3.TextButton(onClick = { legend = false }) { Text("Done") }
     }, {}) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Zoom in for hromada boundaries. Alert colours follow the reporting district or oblast.")
+            Text("Boundaries: OCHA Ukraine, COD-AB · CC BY-IGO", style = MaterialTheme.typography.bodySmall)
             for ((label, fill) in listOf("Red level or level unspecified" to colours.alert,
                 "Yellow level" to colours.yellow, "No alert reported" to colours.land, "No data" to colours.unknown)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -519,6 +539,13 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     whole.forEach { drawPath(g.oblastPaths[it], colours.edgeOf(air, map.oblasts[it].key).copy(alpha = 0.8f), style = Stroke(width = edge * 2, join = StrokeJoin.Round)) }
                     active.forEach { drawPath(g.raionPaths[it], colours.levelOf(air, map.raions[it].key).over(colours.land, pulse)) }
                     whole.forEach { drawPath(g.oblastPaths[it], colours.levelOf(air, map.oblasts[it].key).over(colours.land, pulse)) }
+                    if (scale >= 5f) {
+                        val visible = Rect(-o.x / total, -o.y / total, (box.width - o.x) / total, (box.height - o.y) / total)
+                        val stroke = Stroke(width = 0.65.dp.toPx() / total)
+                        for (community in g.hromadas) if (community.bounds.overlaps(visible)) {
+                            drawPath(community.outline, colours.ink.copy(alpha = 0.46f), style = stroke)
+                        }
+                    }
                     map.oblasts.forEachIndexed { i, ob ->
                         drawPath(g.oblastPaths[i], colours.oblastLine.copy(alpha = 0.75f), style = Stroke(width = 1.05.dp.toPx() / total, join = StrokeJoin.Round))
                     }

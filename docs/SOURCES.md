@@ -1,5 +1,9 @@
 # Sources
 
+## Hromada cartography, 2026-12-09
+
+Source: OCHA Ukraine, [Ukraine Subnational Administrative Boundaries](https://data.humdata.org/dataset/cod-ab-ukr). The HDX package metadata identifies CC BY-IGO. Input is `ukr_admin3.geojson` from resource `e65466f4-bdc6-4b11-b62f-23458aacf3c3`. Adaptations: clean and simplify shared arcs with mapshaper, quantize to the existing map projection and pack the polygon rings. English community names come from the dataset. Computed: 1,769 features, 414,124 asset bytes. Hromada boundaries provide geographic context. The public civil feed reports coarser administrative areas.
+
 ## Relay integration review, 2026-12-09
 
 The token application links both the [API reference](https://devs.alerts.in.ua/) and the [binding Ukrainian service terms](https://alerts.in.ua/terms-of-usage) through its [embedded form](https://tally.so/embed/nGYpkO). Published terms version 1.4, dated 2025-07-19. The earlier phone instructions below describe the released client. Keep the new project token exclusively on the relay.
