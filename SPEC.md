@@ -73,6 +73,8 @@ The launcher offers separate country and home oblast civil map widgets. They dra
 
 At close zoom, OCHA hromada borders appear over the reported district or oblast state. Map details searches hromadas and towns offline. Community borders alone do not indicate a separately reported alert.
 
+Map replay opens from the toolbar. It requests the relay's rolling day of public civil observations only on entry or retry. The slider and play/pause select historical time. Missing intervals say "No observation at this time". Now and Back return to the live map.
+
 The one-tap map legend names each fill. Red uses the scheme error colour and yellow uses errorContainer. An unspecified active level uses the stronger fill. Both the map and its export use these roles. Fixed oblast IDs do not establish territorial control. The map displays civil alert state only.
 
 - **Now** leads with the owner's raion alert in a family hero, its age, source problems and time in state. The no-token state explains where to add the optional backup and history token. The next class and room follow, then current power, the next outage countdown and day strip shared with Power, without an inner card, including its clock axis, outage legend and current-time marker. Relevant grid bulletins follow. History owns the historical model detail page.

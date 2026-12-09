@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh the civil replay file
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+[Install]
+WantedBy=timers.target

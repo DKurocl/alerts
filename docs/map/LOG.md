@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-09 M5: deployed the civil replay export and its HTTPS endpoint to the dedicated VM. External TLS verification returned HTTP 200. Added Android playback, scrubbing, gaps, retry, Now and two gallery cases. Known gaps: final emulator, CI and signed APK verification pending.
+
 - 2026-12-09 M2: imported OCHA ADM3 with CC BY-IGO attribution, shared-arc simplification, visible-area culling and offline community search. Computed 1,769 features and 414,124 packed bytes. Known gaps: independent community alert data and device frame-time measurements.
 
 - 2026-12-09 M7: added launcher choices for the country and home oblast, snapshot time and source on each bitmap widget, plus light/dark gallery cases. Known gaps: release and launcher verification pending.

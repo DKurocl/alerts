@@ -208,6 +208,12 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val geometry by produceState(CivilMapGeometry.cached) {
         if (value == null) value = withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
     }
+    var replay by rememberSaveable { mutableStateOf(false) }
+    if (replay) {
+        androidx.activity.compose.BackHandler { replay = false }
+        CivilReplay(geometry?.map, { replay = false }, modifier)
+        return
+    }
     val air = state.air
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     val homeKey = "$HOME_OBLAST/$home"
@@ -239,6 +245,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             }
         })
         HeaderAction(Glyph.INSIGHTS, "Alert history", onHistory)
+        HeaderAction(Glyph.HISTORY, "Map replay", { replay = true })
     }) {
         val g = geometry
         if (air == null) {

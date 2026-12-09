@@ -479,7 +479,24 @@ class GalleryTest {
     }
 
     @Test
-    fun zoomsTheMapToTheHomeOblast() {
+    fun replayLight() = renderReplay(false)
+
+    @Test fun replayDark() = renderReplay(true)
+
+    private fun renderReplay(dark: Boolean) {
+        val map = ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText())
+        val frame = ReplayFrame(1000, 61000, org.json.JSONObject("""{"3":["ACTIVE","RED"]}"""), org.json.JSONObject())
+        compose.setContent { FamilyTheme(dark = dark) {
+            CivilReplay(map, {}) { ReplayDay(1000, 61000, listOf(frame)) }
+        } }
+        compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map").fetchSemanticsNodes().isNotEmpty() }
+        val path = File("build/reports/ui-previews").apply { mkdirs() }
+        File(path, "map-replay-${if (dark) "dark" else "light"}.png").outputStream().use {
+            check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test fun zoomsTheMapToTheHomeOblast() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }

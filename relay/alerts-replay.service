@@ -1,0 +1,11 @@
+[Unit]
+Description=Export the rolling civil alert replay
+[Service]
+Type=oneshot
+User=alerts-relay
+ExecStart=/usr/bin/python3 /opt/alerts-relay/export_replay.py /var/lib/alerts-relay/region.db /var/www/alerts-replay/day.json.gz
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/www/alerts-replay

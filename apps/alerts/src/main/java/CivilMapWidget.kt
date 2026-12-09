@@ -62,6 +62,10 @@ open class CivilMapWidget : AppWidgetProvider() {
 
         internal fun views(context: Context, map: UkraineMap, air: AirSnapshot?, local: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.civil_map_widget)
+            val scheme = SharePalette.of(context).scheme
+            views.setInt(android.R.id.background, "setBackgroundColor", scheme.surfaceContainer.toArgb())
+            views.setTextColor(R.id.map_title, scheme.onSurface.toArgb())
+            views.setTextColor(R.id.map_time, scheme.onSurfaceVariant.toArgb())
             val title = if (local) "Khmelnytska oblast" else "Ukraine"
             views.setTextViewText(R.id.map_title, title)
             val caption = if (air == null) "No alert data yet" else {
