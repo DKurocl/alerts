@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-09 M4 partial: offline town search, place selection and focal double tap zoom-in. Known gaps: hromada search coverage, fling, two-finger tap, coarse location, multi-stop sheet and gesture films.
+
 - 2026-12-09 M5 partial: record public civil snapshots and confirmation intervals in the existing collector transaction, with no extra polling loop. A migrated database requests a full baseline. No alerts.in.ua archive. Known gaps: production deployment, replay endpoint, timeline UI, films and phone comparisons. M2-M4, M7-M9 incomplete. No new release.
 
 - 2026-12-09 M1 attribution: credit the volunteer fallback on the map, details and exported map bitmap, and in About. Excluded alerts.in.ua history from national replay pending consent. Known gaps: updated client visuals, server-only token integration and authenticated comparison.

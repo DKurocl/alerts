@@ -374,10 +374,36 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     val chosenState = if (selected.startsWith("t:")) AirAlertState.NO_ALERT_REPORTED else air.stateOf(selected)
     if (menuOpen) {
         val sorted = under.sortedWith(compareBy({ it in ALWAYS_ON }, { oblastNames[it] }))
+        var search by rememberSaveable { mutableStateOf("") }
+        val matches = remember(townOrder, search) {
+            val name = ua.olex.alerts.model.Translit.latin(search.trim())
+            if (name.isBlank()) emptyList() else townOrder.filter { it.name.contains(name, ignoreCase = true) }
+        }
         Column(modifier.fillMaxWidth()) {
             ua.olex.family.ConnectedChoice(listOf("Alerts", "Reports"), tab, { tab = it }, Modifier.padding(bottom = 8.dp))
             androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (tab == 0) {
+                    item {
+                        androidx.compose.material3.OutlinedTextField(search, { search = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find a town") })
+                    }
+                    if (search.isNotBlank()) {
+                        if (matches.isEmpty()) item { Text("No matching towns", Modifier.padding(16.dp)) }
+                        itemsIndexed(matches) { index, town ->
+                            val area = remember(town, map) { map.at(town.x, town.y) }
+                            FamilyRow(RowPlace(index == 0, index == matches.lastIndex), town.name,
+                                area?.let { oblastNames[it.uid] }) {
+                                setMenuOpen(false)
+                                onSelect(area?.key.orEmpty())
+                                request = {
+                                    val d = map.width * 0.05f
+                                    val (s, off) = viewOf(Rect(town.x - d, town.y - d, town.x + d, town.y + d))
+                                    if (still) { scale = s; offset = off } else animateTo(s, off)
+                                }
+                            }
+                        }
+                        return@LazyColumn
+                    }
                     item {
                         ua.olex.family.SwitchRow(RowPlace.Alone, "City names", null, cityLabels) { enabled ->
                             cityLabels = enabled
@@ -448,7 +474,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     detectTapGestures(
                         onDoubleTap = { tap ->
                             val o = clamp(offset, scale)
-                            val s = if (scale > 2f) 1f else (scale * 2.6f).coerceAtMost(9f)
+                            val s = (scale * 2f).coerceAtMost(9f)
                             offset = clamp((o - tap) * (s / scale) + tap, s); scale = s
                         },
                         onTap = { tap ->
