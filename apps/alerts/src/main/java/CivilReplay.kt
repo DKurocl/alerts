@@ -51,14 +51,20 @@ private fun ReplayFrame.card(map: UkraineMap): ShareCard.Map {
     val shapes = (map.oblasts + map.raions).map { outline ->
         val district = outline.raion != null
         val entry = oblasts.optJSONArray(outline.uid)
-        val value = if (district) districts.optString(outline.key) else entry?.optString(0)
+        val useDistrict = district && districts.has(outline.key)
+        val oblastState = entry?.optString(0)
+        val value = when {
+            useDistrict -> districts.getString(outline.key)
+            !district || oblastState == "ACTIVE" || oblastState == "NO_ALERT_REPORTED" -> oblastState
+            else -> null
+        }
         val state = when (value) {
             "RED", "YELLOW", "ACTIVE" -> AirAlertState.ACTIVE
             "PARTIAL" -> AirAlertState.PARTIAL
             "CLEAR", "NO_ALERT_REPORTED" -> AirAlertState.NO_ALERT_REPORTED
             else -> AirAlertState.UNKNOWN
         }
-        val level = when (if (district) value else entry?.optString(1)) {
+        val level = when (if (useDistrict) value else entry?.optString(1)) {
             "RED" -> AirAlertLevel.RED
             "YELLOW" -> AirAlertLevel.YELLOW
             else -> null
