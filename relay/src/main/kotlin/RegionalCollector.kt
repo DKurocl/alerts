@@ -15,6 +15,7 @@ fun main(args: Array<String>) {
             it.execute("CREATE TABLE IF NOT EXISTS checkpoint(id INTEGER PRIMARY KEY CHECK(id=1), modified TEXT, confirmed TEXT NOT NULL)")
         }
         db.autoCommit = false
+        val history = PublicMapHistory(db)
         var retrySeconds = 10L
         do {
             var delaySeconds = 10L
@@ -22,8 +23,9 @@ fun main(args: Array<String>) {
                 val validator = db.createStatement().use { query ->
                     query.executeQuery("SELECT modified FROM checkpoint WHERE id=1").use { if (it.next()) it.getString(1) else null }
                 }
-                val feed = source.current(validator)
+                val feed = source.current(validator.takeIf { history.hasBaseline() })
                 val detected = Instant.now().toString()
+                history.record(feed, Instant.parse(detected))
                 if (feed != null) {
                     val home = feed.raions.getValue("3/Хмельницький район")
                     val district = if (home.active) home.level?.name ?: "ACTIVE" else "CLEAR"

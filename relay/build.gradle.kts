@@ -15,6 +15,8 @@ application {
 }
 
 dependencies {
+    implementation(libs.gson)
+    testImplementation(libs.junit)
     implementation(project(":core:sources"))
     implementation(project(":core:model"))
     implementation("org.xerial:sqlite-jdbc:3.47.2.0")

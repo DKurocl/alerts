@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-09 M5 partial: record public civil snapshots and confirmation intervals in the existing collector transaction, with no extra polling loop. A migrated database requests a full baseline. No alerts.in.ua archive. Known gaps: production deployment, replay endpoint, timeline UI, films and phone comparisons. M2-M4, M7-M9 incomplete. No new release.
+
 - 2026-12-09 M1 attribution: credit the volunteer fallback on the map, details and exported map bitmap, and in About. Excluded alerts.in.ua history from national replay pending consent. Known gaps: updated client visuals, server-only token integration and authenticated comparison.
 
 - 2026-12-09 M0 second session. Opened the five requested web origins in Chromium, inspected civil map controls and filled the release code column. Known gaps: Liveuamap verification, alerts.com.ua root returned 404, competitor device recordings and measured rankings.
