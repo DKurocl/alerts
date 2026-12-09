@@ -450,10 +450,10 @@ class GalleryTest {
         play(6)
         compose.onNodeWithText("Map").performClick()
         compose.mainClock.autoAdvance = true
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and targets").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithContentDescription("Alerts and targets").performClick()
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
         play(6)
         val w = frames[0].width / 3; val h = frames[0].height / 3
         val sheet = Bitmap.createBitmap(w * 6, h * 2, Bitmap.Config.ARGB_8888)
@@ -489,12 +489,12 @@ class GalleryTest {
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
         output.resolve("map-overview-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNodeWithContentDescription("Alerts and targets").performClick()
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Map details").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Alerts and targets").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Alerts and reports").assertDoesNotExist()
         output.resolve("map-menu-alerts-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNode(androidx.compose.ui.test.hasText("Targets", substring = true)).performClick()
+        compose.onNode(androidx.compose.ui.test.hasText("Reports", substring = false)).performClick()
         compose.waitForIdle()
         output.resolve("map-menu-targets-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNode(androidx.compose.ui.test.hasText("Alerts", substring = false)).performClick()
@@ -532,12 +532,12 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500); compose.waitForIdle()
         output.resolve("map-dark-overview.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNodeWithContentDescription("Alerts and targets").performClick()
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Map details").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Alerts and targets").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Alerts and reports").assertDoesNotExist()
         output.resolve("map-menu-alerts-dark.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNode(androidx.compose.ui.test.hasText("Targets", substring = true)).performClick()
+        compose.onNode(androidx.compose.ui.test.hasText("Reports", substring = false)).performClick()
         compose.waitForIdle()
         output.resolve("map-menu-targets-dark.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
