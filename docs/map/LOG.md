@@ -1,3 +1,5 @@
 # Map work log
 
+- 2026-12-09 M1 partial. Recorded provider rules, a computed shared budget and owner-only secret provisioning in docs/SOURCES.md. Known gaps: relay implementation, confirmation of archival grant, device fallback migration, live observations and three-day comparison.
+
 - 2026-12-09 M0 partial. Published a source-linked civil map comparison. Known gaps: install ranking, on-device trials, Neptune UI, frame and delivery benchmarks. M1-M5 and M7-M9 pending. M6 operational military tracking excluded. No new release.

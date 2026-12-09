@@ -1,5 +1,41 @@
 # Sources
 
+## Relay integration review, 2026-12-09
+
+The token application links both the [API reference](https://devs.alerts.in.ua/) and the [binding Ukrainian service terms](https://alerts.in.ua/terms-of-usage) through its [embedded form](https://tally.so/embed/nGYpkO). Published terms version 1.4, dated 2025-07-19. The earlier phone instructions below describe the released client. Keep the new project token exclusively on the relay.
+
+Use documented endpoints through a proxy. Keep credentials out of URLs and client builds. Conditional reads use each resource's Last-Modified value. Published limits per IP are 8 to 10 requests/minute soft, 12 hard, with 2/minute for history. Excessive daily totals also risk blocking. History is archival only. Proposed budget (computed): a conditional active snapshot every 10 seconds consumes 6/minute and up to 8,640/day. No redundant IoT reads. An archival read per minute would bring the total to 7/minute. All retries must share the same budget. The daily figure is not an approved quota.
+
+Use for supplementary information. Verify critical information independently. Outages, deliberate delays, corrections, approximate times and machine interpretations are possible. Keep official and monitoring provenance. Link the volunteers at [alerts.in.ua](https://alerts.in.ua/) wherever their data is drawn, including shares, and in About. Preserve original credits on reused media. Never imply government endorsement. Private endpoints, interception, scraping, limit bypass, misleading reuse and unlawful use are prohibited.
+
+Bulk caching or aggregation that recreates service functionality requires electronic consent (section 7.4). Commercial duplication also requires consent (17.5). Verify the scope of the existing grant before any national history backfill, persistent mirror or replay. Access to an endpoint does not establish redistribution rights. Authors retain rights in channel messages and provider materials. Official notices have separate open-data provisions. Terms cover privacy, warranty exclusions, liability, force majeure, disputes under Ukrainian law and updates by publication. Ukrainian text governs.
+
+### Owner setup on the Oracle VM
+
+Run in interactive Bash after logging into the relay. Enter the token only at the hidden prompt. The proposed consumer path is `/etc/alerts-relay/alerts-in-ua.token`. This provisions storage only. The v146 collector does not read it.
+
+```bash
+sudo -v
+sudo install -d -m 0750 -o root -g alerts-relay /etc/alerts-relay
+(
+  set -e
+  set +x
+  IFS= read -r -s -p 'alerts.in.ua token: ' relay_token
+  printf '\n'
+  test -n "$relay_token"
+  tmp=$(sudo mktemp /etc/alerts-relay/.token.XXXXXXXX)
+  trap 'sudo rm -f -- "$tmp"' EXIT
+  printf '%s' "$relay_token" | sudo tee "$tmp" >/dev/null
+  unset relay_token
+  sudo chown alerts-relay:alerts-relay "$tmp"
+  sudo chmod 600 "$tmp"
+  sudo mv -T "$tmp" /etc/alerts-relay/alerts-in-ua.token
+)
+sudo stat -c '%U %a %n' /etc/alerts-relay/alerts-in-ua.token
+```
+
+Expected metadata: owner alerts-relay, mode 600. No live token request, CI secret or production service change during this review.
+
 Research date: 2026-11-30, Europe/Kyiv. HTTP observations are from this research environment. A documented response shape and a successful authenticated request are different forms of evidence. Repository fixtures are offline examples and never serve as live state.
 
 ## alerts.in.ua
