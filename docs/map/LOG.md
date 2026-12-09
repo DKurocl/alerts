@@ -1,5 +1,8 @@
 # Map work log
 
+- 2026-12-09 M3 partial: one-tap civil legend and matching error-family levels on the map and share image. Removed hardcoded occupied classifications, with no licensed control boundary supplied. Known gaps: CVD validation, ended-state age, type symbols, gallery inspection.
+- 2026-12-09 M5 deployment: relay CI 48391136391 passed including the observation-gap regression. Deployed its checked distribution to the dedicated instance. Production SQLite measured one interval with confirmations spanning 10.561 seconds. No national alerts.in.ua archive. Client playback is pending.
+
 - 2026-12-09 M4 partial: offline town search, place selection and focal double tap zoom-in. Known gaps: hromada search coverage, fling, two-finger tap, coarse location, multi-stop sheet and gesture films.
 
 - 2026-12-09 M5 partial: record public civil snapshots and confirmation intervals in the existing collector transaction, with no extra polling loop. A migrated database requests a full baseline. No alerts.in.ua archive. Known gaps: production deployment, replay endpoint, timeline UI, films and phone comparisons. M2-M4, M7-M9 incomplete. No new release.

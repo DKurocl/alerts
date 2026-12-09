@@ -134,9 +134,6 @@ private class MapGeometry(val map: UkraineMap, townsText: String = "") {
 }
 
 /** The map's own colours: a quiet land so that alerts are the only loud thing on it, in both themes. */
-internal fun civilAmber(cs: androidx.compose.material3.ColorScheme): Color =
-    if (cs.surface.luminance() < 0.5f) Color(0xFFF2BB58) else Color(0xFFAD7000)
-
 internal class MapColors(cs: androidx.compose.material3.ColorScheme) {
     val dark = cs.surface.luminance() < 0.5f
     // As on the maps of Google: light land on a tinted sea, borders barely there. The sea takes the theme's blue, the land stays quiet.
@@ -146,27 +143,20 @@ internal class MapColors(cs: androidx.compose.material3.ColorScheme) {
     val land = if (dark) androidx.compose.ui.graphics.lerp(cs.surfaceContainerHighest, cs.onSurface, 0.06f) else cs.surfaceContainerLowest
     val raionLine = cs.onSurfaceVariant.copy(alpha = if (dark) 0.22f else 0.2f)
     val oblastLine = cs.onSurfaceVariant.copy(alpha = 0.55f)
-    // Two levels, as the feed marks them and as the other alert maps draw them: red near the front, where the warning is short,
-    // and amber everywhere else. The occupied oblasts that never leave alert are a dark, quiet red: always on, never news.
     val alert = cs.error
     val alertEdge = cs.onErrorContainer
-    val yellow = civilAmber(cs)
-    val yellowEdge = yellow
-    val occupied = cs.errorContainer
-    val occupiedEdge = cs.onErrorContainer
+    val yellow = cs.errorContainer
+    val yellowEdge = cs.onErrorContainer
     val unknown = androidx.compose.ui.graphics.lerp(land, water, 0.45f)
 
-    /** The fill of an alert on an oblast or raion key: quiet for the occupied oblasts, else by the level (red when the feed gives none). */
-    fun levelOf(air: AirSnapshot, key: String): Color = alertFill(air.levelOf(key), key.substringBefore('/') in ALWAYS_ON)
+    fun levelOf(air: AirSnapshot, key: String): Color = alertFill(air.levelOf(key))
 
-    fun alertFill(level: ua.olex.alerts.model.AirAlertLevel?, continuous: Boolean): Color = when {
-        continuous -> occupied
+    fun alertFill(level: ua.olex.alerts.model.AirAlertLevel?): Color = when {
         level == ua.olex.alerts.model.AirAlertLevel.YELLOW -> yellow
         else -> alert
     }
 
     fun edgeOf(air: AirSnapshot, key: String): Color = when {
-        key.substringBefore('/') in ALWAYS_ON -> occupiedEdge
         air.levelOf(key) == ua.olex.alerts.model.AirAlertLevel.YELLOW -> yellowEdge
         else -> alertEdge
     }
@@ -181,8 +171,6 @@ private fun Color.over(base: Color, alpha: Float): Color = androidx.compose.ui.g
 private class ThreatMarker(val threat: Threat, val points: List<Offset>, val region: Boolean)
 
 /** What a tap on the map selects: a raion ("<uid>/<name>") or an oblast without raions ("<uid>"). */
-/** The oblasts under alert all the time (Luhansk, Crimea, Sevastopol): drawn quietly, never counted as news. */
-private val ALWAYS_ON = ua.olex.alerts.model.OutlookModel.ALWAYS
 
 private fun AirSnapshot.stateOf(key: String): AirAlertState {
     val uid = key.substringBefore('/')
@@ -373,7 +361,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     val summary = (if (under.isEmpty()) "No oblast reports an alert" else "Alerts in ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}") + targetWords
     val chosenState = if (selected.startsWith("t:")) AirAlertState.NO_ALERT_REPORTED else air.stateOf(selected)
     if (menuOpen) {
-        val sorted = under.sortedWith(compareBy({ it in ALWAYS_ON }, { oblastNames[it] }))
+        val sorted = under.sortedBy { oblastNames[it] }
         var search by rememberSaveable { mutableStateOf("") }
         val matches = remember(townOrder, search) {
             val name = ua.olex.alerts.model.Translit.latin(search.trim())
@@ -417,12 +405,12 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         val all = map.raionNames(id).size
                         val since = raions.values.filterNotNull().minOrNull()
                         val whole = air.states[id] == AirAlertState.ACTIVE
-                        val what = if (id in ALWAYS_ON) "Occupied, always under alert" else if (whole) "Whole oblast" else if (air.activeRaions == null || all == 0) "Districts unspecified" else "${raions.size} of $all raions"
+                        val what = if (whole) "Whole oblast" else if (air.activeRaions == null || all == 0) "Districts unspecified" else "${raions.size} of $all raions"
                         // The oblast's dot takes its loudest level: one red raion makes the oblast red.
-                        val loud = if (id in ALWAYS_ON) id else raions.keys.firstOrNull { air.levelOf(it) == ua.olex.alerts.model.AirAlertLevel.RED } ?: raions.keys.firstOrNull() ?: id
+                        val loud = raions.keys.firstOrNull { air.levelOf(it) == ua.olex.alerts.model.AirAlertLevel.RED } ?: raions.keys.firstOrNull() ?: id
                         androidx.compose.material3.ListItem(
                             headlineContent = { Text(oblastNames[id] ?: id) },
-                            supportingContent = { Text(listOfNotNull(air.levelOf(loud)?.takeIf { id !in ALWAYS_ON }?.let { levelWord(it).removeSuffix(" alert") }, what, since?.takeIf { id !in ALWAYS_ON }?.let { "for " + Duration.between(it, now).words() }).joinToString(", ")) },
+                            supportingContent = { Text(listOfNotNull(air.levelOf(loud)?.let { levelWord(it).removeSuffix(" alert") }, what, since?.let { "for " + Duration.between(it, now).words() }).joinToString(", ")) },
                             leadingContent = { Box(Modifier.size(10.dp).clip(CircleShape).background(colours.levelOf(air, loud))) },
                             colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable {
@@ -449,6 +437,20 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             }
         }
         return
+    }
+    var legend by rememberSaveable { mutableStateOf(false) }
+    if (legend) ua.olex.family.FamilyDialog("Map legend", { legend = false }, {
+        androidx.compose.material3.TextButton(onClick = { legend = false }) { Text("Done") }
+    }, {}) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, fill) in listOf("Red level or level unspecified" to colours.alert,
+                "Yellow level" to colours.yellow, "No alert reported" to colours.land, "No data" to colours.unknown)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(18.dp).background(fill, CircleShape))
+                    Text(label)
+                }
+            }
+        }
     }
     Surface(color = colours.water, shape = RoundedCornerShape(28.dp), modifier = modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxSize()) {
@@ -595,6 +597,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             }
             // Two round buttons in the corner: the menu (what is under alert, which targets), and the view (around home, and back to the whole country).
             Row(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MapButton(Glyph.INFO, "Map legend") { legend = true }
                 MapButton(Glyph.VIEW_LIST, "Alerts and reports") { setMenuOpen(true) }
                 MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {
                     request = { if (scale > 1.5f) animateTo(1f, clamp(Offset.Zero, 1f)) else homeView().let { (s, off) -> animateTo(s, off) } }
@@ -605,7 +608,6 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             val title = if (threat != null) threat.type.label + " report" else if (raion != null) raion.raionShort() + " raion" else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
             val since = air.activeRaions?.get(selected)
             val line = if (threat != null) reportAge(threat.at, now) + ". " + threat.text.dropWhile { !it.isLetter() && it != '"' }
-                else if (chosenState == AirAlertState.ACTIVE && selected.substringBefore('/') in ALWAYS_ON) "Occupied, under alert all the time"
                 else if (chosenState == AirAlertState.ACTIVE) levelWord(air.levelOf(selected)) + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") else look(chosenState).headline
             val canMakeHome = raion != null && selected.substringBefore('/') == HOME_OBLAST && selected != homeKey
             // The foot of the map is empty until something is chosen: then one card says what it is. The list lives behind the menu button.
@@ -649,7 +651,7 @@ private val AirSnapshot.mapAttribution: String?
 internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard.Map {
     val fills = buildList {
         fun shape(o: ua.olex.alerts.model.MapOutline, state: AirAlertState, raion: Boolean) =
-            ShareCard.Map.Shape(o.xs, o.ys, state, raion, air.levelOf(o.key), o.uid in ALWAYS_ON)
+            ShareCard.Map.Shape(o.xs, o.ys, state, raion, air.levelOf(o.key))
         map.oblasts.forEach { o -> add(shape(o, if (air.activeRaions == null || map.raions.none { it.uid == o.uid }) air.stateOf(o.key) else AirAlertState.NO_ALERT_REPORTED, false)) }
         if (air.activeRaions != null) map.raions.forEach { o -> add(shape(o, air.stateOf(o.key), true)) }
     }

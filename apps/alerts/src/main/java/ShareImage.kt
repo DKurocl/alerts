@@ -25,7 +25,7 @@ internal sealed interface ShareCard {
     /** The alert map as it is now. Shapes are in map units; raions go over oblasts. */
     class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>) : ShareCard {
         override val slug = "map"
-        class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean, val level: ua.olex.alerts.model.AirAlertLevel?, val continuous: Boolean)
+        class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean, val level: ua.olex.alerts.model.AirAlertLevel?)
     }
 
     class Power(val date: String, val rows: List<Row>, val checked: String?) : ShareCard {
@@ -146,7 +146,7 @@ private class ChatImage(private val palette: SharePalette) {
         val scale = inner.toFloat() / card.mapWidth
         val top = y
         val colors = MapColors(scheme)
-        fun partial(shape: ShareCard.Map.Shape) = androidx.compose.ui.graphics.lerp(colors.land, colors.alertFill(shape.level, shape.continuous), 0.55f).toArgb()
+        fun partial(shape: ShareCard.Map.Shape) = androidx.compose.ui.graphics.lerp(colors.land, colors.alertFill(shape.level), 0.55f).toArgb()
         val pen = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas?.withTranslation(pad.toFloat(), top) {
             scale(scale, scale)
@@ -157,7 +157,7 @@ private class ChatImage(private val palette: SharePalette) {
             }
             card.shapes.forEach { shape ->
                 pen.color = when (shape.state) {
-                    ua.olex.alerts.model.AirAlertState.ACTIVE -> colors.alertFill(shape.level, shape.continuous).toArgb()
+                    ua.olex.alerts.model.AirAlertState.ACTIVE -> colors.alertFill(shape.level).toArgb()
                     ua.olex.alerts.model.AirAlertState.PARTIAL -> partial(shape)
                     ua.olex.alerts.model.AirAlertState.UNKNOWN -> colors.unknown.toArgb()
                     else -> colors.land.toArgb()
