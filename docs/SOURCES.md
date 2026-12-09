@@ -12,6 +12,8 @@ Bulk caching or aggregation that recreates service functionality requires electr
 
 ### Owner setup on the Oracle VM
 
+Decision, 2026-12-09: exclude alerts.in.ua from national history and replay pending electronic consent. Replay may use only the relay's own observations of the independently sourced public civil feed. Preserve gaps. Keep the provider link visible on the map, details and exported images when the oblast fallback supplies data.
+
 Run in interactive Bash after logging into the relay. Enter the token only at the hidden prompt. The proposed consumer path is `/etc/alerts-relay/alerts-in-ua.token`. This provisions storage only. The v146 collector does not read it.
 
 ```bash

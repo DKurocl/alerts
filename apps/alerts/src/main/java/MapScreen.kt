@@ -234,9 +234,13 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
     val showDetails = detailsOpen && air != null && geometry != null
     PageScaffold(if (showDetails) "Map details" else "Map", onBack = if (showDetails) ({ detailsOpen = false }) else null, modifier = modifier, bottomBar = bottomBar, scroll = false,
-        subtitle = air?.takeUnless { showDetails }?.let {
-            if (stale) "Alert status last checked " + it.checkedAt.checkedAt(state.schedule.now)
-            else "Alerts checked " + it.checkedAt.checkedAt(state.schedule.now)
+        subtitle = air?.let {
+            val checked = when {
+                showDetails -> null
+                stale -> "Alert status last checked " + it.checkedAt.checkedAt(state.schedule.now)
+                else -> "Alerts checked " + it.checkedAt.checkedAt(state.schedule.now)
+            }
+            listOfNotNull(it.mapAttribution, checked).joinToString(" · ").ifEmpty { null }
         }, actions = {
         if (showDetails) return@PageScaffold
         if (air != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", {
@@ -613,8 +617,9 @@ private fun MapButton(glyph: Glyph, description: String, onClick: () -> Unit) {
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-/** The picture for sharing: the map as it is now. */
+private val AirSnapshot.mapAttribution: String?
+    get() = if (activeRaions == null) "https://alerts.in.ua" else null
+
 internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard.Map {
     val fills = buildList {
         fun shape(o: ua.olex.alerts.model.MapOutline, state: AirAlertState, raion: Boolean) =
@@ -627,7 +632,7 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard
     val checked = air.checkedAt.atZone(ua.olex.alerts.model.outageZone)
         .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))
     val count = under.size
-    val provider = if (air.activeRaions == null) "Oblast feed" else "Public regional feed"
+    val provider = air.mapAttribution ?: "Public regional feed"
     val age = if (Duration.between(air.checkedAt, now) > Duration.ofMinutes(4)) "Cached" else "Checked"
     val summary = if (count == 1) "1 oblast reporting" else "$count oblasts reporting"
     return ShareCard.Map("Air alerts in Ukraine", "$summary  ·  $age $checked\n$provider",
