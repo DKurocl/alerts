@@ -75,7 +75,9 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
     val settings = state.schedule.settings
     val access = state.schedule.access
     PageScaffold("Air alerts", onBack) {
-        QuietComparisonSettings()
+        FamilyGroup(null, listOf(
+            { p -> FamilyRow(p, "Monitoring", settings?.let { modeSummary(state, it.mode) } ?: "Loading", leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
+        ))
         val channelEnabled = if (settings?.alarmStream == true) access.alarmChannelEnabled else access.airChannelEnabled
         if (!access.notifications || !channelEnabled) FamilyGroup(null, listOf { p ->
             FamilyRow(p, "Air notifications are blocked", if (!access.notifications) "Allow notifications for Alerts" else "Enable the air alert channel in Android",
@@ -83,7 +85,7 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
         })
         FamilyGroup("Sources", listOf(
             { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved. Adds history and a backup source" else "Optional. Adds history and a backup source", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
-            { p -> FamilyRow(p, "Monitoring", modeSummary(state, settings?.mode ?: PollMode.OFF), leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) },
+
             { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted. Open the app's battery settings" else "Optimized by Android. Checks may be delayed in sleep", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = actions.onBattery) },
         ))
         FamilyGroup("Alerts", listOf(
@@ -93,6 +95,7 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
             { p -> FamilyRow(p, "Alerts in Do Not Disturb", "So a night alert still sounds", leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = actions.onDoNotDisturb) },
             { p -> FamilyRow(p, "Test the alert", "A sample alert, with its sound", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
         ))
+        QuietComparisonSettings()
     }
 }
 

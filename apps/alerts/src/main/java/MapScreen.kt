@@ -36,6 +36,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -205,10 +207,15 @@ private object CivilMapGeometry {
         ).also { cached = it }
 }
 
+internal suspend fun prepareCivilMap(assets: android.content.res.AssetManager) {
+    if (CivilMapGeometry.cached == null) withContext(Dispatchers.Default) { CivilMapGeometry.load(assets) }
+}
+
 /** Ukraine with its 126 raions, coloured by alert state, that zooms and pans. No map SDK, no tiles, no network. */
 @Composable
 internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, modifier: Modifier = Modifier, onHistory: () -> Unit = {}) {
     val context = LocalContext.current
+    val shareScope = rememberCoroutineScope()
     val geometry by produceState(CivilMapGeometry.cached) {
         if (value == null) value = withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
     }
@@ -232,8 +239,12 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             else "Checked " + it.checkedAt.checkedAt(state.schedule.now)
         }, actions = {
         if (showDetails) return@PageScaffold
-        val g = geometry
-        if (air != null && g != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", { actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now)) })
+        if (air != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", {
+            shareScope.launch {
+                val g = geometry ?: withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
+                actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now))
+            }
+        })
         HeaderAction(Glyph.INSIGHTS, "Alert history", onHistory)
     }) {
         val g = geometry
