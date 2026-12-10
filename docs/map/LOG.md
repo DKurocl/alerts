@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-10 Targets and alerts.in.ua detail. Targets are gated by the alert map, cleared by stand-downs and expire by kind; positions follow "в районі" rather than "курсом на"; confidence from alerts.in.ua causes. With the token the map shows hromada alerts, ground alerts and causes; regions.txt maps every API UID. Not yet seen on a phone or against a live authenticated response. Known gaps: towns missing from the gazetteer (Велика Багачка, Ромни), empty sea above and below the country at overview, map share image has no alerts.in.ua credit, the relay does not read the token.
+
 - 2026-12-09 M1 partial. Recorded provider rules, a computed shared budget and owner-only secret provisioning in docs/SOURCES.md. Known gaps: relay implementation, confirmation of archival grant, device fallback migration, live observations and three-day comparison.
 
 - 2026-12-09 M0 partial. Published a source-linked civil map comparison. Known gaps: install ranking, on-device trials, Neptune UI, frame and delivery benchmarks. M1-M5 and M7-M9 pending. M6 operational military tracking excluded. No new release.

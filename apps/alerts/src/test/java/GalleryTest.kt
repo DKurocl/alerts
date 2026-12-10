@@ -37,6 +37,7 @@ import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.model.AirAlertState
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onFirst
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.QueueSchedule
@@ -139,12 +140,27 @@ class GalleryTest {
         "08:00-11:00; 14:00-18:00; 23:00-24:00", "06:00-08:00; 18:00-21:00", "06:00-08:00; 11:00-14:00; 18:00-21:00")
         .zip(QueueId.all).filter { it.second != queue }
         .map { (ranges, q) -> QueueSchedule(date, q, ManualSchedule.parseRanges(date, ranges, OutageKind.PLANNED), now, false) }
-    private fun point(name: String, lon: Double?, lat: Double?, uid: String? = null, from: Boolean = false) = ua.olex.alerts.model.ThreatPoint(name, lon, lat, uid, from)
+    private fun point(name: String, lon: Double?, lat: Double?, uid: String? = null, role: ua.olex.alerts.model.PointRole = ua.olex.alerts.model.PointRole.AT, oblast: String? = null) =
+        ua.olex.alerts.model.ThreatPoint(name, lon, lat, uid, role == ua.olex.alerts.model.PointRole.FROM, role = role, oblast = oblast)
+    private val TO = ua.olex.alerts.model.PointRole.TO
+    private val FROM = ua.olex.alerts.model.PointRole.FROM
+    /** Reports as the Air Force channel words them: three under the gallery's alerts, one over a calm oblast that the map must not show. */
     private val threats = listOf(
-        ua.olex.alerts.model.Threat("t1", now.minusSeconds(240), ua.olex.alerts.model.ThreatType.JET_DRONE, listOf(point("Чернігівщини", null, null, "25", true), point("Бровари", 31.2, 50.5)), "🏍 Реактивний БпЛА з Чернігівщини на Київщину у напрямку Броварів", 190.0),
-        ua.olex.alerts.model.Threat("t2", now.minusSeconds(600), ua.olex.alerts.model.ThreatType.DRONE, listOf(point("Суми", 34.8, 50.9)), "🛵 БпЛА на Суми з півночі.", 180.0),
-        ua.olex.alerts.model.Threat("t3", now.minusSeconds(1500), ua.olex.alerts.model.ThreatType.MISSILE, listOf(point("Харківщини", null, null, "22", true), point("Полтава", 34.55, 49.59)), "🚀 Ракета з Харківщини у напрямку Полтави"),
+        ua.olex.alerts.model.Threat("t1", now.minusSeconds(240), ua.olex.alerts.model.ThreatType.JET_DRONE, listOf(point("Чернігівщини", null, null, "25", FROM), point("Броварська", 30.79, 50.51, role = TO, oblast = "14")), "🏍 Реактивний БпЛА з Чернігівщини на Київщину у напрямку Броварів"),
+        ua.olex.alerts.model.Threat("t2", now.minusSeconds(600), ua.olex.alerts.model.ThreatType.DRONE, listOf(point("Чугуївська", 36.69, 49.84, oblast = "22"), point("Харківська", 36.23, 49.99, role = TO, oblast = "22")), "🛵 БпЛА в районі Чугуєва курсом на Харків", 290.0),
+        ua.olex.alerts.model.Threat("t3", now.minusSeconds(90), ua.olex.alerts.model.ThreatType.BALLISTIC, listOf(point("Харківщину", null, null, "22", TO)), "🚀 Загроза балістики на Харківщину"),
+        ua.olex.alerts.model.Threat("t5", now.minusSeconds(180), ua.olex.alerts.model.ThreatType.BOMB, listOf(point("Куп'янська", 37.61, 49.71, oblast = "22")), "💣 КАБи на Куп'янськ"),
         ua.olex.alerts.model.Threat("t4", now.minusSeconds(1900), ua.olex.alerts.model.ThreatType.DRONE, listOf(point("Черкащини", null, null, "24")), "🛵 БпЛА на Черкащині"),
+    )
+    /** What the owner's alerts.in.ua token adds: the causes behind the gallery's alerts, an air alert on one Poltava hromada, shelling on a Sumy one. */
+    private val detail = ua.olex.alerts.model.AlertDetail(now.minusSeconds(40),
+        listOf(
+            ua.olex.alerts.model.HromadaAlert("1043", "19/Полтавський район", "Великорублівська", 34.7772, 49.8594, setOf(ua.olex.alerts.model.AlertKind.AIR), ua.olex.alerts.model.AirAlertLevel.YELLOW, now.minusSeconds(700)),
+            ua.olex.alerts.model.HromadaAlert("1174", "20/Сумський район", "Бездрицька", 34.9373, 50.8978, setOf(ua.olex.alerts.model.AlertKind.SHELLING), ua.olex.alerts.model.AirAlertLevel.RED, now.minusSeconds(3000)),
+        ),
+        emptyMap(),
+        mapOf("22" to setOf(ua.olex.alerts.model.AlertCause.DRONES, ua.olex.alerts.model.AlertCause.BALLISTIC, ua.olex.alerts.model.AlertCause.BOMBS), "14" to setOf(ua.olex.alerts.model.AlertCause.DRONES)),
+        emptyMap(),
     )
     private val gridEvents = listOf(
         ua.olex.alerts.model.GridEvent("s", now.minusSeconds(3 * 3600), ua.olex.alerts.model.GridKind.SCHEDULES, emptySet(), 0.5, 3.5, date.plusDays(1), "Information about consumption limits"),
@@ -212,7 +228,7 @@ class GalleryTest {
             Page("now-no-token", noToken, "Alerts"),
             Page("now-offline-empty", noToken.copy(airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
             Page("now-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Alerts"),
-            Page("map", alert.copy(threats = threats), "Map", tab = Tab.MAP),
+            Page("map", alert.copy(threats = threats, detail = detail), "Map", tab = Tab.MAP),
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule-manual", app.copy(schedule = data.copy(rows = listOf(published.copy(manual = true)))), "Power", tab = Tab.SCHEDULE),
@@ -481,7 +497,7 @@ class GalleryTest {
     @Test
     fun zoomsTheMapToTheHomeOblast() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats)
+        val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats, detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
@@ -494,7 +510,7 @@ class GalleryTest {
         compose.onNodeWithText("Map details").assertIsDisplayed()
         compose.onNodeWithContentDescription("Alerts and reports").assertDoesNotExist()
         output.resolve("map-menu-alerts-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNode(androidx.compose.ui.test.hasText("Reports", substring = false)).performClick()
+        compose.onNode(androidx.compose.ui.test.hasText("Targets", substring = false)).performClick()
         compose.waitForIdle()
         output.resolve("map-menu-targets-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNode(androidx.compose.ui.test.hasText("Alerts", substring = false)).performClick()
@@ -506,16 +522,33 @@ class GalleryTest {
     }
 
     @Test
-    fun allClearWithAnOlderPublicationKeepsTheTwoClocksSeparate() {
-        val report = threats.last()
-        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), threats = listOf(report), threatsReadAt = now)
+    fun allClearRemovesTheTargetsItCoveredAndKeepsTheChannelClock() {
+        // The owner's case: a drone reported 31 minutes ago over an oblast whose alert has since ended. It is not a target any more.
+        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), threats = threats, threatsReadAt = now)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Alerts checked", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
-        compose.onNodeWithText("Reports").performClick()
-        compose.onNodeWithText("Channel last read", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Published 31 min ago", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Targets").performClick()
+        compose.onNodeWithText("Air Force channel read", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Published 31 min ago", substring = true).assertDoesNotExist()
+        // Only reports younger than the grace of three minutes stay, faint and marked as not confirmed by an alert yet.
+        compose.onAllNodesWithText("Not confirmed by an alert yet", substring = true).assertCountEquals(2)
+    }
+
+    @Test
+    fun targetsUnderAnAlertSayHowSureTheyAre() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats, threatsReadAt = now, detail = detail)
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
+        compose.onNodeWithText("Targets").performClick()
+        compose.waitForIdle()
+        // Four targets under alerts, confirmed by alerts.in.ua's causes; the stale Cherkasy drone is gone.
+        compose.onAllNodesWithText("Confirmed", substring = true).assertCountEquals(4)
+        compose.onNodeWithText("Published 31 min ago", substring = true).assertDoesNotExist()
+        output.resolve("map-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test
@@ -538,7 +571,7 @@ class GalleryTest {
     @Test
     fun rendersTheMapInTheDarkTheme() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats)
+        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats, detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme(dark = true) { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
         output.resolve("map-dark-0.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -550,7 +583,7 @@ class GalleryTest {
         compose.onNodeWithText("Map details").assertIsDisplayed()
         compose.onNodeWithContentDescription("Alerts and reports").assertDoesNotExist()
         output.resolve("map-menu-alerts-dark.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNode(androidx.compose.ui.test.hasText("Reports", substring = false)).performClick()
+        compose.onNode(androidx.compose.ui.test.hasText("Targets", substring = false)).performClick()
         compose.waitForIdle()
         output.resolve("map-menu-targets-dark.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }

@@ -107,6 +107,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             Text(look.headline, style = MaterialTheme.typography.headlineMedium, color = ink)
             if (look.detail.isNotBlank()) Text(look.detail, style = MaterialTheme.typography.bodyLarge, color = ink)
             sinceText(state, value)?.takeUnless { stale }?.let { Text(it, color = ink) }
+            causeText(state, value)?.takeUnless { stale }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
             if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = ink)
             state.air?.let { air ->
                 Text("Checked " + air.checkedAt.checkedAt(now), style = MaterialTheme.typography.labelLarge, color = ink)
@@ -125,6 +126,17 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             })
         }
     }
+}
+
+/** Why the home alert is on, from alerts.in.ua's threat list, only while the alert is on and the list is fresh. */
+private fun causeText(state: AppState, value: AirAlertState?): String? {
+    if (value != AirAlertState.ACTIVE && value != AirAlertState.PARTIAL) return null
+    val detail = state.detail ?: return null
+    if (Duration.between(detail.checkedAt, state.schedule.now) > Duration.ofMinutes(5)) return null
+    val raion = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
+    val causes = detail.causesOf("$HOME_OBLAST/$raion") - ua.olex.alerts.model.AlertCause.UNKNOWN
+    if (causes.isEmpty()) return null
+    return "Reason: " + causes.sortedBy { it.ordinal }.joinToString(", ") { it.label }
 }
 
 private fun sinceText(state: AppState, value: AirAlertState?): String? {

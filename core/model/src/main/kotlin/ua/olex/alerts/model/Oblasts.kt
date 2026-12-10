@@ -31,6 +31,9 @@ class UkraineMap(
     /** Where a place is on this map, from its longitude and latitude. */
     fun project(lon: Double, lat: Double): Pair<Float, Float> = (((lon - lon0) * k * scale).toFloat()) to (((lat1 - lat) * scale).toFloat())
 
+    /** Map units in one kilometre on the ground (a degree of latitude is 111.2 km). */
+    val unitsPerKm: Float get() = (scale / 111.2).toFloat()
+
     /** What is under a point: its raion, or else its oblast. */
     fun at(x: Float, y: Float): MapOutline? = raions.firstOrNull { it.contains(x, y) } ?: oblasts.lastOrNull { it.contains(x, y) }
 

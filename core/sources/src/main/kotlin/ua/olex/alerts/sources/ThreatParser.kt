@@ -1,9 +1,12 @@
 package ua.olex.alerts.sources
 
 import ua.olex.alerts.model.Gazetteer
+import ua.olex.alerts.model.PointRole
+import ua.olex.alerts.model.StandDown
 import ua.olex.alerts.model.Threat
 import ua.olex.alerts.model.ThreatPoint
 import ua.olex.alerts.model.ThreatType
+import ua.olex.alerts.model.position
 
 /**
  * Reads the Air Force's channel into threats. The posts are short lines such as "Реактивний БпЛА з Чернігівщини на Київщину у напрямку
@@ -17,6 +20,22 @@ object ThreatParser {
     fun parse(posts: List<TgPost>, gazetteer: Gazetteer): List<Threat> = latest(posts.mapNotNull { post -> read(post, gazetteer) })
 
     /**
+     * The channel's stand-downs: "Відбій загрози балістики", "Відбій загрози БпЛА на Сумщині". Each clears the reports of those kinds
+     * published before it, in the oblasts it names (or everywhere when it names none). A stand-down with no kind named clears every kind.
+     */
+    fun standDowns(posts: List<TgPost>): List<StandDown> = posts.mapNotNull { post ->
+        val lower = post.text.lowercase()
+        if ("відбій" !in lower || Regex("збито|подавлено").containsMatchIn(lower)) return@mapNotNull null
+        val types = buildSet {
+            if (Regex("балістик|балістичн|іскандер|кинджал").containsMatchIn(lower)) add(ThreatType.BALLISTIC)
+            if (Regex("ракет|крилат|калібр|х-\\d").containsMatchIn(lower)) { add(ThreatType.MISSILE); add(ThreatType.BALLISTIC) }
+            if (Regex("бпла|шахед|дрон").containsMatchIn(lower)) { add(ThreatType.DRONE); add(ThreatType.JET_DRONE); add(ThreatType.RECON) }
+            if (Regex("авіац|каб|бомб|літак").containsMatchIn(lower)) { add(ThreatType.AIRCRAFT); add(ThreatType.BOMB) }
+        }.ifEmpty { ThreatType.entries.toSet() }
+        StandDown(post.at, types, OblastText.regionsIn(post.text))
+    }
+
+    /**
      * One mark per target: the channel reports a group again as it moves ("на Житомирщину", then "повз Коростень"), and each post would
      * otherwise leave its own mark behind. An older line is dropped when a newer one of the same type names a place within [SAME_KM] of
      * where the older one ended.
@@ -25,7 +44,7 @@ object ThreatParser {
         val newestFirst = threats.sortedByDescending { it.at }
         val kept = ArrayList<Threat>()
         for (t in newestFirst) {
-            val end = t.points.last().takeIf { it.lon != null && it.lat != null }
+            val end = t.position()?.takeIf { it.lon != null && it.lat != null }
             val superseded = end != null && kept.any { k -> k.type == t.type && k.points.any { p ->
                 p.lon != null && p.lat != null && Gazetteer.km(p.lon!!, p.lat!!, end.lon!!, end.lat!!) < SAME_KM } }
             if (!superseded) kept += t
@@ -58,8 +77,10 @@ object ThreatParser {
         tokens.forEachIndexed { i, raw ->
             val word = clean(raw)
             if (word.length < 3 || !word[0].isUpperCase() || word.lowercase() in skipWords) { lastWasPlace = false; return@forEachIndexed }
-            val from = i > 0 && tokens[i - 1].lowercase() in fromWords
-            if (isOblast(word)) { points += ThreatPoint(word, null, null, OblastText.regionsIn("$word ").first(), from, sideBefore(tokens, i)); lastWasPlace = false }
+            val oblast = isOblast(word)
+            val role = roleOf(tokens, i, word, oblast)
+            val from = role == PointRole.FROM
+            if (oblast) { points += ThreatPoint(word, null, null, OblastText.regionsIn("$word ").first(), from, sideBefore(tokens, i), role); lastWasPlace = false }
             else {
                 val place = gazetteer.find(word, oblasts, last)
                 if (place == null) { lastWasPlace = false; return@forEachIndexed }
@@ -67,12 +88,40 @@ object ThreatParser {
                 val bLon = before?.lon; val bLat = before?.lat
                 // "Обухів/Узин": one target, either of two towns; the middle of them, if they are near each other.
                 if (before != null && bLon != null && bLat != null && slashed[i] && lastWasPlace && Gazetteer.km(bLon, bLat, place.lon, place.lat) < 60) {
-                    points[points.lastIndex] = ThreatPoint(before.name + "/" + place.name, (bLon + place.lon) / 2, (bLat + place.lat) / 2, null, before.from)
-                } else points += ThreatPoint(place.name, place.lon, place.lat, null, from)
+                    points[points.lastIndex] = ThreatPoint(before.name + "/" + place.name, (bLon + place.lon) / 2, (bLat + place.lat) / 2, null, before.from, role = before.role, oblast = before.oblast)
+                } else points += ThreatPoint(place.name, place.lon, place.lat, null, from, role = role, oblast = place.uid)
                 last = place; lastWasPlace = true
             }
         }
         if (points.isEmpty()) null else Threat(post.id, post.at, type, points.distinctBy { it.name }, post.text.lineSequence().first().trim(), headingOf(lower))
+    }
+
+    private val atWords = setOf("р-ні", "районі", "над", "біля", "поблизу", "повз", "через", "околицях", "околиці", "межах", "в", "у", "під")
+    private val toWords = setOf("напрямку", "напрямок", "бік", "сторону", "до", "на")
+    private val fillerWords = setOf("м", "міста", "місто", "смт", "с", "села", "селища", "н", "п", "району", "громади", "області", "обл", "бік")
+
+    /**
+     * Whether the post says the target is at a place, heads to it or comes from it, by the words just before the name: "в р-ні Нивок",
+     * "над Черніговом", "повз Конотоп" are where it is; "на Суми", "у напрямку Броварів", "курсом на Березанку" are where it goes;
+     * "з Чернігівщини" is where it came from. "На Полтавщині" (the locative) is where it is, "на Київщину" where it goes.
+     * "На заході від Чернігова" names a side of a town, not where the target came from.
+     */
+    internal fun roleOf(tokens: List<String>, at: Int, word: String, oblast: Boolean): PointRole {
+        var j = at - 1
+        while (j >= 0 && tokens[j].lowercase().trim('.') in fillerWords && tokens[j].lowercase() != "бік") j--
+        val prev = tokens.getOrNull(j)?.lowercase() ?: return PointRole.AT
+        if (prev in fromWords) {
+            val sided = (maxOf(0, j - 3) until j).any { tokens[it].lowercase() in sideNouns }
+            return if (prev == "від" && sided) PointRole.AT else PointRole.FROM
+        }
+        if (prev == "на") {
+            val w = word.lowercase()
+            // The locative of an oblast or of a town: "на Полтавщині", "на Сумщині", "на Харківщині".
+            return if (oblast && Regex("(щині|чині|ській|зькій|цькій)$").containsMatchIn(w)) PointRole.AT else PointRole.TO
+        }
+        if (prev in toWords) return PointRole.TO
+        if (prev in atWords) return PointRole.AT
+        return PointRole.AT
     }
 
     private val sideNouns = mapOf("півночі" to 0.0, "північ" to 0.0, "сході" to 90.0, "схід" to 90.0, "півдні" to 180.0, "південь" to 180.0, "півдня" to 180.0, "заході" to 270.0, "захід" to 270.0,
@@ -109,7 +158,9 @@ object ThreatParser {
     private fun typeOf(text: String, lower: String): ThreatType? = when {
         // "КАБ", "КАБи", "керованих авіаційних бомб": a bomb, even when the post starts with a rocket emoji.
         lower.split(Regex("[^\\p{L}]+")).any { it.startsWith("каб") && it.length <= 5 } || "бомб" in lower -> ThreatType.BOMB
-        "🚀" in text || Regex("ракет|бандероль|калібр|х-\\d|іскандер|кинджал|циркон").containsMatchIn(lower) -> ThreatType.MISSILE
+        // Ballistics: minutes from launch to impact, so a report names a direction or an oblast, never a place to watch.
+        Regex("балістик|балістичн|іскандер|кинджал|kn-23|кн-23").containsMatchIn(lower) -> ThreatType.BALLISTIC
+        "🚀" in text || Regex("ракет|бандероль|калібр|х-\\d|циркон|швидкісн").containsMatchIn(lower) -> ThreatType.MISSILE
         "🏍" in text || "реактивн" in lower -> ThreatType.JET_DRONE
         "розвідувальн" in lower -> ThreatType.RECON
         "✈" in text || Regex("літак|ту-\\d|міг-\\d|су-\\d").containsMatchIn(lower) -> ThreatType.AIRCRAFT

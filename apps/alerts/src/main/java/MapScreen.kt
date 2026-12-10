@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -177,8 +178,39 @@ internal class MapColors(cs: androidx.compose.material3.ColorScheme) {
 /** This colour at [alpha] over [base], as one opaque colour: translucent fills would let the seams under them show through. */
 private fun Color.over(base: Color, alpha: Float): Color = androidx.compose.ui.graphics.lerp(base, this.copy(alpha = 1f), alpha)
 
-/** A threat in map units: [points] in the order the post names them, [region] when the last one is only an oblast. */
-private class ThreatMarker(val threat: Threat, val points: List<Offset>, val region: Boolean)
+/**
+ * A target as the map draws it: the rules' [mark], its place in map units ([at]), the way it points (degrees clockwise from north, null
+ * when nothing says), and the place it heads to ([towards]) for the dashed line. [region] when the post named only an oblast.
+ */
+private class TargetDot(val mark: ua.olex.alerts.model.TargetMark, val at: Offset, val heading: Float?, val towards: Offset?, val region: Boolean) {
+    val threat: Threat get() = mark.threat
+}
+
+/** Degrees clockwise from north from [a] to [b] in map units (y grows southward). */
+private fun bearing(a: Offset, b: Offset): Float? {
+    val d = b - a
+    if (d.getDistance() < 0.5f) return null
+    return ((Math.toDegrees(Math.atan2(d.x.toDouble(), -d.y.toDouble())) + 360) % 360).toFloat()
+}
+
+/** How the map says how far a target can be trusted. */
+private fun confidenceWords(m: ua.olex.alerts.model.TargetMark): String = when (m.confidence) {
+    ua.olex.alerts.model.Confidence.CONFIRMED -> "Confirmed: the alert here is for " + m.causes.filter { m.threat.type in it.targets }.joinToString(", ") { it.label.lowercase() }
+    ua.olex.alerts.model.Confidence.LIKELY -> if (m.causes.isEmpty()) "Area under alert" else "Area under alert for " + m.causes.joinToString(", ") { it.label.lowercase() }
+    ua.olex.alerts.model.Confidence.UNVERIFIED -> "Not confirmed by an alert yet"
+}
+
+/** "Kehychivska hromada" from the name alerts.in.ua lists. */
+private fun hromadaName(name: String): String = ua.olex.alerts.model.Translit.latin(name) + " hromada"
+
+/** Diagonal lines over [path], for an alert that is not an air raid (shelling, street fighting): never colour alone. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.hatch(path: Path, colour: Color, step: Float, width: Float) {
+    val b = path.getBounds()
+    clipPath(path) {
+        var x = b.left - b.height
+        while (x < b.right) { drawLine(colour, Offset(x, b.bottom), Offset(x + b.height, b.top), width); x += step }
+    }
+}
 
 /** What a tap on the map selects: a raion ("<uid>/<name>") or an oblast without raions ("<uid>"). */
 /** The oblasts under alert all the time (Luhansk, Crimea, Sevastopol): drawn quietly, never counted as news. */
@@ -227,7 +259,9 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         state.schedule.settings?.mode?.let { !air.isFresh(state.schedule.now, it) } == true)
     // Nothing is selected until the owner taps: the map starts as a clean picture, with no names and no card.
     var selected by rememberSaveable { mutableStateOf("") }
-    var showTargets by rememberSaveable { mutableStateOf(false) }
+    // Targets are on unless the owner turned them off: every mark is checked against the alert map, so none outlives its alert.
+    val targetPreferences = remember(context) { context.applicationContext.getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE) }
+    var showTargets by remember { mutableStateOf(targetPreferences.getBoolean("targets", true)) }
     // While the map is open the Air Force channel is read every 45 seconds; closed, nothing is fetched.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(45_000) } } }
@@ -272,12 +306,14 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         if (g == null) return@PageScaffold
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }
-        MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, showTargets, { showTargets = !showTargets }, actions.onRaion, showDetails, { detailsOpen = it }, Modifier.weight(1f).padding(bottom = 8.dp)) { selected = it }
+        MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, showTargets, { showTargets = !showTargets; targetPreferences.edit { putBoolean("targets", showTargets) } }, actions.onRaion, showDetails, { detailsOpen = it }, Modifier.weight(1f).padding(bottom = 8.dp),
+            airKnown = !stale, detail = state.detail?.takeIf { java.time.Duration.between(it.checkedAt, state.schedule.now) <= java.time.Duration.ofMinutes(5) }, standDowns = state.standDowns) { selected = it }
     }
 }
 
 @Composable
-private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, threatsReadAt: Instant?, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, threatsReadAt: Instant?, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier = Modifier,
+    airKnown: Boolean = true, detail: ua.olex.alerts.model.AlertDetail? = null, standDowns: List<ua.olex.alerts.model.StandDown> = emptyList(), onSelect: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
@@ -328,22 +364,62 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
         return s to clamp(Offset(box.width / 2f - target.center.x * b * s, box.height / 2f - target.center.y * b * s), s)
     }
 
-    /** Each threat in map units: a place by its coordinates, an oblast by its centre. A post that names two places is a movement. */
-    val markers = remember(threats, g, now.epochSecond / 60) {
-        threats.filter { Duration.between(it.at, now).toMinutes() < it.type.minutes }.mapNotNull { t ->
-            val points = t.points.mapNotNull { p ->
-                val lon = p.lon; val lat = p.lat
-                if (lon != null && lat != null) map.project(lon, lat).let { Offset(it.first, it.second) }
-                else p.uid?.let { uid ->
-                    val c = g.centres[uid]
-                    val b = p.side
-                    val r = g.oblastBounds(uid)
-                    // "On the north of Chernihiv oblast": a little way from its middle toward that side, not at the middle.
-                    if (c != null && b != null && r != null) Offset(c.x + Math.sin(Math.toRadians(b)).toFloat() * r.width * 0.27f, c.y - Math.cos(Math.toRadians(b)).toFloat() * r.height * 0.27f) else c
-                }
-            }
-            if (points.isEmpty()) null else ThreatMarker(t, points, t.points.last().lon == null)
+    /** A place a post names in map units: a settlement by its coordinates, an oblast by its centre (or toward the side the post names). */
+    fun pointOf(p: ua.olex.alerts.model.ThreatPoint): Offset? {
+        val lon = p.lon; val lat = p.lat
+        if (lon != null && lat != null) return map.project(lon, lat).let { Offset(it.first, it.second) }
+        val uid = p.uid ?: return null
+        val c = g.centres[uid] ?: return null
+        val b = p.side
+        val r = g.oblastBounds(uid)
+        // "On the north of Chernihiv oblast": a little way from its middle toward that side, not at the middle.
+        return if (b != null && r != null) Offset(c.x + Math.sin(Math.toRadians(b)).toFloat() * r.width * 0.27f, c.y - Math.cos(Math.toRadians(b)).toFloat() * r.height * 0.27f) else c
+    }
+
+    /**
+     * Whether the alert map backs a report at [p]: under alert if its raion or any raion within 20 km is (a target near a border is often
+     * reported by the town across it), or a hromada alert lies within 25 km; calm if the place is in Ukraine and none is; unknown when the
+     * alert data is stale or the place is outside the map.
+     */
+    fun coverOf(p: ua.olex.alerts.model.ThreatPoint): ua.olex.alerts.model.Cover {
+        if (!airKnown) return ua.olex.alerts.model.Cover.UNKNOWN
+        val lon = p.lon; val lat = p.lat
+        if (lon == null || lat == null) return when (p.uid?.let { air.states[it] }) {
+            AirAlertState.ACTIVE, AirAlertState.PARTIAL -> ua.olex.alerts.model.Cover.ALERT
+            AirAlertState.NO_ALERT_REPORTED -> ua.olex.alerts.model.Cover.CLEAR
+            else -> ua.olex.alerts.model.Cover.UNKNOWN
         }
+        val (x, y) = map.project(lon, lat)
+        val r = 20f * map.unitsPerKm
+        var inside = false
+        for (i in 0..8) {
+            val a = (i - 1) * Math.PI / 4
+            val sx = if (i == 0) x else x + (r * Math.cos(a)).toFloat()
+            val sy = if (i == 0) y else y + (r * Math.sin(a)).toFloat()
+            val outline = map.at(sx, sy) ?: continue
+            inside = true
+            val state = air.stateOf(outline.key)
+            if (state == AirAlertState.ACTIVE || (state == AirAlertState.PARTIAL && air.activeRaions == null)) return ua.olex.alerts.model.Cover.ALERT
+        }
+        if (detail?.hromadas?.any { h -> val hl = h.lon; val ht = h.lat
+                hl != null && ht != null && ua.olex.alerts.model.AlertKind.AIR in h.kinds && ua.olex.alerts.model.Gazetteer.km(lon, lat, hl, ht) < 25 } == true)
+            return ua.olex.alerts.model.Cover.ALERT
+        return if (inside) ua.olex.alerts.model.Cover.CLEAR else ua.olex.alerts.model.Cover.UNKNOWN
+    }
+
+    /** The targets the rules keep, placed: a mark that only heads somewhere waits 12 km short of that place, on the side it comes from. */
+    val markers = remember(threats, standDowns, air, detail, g, airKnown, now.epochSecond / 30) {
+        ua.olex.alerts.model.TargetRules.marks(threats, now, standDowns, ::coverOf) { uid -> detail?.let { it.causes[uid].orEmpty() } }.mapNotNull { m ->
+            val base = pointOf(m.at) ?: return@mapNotNull null
+            val towards = m.destination?.let(::pointOf)
+            val from = m.origin?.let(::pointOf)
+            val heading = m.threat.heading?.toFloat() ?: towards?.let { bearing(base, it) } ?: from?.let { bearing(it, base) }
+            val back = 12f * map.unitsPerKm
+            val at = if (m.approaching && heading != null)
+                base - Offset(Math.sin(Math.toRadians(heading.toDouble())).toFloat() * back, -Math.cos(Math.toRadians(heading.toDouble())).toFloat() * back)
+            else base
+            TargetDot(m, at, heading, if (m.approaching && heading != null) base else towards, m.at.lon == null)
+        }.sortedBy { it.mark.confidence.ordinal }
     }
     val reportMarkers by androidx.compose.runtime.rememberUpdatedState(if (showTargets) markers else emptyList())
 
@@ -363,15 +439,15 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
 
     // Back closes what the map opened (the list, then the chosen area) before it leaves the screen.
     androidx.activity.compose.BackHandler(enabled = menuOpen || selected.isNotEmpty()) { if (menuOpen) setMenuOpen(false) else onSelect("") }
-    val targetWords = if (showTargets) markers.take(5).joinToString(". ", prefix = if (markers.isEmpty()) "" else ". Published reports: ") { m ->
-        m.threat.type.label + " near " + (m.threat.points.last().name.let { n -> if (m.threat.points.last().uid != null) n else ua.olex.alerts.model.Translit.latin(n) }) + ", " + Duration.between(m.threat.at, now).words() + " ago"
+    val targetWords = if (showTargets) markers.take(5).joinToString(". ", prefix = if (markers.isEmpty()) "" else ". Targets: ") { m ->
+        m.threat.type.label + (if (m.mark.approaching) " heading to " else " near ") + ua.olex.alerts.model.Translit.latin(m.mark.at.name) + ", reported " + Duration.between(m.threat.at, now).words() + " ago"
     } else ""
     val summary = (if (under.isEmpty()) "No oblast reports an alert" else "Alerts in ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}") + targetWords
     val chosenState = if (selected.startsWith("t:")) AirAlertState.NO_ALERT_REPORTED else air.stateOf(selected)
     if (menuOpen) {
         val sorted = under.sortedWith(compareBy({ it in ALWAYS_ON }, { oblastNames[it] }))
         Column(modifier.fillMaxWidth()) {
-            ua.olex.family.ConnectedChoice(listOf("Alerts", "Reports"), tab, { tab = it }, Modifier.padding(bottom = 8.dp))
+            ua.olex.family.ConnectedChoice(listOf("Alerts", "Targets"), tab, { tab = it }, Modifier.padding(bottom = 8.dp))
             androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (tab == 0) {
                     item {
@@ -403,16 +479,16 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         )
                     }
                 } else {
-                    item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show report locations", threatsReadAt?.let { "Channel last read " + it.checkedAt(now) } ?: "Channel not read yet", showTargets) { onToggleTargets() } }
-                    if (markers.isEmpty()) item { Text("No recent reports available.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                    item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show targets", threatsReadAt?.let { "Air Force channel read " + it.checkedAt(now) } ?: "Air Force channel not read yet", showTargets) { onToggleTargets() } }
+                    if (markers.isEmpty()) item { Text(if (air.states.filterKeys { it !in ALWAYS_ON }.values.none { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }) "No targets: no air alert anywhere." else "No current targets under an alert.",
+                        style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
                     itemsIndexed(markers, key = { _, m -> m.threat.id }) { i, m ->
                         val t = m.threat
-                        val where = t.points.joinToString(" \u2192 ") { it.name }
-                        FamilyRow(RowPlace(i == 0, i == markers.lastIndex), t.type.label, listOf(reportAge(t.at, now), where).filter { it.isNotBlank() }.joinToString(" · "),
+                        FamilyRow(RowPlace(i == 0, i == markers.lastIndex), t.type.label, reportAge(t.at, now) + " · " + confidenceWords(m.mark),
                             modifier = Modifier.padding(top = if (i == 0) 8.dp else 0.dp),
-                            leading = { ua.olex.family.Symbol(Glyph.HISTORY) }) {
+                            leading = { ThreatGlyph(t.type, 24.dp, m.heading) }) {
                             setMenuOpen(false); onSelect("t:" + t.id)
-                            request = { val p = m.points.last(); val d = map.width * 0.05f; val (s, off) = viewOf(Rect(p.x - d, p.y - d, p.x + d, p.y + d)); animateTo(s, off) }
+                            request = { val p = m.at; val d = map.width * 0.05f; val (s, off) = viewOf(Rect(p.x - d, p.y - d, p.x + d, p.y + d)); animateTo(s, off) }
                         }
                     }
                 }
@@ -449,8 +525,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         },
                         onTap = { tap ->
                             val o = clamp(offset, scale); val total = base() * scale
-                            val near = reportMarkers.minByOrNull { (it.points.last() * total + o - tap).getDistance() }
-                            if (near != null && (near.points.last() * total + o - tap).getDistance() < 24 * density) {
+                            val near = reportMarkers.minByOrNull { (it.at * total + o - tap).getDistance() }
+                            if (near != null && (near.at * total + o - tap).getDistance() < 24 * density) {
                                 onSelect("t:" + near.threat.id)
                             } else {
                                 val hit = map.at((tap.x - o.x) / total, (tap.y - o.y) / total)
@@ -487,6 +563,32 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     whole.forEach { drawPath(g.oblastPaths[it], colours.edgeOf(air, map.oblasts[it].key).copy(alpha = 0.8f), style = Stroke(width = edge * 2, join = StrokeJoin.Round)) }
                     active.forEach { drawPath(g.raionPaths[it], colours.levelOf(air, map.raions[it].key).over(colours.land, pulse)) }
                     whole.forEach { drawPath(g.oblastPaths[it], colours.levelOf(air, map.oblasts[it].key).over(colours.land, pulse)) }
+                    // alerts.in.ua (with the owner's token): a hromada under alert is a disc at its centre, the raion around it stays as it is;
+                    // a hromada with no known centre tints its raion lightly. An alert that is not an air raid (shelling, street fighting) is
+                    // hatched, so it never reads as an air raid and never by colour alone.
+                    detail?.let { d ->
+                        val hatchStep = 5.dp.toPx() / total; val hatchWidth = 1.dp.toPx() / total
+                        for ((key, kinds) in d.groundKinds) if (kinds.isNotEmpty()) {
+                            val paths = if ('/' in key) map.raions.indices.filter { map.raions[it].key == key }.map { g.raionPaths[it] } else map.oblasts.indices.filter { map.oblasts[it].key == key }.map { g.oblastPaths[it] }
+                            paths.forEach { hatch(it, colours.alertEdge.copy(alpha = 0.7f), hatchStep, hatchWidth) }
+                        }
+                        for (h in d.hromadas) {
+                            val raionActive = air.stateOf(h.raionKey) == AirAlertState.ACTIVE
+                            val onlyAir = h.kinds == setOf(ua.olex.alerts.model.AlertKind.AIR)
+                            if (raionActive && onlyAir) continue
+                            val fillColour = colours.alertFill(h.level, false)
+                            val lon = h.lon; val lat = h.lat
+                            if (lon == null || lat == null) {
+                                if (!raionActive) map.raions.indices.filter { map.raions[it].key == h.raionKey }.forEach { drawPath(g.raionPaths[it], fillColour.over(colours.land, 0.4f)) }
+                                continue
+                            }
+                            val (hx, hy) = map.project(lon, lat)
+                            val disc = Path().apply { addOval(Rect(Offset(hx, hy), 6f * map.unitsPerKm)) }
+                            if (h.kinds.contains(ua.olex.alerts.model.AlertKind.AIR) || !raionActive) drawPath(disc, fillColour.over(colours.land, pulse))
+                            drawPath(disc, colours.alertEdge.copy(alpha = 0.8f), style = Stroke(width = edge, join = StrokeJoin.Round))
+                            if (!onlyAir) hatch(disc, colours.alertEdge.copy(alpha = 0.75f), hatchStep, hatchWidth)
+                        }
+                    }
                     map.oblasts.forEachIndexed { i, ob ->
                         drawPath(g.oblastPaths[i], colours.oblastLine.copy(alpha = 0.75f), style = Stroke(width = 1.05.dp.toPx() / total, join = StrokeJoin.Round))
                     }
@@ -507,7 +609,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 if (selected.isNotEmpty()) taken += Rect(0f, size.height - 78 * density, size.width * 0.74f, size.height)
                 g.centres[homeKey]?.let { c -> val r = 10 * density; val hp = Offset(c.x * total + o.x, c.y * total + o.y); taken += Rect(hp.x - r, hp.y - r, hp.x + r, hp.y + r) }
                 // A target sits over its place: names keep clear of it (and of the shaded circle a region target draws).
-                for (m in reportMarkers) { val tip = m.points.last() * total + o; val r = (if (m.region) 22 else 14) * density; taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r) }
+                for (m in reportMarkers) { val tip = m.at * total + o; val r = (if (m.region) 22 else 14) * density; taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r) }
                 // The whole country: oblasts by name, small and quiet, so the map reads at a glance before it is zoomed (towns take over from there).
                 if (tierShown == 0) for ((uid, name) in oblastNames) {
                     if (uid == "31" || uid == "30") continue
@@ -549,13 +651,27 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(rect.left + 3 + dx * spread, rect.top + 2 + dy * spread))
                     drawText(fill, topLeft = Offset(rect.left + 3, rect.top + 2))
                 }
-                // A clock denotes the place named in a past publication.
-                for (m in reportMarkers) {
-                    val position = m.points.last() * total + o
-                    drawCircle(cs.surface, 9.dp.toPx(), position)
-                    drawCircle(cs.onSurfaceVariant, 8.dp.toPx(), position, style = Stroke(1.5.dp.toPx()))
-                    drawLine(cs.onSurfaceVariant, position, position + Offset(0f, -4.dp.toPx()), 1.5.dp.toPx())
-                    drawLine(cs.onSurfaceVariant, position, position + Offset(3.dp.toPx(), 2.dp.toPx()), 1.5.dp.toPx())
+                // Targets: the kind's silhouette turned to its heading, in ink on a halo so it reads on any fill. A moving target older than a
+                // few minutes carries the circle of where it can be by now; one that heads somewhere named draws a dashed line to it.
+                // An unconfirmed report is faint, and every mark fades with age.
+                val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                for (d in reportMarkers) {
+                    val m = d.mark
+                    val c = d.at * total + o
+                    val alpha = m.fade * when (m.confidence) { ua.olex.alerts.model.Confidence.CONFIRMED -> 1f; ua.olex.alerts.model.Confidence.LIKELY -> 0.9f; ua.olex.alerts.model.Confidence.UNVERIFIED -> 0.5f }
+                    val ink = colours.ink.copy(alpha = alpha)
+                    if (m.radiusKm >= 8) {
+                        val rr = (m.radiusKm * map.unitsPerKm * total).toFloat()
+                        drawCircle(colours.ink.copy(alpha = 0.06f * alpha), rr, c)
+                        drawCircle(colours.ink.copy(alpha = 0.3f * alpha), rr, c, style = Stroke(1.dp.toPx(), pathEffect = dash))
+                    }
+                    d.towards?.let { t ->
+                        val tp = t * total + o
+                        drawLine(ink.copy(alpha = 0.7f * alpha), c, tp, 1.5.dp.toPx(), pathEffect = dash)
+                        drawCircle(ink.copy(alpha = 0.7f * alpha), 2.5.dp.toPx(), tp)
+                    }
+                    if (selected == "t:" + m.threat.id) drawCircle(cs.primary, 17.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                    drawThreat(m.threat.type, c, 11.dp.toPx(), d.heading, ink, colours.halo.copy(alpha = alpha))
                 }
                 // The owner's place: a ring and a dot at the centre of the raion.
                 g.centres[homeKey]?.let { c ->
@@ -570,22 +686,32 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     request = { if (scale > 1.5f) animateTo(1f, clamp(Offset.Zero, 1f)) else homeView().let { (s, off) -> animateTo(s, off) } }
                 }
             }
-            val threat = markers.firstOrNull { selected == "t:" + it.threat.id }?.threat
+            val chosenDot = markers.firstOrNull { selected == "t:" + it.threat.id }
+            val threat = chosenDot?.threat
             val raion = selected.substringAfter('/', "").takeIf { it.isNotEmpty() && !selected.startsWith("t:") }
-            val title = if (threat != null) threat.type.label + " report" else if (raion != null) raion.raionShort() + " raion" else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
+            val title = if (threat != null) threat.type.label else if (raion != null) raion.raionShort() + " raion" else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
             val since = air.activeRaions?.get(selected)
-            val line = if (threat != null) reportAge(threat.at, now) + ". " + threat.text.dropWhile { !it.isLetter() && it != '"' }
+            val causesHere = detail?.causesOf(selected).orEmpty()
+            val hromadasHere = detail?.hromadas?.filter { it.raionKey == selected || (('/' !in selected) && it.raionKey.substringBefore('/') == selected) }.orEmpty()
+            val groundHere = detail?.groundKinds?.get(selected).orEmpty()
+            val extra = listOfNotNull(
+                causesHere.takeIf { it.isNotEmpty() && chosenState == AirAlertState.ACTIVE }?.joinToString(", ", prefix = "For ") { it.label.lowercase() },
+                groundHere.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.label },
+                hromadasHere.takeIf { it.isNotEmpty() }?.let { list -> list.take(2).joinToString(", ") { h -> hromadaName(h.name) + " (" + h.kinds.joinToString("/") { it.label.lowercase() } + ")" } + if (list.size > 2) " and ${list.size - 2} more" else "" },
+            ).joinToString(". ")
+            val line = if (threat != null && chosenDot != null) reportAge(threat.at, now) + ". " + confidenceWords(chosenDot.mark) + ".\n" + threat.text.dropWhile { !it.isLetter() && it != '"' }
                 else if (chosenState == AirAlertState.ACTIVE && selected.substringBefore('/') in ALWAYS_ON) "Occupied, under alert all the time"
-                else if (chosenState == AirAlertState.ACTIVE) levelWord(air.levelOf(selected)) + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") else look(chosenState).headline
+                else if (chosenState == AirAlertState.ACTIVE) levelWord(air.levelOf(selected)) + (since?.let { " for ${Duration.between(it, now).words()}" } ?: "") + (if (extra.isEmpty()) "" else ". $extra")
+                else look(chosenState).headline + (if (extra.isEmpty()) "" else ". $extra")
             val canMakeHome = raion != null && selected.substringBefore('/') == HOME_OBLAST && selected != homeKey
             // The foot of the map is empty until something is chosen: then one card says what it is. The list lives behind the menu button.
             if (selected.isNotEmpty() && (!selected.startsWith("t:") || threat != null)) Surface(color = cs.surface.copy(alpha = 0.96f), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp, modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()) {
                 Row(Modifier.padding(start = 14.dp, end = if (canMakeHome) 6.dp else 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (threat != null) ua.olex.family.Symbol(Glyph.HISTORY)
+                    if (threat != null) ThreatGlyph(threat.type, 24.dp, chosenDot?.heading)
                     else Box(Modifier.size(10.dp).clip(CircleShape).background(if (chosenState == AirAlertState.ACTIVE || chosenState == AirAlertState.PARTIAL) colours.levelOf(air, selected) else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.oblastLine))
                     Column(Modifier.weight(1f)) {
                         Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                        Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2)
+                        Text(line, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 3)
                     }
                     if (canMakeHome) androidx.compose.material3.TextButton(onClick = { onMakeHome(raion!!) }) { Text("My raion") }
                 }

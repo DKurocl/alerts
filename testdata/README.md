@@ -11,3 +11,4 @@ See [source research](../docs/SOURCES.md) for provenance and capture status. All
 | `hoe/settlements-khmelnytskyi.json` | Actual city-autocomplete response, HTTP 200. |
 | `hoe/streets-khmelnytskyi.json` | Actual public street-autocomplete response, HTTP 200. |
 | `alerts-in-ua/active-upstream-excerpt.json` | Selected records and fields from the [MIT-licensed provider SDK fixture](https://github.com/alerts-ua/alerts-in-ua-py/blob/fc46a14c8270bdbd2d932ea3ab99eb436a4bd228/tests/fixtures/active_alerts.json), trimmed upstream from a live active-alert response. |
+| `alerts-in-ua/active-synthetic-detail.json` | Synthetic, written on 2026-12-10 from the field list in the provider documentation (devs.alerts.in.ua) to exercise alert kinds, hromadas, threats, a finished threat and unknown types. Not a live capture. |

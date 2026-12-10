@@ -38,6 +38,10 @@ internal data class AppState(
     /** When the Air Force channel was last read; null before the first read. */
     val threatsReadAt: java.time.Instant? = null,
     val battery: ua.olex.alerts.model.BatteryLog = ua.olex.alerts.model.BatteryLog(),
+    /** What the owner's alerts.in.ua token adds: hromada alerts, ground alerts, the threats behind each alert. Null without a token. */
+    val detail: ua.olex.alerts.model.AlertDetail? = null,
+    /** The Air Force channel's stand-downs, which clear older reports of their kind. */
+    val standDowns: List<ua.olex.alerts.model.StandDown> = emptyList(),
 )
 
 internal class AppActions(

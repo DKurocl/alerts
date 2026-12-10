@@ -2,16 +2,29 @@ package ua.olex.alerts.model
 
 import java.time.Instant
 
-/** [minutes] is how long a report stays on the map: a bomb falls within minutes, a drone flies for an hour. */
-enum class ThreatType(val label: String, val minutes: Long) {
-    DRONE("Attack drone", 60), JET_DRONE("Jet drone", 45), MISSILE("Missile", 30), BOMB("Guided bomb", 20), AIRCRAFT("Aircraft", 30), RECON("Recon drone", 45)
+/**
+ * [minutes] is the longest a report stays on the map without a newer one: after that its place says nothing (a drone at 170 km/h is
+ * a hundred kilometres away in 40 minutes, a ballistic missile has landed in four). [kmh] is how fast it moves, for the circle of where it
+ * can be by now; 0 for what does not travel across the map (a bomb falls near where it is launched, aviation circles an area).
+ */
+enum class ThreatType(val label: String, val minutes: Long, val kmh: Int) {
+    DRONE("Attack drone", 40, 170), JET_DRONE("Jet drone", 15, 450), MISSILE("Cruise missile", 12, 750), BALLISTIC("Ballistic missile", 4, 0),
+    BOMB("Guided bomb", 10, 0), AIRCRAFT("Aircraft", 20, 0), RECON("Recon drone", 40, 120)
 }
+
+/** How a post names a place: where the target is ("в районі", "над", "повз"), where it heads ("на", "у напрямку", "курсом на"), or where it came from ("з"). */
+enum class PointRole { AT, TO, FROM }
 
 /**
  * A place a post names: a settlement with coordinates, or only an oblast ([uid]) when the post says "над Чернігівщиною".
  * [side] is the part of the oblast the post names ("на півночі Чернігівщини" is 0, the south is 180), null for the oblast as a whole.
  */
-class ThreatPoint(val name: String, val lon: Double?, val lat: Double?, val uid: String?, val from: Boolean, val side: Double? = null)
+class ThreatPoint(
+    val name: String, val lon: Double?, val lat: Double?, val uid: String?, val from: Boolean, val side: Double? = null,
+    val role: PointRole = if (from) PointRole.FROM else PointRole.AT,
+    /** The oblast a settlement lies in, when the place list says; [uid] stays null for a settlement so it is not mistaken for an oblast. */
+    val oblast: String? = null,
+)
 
 /** One line from the Air Force channel, read into a type and the places it names, in the order they were written. [text] is the post itself. */
 class Threat(
@@ -105,3 +118,32 @@ class Gazetteer(places: List<Place>) {
         }
     }
 }
+
+/** The channel's "відбій" for some kinds of targets, in the oblasts it names ([oblasts] empty: the whole country). */
+class StandDown(val at: Instant, val types: Set<ThreatType>, val oblasts: Set<String>)
+
+/**
+ * Where the post puts the target now. A settlement it is at ("в районі Нивок") wins; else the settlement it heads to ("на Суми", the
+ * target is approaching it); else an oblast it is in, then an oblast it heads to; a place it came from only when nothing else is named.
+ */
+fun Threat.position(): ThreatPoint? {
+    fun settlement(p: ThreatPoint) = p.lon != null && p.lat != null
+    return points.lastOrNull { it.role == PointRole.AT && settlement(it) }
+        ?: points.lastOrNull { it.role == PointRole.TO && settlement(it) }
+        ?: points.lastOrNull { it.role == PointRole.AT }
+        ?: points.lastOrNull { it.role == PointRole.TO }
+        ?: points.lastOrNull()
+}
+
+/** True when the post names only where the target heads, not where it is: the mark sits short of that place. */
+fun Threat.approaching(): Boolean = position()?.role == PointRole.TO
+
+/** Where the target is heading when the post names both where it is and where it goes ("в районі Багачки у напрямку Миргорода"). */
+fun Threat.destination(): ThreatPoint? {
+    val at = position() ?: return null
+    if (at.role != PointRole.AT) return null
+    return points.drop(points.indexOf(at) + 1).firstOrNull { it.role == PointRole.TO && it.lon != null }
+}
+
+/** Where it came from, for the direction of a target that is only approaching a place. */
+fun Threat.origin(): ThreatPoint? = points.firstOrNull { it.role == PointRole.FROM }

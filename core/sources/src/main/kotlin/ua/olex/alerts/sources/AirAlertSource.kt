@@ -4,6 +4,9 @@ import ua.olex.alerts.model.AirAlertPeriod
 
 data class AirAlertFetch(val states: Map<String, OblastAlert>?, val lastModified: String?)
 
+/** Every active alert with its detail, or null when nothing changed since [lastModified]. */
+data class ActiveAlertsFetch(val alerts: List<ua.olex.alerts.model.CivilAlert>?, val lastModified: String?)
+
 interface AirAlertSource {
     fun current(token: String, lastModified: String?): AirAlertFetch
     fun active(token: String): List<AirAlertPeriod>
@@ -23,6 +26,12 @@ class AlertsInUaSource : AirAlertSource {
 
     override fun active(token: String): List<AirAlertPeriod> =
         AlertsInUaParser.parsePeriods(request("/v1/alerts/active.json", token).body)
+
+    /** The full list of active alerts, asked with If-Modified-Since so an unchanged list costs no body and no parsing. */
+    fun activeDetail(token: String, lastModified: String?): ActiveAlertsFetch {
+        val response = request("/v1/alerts/active.json", token, lastModified)
+        return ActiveAlertsFetch(if (response.notModified) null else AlertsInUaParser.parseActive(response.body), response.lastModified)
+    }
 
     override fun history(token: String, oblastUid: String): List<AirAlertPeriod> {
         require(oblastUid in AlertsInUaParser.oblastUids)

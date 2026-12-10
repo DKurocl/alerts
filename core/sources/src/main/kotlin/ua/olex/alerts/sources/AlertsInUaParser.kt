@@ -1,6 +1,11 @@
 package ua.olex.alerts.sources
 
 import ua.olex.alerts.model.AirAlertLevel
+import ua.olex.alerts.model.AlertCause
+import ua.olex.alerts.model.AlertKind
+import ua.olex.alerts.model.CauseSince
+import ua.olex.alerts.model.CivilAlert
+import ua.olex.alerts.model.LocationKind
 import ua.olex.alerts.model.AirAlertPeriod
 import ua.olex.alerts.model.AirAlertState
 import java.time.Instant
@@ -70,6 +75,45 @@ object AlertsInUaParser {
                     "yellow" -> AirAlertLevel.YELLOW
                     else -> throw SourceFormatException("Unrecognized alert level.")
                 },
+            )
+        }
+    }
+
+    /**
+     * Every active alert in `/v1/alerts/active.json`: air raids and the others, on oblasts, raions, cities and hromadas, with the threats
+     * behind each. An alert type or threat type this app does not know yet is kept out (type) or read as unknown (threat), never a failure:
+     * the service adds kinds over time, and one new word must not blank the whole map.
+     */
+    fun parseActive(body: String): List<CivilAlert> {
+        val root = parseJson(body).objectValue("Alerts response")
+        val alerts = root.get("alerts")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?: throw SourceFormatException("Missing alerts array.")
+        return alerts.mapNotNull { element ->
+            val row = element.objectValue("Alert")
+            val kind = AlertKind.of(row.requiredText("alert_type")) ?: return@mapNotNull null
+            val location = row.id("location_uid") ?: throw SourceFormatException("Missing location_uid.")
+            val scope = when (row.text("location_type")) {
+                "oblast", "city" -> LocationKind.OBLAST
+                "raion" -> LocationKind.RAION
+                "hromada" -> LocationKind.HROMADA
+                else -> null
+            }
+            val threats = row.get("threats")?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { t ->
+                val threat = t.objectValue("Threat")
+                if (threat.text("finished_at") != null) return@mapNotNull null
+                CauseSince(AlertCause.of(threat.text("threat_type") ?: "unknown"),
+                    threat.text("started_at")?.let { timestamp(it, "started_at") } ?: timestamp(row.requiredText("started_at"), "started_at"))
+            }.orEmpty()
+            CivilAlert(
+                id = row.id("id") ?: throw SourceFormatException("Missing alert id."),
+                kind = kind,
+                locationUid = location,
+                locationKind = scope,
+                oblastUid = oblastNames[row.text("location_oblast")] ?: row.id("location_oblast_uid")?.takeIf { it in oblastUids },
+                startedAt = timestamp(row.requiredText("started_at"), "started_at"),
+                level = when (row.text("alert_level")) { "red" -> AirAlertLevel.RED; "yellow" -> AirAlertLevel.YELLOW; else -> null },
+                causes = threats,
+                notes = row.text("notes")?.takeIf { it.isNotBlank() },
             )
         }
     }

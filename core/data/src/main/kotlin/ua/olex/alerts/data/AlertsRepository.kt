@@ -63,7 +63,7 @@ data class AlertHistory(val periods: List<AirAlertPeriod>, val fetchedAt: Instan
 
 enum class SourceStatus { NO_TOKEN, CHECKING, AVAILABLE, UNAVAILABLE, UNAUTHORIZED, RATE_LIMITED }
 
-class AlertsRepository private constructor(context: Context) {
+class AlertsRepository private constructor(private val context: Context) {
     private val dao = Room.databaseBuilder(context, AlertsDatabase::class.java, "alerts.db").build().alerts()
     val preferences = AlertPreferences(context)
     private val outages = HoeOutageSource()
@@ -121,6 +121,43 @@ class AlertsRepository private constructor(context: Context) {
 
     val currentAir: Flow<AirSnapshot?> = dao.observeAir(CURRENT).map { it?.toSnapshot() }
 
+    /** Every alerts.in.ua location uid placed on the map (assets/regions.txt), read once. */
+    private val locations by lazy {
+        ua.olex.alerts.model.AlertLocations.parse(context.assets.open("regions.txt").bufferedReader().use { it.readText() })
+    }
+
+    /**
+     * What the owner's alerts.in.ua token adds to the map: alerts on single hromadas, alerts that are not air raids, and the threats
+     * behind each alert. Null without a token or before the first read.
+     */
+    val detail: Flow<ua.olex.alerts.model.AlertDetail?> = dao.observeAir(DETAIL).map { row ->
+        row?.let { runCatching { ua.olex.alerts.model.AlertDetail.of(decodeAlerts(it.payload), locations, Instant.ofEpochMilli(it.fetchedAt)) }.getOrNull() }
+    }
+    private var lastDetailAttempt: Instant? = null
+
+    /**
+     * Reads alerts.in.ua's full list of active alerts with the owner's token, at most every 25 seconds and only when the list changed
+     * (If-Modified-Since). Their rules: 8 to 10 requests a minute per IP at most; one read per air check keeps this phone at two a minute.
+     * A failure here never blanks the map: the public feed has already answered, and the last detail stays until it is older than the
+     * screen allows.
+     */
+    private suspend fun readDetail(token: String, now: Instant, fresh: ua.olex.alerts.sources.ActiveAlertsFetch? = null) {
+        if (fresh == null && lastDetailAttempt?.let { now < it.plusSeconds(25) } == true) return
+        lastDetailAttempt = now
+        try {
+            val previous = dao.air(DETAIL)
+            android.util.Log.i("AlertsPoll", "detail request")
+            val response = fresh ?: withContext(Dispatchers.IO) { air.activeDetail(token, previous?.lastModified) }
+            val alerts = response.alerts
+            if (alerts == null) previous?.let { dao.saveAir(it.copy(fetchedAt = now.toEpochMilli())) }
+            else dao.saveAir(AirRow(DETAIL, encodeAlerts(alerts), now.toEpochMilli(), response.lastModified))
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            if (error is SourceHttpException && error.status == 429) retryAirAfter = now.plusSeconds(error.retryAfterSeconds?.coerceIn(30, 3600) ?: 60)
+            android.util.Log.i("AlertsPoll", "detail unavailable: " + error.javaClass.simpleName)
+        }
+    }
+
     fun history(oblastUid: String): Flow<AlertHistory?> =
         dao.observeAir("history:$oblastUid").map { it?.let(::decodeHistory) }
 
@@ -134,11 +171,16 @@ class AlertsRepository private constructor(context: Context) {
 
     /** Recent aerial threats as the Air Force channel words them, read by [refreshThreats]; empty until the first read. */
     val threats = MutableStateFlow<List<ua.olex.alerts.model.Threat>>(emptyList())
+    /** The channel's stand-downs from the same read, which clear older reports of their kind. */
+    val standDowns = MutableStateFlow<List<ua.olex.alerts.model.StandDown>>(emptyList())
     /** When the channel was last read successfully, so the map can say how fresh what it shows is. */
     val threatsReadAt = MutableStateFlow<Instant?>(null)
     private var lastThreats: Instant? = null
 
-    /** Reads the Air Force channel, at most every 30 seconds; a report stays as long as its kind flies (a bomb 20 minutes, a drone an hour). */
+    /**
+     * Reads the Air Force channel, at most every 30 seconds. Which reports the map shows, and for how long, is decided against the alert
+     * map by [ua.olex.alerts.model.TargetRules]; here they are only read and the repeats folded.
+     */
     suspend fun refreshThreats(gazetteer: ua.olex.alerts.model.Gazetteer): Boolean {
         val now = Instant.now()
         if (lastThreats?.let { now < it.plusSeconds(30) } == true) return true
@@ -146,8 +188,9 @@ class AlertsRepository private constructor(context: Context) {
         return try {
             android.util.Log.i("AlertsPoll", "threat request")
             val posts = withContext(Dispatchers.IO) { TelegramChannel("kpszsu").latest() }
-            threats.value = ThreatParser.parse(posts.filter { it.at > now.minus(Duration.ofMinutes(60)) }, gazetteer)
-                .filter { it.at > now.minus(Duration.ofMinutes(it.type.minutes)) }
+            val recent = posts.filter { it.at > now.minus(Duration.ofMinutes(60)) }
+            threats.value = ThreatParser.parse(recent, gazetteer)
+            standDowns.value = ThreatParser.standDowns(recent)
             threatsReadAt.value = now
             true
         } catch (error: Exception) {
@@ -195,6 +238,7 @@ class AlertsRepository private constructor(context: Context) {
             val previous = dao.air(CURRENT)
             // The public map feed first: raions, no key, a couple of KB. Only if it fails does the owner's alerts.in.ua token step in,
             // so a failing source never means a silent app. The fallback's own date is never kept, or the feed could answer 304 wrongly.
+            var fallbackDetail: ua.olex.alerts.sources.ActiveAlertsFetch? = null
             val response = withContext(Dispatchers.IO) {
                 try {
                     val fresh = feed.current(previous?.lastModified)
@@ -202,7 +246,10 @@ class AlertsRepository private constructor(context: Context) {
                     else Reading(fresh.oblasts.mapValues { it.value.state }, fresh.raions, fresh.lastModified, fresh.oblasts.mapNotNull { (k, v) -> v.level?.let { k to it } }.toMap())
                 } catch (error: Exception) {
                     if (error is CancellationException || token == null) throw error
-                    Reading(air.current(token, null).states?.mapValues { it.value.state }, null, null)
+                    // The owner's alerts.in.ua list says as much as the public feed, raions included, so the map keeps its detail.
+                    val active = air.activeDetail(token, null)
+                    fallbackDetail = active
+                    readingOf(active.alerts.orEmpty())
                 }
             }
             val payload = response.oblasts?.let { current ->
@@ -222,6 +269,7 @@ class AlertsRepository private constructor(context: Context) {
             dao.saveAir(saved)
             alertStatus.value = SourceStatus.AVAILABLE
             lastAirSuccess = now
+            if (token != null) readDetail(token, now, fallbackDetail)
             previous?.toSnapshot() to saved.toSnapshot()
         } catch (error: Exception) {
             if (error is CancellationException) throw error
@@ -261,8 +309,31 @@ class AlertsRepository private constructor(context: Context) {
     private class Reading(val oblasts: Map<String, AirAlertState>?, val raions: Map<String, ua.olex.alerts.model.RaionAlert>?, val lastModified: String?,
         val levels: Map<String, ua.olex.alerts.model.AirAlertLevel> = emptyMap())
 
+    /**
+     * The map from alerts.in.ua's list alone: an oblast-wide air raid makes the oblast active; one on a raion makes that raion active and
+     * the oblast partial; one on a hromada makes the oblast partial (the raion keeps its own state: a village is not the whole raion).
+     */
+    private fun readingOf(alerts: List<ua.olex.alerts.model.CivilAlert>): Reading {
+        val states = ua.olex.alerts.sources.AlertsInUaParser.oblastUids.associateWith { AirAlertState.NO_ALERT_REPORTED }.toMutableMap()
+        val raions = HashMap<String, ua.olex.alerts.model.RaionAlert>()
+        val levels = HashMap<String, ua.olex.alerts.model.AirAlertLevel>()
+        for (a in alerts.filter { it.kind == ua.olex.alerts.model.AlertKind.AIR }) {
+            val place = locations[a.locationUid] ?: continue
+            when (place.kind) {
+                ua.olex.alerts.model.LocationKind.OBLAST -> { states[place.oblastUid] = AirAlertState.ACTIVE; a.level?.let { levels[place.oblastUid] = it } }
+                ua.olex.alerts.model.LocationKind.RAION -> {
+                    raions[place.mapKey] = ua.olex.alerts.model.RaionAlert(true, a.startedAt, a.level)
+                    if (states[place.oblastUid] != AirAlertState.ACTIVE) states[place.oblastUid] = AirAlertState.PARTIAL
+                }
+                ua.olex.alerts.model.LocationKind.HROMADA -> if (states[place.oblastUid] != AirAlertState.ACTIVE) states[place.oblastUid] = AirAlertState.PARTIAL
+            }
+        }
+        return Reading(states, raions, null, levels)
+    }
+
     private companion object {
         const val CURRENT = "current"
+        const val DETAIL = "detail"
         @Volatile var instance: AlertsRepository? = null
     }
 
@@ -347,3 +418,25 @@ private fun decodeHistory(row: AirRow): AlertHistory {
 
 fun List<QueueSchedule>.toDays(): List<ScheduleDay> =
     groupBy(QueueSchedule::date).map { (date, rows) -> ScheduleDay(date, rows.associate { it.queue to it.intervals }) }
+
+/** The active alerts as the phone keeps them between reads: only what the map uses, in a compact array per alert. */
+private fun encodeAlerts(alerts: List<ua.olex.alerts.model.CivilAlert>): String = JSONArray().apply {
+    alerts.forEach { a ->
+        put(JSONArray().put(a.id).put(a.kind.api).put(a.locationUid).put(a.locationKind?.name ?: JSONObject.NULL).put(a.oblastUid ?: JSONObject.NULL)
+            .put(a.startedAt.toEpochMilli()).put(a.level?.name ?: JSONObject.NULL)
+            .put(JSONArray().apply { a.causes.forEach { c -> put(JSONArray().put(c.cause.api).put(c.since.toEpochMilli())) } })
+            .put(a.notes ?: JSONObject.NULL))
+    }
+}.toString()
+
+private fun decodeAlerts(payload: String): List<ua.olex.alerts.model.CivilAlert> = JSONArray(payload).let { array ->
+    List(array.length()) { i ->
+        val v = array.getJSONArray(i)
+        val causes = v.getJSONArray(7)
+        ua.olex.alerts.model.CivilAlert(v.getString(0), ua.olex.alerts.model.AlertKind.of(v.getString(1)) ?: ua.olex.alerts.model.AlertKind.AIR, v.getString(2),
+            if (v.isNull(3)) null else ua.olex.alerts.model.LocationKind.valueOf(v.getString(3)), if (v.isNull(4)) null else v.getString(4),
+            Instant.ofEpochMilli(v.getLong(5)), if (v.isNull(6)) null else AirAlertLevel.valueOf(v.getString(6)),
+            List(causes.length()) { j -> causes.getJSONArray(j).let { c -> ua.olex.alerts.model.CauseSince(ua.olex.alerts.model.AlertCause.of(c.getString(0)), Instant.ofEpochMilli(c.getLong(1))) } },
+            if (v.isNull(8)) null else v.getString(8))
+    }
+}
