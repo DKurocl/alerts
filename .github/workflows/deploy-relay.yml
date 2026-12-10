@@ -1,0 +1,149 @@
+name: Deploy relay
+
+# Manual only. Installs a green "Regional relay" build of main on the relay VM over SSH: the same steps as
+# scripts/deploy_relay.ps1 (probe on a separate database, switch, restart, switch back if the service fails), then the
+# push script, then what the services and the database say. "check" only reads the server.
+# The SSH key is the RELAY_SSH_KEY secret, added by the owner in the repository settings; it may hold several private
+# keys pasted one after another, and each is tried. The repository is public: nothing here prints a key, a token or
+# its size.
+on:
+  workflow_dispatch:
+    inputs:
+      relay_run:
+        description: "Run ID of a green Regional relay build on main"
+        required: true
+        type: string
+      mode:
+        description: "check reads the server only; deploy installs the build"
+        required: true
+        type: choice
+        options: [check, deploy]
+        default: check
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-relay
+  cancel-in-progress: false
+
+jobs:
+  relay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Find the build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.relay_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "The run ID must be a number"; exit 1; }
+          name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .name)
+          branch=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_branch)
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .conclusion)
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq .head_sha)
+          echo "Build $RUN: $name, $branch, $conclusion, $sha"
+          [ "$name" = "Regional relay" ] && [ "$branch" = main ] && [ "$conclusion" = success ] || { echo "Not a green Regional relay build of main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # The unit file, the push script and the deploy script come from the same commit as the build.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.build.outputs.sha }}
+
+      - name: Download the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.relay_run }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n regional-relay -D "$RUNNER_TEMP/artifact"
+          (cd "$RUNNER_TEMP/artifact" && sha256sum -c SHA256SUMS)
+
+      - name: SSH
+        env:
+          KEYS: ${{ secrets.RELAY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEYS" ] || { echo "The RELAY_SSH_KEY secret is missing"; exit 1; }
+          install -d -m 700 ~/.ssh
+          umask 077
+          printf '%s\n' "$KEYS" | tr -d '\r' | awk -v dir="$HOME/.ssh" '/-----BEGIN /{n++} n{print > (dir "/relay_" n)}'
+          compgen -G "$HOME/.ssh/relay_*" >/dev/null || { echo "No private key in RELAY_SSH_KEY"; exit 1; }
+          {
+            echo "Host relay"
+            echo "  HostName 92.5.67.232"
+            echo "  User ubuntu"
+            echo "  IdentitiesOnly yes"
+            for key in "$HOME"/.ssh/relay_*; do echo "  IdentityFile $key"; done
+            echo "  BatchMode yes"
+            echo "  ConnectTimeout 20"
+            echo "  ServerAliveInterval 15"
+            echo "  StrictHostKeyChecking accept-new"
+          } > ~/.ssh/config
+          ssh relay true
+          echo "Connected. Host keys:"
+          ssh-keygen -lf ~/.ssh/known_hosts
+
+      - name: Server now
+        run: |
+          ssh relay 'bash -s' <<'EOF'
+          echo "Installed build: $(readlink /opt/alerts-relay/current || echo none)"
+          if sudo test -s /etc/alerts-relay/alerts-in-ua.token; then
+            sudo stat -c 'alerts.in.ua token: present, owner %U, mode %a' /etc/alerts-relay/alerts-in-ua.token
+          else
+            echo "alerts.in.ua token: missing"
+          fi
+          systemctl show alerts-relay alerts-push alerts-replay.timer -p Id -p ActiveState -p NRestarts -p MemoryCurrent
+          stat -c 'Replay file: %y' /var/www/alerts-replay/day.json.gz || true
+          EOF
+
+      - name: Install the build
+        if: inputs.mode == 'deploy'
+        run: pwsh -NoProfile -File scripts/deploy_relay.ps1 -SshAlias relay -ArtifactDirectory "$RUNNER_TEMP/artifact"
+
+      - name: Install the push script
+        if: inputs.mode == 'deploy'
+        run: |
+          set -euo pipefail
+          scp -q relay/civil_push.py relay:/tmp/civil_push.py
+          ssh relay 'bash -s' <<'EOF'
+          set -eu
+          sudo cp -p /opt/alerts-relay/civil_push.py /opt/alerts-relay/civil_push.py.previous
+          sudo install -m 644 -o root -g root /tmp/civil_push.py /opt/alerts-relay/civil_push.py
+          rm -f /tmp/civil_push.py
+          sudo systemctl restart alerts-push
+          sleep 5
+          if ! systemctl is-active --quiet alerts-push; then
+            echo "alerts-push did not start; the previous push script is back"
+            sudo install -m 644 -o root -g root /opt/alerts-relay/civil_push.py.previous /opt/alerts-relay/civil_push.py
+            sudo systemctl restart alerts-push
+            exit 1
+          fi
+          echo "alerts-push restarted with the new script"
+          EOF
+
+      - name: Server after three minutes
+        if: inputs.mode == 'deploy'
+        run: |
+          sleep 180
+          ssh relay 'bash -s' <<'EOF'
+          systemctl show alerts-relay alerts-push alerts-replay.timer -p Id -p ActiveState -p NRestarts -p MemoryCurrent
+          sudo journalctl -u alerts-relay -u alerts-push -u alerts-replay --since "-5 min" --no-pager | tail -n 40
+          sudo python3 - <<'PY'
+          import datetime, sqlite3, time
+          db = sqlite3.connect("file:/var/lib/alerts-relay/region.db?mode=ro", uri=True)
+          now = time.time()
+          for source, count in db.execute("SELECT source, COUNT(*) FROM observations GROUP BY source"):
+              print("observations from", source, count)
+          for source, confirmed in db.execute("SELECT source, confirmed FROM validators"):
+              age = now - datetime.datetime.fromisoformat(confirmed.replace("Z", "+00:00")).timestamp()
+              print(source, "last answered", round(age), "s ago")
+          (last,) = db.execute("SELECT MAX(last_ms) FROM public_map_history").fetchone()
+          print("public map history updated", round(now - last / 1000), "s ago")
+          PY
+          stat -c 'Replay file: %y' /var/www/alerts-replay/day.json.gz
+          EOF
