@@ -364,7 +364,7 @@ class GalleryTest {
             "share-classes-today" to classesCard(timetable, listOf(tuesday), false, 0, "Classes today"),
             "share-classes-week" to classesCard(timetable, timetable.weekDays(tuesday), false, 0, "Classes this week"),
             "share-power" to powerCard(data.rows, date),
-            "share-map" to mapCard(ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText()), air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), now),
+            "share-map" to mapCard(ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText()), air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), now, alertsInUa = true),
         ).forEach { (name, card) ->
             val face = SharePalette.font(androidx.test.core.app.ApplicationProvider.getApplicationContext())
             output.resolve("$name-dark.png").outputStream().use { check(ShareImage.render(card, SharePalette.of(androidx.compose.material3.darkColorScheme(), face)).compress(Bitmap.CompressFormat.PNG, 100, it)) }

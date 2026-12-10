@@ -136,7 +136,7 @@ private class MapGeometry(val map: UkraineMap, townsText: String = "") {
 
 /** The map's own colours: a quiet land so that alerts are the only loud thing on it, in both themes. */
 internal fun civilAmber(cs: androidx.compose.material3.ColorScheme): Color =
-    if (cs.surface.luminance() < 0.5f) Color(0xFFF2BB58) else Color(0xFFAD7000)
+    if (cs.surface.luminance() < 0.5f) Color(0xFFF5A524) else Color(0xFFAD7000)
 
 internal class MapColors(cs: androidx.compose.material3.ColorScheme) {
     val dark = cs.surface.luminance() < 0.5f
@@ -149,8 +149,11 @@ internal class MapColors(cs: androidx.compose.material3.ColorScheme) {
     val oblastLine = cs.onSurfaceVariant.copy(alpha = 0.55f)
     // Two levels, as the feed marks them and as the other alert maps draw them: red near the front, where the warning is short,
     // and amber everywhere else. The occupied oblasts that never leave alert are a dark, quiet red: always on, never news.
-    val alert = cs.error
-    val alertEdge = cs.onErrorContainer
+    // The theme's own error red is a pastel in the dark theme (tone 80, made for text on dark): as a fill it washed every alert out to
+    // pink, and the red and amber levels came within ΔE 11 of each other. A map fill needs a strong red, and the amber the same strength:
+    // ΔE 23 apart in OKLab (18 for deuteranopia, 25 for protanopia), the red 3.2:1 against the land.
+    val alert = if (dark) Color(0xFFE5383B) else cs.error
+    val alertEdge = if (dark) Color(0xFFFF8A80) else cs.onErrorContainer
     val yellow = civilAmber(cs)
     val yellowEdge = yellow
     val occupied = cs.errorContainer
@@ -296,7 +299,8 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         if (air != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", {
             shareScope.launch {
                 val g = geometry ?: withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
-                actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now))
+                actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now,
+                    alertsInUa = state.detail?.let { Duration.between(it.checkedAt, state.schedule.now) <= Duration.ofMinutes(5) } == true))
             }
         })
         HeaderAction(Glyph.INSIGHTS, "Alert history", onHistory)
@@ -471,7 +475,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (tab == 0) {
                     item {
-                        ua.olex.family.SwitchRow(RowPlace.Alone, "City names", null, cityLabels) { enabled ->
+                        ua.olex.family.SwitchRow(RowPlace.Alone, "Place names", "Oblasts, then towns as you zoom in", cityLabels) { enabled ->
                             cityLabels = enabled
                             mapPreferences.edit { putBoolean("cities", enabled) }
                         }
@@ -630,8 +634,9 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 g.centres[homeKey]?.let { c -> val r = 10 * density; val hp = Offset(c.x * total + o.x, c.y * total + o.y); taken += Rect(hp.x - r, hp.y - r, hp.x + r, hp.y + r) }
                 // A target sits over its place: names keep clear of it (and of the shaded circle a region target draws).
                 for (m in reportMarkers) { val tip = m.at * total + o; val r = (if (m.region) 22 else 14) * density; taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r) }
-                // The whole country: oblasts by name, small and quiet, so the map reads at a glance before it is zoomed (towns take over from there).
-                if (tierShown == 0) for ((uid, name) in oblastNames) {
+                // The whole country: oblasts by name, small and quiet (towns take over once zoomed). Off by default, like the towns: the owner
+                // wants a clean map of shapes and alerts; the oblast is named in the card when tapped.
+                if (cityLabels && tierShown == 0) for ((uid, name) in oblastNames) {
                     if (uid == "31" || uid == "30") continue
                     val c = g.centres[uid] ?: continue
                     val p = Offset(c.x * total + o.x, c.y * total + o.y)
@@ -761,7 +766,8 @@ private fun MapButton(glyph: Glyph, description: String, onClick: () -> Unit) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 /** The picture for sharing: the map as it is now. */
-internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard.Map {
+/** [alertsInUa]: alerts.in.ua's list was read with the map, so its alerts may be on it and its volunteers are credited (their terms, 7.1). */
+internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa: Boolean = false): ShareCard.Map {
     val fills = buildList {
         fun shape(o: ua.olex.alerts.model.MapOutline, state: AirAlertState, raion: Boolean) =
             ShareCard.Map.Shape(o.xs, o.ys, state, raion, air.levelOf(o.key), o.uid in ALWAYS_ON)
@@ -773,7 +779,7 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant): ShareCard
     val checked = air.checkedAt.atZone(ua.olex.alerts.model.outageZone)
         .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))
     val count = under.size
-    val provider = if (air.activeRaions == null) "Oblast feed" else "Public regional feed"
+    val provider = (if (air.activeRaions == null) "Oblast feed" else "Public regional feed") + if (alertsInUa) " and alerts.in.ua" else ""
     val age = if (Duration.between(air.checkedAt, now) > Duration.ofMinutes(4)) "Cached" else "Checked"
     val summary = if (count == 1) "1 oblast reporting" else "$count oblasts reporting"
     return ShareCard.Map("Air alerts in Ukraine", "$summary  ·  $age $checked\n$provider",
