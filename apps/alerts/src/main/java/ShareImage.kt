@@ -25,9 +25,9 @@ internal sealed interface ShareCard {
     /** The alert map as it is now. Shapes are in map units; raions go over oblasts. */
     class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>, val legend: List<Key> = emptyList()) : ShareCard {
         override val slug = "map"
-        class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean, val level: ua.olex.alerts.model.AirAlertLevel?, val continuous: Boolean)
+        class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean, val level: ua.olex.alerts.model.AirAlertLevel?)
         /** One colour the picture uses and what it means: drawn under the map, so the picture reads without the app. */
-        class Key(val label: String, val level: ua.olex.alerts.model.AirAlertLevel?, val continuous: Boolean, val partial: Boolean = false)
+        class Key(val label: String, val level: ua.olex.alerts.model.AirAlertLevel?, val partial: Boolean = false)
     }
 
     class Power(val date: String, val rows: List<Row>, val checked: String?) : ShareCard {
@@ -148,7 +148,7 @@ private class ChatImage(private val palette: SharePalette) {
         val scale = inner.toFloat() / card.mapWidth
         val top = y
         val colors = MapColors(scheme)
-        fun partial(shape: ShareCard.Map.Shape) = androidx.compose.ui.graphics.lerp(colors.land, colors.alertFill(shape.level, shape.continuous), 0.55f).toArgb()
+        fun partial(shape: ShareCard.Map.Shape) = androidx.compose.ui.graphics.lerp(colors.land, colors.alertFill(shape.level), 0.55f).toArgb()
         val pen = Paint(Paint.ANTI_ALIAS_FLAG)
         canvas?.withTranslation(pad.toFloat(), top) {
             scale(scale, scale)
@@ -159,7 +159,7 @@ private class ChatImage(private val palette: SharePalette) {
             }
             card.shapes.forEach { shape ->
                 pen.color = when (shape.state) {
-                    ua.olex.alerts.model.AirAlertState.ACTIVE -> colors.alertFill(shape.level, shape.continuous).toArgb()
+                    ua.olex.alerts.model.AirAlertState.ACTIVE -> colors.alertFill(shape.level).toArgb()
                     ua.olex.alerts.model.AirAlertState.PARTIAL -> partial(shape)
                     ua.olex.alerts.model.AirAlertState.UNKNOWN -> colors.unknown.toArgb()
                     else -> colors.land.toArgb()
@@ -172,9 +172,9 @@ private class ChatImage(private val palette: SharePalette) {
             pen.style = Paint.Style.STROKE
             pen.strokeJoin = Paint.Join.ROUND
             pen.strokeWidth = 4f / scale
-            active.forEach { pen.color = edgeOf(colors, it.level, it.continuous).toArgb(); drawPath(path(it), pen) }
+            active.forEach { pen.color = edgeOf(colors, it.level).toArgb(); drawPath(path(it), pen) }
             pen.style = Paint.Style.FILL
-            active.forEach { pen.color = colors.alertFill(it.level, it.continuous).toArgb(); drawPath(path(it), pen) }
+            active.forEach { pen.color = colors.alertFill(it.level).toArgb(); drawPath(path(it), pen) }
             pen.style = Paint.Style.STROKE
             pen.strokeWidth = 1.7f / scale
             pen.color = scheme.outline.toArgb()
@@ -184,8 +184,7 @@ private class ChatImage(private val palette: SharePalette) {
         legend(card.legend, colors)
     }
 
-    private fun edgeOf(colors: MapColors, level: ua.olex.alerts.model.AirAlertLevel?, continuous: Boolean) = when {
-        continuous -> colors.occupiedEdge
+    private fun edgeOf(colors: MapColors, level: ua.olex.alerts.model.AirAlertLevel?) = when {
         level == ua.olex.alerts.model.AirAlertLevel.YELLOW -> colors.yellowEdge
         else -> colors.alertEdge
     }
@@ -210,9 +209,9 @@ private class ChatImage(private val palette: SharePalette) {
         for (key in keys) {
             val itemWidth = swatch + 14 + widthOf(key.label, size, 450)
             if (x > pad && x + itemWidth > width - pad) { x = pad.toFloat(); top += rowHeight }
-            val base = colors.alertFill(key.level, key.continuous)
+            val base = colors.alertFill(key.level)
             fill.color = (if (key.partial) androidx.compose.ui.graphics.lerp(colors.land, base, 0.55f) else base).toArgb()
-            edge.color = edgeOf(colors, key.level, key.continuous).toArgb()
+            edge.color = edgeOf(colors, key.level).toArgb()
             val sy = top + (lineHeight - swatch) / 2
             canvas?.drawRoundRect(x, sy, x + swatch, sy + swatch, 9f, 9f, fill)
             canvas?.drawRoundRect(x, sy, x + swatch, sy + swatch, 9f, 9f, edge)

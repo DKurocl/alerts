@@ -187,7 +187,7 @@ class GalleryTest {
                 listOf("Бучанський", "Броварський", "Фастівський").forEach { put("14/$it район", now.minusSeconds(1200)) }
             }
         }
-        // As the live feed has it: Kharkiv red (the front), Kyiv oblast yellow, and the occupied oblasts always on.
+        // As the live feed has it: Kharkiv red (the front), Kyiv oblast yellow, and Crimea, Luhansk and Sevastopol under alert all the time.
         val levels = if (others.isEmpty()) emptyMap() else raions.keys.associateWith { if (it.startsWith("22/")) ua.olex.alerts.model.AirAlertLevel.RED else ua.olex.alerts.model.AirAlertLevel.YELLOW } +
             mapOf("16" to ua.olex.alerts.model.AirAlertLevel.RED)
         val always = if (others.isEmpty()) emptyMap() else mapOf("16" to AirAlertState.ACTIVE, "29" to AirAlertState.ACTIVE, "30" to AirAlertState.ACTIVE)
@@ -495,7 +495,24 @@ class GalleryTest {
     }
 
     @Test
-    fun zoomsTheMapToTheHomeOblast() {
+    fun replayLight() = renderReplay(false)
+
+    @Test fun replayDark() = renderReplay(true)
+
+    private fun renderReplay(dark: Boolean) {
+        val map = ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText())
+        val frame = ReplayFrame(1000, 61000, org.json.JSONObject("""{"3":["ACTIVE","RED"]}"""), org.json.JSONObject())
+        compose.setContent { FamilyTheme(dark = dark) {
+            CivilReplay(map, {}) { ReplayDay(1000, 61000, listOf(frame)) }
+        } }
+        compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map").fetchSemanticsNodes().isNotEmpty() }
+        val path = File("build/reports/ui-previews").apply { mkdirs() }
+        File(path, "map-replay-${if (dark) "dark" else "light"}.png").outputStream().use {
+            check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test fun zoomsTheMapToTheHomeOblast() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats, detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }

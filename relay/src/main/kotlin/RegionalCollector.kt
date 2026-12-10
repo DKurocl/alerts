@@ -47,6 +47,8 @@ fun main(args: Array<String>) {
     DriverManager.getConnection("jdbc:sqlite:" + args[1]).use { db ->
         prepare(db)
         db.autoCommit = false
+        // The public feed's observation intervals for the map replay; until it holds a baseline the feed is read in full.
+        val history = PublicMapHistory(db)
         val next = mutableMapOf(PUBLIC to Instant.now(), API to Instant.now().plusSeconds(5))
         val retry = mutableMapOf(PUBLIC to 10L, API to 10L)
         var rounds = 0
@@ -60,7 +62,7 @@ fun main(args: Array<String>) {
                 val validator = validator(db, source)
                 val detected = Instant.now()
                 val home: Home? = when (source) {
-                    PUBLIC -> publicFeed.current(validator?.first)?.let { feed ->
+                    PUBLIC -> publicFeed.current(validator?.first.takeIf { history.hasBaseline() }).also { history.record(it, detected) }?.let { feed ->
                         val raion = feed.raions.getValue(HOME_RAION)
                         Home(if (raion.active) raion.level?.name ?: "ACTIVE" else "CLEAR", feed.oblasts.getValue(HOME_OBLAST).state.name, raion.since)
                             .also { confirm(db, source, feed.lastModified, detected) }

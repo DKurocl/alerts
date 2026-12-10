@@ -83,6 +83,17 @@ class SurfacesTest {
     private fun renderWidgets(theme: String) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val out = File("build/reports/ui-previews").apply { mkdirs() }
+        val map = context.assets.open("map.txt").bufferedReader().use { ua.olex.alerts.model.UkraineMap.parse(it.readText()) }
+        for (local in listOf(false, true)) {
+            val view = CivilMapWidget.views(context, map, air(AirAlertState.ACTIVE), local).apply(context, FrameLayout(context))
+            view.measure(View.MeasureSpec.makeMeasureSpec(520, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 520, 360)
+            val bitmap = Bitmap.createBitmap(520, 360, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            File(out, "widget-map-${if (local) "home" else "country"}-$theme.png").outputStream().use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
         val cases = mapOf("calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
             "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
         for ((name, c) in cases) for (compact in listOf(false, true)) {

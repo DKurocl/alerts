@@ -1,0 +1,16 @@
+server {
+    listen 443 ssl default_server;
+    server_name 92.5.67.232;
+    ssl_certificate /etc/alerts-replay/server.pem;
+    ssl_certificate_key /etc/alerts-replay/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+    access_log off;
+    location = /civil/day.json.gz {
+        alias /var/www/alerts-replay/day.json.gz;
+        default_type application/gzip;
+        add_header Cache-Control "public, max-age=60";
+        limit_except GET { deny all; }
+    }
+    location / { return 404; }
+}

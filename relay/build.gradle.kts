@@ -15,10 +15,11 @@ application {
 }
 
 dependencies {
+    implementation(libs.gson)
+    testImplementation(libs.junit)
     implementation(project(":core:sources"))
     implementation(project(":core:model"))
     implementation("org.xerial:sqlite-jdbc:3.47.2.0")
-    testImplementation(libs.junit)
 }
 
 // Every alerts.in.ua location uid, the same list the app uses (scripts/make_regions.py), to find the home raion in their list.

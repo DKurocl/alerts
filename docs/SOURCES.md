@@ -1,5 +1,9 @@
 # Sources
 
+## Hromada cartography, 2026-12-09
+
+Source: OCHA Ukraine, [Ukraine Subnational Administrative Boundaries](https://data.humdata.org/dataset/cod-ab-ukr). The HDX package metadata identifies CC BY-IGO. Input is `ukr_admin3.geojson` from resource `e65466f4-bdc6-4b11-b62f-23458aacf3c3`. Adaptations: clean and simplify shared arcs with mapshaper, quantize to the existing map projection and pack the polygon rings. English community names come from the dataset. Computed: 1,769 features, 414,124 asset bytes. Hromada boundaries provide geographic context. The public civil feed reports coarser administrative areas.
+
 ## Relay integration review, 2026-12-09
 
 The token application links both the [API reference](https://devs.alerts.in.ua/) and the [binding Ukrainian service terms](https://alerts.in.ua/terms-of-usage) through its [embedded form](https://tally.so/embed/nGYpkO). Published terms version 1.4, dated 2025-07-19. The earlier phone instructions below describe the released client. Keep the new project token exclusively on the relay.
@@ -11,6 +15,8 @@ Use for supplementary information. Verify critical information independently. Ou
 Bulk caching or aggregation that recreates service functionality requires electronic consent (section 7.4). Commercial duplication also requires consent (17.5). Verify the scope of the existing grant before any national history backfill, persistent mirror or replay. Access to an endpoint does not establish redistribution rights. Authors retain rights in channel messages and provider materials. Official notices have separate open-data provisions. Terms cover privacy, warranty exclusions, liability, force majeure, disputes under Ukrainian law and updates by publication. Ukrainian text governs.
 
 ### Owner setup on the Oracle VM
+
+Decision, 2026-12-09: exclude alerts.in.ua from national history and replay pending electronic consent. Replay may use only the relay's own observations of the independently sourced public civil feed. Preserve gaps. Keep the provider link visible on the map, details and exported images when the oblast fallback supplies data.
 
 Run in interactive Bash after logging into the relay. Enter the token only at the hidden prompt. The consumer path is `/etc/alerts-relay/alerts-in-ua.token`. From the 2026-12-10 relay on, the collector reads it at every request (no restart needed to add or change it) and polls alerts.in.ua with it; see docs/relay/LOG.md.
 
