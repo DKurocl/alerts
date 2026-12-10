@@ -501,15 +501,30 @@ class GalleryTest {
 
     private fun renderReplay(dark: Boolean) {
         val map = ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText())
-        val frame = ReplayFrame(1000, 61000, org.json.JSONObject("""{"3":["ACTIVE","RED"]}"""), org.json.JSONObject())
+        val geometry = MapGeometry(map, emptyList())
+        // An alert over the whole of one oblast and in two raions of another, the second observation the one shown.
+        val zhytomyr = map.raionNames("10")
+        val districts = org.json.JSONObject(zhytomyr.mapIndexed { i, name -> "10/$name" to if (i < 2) "YELLOW" else "CLEAR" }.toMap())
+        val earlier = ReplayFrame(1000, 30000, org.json.JSONObject("""{"3":["ACTIVE","RED"]}"""), org.json.JSONObject())
+        val frame = ReplayFrame(45000, 61000, org.json.JSONObject("""{"3":["ACTIVE","RED"],"10":["PARTIAL",null]}"""), districts)
         compose.setContent { FamilyTheme(dark = dark) {
-            CivilReplay(map, {}) { ReplayDay(1000, 61000, listOf(frame)) }
+            CivilReplay(geometry, {}) { ReplayDay(1000, 61000, listOf(earlier, frame)) }
         } }
-        compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Yellow level · 2 of ${zhytomyr.size} raions", substring = true).assertIsDisplayed()
         val path = File("build/reports/ui-previews").apply { mkdirs() }
         File(path, "map-replay-${if (dark) "dark" else "light"}.png").outputStream().use {
             check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
+    }
+
+    @Test fun replayKeepsAnObservationAcrossTheGapToTheNext() {
+        val empty = org.json.JSONObject()
+        val day = ReplayDay(0, 600_000, listOf(ReplayFrame(0, 10_000, empty, empty), ReplayFrame(40_000, 50_000, empty, empty)))
+        assertEquals(0L, day.frameAt(25_000)?.first)
+        assertEquals(40_000L, day.frameAt(40_000)?.first)
+        assertEquals(40_000L, day.frameAt(170_000)?.first)
+        assertEquals(null, day.frameAt(171_000))
     }
 
     @Test fun zoomsTheMapToTheHomeOblast() {
@@ -566,6 +581,29 @@ class GalleryTest {
         compose.onAllNodesWithText("Confirmed", substring = true).assertCountEquals(4)
         compose.onNodeWithText("31 min ago", substring = true).assertDoesNotExist()
         output.resolve("map-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    @Test
+    fun theChosenCardKeepsOneHeightForAnAreaAndATarget() {
+        // The owner saw the list under the map jump as the card above it took one line for a raion and four for a long report.
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats, threatsReadAt = now, detail = detail)
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
+        fun listTop() = compose.onNodeWithText("Under alert").fetchSemanticsNode().boundsInRoot.top
+        compose.onAllNodesWithText("whole oblast", substring = true)[0].performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        val underArea = listTop()
+        output.resolve("map-chosen-area-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
+        compose.onNodeWithText("Targets").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Confirmed", substring = true)[0].performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        output.resolve("map-chosen-target-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        assertEquals(underArea, listTop(), 0.5f)
     }
 
     @Test

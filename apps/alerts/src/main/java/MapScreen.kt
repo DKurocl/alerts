@@ -82,7 +82,7 @@ import java.time.Instant
 
 /** Every outline as a smoothed Compose path in map units, plus where its name goes (the centre of its largest ring) and how big it is. */
 /** A city or town to name on the map: [tier] 1 is an oblast capital, 2 a raion capital, 3 the place a hromada is named after. [x], [y] are in map units. */
-private class Town(val tier: Int, val x: Float, val y: Float, val name: String)
+internal class Town(val tier: Int, val x: Float, val y: Float, val name: String)
 
 private fun parseTowns(text: String, map: UkraineMap): List<Town> = text.lineSequence().mapNotNull { line ->
     val f = line.split('|')
@@ -91,7 +91,7 @@ private fun parseTowns(text: String, map: UkraineMap): List<Town> = text.lineSeq
     Town(f[0].toInt(), at.first, at.second, f[3])
 }.toList()
 
-private class MapGeometry(val map: UkraineMap, val hromadas: List<Hromada>, townsText: String = "") {
+internal class MapGeometry(val map: UkraineMap, val hromadas: List<Hromada>, townsText: String = "") {
     val towns: List<Town> = parseTowns(townsText, map)
     /** Rounded through the midpoints of the segments, so the simplified outlines read as a coastline and not as a polygon. */
     private fun MapOutline.path() = Path().apply {
@@ -175,7 +175,7 @@ internal class MapColors(cs: androidx.compose.material3.ColorScheme) {
 }
 
 /** This colour at [alpha] over [base], as one opaque colour: translucent fills would let the seams under them show through. */
-private fun Color.over(base: Color, alpha: Float): Color = androidx.compose.ui.graphics.lerp(base, this.copy(alpha = 1f), alpha)
+internal fun Color.over(base: Color, alpha: Float): Color = androidx.compose.ui.graphics.lerp(base, this.copy(alpha = 1f), alpha)
 
 /**
  * A target as the map draws it: the rules' [mark], its place in map units ([at]), the way it points (degrees clockwise from north, null
@@ -208,7 +208,7 @@ private fun confidenceShort(m: ua.olex.alerts.model.TargetMark): String = when (
 
 /** The dot that keys a row to the map: the area's fill inside its edge, so a light amber still shows on a light card. */
 @Composable
-private fun LevelDot(fill: Color, edge: Color) {
+internal fun LevelDot(fill: Color, edge: Color) {
     Box(Modifier.size(12.dp).clip(CircleShape).background(fill).border(1.dp, edge, CircleShape))
 }
 
@@ -288,7 +288,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     var replay by rememberSaveable { mutableStateOf(false) }
     if (replay) {
         androidx.activity.compose.BackHandler { replay = false }
-        CivilReplay(geometry?.map, { replay = false }, modifier)
+        CivilReplay(geometry, { replay = false }, modifier)
         return
     }
     val air = state.air
@@ -598,7 +598,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     val chosenDot = markers.firstOrNull { selected == "t:" + it.threat.id }
     val threat = chosenDot?.threat
     val chosenRaion = selected.substringAfter('/', "").takeIf { it.isNotEmpty() && !selected.startsWith("t:") }
-    val chosenTitle = if (threat != null) threat.type.label else if (chosenRaion != null) chosenRaion.raionShort() + " raion" else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
+    val chosenTitle = if (threat != null && chosenDot != null) threat.type.label + " " + placeWords(chosenDot.mark, g) else if (threat != null) threat.type.label else if (chosenRaion != null) chosenRaion.raionShort() + " raion" else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
     val chosenSince = air.activeRaions?.get(selected)
     val causesHere = detail?.causesOf(selected).orEmpty()
     val hromadasHere = detail?.hromadas?.filter { it.raionKey == selected || (('/' !in selected) && it.raionKey.substringBefore('/') == selected) }.orEmpty()
@@ -608,7 +608,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
         groundHere.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.label },
         hromadasHere.takeIf { it.isNotEmpty() }?.let { list -> list.take(2).joinToString(", ") { h -> hromadaName(h.name) + " (" + h.kinds.joinToString("/") { it.label.lowercase() } + ")" } + if (list.size > 2) " and ${list.size - 2} more" else "" },
     ).joinToString(". ")
-    val chosenLine = if (threat != null && chosenDot != null) reportAge(threat.at, now) + ". " + confidenceWords(chosenDot.mark) + ".\n" + threat.text.dropWhile { !it.isLetter() && it != '"' }
+    val chosenLine = if (threat != null && chosenDot != null) shortAge(threat.at, now).replaceFirstChar { it.uppercase() } + " · " + confidenceWords(chosenDot.mark) + ". " + threat.text.dropWhile { !it.isLetter() && it != '"' }.replace('\n', ' ')
         else if (chosenState == AirAlertState.ACTIVE) levelWord(air.levelOf(selected)) + (chosenSince?.let { " for ${Duration.between(it, now).words()}" } ?: "") + (if (extra.isEmpty()) "" else ". $extra")
         else look(chosenState).headline + (if (extra.isEmpty()) "" else ". $extra")
     val canMakeHome = chosenRaion != null && selected.substringBefore('/') == HOME_OBLAST && selected != homeKey
@@ -850,7 +850,10 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             val active = chosenState == AirAlertState.ACTIVE || chosenState == AirAlertState.PARTIAL
             // An oblast takes the dot its row in the list has (its loudest raion), so a yellow oblast is not red here.
             val dotKey = if ('/' in selected) selected else oblastLine(selected).key
-            ChosenCard(chosenTitle, chosenLine, leading = {
+            // Two lines for every choice, so the list under it stays put whichever area or target was tapped; a tap on the card shows the
+            // whole of a long report and another folds it back.
+            var unfolded by remember(selected) { mutableStateOf(false) }
+            ChosenCard(chosenTitle, chosenLine, unfolded, { unfolded = !unfolded }, leading = {
                 if (threat != null) ThreatGlyph(threat.type, 24.dp, chosenDot?.heading)
                 else LevelDot(if (active) colours.levelOf(air, dotKey) else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.land,
                     if (active) colours.edgeOf(air, dotKey) else colours.oblastLine)
@@ -890,10 +893,7 @@ private fun levelWord(level: ua.olex.alerts.model.AirAlertLevel?): String = when
     null -> "Alert"
 }
 
-/** Eight points of the compass for a heading in degrees clockwise from north. */
-private fun reportAge(at: Instant, now: Instant): String = if (at > now) "Published " + at.checkedAt(now) else "Published " + Duration.between(at, now).words() + " ago"
-
-/** "4 min ago" for a list row; the card of a chosen target keeps the longer [reportAge]. */
+/** "4 min ago": how old a report is, in a list row and in the card of a chosen target. */
 private fun shortAge(at: Instant, now: Instant): String = if (at > now) at.checkedAt(now) else Duration.between(at, now).words() + " ago"
 
 /**
@@ -920,15 +920,16 @@ private fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Colo
 
 /** What a tap on the map chose, under the map where it hides nothing: in the selected tone, with the one action it may have. */
 @Composable
-private fun ChosenCard(title: String, line: String, leading: @Composable () -> Unit, action: (@Composable () -> Unit)? = null) {
+private fun ChosenCard(title: String, line: String, unfolded: Boolean, onToggle: () -> Unit, leading: @Composable () -> Unit, action: (@Composable () -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
-    Surface(color = cs.secondaryContainer, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), modifier = Modifier.fillMaxWidth()) {
+    Surface(onClick = onToggle, color = cs.secondaryContainer, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.heightIn(min = ua.olex.family.UiTokens.rowMinHeight).padding(start = 16.dp, end = if (action != null) 8.dp else 16.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             leading()
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium), color = cs.onSecondaryContainer, maxLines = 1)
-                Text(line, style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer, maxLines = 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer, minLines = 2, maxLines = if (unfolded) Int.MAX_VALUE else 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             action?.invoke()
         }
