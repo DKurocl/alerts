@@ -69,6 +69,35 @@ class PollingTest {
         assertEquals("All clear", clear.extras.getString(android.app.Notification.EXTRA_TITLE))
     }
 
+    @Test fun outageRemindersReplaceEachOtherAndLeaveWhenTheOutageStarts() {
+        // The owner's ask: no pile of "outage in 10 minutes" once the power is already off.
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val notices = AlertNotifications(context)
+        val start = Instant.parse("2026-12-10T12:00:00Z")
+        val reminder = { kind: ua.olex.alerts.model.ReminderKind -> ua.olex.alerts.model.OutageReminder(start, kind, start.minus(kind.lead)) }
+        notices.outage(reminder(ua.olex.alerts.model.ReminderKind.CHARGE), 40, now = start.minusSeconds(7200))
+        notices.outage(reminder(ua.olex.alerts.model.ReminderKind.THIRTY_MINUTES), null, now = start.minusSeconds(1800))
+        notices.outage(reminder(ua.olex.alerts.model.ReminderKind.TEN_MINUTES), null, now = start.minusSeconds(600))
+        val shown = manager.activeNotifications.filter { it.notification.channelId == "outage_reminders" }
+        assertEquals(1, shown.size)
+        val notice = shown.single().notification
+        assertEquals("Outage in 10 minutes", notice.extras.getString(android.app.Notification.EXTRA_TITLE))
+        // Gone by itself at the start, and counting down to it meanwhile.
+        assertEquals(600_000L, notice.timeoutAfter)
+        assertTrue(notice.extras.getBoolean(android.app.Notification.EXTRA_SHOW_CHRONOMETER))
+        assertEquals(start.toEpochMilli(), notice.`when`)
+        // A schedule that drops the outage takes the reminder with it; one that keeps it does not.
+        notices.outageCheck(setOf(start), now = start.minusSeconds(300))
+        assertEquals(1, manager.activeNotifications.count { it.id == AlertNotifications.OUTAGE_ID })
+        notices.outageCheck(emptySet(), now = start.minusSeconds(300))
+        assertEquals(0, manager.activeNotifications.count { it.id == AlertNotifications.OUTAGE_ID })
+        // And once the outage has begun, a late check removes it too.
+        notices.outage(reminder(ua.olex.alerts.model.ReminderKind.TEN_MINUTES), null, now = start.minusSeconds(600))
+        notices.outageCheck(setOf(start), now = start)
+        assertEquals(0, manager.activeNotifications.count { it.id == AlertNotifications.OUTAGE_ID })
+    }
+
     @Test fun comparisonUsesSilentChannelForOnsetAndClear() {
         shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val prefs = QuietComparison.store(context)

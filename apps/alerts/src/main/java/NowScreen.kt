@@ -100,11 +100,16 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             else -> ua.olex.family.Status.good().let { it.paper to it.ink }
         }
         ua.olex.family.HeroCard(container = paper) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Symbol(if (stale) Glyph.HISTORY else look.glyph, size = 24.dp, color = ink)
-                Text(if (stale) "Last known" else "Air alert status", style = MaterialTheme.typography.labelLarge, color = ink)
+            // The headline says the state with its symbol beside it; a small line above appears only when the reading is old, so nothing is said
+            // twice ("Air alert status" over "Air alert" did).
+            if (stale) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Symbol(Glyph.HISTORY, size = 24.dp, color = ink)
+                Text("Last known", style = MaterialTheme.typography.labelLarge, color = ink)
             }
-            Text(look.headline, style = MaterialTheme.typography.headlineMedium, color = ink)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!stale) Symbol(look.glyph, size = 32.dp, color = ink)
+                Text(look.headline, style = MaterialTheme.typography.headlineMedium, color = ink)
+            }
             if (look.detail.isNotBlank()) Text(look.detail, style = MaterialTheme.typography.bodyLarge, color = ink)
             sinceText(state, value)?.takeUnless { stale }?.let { Text(it, color = ink) }
             causeText(state, value)?.takeUnless { stale }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }

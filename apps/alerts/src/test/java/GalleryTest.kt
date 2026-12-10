@@ -531,9 +531,9 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.onNodeWithText("Targets").performClick()
         compose.onNodeWithText("Air Force channel read", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Published 31 min ago", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("31 min ago", substring = true).assertDoesNotExist()
         // Only reports younger than the grace of three minutes stay, faint and marked as not confirmed by an alert yet.
-        compose.onAllNodesWithText("Not confirmed by an alert yet", substring = true).assertCountEquals(2)
+        compose.onAllNodesWithText("Not confirmed yet", substring = true).assertCountEquals(2)
     }
 
     @Test
@@ -547,7 +547,7 @@ class GalleryTest {
         compose.waitForIdle()
         // Four targets under alerts, confirmed by alerts.in.ua's causes; the stale Cherkasy drone is gone.
         compose.onAllNodesWithText("Confirmed", substring = true).assertCountEquals(4)
-        compose.onNodeWithText("Published 31 min ago", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("31 min ago", substring = true).assertDoesNotExist()
         output.resolve("map-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 

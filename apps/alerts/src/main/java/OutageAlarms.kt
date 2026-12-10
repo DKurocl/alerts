@@ -49,13 +49,14 @@ internal class OutageAlarms(private val context: Context) {
         }
     }
 
-    /** The ongoing notice while a planned outage runs, or none. */
+    /** The ongoing notice while a planned outage runs, or none; and no reminder left for an outage that has begun or was dropped. */
     private suspend fun updateLive() {
         val now = Instant.now()
-        val current = if (repository.preferences.snapshot().powerBack)
-            ua.olex.alerts.model.mergeOutages(selectedIntervals().filter { it.kind == ua.olex.alerts.model.OutageKind.PLANNED }).firstOrNull { now in it } else null
+        val planned = ua.olex.alerts.model.mergeOutages(selectedIntervals().filter { it.kind == ua.olex.alerts.model.OutageKind.PLANNED })
+        val current = if (repository.preferences.snapshot().powerBack) planned.firstOrNull { now in it } else null
         val notices = AlertNotifications(context)
         if (current != null) notices.powerOff(current.start, current.end, now) else notices.powerOffClear()
+        notices.outageCheck(planned.map { it.start }.toSet(), now)
     }
 
     /**

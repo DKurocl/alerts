@@ -23,9 +23,11 @@ internal sealed interface ShareCard {
     }
 
     /** The alert map as it is now. Shapes are in map units; raions go over oblasts. */
-    class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>) : ShareCard {
+    class Map(val title: String, val subtitle: String, val mapWidth: Int, val mapHeight: Int, val shapes: List<Shape>, val legend: List<Key> = emptyList()) : ShareCard {
         override val slug = "map"
         class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean, val level: ua.olex.alerts.model.AirAlertLevel?, val continuous: Boolean)
+        /** One colour the picture uses and what it means: drawn under the map, so the picture reads without the app. */
+        class Key(val label: String, val level: ua.olex.alerts.model.AirAlertLevel?, val continuous: Boolean, val partial: Boolean = false)
     }
 
     class Power(val date: String, val rows: List<Row>, val checked: String?) : ShareCard {
@@ -164,12 +166,60 @@ private class ChatImage(private val palette: SharePalette) {
                 }
                 drawPath(path(shape), pen)
             }
+            // An alert is one shape with one edge, as in the app: outlined wide in its edge colour, then filled over, so the seams inside it vanish
+            // and the light amber keeps a boundary on light land.
+            val active = card.shapes.filter { it.state == ua.olex.alerts.model.AirAlertState.ACTIVE }
+            pen.style = Paint.Style.STROKE
+            pen.strokeJoin = Paint.Join.ROUND
+            pen.strokeWidth = 4f / scale
+            active.forEach { pen.color = edgeOf(colors, it.level, it.continuous).toArgb(); drawPath(path(it), pen) }
+            pen.style = Paint.Style.FILL
+            active.forEach { pen.color = colors.alertFill(it.level, it.continuous).toArgb(); drawPath(path(it), pen) }
             pen.style = Paint.Style.STROKE
             pen.strokeWidth = 1.7f / scale
             pen.color = scheme.outline.toArgb()
             card.shapes.filterNot { it.raion }.forEach { drawPath(path(it), pen) }
         }
         y += card.mapHeight * scale
+        legend(card.legend, colors)
+    }
+
+    private fun edgeOf(colors: MapColors, level: ua.olex.alerts.model.AirAlertLevel?, continuous: Boolean) = when {
+        continuous -> colors.occupiedEdge
+        level == ua.olex.alerts.model.AirAlertLevel.YELLOW -> colors.yellowEdge
+        else -> colors.alertEdge
+    }
+
+    private fun widthOf(value: String, size: Float, weight: Int): Float = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size
+        typeface = Typeface.create(palette.face ?: Typeface.SANS_SERIF, weight, false)
+        fontFeatureSettings = "tnum"
+    }.measureText(value)
+
+    /** The key under the map: a swatch in its edge and what it means, for every colour used, wrapping when the line is full. */
+    private fun legend(keys: List<ShareCard.Map.Key>, colors: MapColors) {
+        if (keys.isEmpty()) return
+        val size = 34f
+        val swatch = 30f
+        val lineHeight = label("Ag", size, muted, 450, target = null)
+        val rowHeight = lineHeight + 18
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f }
+        var x = pad.toFloat()
+        var top = y + 30
+        for (key in keys) {
+            val itemWidth = swatch + 14 + widthOf(key.label, size, 450)
+            if (x > pad && x + itemWidth > width - pad) { x = pad.toFloat(); top += rowHeight }
+            val base = colors.alertFill(key.level, key.continuous)
+            fill.color = (if (key.partial) androidx.compose.ui.graphics.lerp(colors.land, base, 0.55f) else base).toArgb()
+            edge.color = edgeOf(colors, key.level, key.continuous).toArgb()
+            val sy = top + (lineHeight - swatch) / 2
+            canvas?.drawRoundRect(x, sy, x + swatch, sy + swatch, 9f, 9f, fill)
+            canvas?.drawRoundRect(x, sy, x + swatch, sy + swatch, 9f, 9f, edge)
+            label(key.label, size, muted, 450, x = (x + swatch + 14).toInt(), top = top)
+            x += itemWidth + 40
+        }
+        y = top + lineHeight
     }
 
     private fun compose(card: ShareCard) {

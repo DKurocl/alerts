@@ -107,11 +107,14 @@ internal class AlertNotifications(private val context: Context) {
 
     fun schedule(date: java.time.LocalDate, today: java.time.LocalDate, change: ScheduleChange, queue: String, windows: List<String>) {
         manager.createNotificationChannel(NotificationChannel(SCHEDULE_CHANNEL, "Schedule changes", NotificationManager.IMPORTANCE_DEFAULT))
-        val day = if (date == today) "Today's" else "Tomorrow's"
+        // The notice lives until its day is over, so another day's is named by its weekday: "Tomorrow's" would be wrong after midnight.
+        val day = if (date == today) "Today's" else date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH) + "'s"
         val title = if (change == ScheduleChange.PUBLISHED) "$day schedule is out" else "$day schedule changed"
         val text = "Subqueue $queue: " + (windows.joinToString(", ").ifEmpty { "no outages planned" })
+        val over = date.plusDays(1).atStartOfDay(outageZone).toInstant()
         notifyIfAllowed(SCHEDULE_ID + if (date == today) 0 else 1, notification(SCHEDULE_CHANNEL, title, text)
-            .setStyle(Notification.BigTextStyle().bigText(text)).build())
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setTimeoutAfter(java.time.Duration.between(java.time.Instant.now(), over).toMillis().coerceAtLeast(60_000)).build())
     }
 
     /** One quiet notice per neighbouring oblast that has just gone into alert. */
@@ -124,7 +127,12 @@ internal class AlertNotifications(private val context: Context) {
         }
     }
 
-    fun outage(reminder: OutageReminder, battery: Int?) {
+    /**
+     * One notice per outage that the next reminder replaces (charge, then 30, then 10 minutes), with the time left counting down. It goes by itself
+     * when the outage starts, and [outageCheck] removes it sooner if the schedule drops that outage: from the start on, the ongoing outage notice
+     * says what is true, and no pile of "in 10 minutes" stays behind.
+     */
+    fun outage(reminder: OutageReminder, battery: Int?, now: java.time.Instant = java.time.Instant.now()) {
         val channel = "outage_reminders"
         manager.createNotificationChannel(NotificationChannel(channel, "Outage reminders", NotificationManager.IMPORTANCE_HIGH))
         val time = timeFormat.format(reminder.outageStart.atZone(outageZone))
@@ -134,7 +142,22 @@ internal class AlertNotifications(private val context: Context) {
             ReminderKind.TEN_MINUTES -> "Outage in 10 minutes"
         }
         val detail = if (battery == null) "Scheduled outage at $time" else "Outage at $time, battery $battery%."
-        notifyIfAllowed(OUTAGE_ID + reminder.kind.ordinal, notification(channel, title, detail).build())
+        val left = java.time.Duration.between(now, reminder.outageStart)
+        if (left.isNegative || left.isZero) return
+        // The notice that the last outage has ended is old news once the next one is on its way; earlier versions kept one notice per kind.
+        manager.cancel(POWER_BACK_ID)
+        for (kind in 1..2) manager.cancel(OUTAGE_ID + kind)
+        notifyIfAllowed(OUTAGE_ID, notification(channel, title, detail)
+            .setWhen(reminder.outageStart.toEpochMilli()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+            .setTimeoutAfter(left.toMillis()).setCategory(Notification.CATEGORY_REMINDER)
+            .addExtras(android.os.Bundle().apply { putLong(EXTRA_OUTAGE_START, reminder.outageStart.toEpochMilli()) }).build())
+    }
+
+    /** Removes the outage reminder once its outage has started or is no longer among the [planned] starts: it would only mislead. */
+    fun outageCheck(planned: Set<java.time.Instant>, now: java.time.Instant = java.time.Instant.now()) {
+        val notice = manager.activeNotifications.firstOrNull { it.id == OUTAGE_ID } ?: return
+        val start = java.time.Instant.ofEpochMilli(notice.notification.extras.getLong(EXTRA_OUTAGE_START, 0L))
+        if (start.toEpochMilli() == 0L || !now.isBefore(start) || start !in planned) manager.cancel(OUTAGE_ID)
     }
 
     /**
@@ -164,12 +187,12 @@ internal class AlertNotifications(private val context: Context) {
 
     fun powerOffClear() = manager.cancel(POWER_OFF_ID)
 
-    /** The planned outage has ended by the schedule: a quiet notice, gone by itself after a few hours. */
+    /** The planned outage has ended by the schedule: a quiet notice, gone by itself after an hour or when the next outage's reminder comes. */
     fun powerBack(end: java.time.Instant) {
         val channel = "power_back"
         manager.createNotificationChannel(NotificationChannel(channel, "Power back", NotificationManager.IMPORTANCE_DEFAULT))
         notifyIfAllowed(POWER_BACK_ID, notification(channel, "Power should be back", "The planned outage ended at ${timeFormat.format(end.atZone(outageZone))}.")
-            .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(6 * 60 * 60 * 1000L).build())
+            .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(60 * 60 * 1000L).build())
     }
 
     /** A notice about the grid from Ukrenergo, on a channel of its own so it can be silenced without touching alerts. */
@@ -232,7 +255,8 @@ internal class AlertNotifications(private val context: Context) {
         private const val STALE_CHANNEL = "monitoring_problems"
         private const val SCHEDULE_CHANNEL = "schedule_changes"
         private const val NEIGHBOUR_CHANNEL = "neighbour_alerts"
-        private const val OUTAGE_ID = 810
+        internal const val OUTAGE_ID = 810
+        private const val EXTRA_OUTAGE_START = "ua.olex.alerts.outage_start"
         private const val CLASS_ID = 840
         private const val POWER_BACK_ID = 850
         private const val POWER_OFF_ID = 851
