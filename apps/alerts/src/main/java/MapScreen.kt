@@ -201,6 +201,26 @@ private fun confidenceWords(m: ua.olex.alerts.model.TargetMark): String = when (
 }
 
 /** "Kehychivska hromada" from the name alerts.in.ua lists. */
+/** Where a mark is, in words: "near Brovary", "towards Kharkiv", "over Sumy oblast". Settlements take the nearest town's English name. */
+private fun placeWords(m: ua.olex.alerts.model.TargetMark, g: MapGeometry): String {
+    fun name(p: ua.olex.alerts.model.ThreatPoint): String {
+        p.uid?.let { uid -> oblastNames[uid]?.let { return if (uid in setOf("29", "30", "31")) it else "$it oblast" } }
+        val lon = p.lon; val lat = p.lat
+        if (lon != null && lat != null) {
+            val (x, y) = g.map.project(lon, lat)
+            val reach = g.map.unitsPerKm * 20
+            g.towns.minByOrNull { (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y) }
+                ?.takeIf { (it.x - x) * (it.x - x) + (it.y - y) * (it.y - y) <= reach * reach }?.let { return it.name }
+        }
+        return ua.olex.alerts.model.Translit.latin(p.name)
+    }
+    return when {
+        m.approaching -> "towards " + name(m.destination ?: m.at)
+        m.at.uid != null -> "over " + name(m.at)
+        else -> "near " + name(m.at)
+    }
+}
+
 private fun hromadaName(name: String): String = ua.olex.alerts.model.Translit.latin(name) + " hromada"
 
 /** Diagonal lines over [path], for an alert that is not an air raid (shelling, street fighting): never colour alone. */
@@ -484,7 +504,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
                     itemsIndexed(markers, key = { _, m -> m.threat.id }) { i, m ->
                         val t = m.threat
-                        FamilyRow(RowPlace(i == 0, i == markers.lastIndex), t.type.label, reportAge(t.at, now) + " · " + confidenceWords(m.mark),
+                        FamilyRow(RowPlace(i == 0, i == markers.lastIndex), t.type.label + " " + placeWords(m.mark, g), reportAge(t.at, now) + " · " + confidenceWords(m.mark),
                             modifier = Modifier.padding(top = if (i == 0) 8.dp else 0.dp),
                             leading = { ThreatGlyph(t.type, 24.dp, m.heading) }) {
                             setMenuOpen(false); onSelect("t:" + t.id)
