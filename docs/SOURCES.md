@@ -12,7 +12,7 @@ Bulk caching or aggregation that recreates service functionality requires electr
 
 ### Owner setup on the Oracle VM
 
-Run in interactive Bash after logging into the relay. Enter the token only at the hidden prompt. The proposed consumer path is `/etc/alerts-relay/alerts-in-ua.token`. This provisions storage only. The v146 collector does not read it.
+Run in interactive Bash after logging into the relay. Enter the token only at the hidden prompt. The consumer path is `/etc/alerts-relay/alerts-in-ua.token`. From the 2026-12-10 relay on, the collector reads it at every request (no restart needed to add or change it) and polls alerts.in.ua with it; see docs/relay/LOG.md.
 
 ```bash
 sudo -v
@@ -103,11 +103,12 @@ The statistics on the History screen come from the alerts.in.ua history when a t
 ### What the phone reads with the token (2026-12-10)
 
 - The public feed stays the primary alert map. With a token the phone also reads `GET /v1/alerts/active.json` after each successful map refresh, at most every 25 seconds, with `If-Modified-Since`. That is at most 2.4 requests a minute, within the soft limit of 8 together with the History screen (one request an hour). HTTP 304 only renews the saved list's time; HTTP 429 pauses all alerts.in.ua requests for its Retry-After (30 s to 1 h). A failed read never clears the map.
-- If the public feed fails, the same `active.json` response draws the oblast and raion states instead.
+- The home status and the alert notifications use both sources: an oblast or raion either source reports under alert is under alert, and the all-clear comes when both say so. If the public feed fails, the same `active.json` response draws the oblast and raion states instead. A rate limit from alerts.in.ua pauses only alerts.in.ua; the public feed keeps being read.
+- A push from the relay makes the phone read both sources at once (5 seconds after its last read at the earliest), not at the next poll.
 - From that list the app takes: hromada alerts (drawn as discs at the hromada centre, or as a tinted raion when the centre is not known), ground alerts (shelling, street fighting, chemical, radiation; hatched) and the `threats` list behind each air alert (drones, ballistic or cruise missiles, guided bombs, aviation, MiG-31K). The causes confirm or weaken channel targets (see below) and show as "Reason" on the Now screen. The list is ignored once it is older than five minutes.
 - `active.json` has no coordinates for targets. Target positions still come only from the Air Force channel.
 - Location UIDs: `apps/alerts/src/main/assets/regions.txt`, built by `scripts/make_regions.py` from the [UID sheet](https://docs.google.com/spreadsheets/d/1XnTOzcPHd1LZUrarR1Fk43FUyl8Ae6a6M7pcwDRjNdA) linked in the API reference (27 oblasts, 126 raions, 1,469 hromadas). Hromada centres come from `places.txt`; 29 hromadas have none and fall back to their raion.
-- Budget note: while the phone uses the owner's WireGuard server, its requests leave from the server's IP and share the per-IP limit with anything the relay sends to alerts.in.ua.
+- Budget note: the limit is per IP. The relay runs on its own VM (docs/relay/SERVER.md: no WireGuard there), so its 6 requests a minute do not share the phone's budget. While the phone is on the owner's WireGuard server, the phone's requests count against that server's IP instead.
 - Terms: the token stays on the phone (entered by the owner, never in the repository or logs). Nothing is archived beyond the current list (clause 7.4 needs consent for caching that emulates the service). alerts.in.ua is credited in About; shares of the map must carry the credit too (clauses 7.1, 7.2, 8.4). Not for critical use: the app is supplementary.
 
 ## Air Force channel reading (t.me/s/kpszsu)
@@ -119,6 +120,8 @@ Read every 30 seconds while the map is open; the last hour of posts is kept. Whi
 - Each report is checked against the alert map at its position and at its destination (the point and eight samples 20 km around it, plus hromada alerts within 25 km). Under an alert it is "Confirmed" when alerts.in.ua lists a matching cause there, otherwise "Likely". With no alert it is kept only three minutes ("Not confirmed by an alert yet"), so a report never hangs over a clear oblast. When the alert map is unknown or stale, reports are kept at most 10 minutes.
 - The position is the last place the post says the target is ("в районі", "біля", "над", "на Сумщині"), not where it is heading ("курсом на", "у напрямку"); the heading draws a dashed line to the destination. Without a place the mark sits at its oblast.
 - The mark fades with age, and a circle shows how far the kind can have flown since the post (capped at 120 km).
+- Each line of a post that names a type of target is a target of its own ("🏍 Реактивні БпЛА на Запоріжжя." then "🛵 БпЛА на Суми"); lines after it that name no type belong to it, and lines before the first type ("Київщина:") are context for all.
+- Places are found by the town's own name (assets/places.txt lines ending in "|T", from OCHA's list of the capitals of every oblast, raion and hromada, scripts/add_towns_uk.py) before the hromada named after it, two-word names included ("Велику Олександрівку", "Кривого Рогу", "Кам'янця-Подільського"). Kyiv's neighbourhoods the channel names ("Оболонь") mean Kyiv. Villages that are not a hromada's centre are not in the list; such a target stays at its oblast.
 - "Балістика", "Іскандер", "Кинджал" and "KN-23" are ballistic missiles; "КАБи", "КАБ" and "керованих авіаційних бомб" are guided bombs; "Обухів/Узин" is one target between two towns. The morning summary of what was shot down is not drawn. The map says when the channel was last read.
 
 ## Dedicated relay measurements, 2026-12-08

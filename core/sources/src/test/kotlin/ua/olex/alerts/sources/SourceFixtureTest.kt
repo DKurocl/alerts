@@ -100,9 +100,7 @@ class SourceFixtureTest {
     }
 
     @Test fun readsTheAirForceChannelIntoThreatsOnTheMap() {
-        val places = java.io.File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map { l ->
-            val f = l.split('|'); ua.olex.alerts.model.Place(f[2], f[0].toDouble(), f[1].toDouble(), f.getOrNull(3))
-        }
+        val places = java.io.File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map(ua.olex.alerts.model.Place::parse)
         val gazetteer = ua.olex.alerts.model.Gazetteer(places)
         val posts = TelegramParser.parse(fixture("telegram/kpszsu-2026-12-02.html"))
         val threats = posts.mapNotNull { ThreatParser.read(it, gazetteer) }
@@ -123,7 +121,7 @@ class SourceFixtureTest {
         // Two hromadas are called Березанська, in Kyiv and in Mykolaiv oblast: the oblast the post names decides.
         val berezanka = ThreatParser.parse(listOf(TgPost("b", java.time.Instant.EPOCH, "Миколаївщина: Реактивний БпЛА курсом на Березанку.")), gazetteer).single()
         assertEquals("17", berezanka.points.first().uid)
-        assertTrue(berezanka.points.last().let { it.name == "Березанська" && it.lat!! < 48.0 })
+        assertTrue(berezanka.points.last().let { it.name.startsWith("Березан") && it.lat!! < 48.0 })
         val berezan = ThreatParser.parse(listOf(TgPost("c", java.time.Instant.EPOCH, "БпЛА на Київщині курсом на Березань.")), gazetteer).single()
         assertTrue(berezan.points.last().lat!! > 50.0)
         // A group reported again as it moves leaves one mark, the newest; a different type near the same place keeps its own.
@@ -190,9 +188,7 @@ class SourceFixtureTest {
 
     /** Texts of the Air Force channel of 2026-12-04, as it worded them. */
     private fun live(text: String): ua.olex.alerts.model.Threat? {
-        val places = java.io.File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map { l ->
-            val f = l.split('|'); ua.olex.alerts.model.Place(f[2], f[0].toDouble(), f[1].toDouble(), f.getOrNull(3))
-        }
+        val places = java.io.File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map(ua.olex.alerts.model.Place::parse)
         return ThreatParser.read(TgPost("kpszsu/1", java.time.Instant.parse("2026-12-04T12:00:00Z"), text), ua.olex.alerts.model.Gazetteer(places))
     }
 

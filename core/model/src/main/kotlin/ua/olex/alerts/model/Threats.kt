@@ -33,22 +33,39 @@ class Threat(
     val heading: Double? = null,
 )
 
-/** A settlement, with the alerts.in.ua uid of the oblast it lies in when known. */
-class Place(val name: String, val lon: Double, val lat: Double, val uid: String? = null)
+/**
+ * A settlement, with the alerts.in.ua uid of the oblast it lies in when known. [town] is a town or village by its own name ("Шепетівка",
+ * "Велика Олександрівка"); otherwise the name is a raion's or hromada's ("Шепетівська"), an adjective standing for its centre.
+ */
+class Place(val name: String, val lon: Double, val lat: Double, val uid: String? = null, val town: Boolean = false) {
+    companion object {
+        /** One line of assets/places.txt: "lon|lat|name|oblast uid", and "|T" for a town by its own name. */
+        fun parse(line: String): Place {
+            val f = line.split('|')
+            return Place(f[2], f[0].toDouble(), f[1].toDouble(), f.getOrNull(3)?.ifEmpty { null }, f.getOrNull(4) == "T")
+        }
+    }
+}
 
 /**
- * Settlement names to coordinates, tolerant of Ukrainian grammar: a post says "на Решетилівку", the list says "Решетилівська". Names are
- * compared by their stems, and only as whole words that start with a capital.
+ * Settlement names to coordinates, tolerant of Ukrainian grammar: a post says "на Решетилівку", the list says "Решетилівська" and
+ * "Решетилівка". Names are compared by their stems, and only as whole words that start with a capital. A town by its own name beats the
+ * hromada named after it, and two-word names ("Велику Олександрівку", "Кривого Рогу") are read as one, see [findPair].
  */
 class Gazetteer(places: List<Place>) {
     private val byKey = HashMap<String, MutableList<Pair<String, Place>>>()
+    /** Two-word town names by the stems of their words: "Кривий Ріг" is ("крив", "рог"). */
+    private val pairs = ArrayList<Triple<String, String, Place>>()
     /** The middle of each oblast's settlements, to tell a near place from one at the other end of the country. */
     private val centres: Map<String, Pair<Double, Double>> = places.filter { it.uid != null }.groupBy { it.uid!! }
         .mapValues { (_, list) -> list.sumOf { it.lon } / list.size to list.sumOf { it.lat } / list.size }
 
     init {
         for (p in places) {
-            val root = root(p.name)
+            val words = p.name.split(' ', '-').filter { it.isNotEmpty() }
+            if (p.town && words.size == 2) { pairs += Triple(stem(words[0]), loose(stem(words[1])), p); continue }
+            if (p.town && words.size > 2) continue
+            val root = if (p.town) stem(p.name) else root(p.name)
             if (root.length >= 3) byKey.getOrPut(root.take(3)) { mutableListOf() }.add(root to p)
         }
     }
@@ -63,17 +80,41 @@ class Gazetteer(places: List<Place>) {
     fun find(word: String, oblasts: Set<String> = emptySet(), near: Place? = null): Place? {
         val stem = stem(word)
         if (stem.length < 4 && stem !in SHORT_OK || stem in STOP) return null
-        var matches = ArrayList<Place>(); var bestScore = 0
+        var matches = ArrayList<Place>(); var best = -1
         for ((root, place) in byKey[stem.take(3)].orEmpty()) {
             val common = stem.commonPrefixWith(root).length
-            // The shorter stem must be contained whole (one letter may differ in long names): "Багачки" is not "Багачевська".
             val shorter = minOf(stem.length, root.length)
-            val need = if (shorter >= 9) shorter - 1 else shorter
-            if (common >= need && shorter >= 3 && common >= bestScore) {
-                if (common > bestScore) { matches = ArrayList(); bestScore = common }
-                matches += place
-            }
+            // A town's name only changes its ending ("Шепетівка", "Шепетівку", "Шепетівці"), so it may differ in one last letter and be
+            // at most two longer or shorter: "Олександрію" is not "Олександрівка". A hromada's adjective is matched by its whole stem
+            // (one letter may differ in long names): "Багачки" is not "Багачевська".
+            val ok = if (place.town) common >= (if (shorter >= 5) shorter - 1 else shorter) && Math.abs(stem.length - root.length) <= 2
+                else common >= (if (shorter >= 9) shorter - 1 else shorter)
+            if (!ok || shorter < 3) continue
+            // The longer shared stem wins, then a town over a hromada, then the name closest in length to the word.
+            val score = common * 100 + (if (place.town) 50 else 0) - Math.abs(stem.length - root.length)
+            if (score > best) { matches = ArrayList(); best = score }
+            if (score == best) matches += place
         }
+        return choose(matches, oblasts, near)
+    }
+
+    /**
+     * A two-word town the words [first] and [second] name together: "Велику Олександрівку", "Кривого Рогу", "Кам'янця-Подільського".
+     * The first word must share its stem (four letters will do: "Кривого" is "Кривий"), the second its whole stem but for an "і" that
+     * becomes "о" ("Ріг", "Рогу").
+     */
+    fun findPair(first: String, second: String, oblasts: Set<String> = emptySet(), near: Place? = null): Place? {
+        val a = stem(first); val b = loose(stem(second))
+        if (a.length < 3 || b.length < 3) return null
+        val matches = pairs.filter { (x, y, _) ->
+            val head = a.commonPrefixWith(x).length >= minOf(4, a.length, x.length)
+            val shorter = minOf(b.length, y.length)
+            head && b.commonPrefixWith(y).length >= (if (shorter >= 6) shorter - 1 else shorter) && Math.abs(b.length - y.length) <= 2
+        }.map { it.third }
+        return choose(matches, oblasts, near)
+    }
+
+    private fun choose(matches: List<Place>, oblasts: Set<String>, near: Place?): Place? {
         if (matches.isEmpty()) return null
         val named = oblasts.mapNotNull { centres[it] }
         val pick = matches.firstOrNull { it.uid != null && it.uid in oblasts }
@@ -109,6 +150,9 @@ class Gazetteer(places: List<Place>) {
 
         // Kyiv is Києва in every case but the plain one.
         private fun ov(s: String) = when { s.endsWith("ів") -> s.dropLast(2) + "ов"; s.endsWith("їв") -> s.dropLast(2) + "єв"; else -> s }
+
+        /** "Ріг" and "Рогу": the "і" of a closed last syllable is an "о" in the other cases. */
+        private fun loose(s: String) = s.replace('і', 'о')
 
         /** The stem of a hromada or raion name: the adjective ("Решетилівська") reduced to its root. */
         private fun root(name: String): String {

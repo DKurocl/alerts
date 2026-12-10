@@ -14,17 +14,29 @@ TOPIC = "alerts-civil-khmelnytskyi-v1"
 URL = "https://fcm.googleapis.com/v1/projects/alerts-3bf08/messages:send"
 
 
+def latest(db):
+    """The newest change of the home raion's alert as the sources give it together (see RegionalCollector.kt), with what it is and which
+    source said it first; a collector from before the second source wrote only its own rows."""
+    try:
+        return db.execute("SELECT id, detected, district, via FROM observations WHERE source='combined' ORDER BY id DESC LIMIT 1").fetchone()
+    except sqlite3.OperationalError:
+        row = db.execute("SELECT id, detected, district FROM observations ORDER BY id DESC LIMIT 1").fetchone()
+        return row + ("public",) if row else None
+
+
 def send_latest(db, session, cursor):
-    row = db.execute("SELECT id, detected FROM observations ORDER BY id DESC LIMIT 1").fetchone()
+    row = latest(db)
     if not row:
         return
-    event, detected = row
+    event, detected, district, via = row
     if cursor.exists():
         if event == int(cursor.read_text()):
             return
         age = time.time() - datetime.datetime.fromisoformat(detected.replace("Z", "+00:00")).timestamp()
         if 0 <= age < 120:
-            message = {"topic": TOPIC, "data": {"kind": "civil_refresh"},
+            # The phone checks its own sources on "civil_refresh"; state and source say what the relay saw, for its record.
+            message = {"topic": TOPIC, "data": {"kind": "civil_refresh", "state": "CLEAR" if district == "CLEAR" else "ALERT",
+                                                "source": via or "public", "detected": detected},
                        "android": {"priority": "high", "ttl": "120s", "collapse_key": "civil_refresh"}}
             response = session.post(URL, json={"message": message}, timeout=12)
             response.raise_for_status()

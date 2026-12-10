@@ -83,8 +83,9 @@ internal object AlertPolling {
         }
     }
 
-    suspend fun refreshAir(context: Context, repository: AlertsRepository) {
-        val (previous, current) = repository.refreshAir() ?: return
+    /** [force]: a push from the relay says the alert changed, so check now even if the last check was moments ago. */
+    suspend fun refreshAir(context: Context, repository: AlertsRepository, force: Boolean = false) {
+        val (previous, current) = repository.refreshAir(force) ?: return
         val prefs = repository.preferences.snapshot()
         val value = current.home(prefs.raion, prefs.nearbyFull)
         val recentBaseline = previous?.isFresh(current.checkedAt, prefs.mode) == true

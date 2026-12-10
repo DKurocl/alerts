@@ -15,9 +15,9 @@ import ua.olex.alerts.model.position
  */
 object ThreatParser {
     private val fromWords = setOf("з", "із", "від")
-    private val skipWords = setOf("волинь", "бпла", "бандероль", "ракета", "ракети", "україна", "росія", "рф")
+    private val skipWords = setOf("бпла", "бандероль", "ракета", "ракети", "україна", "росія", "рф")
 
-    fun parse(posts: List<TgPost>, gazetteer: Gazetteer): List<Threat> = latest(posts.mapNotNull { post -> read(post, gazetteer) })
+    fun parse(posts: List<TgPost>, gazetteer: Gazetteer): List<Threat> = latest(posts.flatMap { post -> readAll(post, gazetteer) })
 
     /**
      * The channel's stand-downs: "Відбій загрози балістики", "Відбій загрози БпЛА на Сумщині". Each clears the reports of those kinds
@@ -54,27 +54,52 @@ object ThreatParser {
 
     private const val SAME_KM = 35.0
 
-    /** One post read on its own, before [latest] folds the repeats together. */
-    internal fun read(post: TgPost, gazetteer: Gazetteer): Threat? = post.let { post ->
+    /** The first target a post reports; see [readAll]. */
+    internal fun read(post: TgPost, gazetteer: Gazetteer): Threat? = readAll(post, gazetteer).firstOrNull()
+
+    /**
+     * Every target one post reports, before [latest] folds the repeats together. The channel often puts several targets in one post, a
+     * line each ("🏍 Реактивні БпЛА на Запоріжжя." then "🛵 БпЛА на Суми з півночі."): each line that names a type of target is a target
+     * of its own, with the lines after it that name none ("курсом на Бровари"). Lines before the first type ("Київщина:") are context
+     * for every target in the post. The first target keeps the post's id, the others add "#" and their place in the post.
+     */
+    internal fun readAll(post: TgPost, gazetteer: Gazetteer): List<Threat> {
         val lower = post.text.lowercase()
         // The morning summary of what was shot down, and a stand-down, describe the past: nothing to draw.
-        if (Regex("збито|подавлено|противник атакував|відбій").containsMatchIn(lower)) return@let null
-        val type = typeOf(post.text, lower) ?: return@let null
-        // Words with the character before each, so "Обухів/Узин" (either of two) can be told from two places in a row.
-        val found = Regex("[\\p{L}'ʼ’-]+").findAll(post.text).toList()
-        val tokens = found.map { it.value }
-        val slashed = found.map { m -> m.range.first >= 2 && post.text[m.range.first - 1] == '/' && post.text[m.range.first - 2].isLetter() }
-        fun clean(raw: String) = raw.trim('.', ',', '!', '?', ';', ':', '(', ')', '"', '«', '»', '➡', '️')
-        fun isOblast(word: String): Boolean {
-            val w = word.lowercase()
-            return OblastText.regionsIn("$word ").isNotEmpty() && (Regex("[щч]ин(а|и|і|у|ою)$").containsMatchIn(w) || w.contains("ськ") || w.contains("зьк") || w.contains("цьк"))
+        if (Regex("збито|подавлено|противник атакував|відбій").containsMatchIn(lower)) return emptyList()
+        val lines = post.text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val starts = lines.indices.filter { typeOf(lines[it], lines[it].lowercase()) != null }
+        if (starts.isEmpty()) return listOfNotNull(readText(post.id, post, post.text, typeOf(post.text, lower) ?: return emptyList(), gazetteer))
+        val header = lines.subList(0, starts.first()).joinToString(" ")
+        return starts.mapIndexedNotNull { n, from ->
+            val until = starts.getOrNull(n + 1) ?: lines.size
+            val body = lines.subList(from, until).joinToString("\n")
+            val text = if (header.isEmpty()) body else "$header\n$body"
+            readText(if (n == 0) post.id else post.id + "#" + n, post, text, typeOf(lines[from], lines[from].lowercase())!!, gazetteer, lines[from])
         }
-        // The oblasts the post names anywhere, first: they decide which of two places with one name it means.
+    }
+
+    private fun isOblast(word: String): Boolean {
+        val w = word.lowercase()
+        return OblastText.regionsIn("$word ").isNotEmpty() && (Regex("[щч]ин(а|и|і|у|ою)$").containsMatchIn(w) || w.contains("ськ") || w.contains("зьк") ||
+            w.contains("цьк") || listOf("волин", "закарпатт", "прикарпатт", "буковин").any { w.startsWith(it) })
+    }
+
+    /** One target: [text] is its lines (with the post's header), [title] the line shown for it. */
+    private fun readText(id: String, post: TgPost, text: String, type: ThreatType, gazetteer: Gazetteer, title: String = text.lineSequence().first().trim()): Threat? {
+        // Words with the character before each, so "Обухів/Узин" (either of two) can be told from two places in a row.
+        val found = Regex("[\\p{L}'ʼ’-]+").findAll(text).toList()
+        val tokens = found.map { it.value }
+        val slashed = found.map { m -> m.range.first >= 2 && text[m.range.first - 1] == '/' && text[m.range.first - 2].isLetter() }
+        fun clean(raw: String) = raw.trim('.', ',', '!', '?', ';', ':', '(', ')', '"', '«', '»', '➡', '️', '-')
+        // The oblasts the target's lines name anywhere, first: they decide which of two places with one name it means.
         val oblasts = tokens.map(::clean).filter { it.length >= 3 && it[0].isUpperCase() && isOblast(it) }.flatMap { OblastText.regionsIn("$it ") }.toSet()
         val points = ArrayList<ThreatPoint>()
         var last: ua.olex.alerts.model.Place? = null
         var lastWasPlace = false
+        var skip = -1
         tokens.forEachIndexed { i, raw ->
+            if (i <= skip) return@forEachIndexed
             val word = clean(raw)
             if (word.length < 3 || !word[0].isUpperCase() || word.lowercase() in skipWords) { lastWasPlace = false; return@forEachIndexed }
             val oblast = isOblast(word)
@@ -82,7 +107,15 @@ object ThreatParser {
             val from = role == PointRole.FROM
             if (oblast) { points += ThreatPoint(word, null, null, OblastText.regionsIn("$word ").first(), from, sideBefore(tokens, i), role); lastWasPlace = false }
             else {
-                val place = gazetteer.find(word, oblasts, last)
+                // A two-word name first: "Велику Олександрівку", "Кривого Рогу", "Кам'янця-Подільського".
+                val parts = word.split('-').filter { it.isNotEmpty() }
+                val next = tokens.getOrNull(i + 1)?.let(::clean)
+                val pair = when {
+                    parts.size == 2 -> gazetteer.findPair(parts[0], parts[1], oblasts, last)
+                    next != null && next.length >= 3 && next[0].isUpperCase() && !slashed[i + 1] -> gazetteer.findPair(word, next, oblasts, last)?.also { skip = i + 1 }
+                    else -> null
+                }
+                val place = pair ?: gazetteer.find(word, oblasts, last)
                 if (place == null) { lastWasPlace = false; return@forEachIndexed }
                 val before = points.lastOrNull()
                 val bLon = before?.lon; val bLat = before?.lat
@@ -93,7 +126,7 @@ object ThreatParser {
                 last = place; lastWasPlace = true
             }
         }
-        if (points.isEmpty()) null else Threat(post.id, post.at, type, points.distinctBy { it.name }, post.text.lineSequence().first().trim(), headingOf(lower))
+        return if (points.isEmpty()) null else Threat(id, post.at, type, points.distinctBy { it.name }, title, headingOf(text.lowercase()))
     }
 
     private val atWords = setOf("р-ні", "районі", "над", "біля", "поблизу", "повз", "через", "околицях", "околиці", "межах", "в", "у", "під")

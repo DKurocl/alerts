@@ -2,7 +2,7 @@
 
     python3 scripts/place_oblasts.py
 
-Each line becomes "lon|lat|name|uid", where uid is the alerts.in.ua oblast uid of the outline the point falls in (the nearest outline
+Each line becomes "lon|lat|name|uid" (a town keeps its "|T", see scripts/add_towns_uk.py), where uid is the alerts.in.ua oblast uid of the outline the point falls in (the nearest outline
 for a point just off the simplified coast). Two hromadas can share a name in different oblasts (Березанська in Kyiv and in Mykolaiv
 oblast), and a post names its oblast, so the parser can pick the right one.
 """
@@ -32,11 +32,13 @@ out = []
 for line in open("apps/alerts/src/main/assets/places.txt").read().splitlines():
     if not line.strip():
         continue
-    lon, lat, name = line.split("|")[:3]
+    f = line.split("|")
+    lon, lat, name = f[:3]
+    flag = f[4] if len(f) > 4 else ""
     x, y = (float(lon) - lon0) * k * scale, (lat1 - float(lat)) * scale
     # The last outline that holds the point, as the app does: Kyiv the city is drawn over Kyiv oblast.
     hits = [uid for uid, ring in rings if inside(x, y, ring)]
     uid = hits[-1] if hits else min(rings, key=lambda r: near(x, y, r[1]))[0]
-    out.append(f"{lon}|{lat}|{name}|{uid}")
+    out.append(f"{lon}|{lat}|{name}|{uid}" + (f"|{flag}" if flag else ""))
 open("apps/alerts/src/main/assets/places.txt", "w").write("\n".join(out) + "\n")
 print(len(out), "places")

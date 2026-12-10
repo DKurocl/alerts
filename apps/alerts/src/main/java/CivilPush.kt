@@ -34,7 +34,7 @@ class CivilPush : FirebaseMessagingService() {
 class CivilPushWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val repository = AlertsRepository.Provider.get(applicationContext)
-        if (repository.preferences.snapshot().mode == PollMode.PUSH) AlertPolling.refreshAir(applicationContext, repository)
+        if (repository.preferences.snapshot().mode == PollMode.PUSH) AlertPolling.refreshAir(applicationContext, repository, force = true)
         return Result.success()
     }
 }

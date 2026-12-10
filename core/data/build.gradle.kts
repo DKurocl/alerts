@@ -17,4 +17,7 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.datastore.preferences)
     implementation(libs.coroutines)
+    testImplementation(libs.junit)
+    // The real org.json for local tests: android.jar has only stubs.
+    testImplementation("org.json:json:20240303")
 }

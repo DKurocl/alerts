@@ -28,9 +28,7 @@ import java.time.Instant
 
 class TargetsTest {
     private val gazetteer by lazy {
-        Gazetteer(File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map { l ->
-            val f = l.split('|'); Place(f[2], f[0].toDouble(), f[1].toDouble(), f.getOrNull(3))
-        })
+        Gazetteer(File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map(ua.olex.alerts.model.Place::parse))
     }
     private val locations by lazy { AlertLocations.parse(File("../../apps/alerts/src/main/assets/regions.txt").readText()) }
     private val at = Instant.parse("2026-12-10T18:10:00Z")
@@ -42,9 +40,13 @@ class TargetsTest {
         assertEquals(PointRole.AT, t.position()!!.role)
         assertTrue(t.destination()!!.name.startsWith("Ніжин"))
         assertFalse(t.approaching())
-        // A place the list does not know is skipped, and the place it heads to is where the mark goes, approaching.
+        // A two-word town is one place: the target is at Велика Багачка, heading for Myrhorod.
         val poltava = read("🏍 Реактивний БпЛА на Полтавщині в р-ні Великої Багачки у напрямку Миргорода")
-        assertTrue(poltava.approaching() && poltava.position()!!.name.startsWith("Миргород"))
+        assertEquals("Велика Багачка", poltava.position()!!.name)
+        assertTrue(!poltava.approaching() && poltava.destination()!!.name.startsWith("Миргород"))
+        // A place the list does not know is skipped, and the place it heads to is where the mark goes, approaching.
+        val unknown = read("🏍 Реактивний БпЛА на Полтавщині в р-ні Кукуріківки у напрямку Миргорода")
+        assertTrue(unknown.approaching() && unknown.position()!!.name.startsWith("Миргород"))
         // Only a destination: the target is approaching it, and the mark is not at the town itself.
         val sumy = read("🛵 БпЛА на Суми з півночі.")
         assertTrue(sumy.approaching() && sumy.position()!!.name.startsWith("Сум"))
@@ -57,6 +59,41 @@ class TargetsTest {
         assertEquals(PointRole.AT, read("🏍 Реактивний БпЛА повз Балаклію на Харківщині, курс південно західний.").position()!!.role)
         // A settlement keeps the oblast it lies in, so a stand-down for that oblast can find it.
         assertEquals("22", read("🏍 Реактивний БпЛА повз Балаклію на Харківщині").position()!!.oblast)
+    }
+
+    /** Lines as the channel wrote them on 2026-12-10, each once read wrongly or not at all. */
+    @Test fun everyLineOfAPostIsItsOwnTargetAndTownsAreFoundByTheirOwnNames() {
+        fun all(text: String) = ThreatParser.readAll(TgPost("kpszsu/9", at, text), gazetteer)
+        val two = all("🏍 Реактивні БпЛА на Запоріжжя.\n🛵 БпЛА на Суми з півночі.")
+        assertEquals(listOf("kpszsu/9", "kpszsu/9#1"), two.map { it.id })
+        assertEquals(listOf(ThreatType.JET_DRONE, ThreatType.DRONE), two.map { it.type })
+        assertEquals(listOf("Запоріжжя", "Суми"), two.map { it.position()!!.name })
+        val four = all("🏍 Реактивний БпЛА на півночі від Кропивницького, курс на захід.\n🏍 Реактивний БпЛА на заході Кіровоградщини, курс на Вінниччину.\n" +
+            "🏍 Реактивний БпЛА на заході Харківщини, курс на південь.\n🏍 Реактивний БпЛА на півночі Запоріжжя, курс на Дніпропетровщину.")
+        assertEquals(4, four.size)
+        assertEquals(listOf(270.0, null, 180.0, null), four.map { it.heading })
+        // Volyn is an oblast in every case, not the Волицька hromada of Zhytomyr oblast.
+        val volyn = all("🏍 Реактивний БпЛА на сході Волині, курс на захід.\n🏍 Реактивний БпЛА на Одесу.")
+        assertEquals("8", volyn[0].position()!!.uid)
+        assertEquals(90.0, volyn[0].position()!!.side)
+        assertEquals("Одеса", volyn[1].position()!!.name)
+        // A header line is context for every target under it.
+        val kyiv = all("Київщина:\n🏍 Реактивний БпЛА на Бровари\n🏍 Реактивний БпЛА на Обухів")
+        assertEquals(listOf("Бровари", "Обухів"), kyiv.map { it.position()!!.name })
+        assertTrue(kyiv.all { t -> t.points.any { it.uid == "14" } })
+        // Towns by their own names, two-word names, and the oblast the post names.
+        fun place(text: String) = read(text).position()!!
+        assertEquals("Велика Олександрівка" to "23", place("🏍 Херсонщина: реактивний БпЛА на Велику Олександрівку").let { it.name to it.oblast })
+        assertEquals("Новий Буг", place("🏍 Миколаївщина: реактивний БпЛА курсом на Новий Буг").name)
+        assertEquals("Кривий Ріг", place("🏍 Реактивний БпЛА повз Кривого Рогу").name)
+        assertEquals("Кам'янець-Подільський" to "3", place("🛵 БпЛА курсом на Кам'янець-Подільський").let { it.name to it.oblast })
+        assertEquals("Шепетівка" to "3", place("🛵 БпЛА в районі Шепетівки").let { it.name to it.oblast })
+        assertEquals("Ромни", place("🛵 БпЛА у напрямку Ромнів").name)
+        assertEquals("Чорноморськ" to "18", place("🏍 Одещина: реактивний БпЛА курсом на Чорноморськ з акваторії Чорного моря").let { it.name to it.oblast })
+        // Obolon is a part of Kyiv, not the village in Poltava oblast.
+        assertEquals("31", place("🏍 Реактивний БпЛА над Києвом! Оболонь.").oblast)
+        // Oleksandriia is not Oleksandrivka.
+        assertEquals("Олександрія", place("🛵 БпЛА на Олександрію").name)
     }
 
     @Test fun ballisticsAreTheirOwnKindAndStandDownsAreRead() {
