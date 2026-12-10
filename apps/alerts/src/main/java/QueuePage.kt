@@ -145,11 +145,11 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
     }
 }
 
-/** A search field as Material 3 draws it: a pill in the card tone, a search symbol, no outline and no underline. */
+/** A search field as Material 3 draws it: a pill in the card tone, a search symbol, no outline and no underline. Address and map search share it. */
 @Composable
-private fun PillField(value: String, onValue: (String) -> Unit, label: String, ime: ImeAction) {
+internal fun PillField(value: String, onValue: (String) -> Unit, label: String, ime: ImeAction, modifier: Modifier = Modifier) {
     TextField(
-        value, onValue, Modifier.fillMaxWidth(), placeholder = { Text(label) }, singleLine = true,
+        value, onValue, modifier.fillMaxWidth(), placeholder = { Text(label) }, singleLine = true,
         leadingIcon = { Symbol(Glyph.SEARCH, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         shape = RoundedCornerShape(50), keyboardOptions = KeyboardOptions(imeAction = ime),
         colors = TextFieldDefaults.colors(

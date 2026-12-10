@@ -342,7 +342,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 else -> look.headline
             }
             val started = air.activeRaions?.get(homeKey)?.takeIf { local == AirAlertState.ACTIVE && it <= air.checkedAt }
-            val localStatus = if (started == null) status else "$status · since ${started.dayClock()}"
+            val localStatus = if (started == null) status else "$status · since ${started.checkedAt(state.schedule.now)}"
             val tone = homeTone(local, stale)
             val ink = tone?.ink ?: MaterialTheme.colorScheme.onSecondaryContainer
             HomeStatus(home.raionShort() + " raion", if (stale) "Last known: " + localStatus.replaceFirstChar { it.lowercase() } else localStatus,
@@ -529,8 +529,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (tab == 0) {
                     item {
-                        androidx.compose.material3.OutlinedTextField(search, { search = it },
-                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find a town or hromada") })
+                        PillField(search, { search = it }, "Find a town or hromada", androidx.compose.ui.text.input.ImeAction.Search, Modifier.padding(bottom = 8.dp))
                     }
                     if (search.isNotBlank()) {
                         if (matches.isEmpty() && communities.isEmpty()) item { Text("No matching places", Modifier.padding(16.dp)) }

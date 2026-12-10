@@ -67,7 +67,7 @@ open class CivilMapWidget : AppWidgetProvider() {
             views.setInt(android.R.id.background, "setBackgroundColor", scheme.surfaceContainer.toArgb())
             views.setTextColor(R.id.map_title, scheme.onSurface.toArgb())
             views.setTextColor(R.id.map_time, scheme.onSurfaceVariant.toArgb())
-            val title = if (local) "Khmelnytska oblast" else "Ukraine"
+            val title = if (local) "Khmelnytskyi oblast" else "Ukraine"
             views.setTextViewText(R.id.map_title, title)
             val caption = if (air == null) "No alert data yet" else {
                 val source = if (air.activeRaions == null) "https://alerts.in.ua" else "Public regional feed"
