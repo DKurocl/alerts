@@ -8,3 +8,4 @@ google-services.json
 AGENTS.md
 CLAUDE.md
 .agents/
+__pycache__/
