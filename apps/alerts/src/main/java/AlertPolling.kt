@@ -91,7 +91,7 @@ internal object AlertPolling {
         val recentBaseline = previous?.isFresh(current.checkedAt, prefs.mode) == true
         val prior = previous?.home(prefs.raion, prefs.nearbyFull)
         val where = if (prior == AirAlertState.ACTIVE && value != AirAlertState.ACTIVE) "${prefs.raion.raionShort()} raion"
-            else if (current.states[HOME_OBLAST] == AirAlertState.ACTIVE || current.raionActive("$HOME_OBLAST/${prefs.raion}") == null) "Khmelnytska oblast"
+            else if (current.states[HOME_OBLAST] == AirAlertState.ACTIVE || current.raionActive("$HOME_OBLAST/${prefs.raion}") == null) "Khmelnytskyi oblast"
             else if (current.raionActive("$HOME_OBLAST/${prefs.raion}") == false) current.homeRaions().joinToString(", ") { it.raionShort() } + " raion"
             else "${prefs.raion.raionShort()} raion"
         AlertNotifications(context).air(prior, value, prefs.alarmStream, where, current.homeRaions().filter { it != prefs.raion },
@@ -157,7 +157,7 @@ internal object AlertPolling {
     const val OWN_HISTORY = "history_own"
 
     const val KH_MELNYTSKA_UID = "3"
-    /** Rivne, Ternopil, Chernivtsi, Vinnytsia, Zhytomyr: the oblasts that border Khmelnytska. */
+    /** Rivne, Ternopil, Chernivtsi, Vinnytsia, Zhytomyr: the oblasts that border Khmelnytskyi. */
     private val NEIGHBOURS = listOf("5", "21", "26", "4", "10")
 
     /** Null while the state is unknown, so an unknown reading is never taken for a calm one. */

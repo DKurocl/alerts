@@ -40,7 +40,7 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
             val days = if (month) 30L else 7L
             val since = now.minus(Duration.ofDays(days))
             val visible = periods.filter { (it.finishedAt ?: now) > since && it.startedAt <= now }
-            ua.olex.family.GroupTitle(if (periods.firstOrNull()?.id?.startsWith("own-") == true) "Home alert record" else "Khmelnytska oblast")
+            ua.olex.family.GroupTitle(if (periods.firstOrNull()?.id?.startsWith("own-") == true) "Home alert record" else "Khmelnytskyi oblast")
             ua.olex.family.ConnectedChoice(listOf("Week", "Month"), if (month) 1 else 0, { month = it == 1 }, Modifier.fillMaxWidth())
             ua.olex.family.ChoiceContent(if (month) 1 else 0) { shown -> val days = if (shown == 1) 30L else 7L
             // The week before, for the week only, and only from the official history (this phone's own record has no known start).

@@ -92,7 +92,7 @@ private class ChatImage(private val palette: SharePalette) {
     }
 
     private fun power(card: ShareCard.Power) {
-        y += label("Khmelnytska oblast", 38f, accent, 550) + 12
+        y += label("Khmelnytskyi oblast", 38f, accent, 550) + 12
         y += label("Power outages", 84f, ink, 570) + 4
         y += label(card.date, 46f, muted, 450) + 34
         val gap = 18

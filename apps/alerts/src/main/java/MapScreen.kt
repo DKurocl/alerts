@@ -338,15 +338,11 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             }
             val started = air.activeRaions?.get(homeKey)?.takeIf { local == AirAlertState.ACTIVE && it <= air.checkedAt }
             val localStatus = if (started == null) status else "$status · since ${started.dayClock()}"
-            val tones = MaterialTheme.colorScheme
-            val (paper, ink) = when {
-                stale || local == AirAlertState.UNKNOWN -> tones.secondaryContainer to tones.onSecondaryContainer
-                local == AirAlertState.ACTIVE -> tones.errorContainer to tones.onErrorContainer
-                local == AirAlertState.PARTIAL -> tones.tertiaryContainer to tones.onTertiaryContainer
-                else -> ua.olex.family.Status.good().let { it.paper to it.ink }
-            }
+            val tone = homeTone(local, stale)
+            val ink = tone?.ink ?: MaterialTheme.colorScheme.onSecondaryContainer
             HomeStatus(home.raionShort() + " raion", if (stale) "Last known: " + localStatus.replaceFirstChar { it.lowercase() } else localStatus,
-                if (stale) Glyph.HISTORY else look.glyph, paper, ink, ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current)
+                if (stale) Glyph.HISTORY else look.glyph, tone?.paper ?: MaterialTheme.colorScheme.secondaryContainer, ink, tone?.accent ?: ink,
+                ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current)
         }
         if (g == null) return@PageScaffold
         val scheme = MaterialTheme.colorScheme
@@ -799,7 +795,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     leading = { LevelDot(colours.levelOf(air, row.key), colours.edgeOf(air, row.key)) }) { chooseOblast(id) }
             }
             if (occupiedNow.isNotEmpty()) item(key = "occupied") {
-                FamilyRow(RowPlace(first = false, last = true), "Occupied", occupiedNow.mapNotNull(oblastNames::get).joinToString(", ") + " · always under alert",
+                // The state is the title and the places the one summary line: "Occupied" over "Crimea, Luhansk, Sevastopol · always under alert" wrapped.
+                FamilyRow(RowPlace(first = false, last = true), "Occupied, always under alert", occupiedNow.mapNotNull(oblastNames::get).joinToString(", "),
                     leading = { LevelDot(colours.occupied, colours.occupiedEdge) })
             }
         }
@@ -834,18 +831,19 @@ private fun reportAge(at: Instant, now: Instant): String = if (at > now) "Publis
 private fun shortAge(at: Instant, now: Instant): String = if (at > now) at.checkedAt(now) else Duration.between(at, now).words() + " ago"
 
 /**
- * The owner's raion on top of the map, in the tone the Now card uses for the same state: red while the alert is theirs, the third tone while
- * it is elsewhere in the oblast, green when calm, neutral when the reading is old or unknown. Text says it too, never colour alone.
+ * The owner's raion on top of the map, in the tone the Now card uses for the same state ([homeTone]): red while the alert is theirs, amber
+ * while it is elsewhere in the oblast, green when calm, neutral when the reading is old or unknown. The symbol differs too, and the text.
  */
 @Composable
-private fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, still: Boolean) {
+private fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, mark: Color, still: Boolean) {
     val spec: androidx.compose.animation.core.FiniteAnimationSpec<Color> = if (still) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.defaultEffectsSpec()
     val tone by androidx.compose.animation.animateColorAsState(paper, spec, label = "Home tone")
     val text by androidx.compose.animation.animateColorAsState(ink, spec, label = "Home ink")
+    val symbol by androidx.compose.animation.animateColorAsState(mark, spec, label = "Home mark")
     Surface(color = tone, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Row(Modifier.heightIn(min = ua.olex.family.UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ua.olex.family.Symbol(glyph, color = text)
+            ua.olex.family.Symbol(glyph, color = symbol)
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium), color = text)
                 Text(summary, style = MaterialTheme.typography.bodyMedium, color = text)

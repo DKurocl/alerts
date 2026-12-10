@@ -33,7 +33,8 @@ internal data class AlertLook(val headline: String, val detail: String, val glyp
 
 internal fun look(state: AirAlertState?): AlertLook = when (state) {
     AirAlertState.ACTIVE -> AlertLook("Air alert", "In the whole oblast", Glyph.WARNING)
-    AirAlertState.PARTIAL -> AlertLook("Alert in part of the oblast", "Some districts", Glyph.WARNING)
+    // Not the warning triangle: at home PARTIAL means "elsewhere in the oblast", and it must not look like an alert here.
+    AirAlertState.PARTIAL -> AlertLook("Alert in part of the oblast", "Some districts", Glyph.RADAR)
     AirAlertState.NO_ALERT_REPORTED -> AlertLook("No alert reported", "", Glyph.CHECK_CIRCLE)
     AirAlertState.UNKNOWN, null -> AlertLook("Alert status unknown", "Not checked yet", Glyph.HELP)
 }
@@ -43,7 +44,7 @@ internal val oblastNames: Map<String, String> = mapOf(
     "11" to "Zakarpattia", "12" to "Zaporizhzhia", "13" to "Ivano-Frankivsk", "31" to "Kyiv city", "14" to "Kyiv",
     "15" to "Kirovohrad", "16" to "Luhansk", "27" to "Lviv", "17" to "Mykolaiv", "18" to "Odesa", "19" to "Poltava",
     "5" to "Rivne", "30" to "Sevastopol", "20" to "Sumy", "21" to "Ternopil", "22" to "Kharkiv", "23" to "Kherson",
-    "3" to "Khmelnytska", "24" to "Cherkasy", "26" to "Chernivtsi", "25" to "Chernihiv",
+    "3" to "Khmelnytskyi", "24" to "Cherkasy", "26" to "Chernivtsi", "25" to "Chernihiv",
 )
 
 internal const val HOME_OBLAST = "3"

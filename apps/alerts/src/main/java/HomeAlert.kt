@@ -41,7 +41,7 @@ internal fun AppState.homeLook(): AlertLook? {
             else -> "In your raion, ${raion.raionShort()}"
         }, ua.olex.family.Glyph.WARNING)
         AirAlertState.PARTIAL -> AlertLook("Alert nearby", "In ${air.homeRaions().joinToString(", ") { it.raionShort() }}. Not in your raion",
-            ua.olex.family.Glyph.WARNING)
+            ua.olex.family.Glyph.RADAR)
         else -> look(state)
     }
 }
@@ -49,6 +49,19 @@ internal fun AppState.homeLook(): AlertLook? {
 /** When the owner's raion went under alert, if the feed said so. */
 internal fun AppState.raionSince(): java.time.Instant? =
     air?.activeRaions?.get("$HOME_OBLAST/${schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION}")
+
+/**
+ * The home status tone, the same on Now and Map: red only while the alert is the owner's, amber while it is elsewhere in the oblast, green
+ * when calm; null (the neutral tone) when the reading is old or unknown. The family's fixed tones, not the wallpaper's: the dynamic third
+ * tone came out the same pink as the alert (OKLab difference 2.3), and a wallpaper may hand it any hue. Amber is "partial" in the family.
+ */
+@androidx.compose.runtime.Composable
+internal fun homeTone(state: AirAlertState?, stale: Boolean): ua.olex.family.StatusColors? = when {
+    stale || state == null || state == AirAlertState.UNKNOWN -> null
+    state == AirAlertState.ACTIVE -> ua.olex.family.Status.bad()
+    state == AirAlertState.PARTIAL -> ua.olex.family.Status.warn()
+    else -> ua.olex.family.Status.good()
+}
 
 /** The grid as it matters here, from Ukrenergo's latest posts; CALM when there is nothing to say. */
 internal fun AppState.grid(): ua.olex.alerts.model.GridStatus {

@@ -27,7 +27,7 @@ class OblastsTest {
         assertEquals(126, map.raions.map { it.key }.toSet().size)
         assertEquals(listOf("Кам'янець-Подільський район", "Хмельницький район", "Шепетівський район"), map.raionNames("3"))
         val kh = map.oblasts.first { it.uid == "3" }
-        assertTrue("Khmelnytska is left of centre", kh.xs.average() < map.width / 2.0)
+        assertTrue("Khmelnytskyi is left of centre", kh.xs.average() < map.width / 2.0)
         assertEquals("3", map.at(kh.xs.average().toFloat(), kh.ys.average().toFloat())?.uid)
         val crimea = map.oblasts.first { it.uid == "29" }
         assertTrue("Crimea is south", crimea.ys.average() > map.height / 2.0)

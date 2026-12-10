@@ -7,7 +7,7 @@ usually lasts. This is what is behind it, how it was checked, and where it is we
 
 A small logistic regression with nine inputs, trained offline by [`scripts/train_model.py`](../scripts/train_model.py) on the official alert
 history ([Vadimkin/ukrainian-air-raid-sirens-dataset](https://github.com/Vadimkin/ukrainian-air-raid-sirens-dataset)), one head for each of the
-three raions of Khmelnytska oblast and one for the oblast. It is shipped as [`predictor.json`](../apps/alerts/src/main/assets/predictor.json), under 4 KB.
+three raions of Khmelnytskyi oblast and one for the oblast. It is shipped as [`predictor.json`](../apps/alerts/src/main/assets/predictor.json), under 4 KB.
 
 - **Asked:** if no alert is running in the raion now, will one run at some moment in the next 60 minutes?
 - **Inputs, all readable from the live map and the clock:** the hour of the day (two harmonics), weekday or weekend, how many of the five

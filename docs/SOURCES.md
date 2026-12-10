@@ -44,10 +44,10 @@ Research date: 2026-11-30, Europe/Kyiv. HTTP observations are from this research
 
 | Endpoint | Contract |
 |---|---|
-| `GET /v1/iot/active_air_raid_alerts_by_oblast.json` | JSON string with exactly 27 ordered characters. `A` means oblast-wide alert, `P` partial alert, `N` no alert information reported. Khmelnytska is index 23 (zero based). |
+| `GET /v1/iot/active_air_raid_alerts_by_oblast.json` | JSON string with exactly 27 ordered characters. `A` means oblast-wide alert, `P` partial alert, `N` no alert information reported. Khmelnytskyi is index 23 (zero based). |
 | `GET /v2/iot/active_air_raid_alerts_by_oblast.json` | Same order and length. Splits v1 `A` into `R` and `Y`. Reserved for a future decision to expose levels. |
 | `GET /v1/alerts/active.json` | JSON object with an `alerts` array. Filter `alert_type` and region. The upstream capture encodes `location_uid` as a string, `location_oblast_uid` as a number, and sometimes gives the subregion UID in both. Match the oblast using verified oblast identifiers or names, with no assumption that this field always contains the parent. |
-| `GET /v1/regions/3/alerts/month_ago.json` | One month of history for Khmelnytska oblast, UID `3`. Use timestamps from the payload. The published JSON example has malformed punctuation. A valid authenticated capture is required before treating it as a wire fixture. |
+| `GET /v1/regions/3/alerts/month_ago.json` | One month of history for Khmelnytskyi oblast, UID `3`. Use timestamps from the payload. The published JSON example has malformed punctuation. A valid authenticated capture is required before treating it as a wire fixture. |
 
 The API documents a per-IP soft limit of 8 to 10 requests/minute and a hard limit of 12. History is capped at 2 requests/minute. A 30-second IoT poll uses two requests/minute before details, manual refreshes and retries. Share that budget and back off after HTTP 429. Use `If-Modified-Since` with the response's `Last-Modified` where available. HTTP 304 confirms the prior representation only when a matching cache already exists. Treat 401, invalid payloads and stale cache independently. An outage of the API or an unfamiliar IoT code never represents an all-clear.
 

@@ -40,7 +40,7 @@ data class AlertSettings(
     val classReminders: Boolean = true,
     /** The imported timetable as the app's JSON; null while the built-in one is used. */
     val timetableJson: String? = null,
-    /** The raion of Khmelnytska oblast the owner is in; an alert in it is the full alert, one in another raion is a quiet notice. */
+    /** The raion of Khmelnytskyi oblast the owner is in; an alert in it is the full alert, one in another raion is a quiet notice. */
     val raion: String = DEFAULT_RAION,
     /** Live checks every 45 seconds while nothing is happening near, 30 otherwise; off means 30 seconds always. */
     val smartPolling: Boolean = true,

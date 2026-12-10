@@ -64,7 +64,7 @@ internal fun RegionPage(state: AppState, go: (Overlay) -> Unit, onBack: () -> Un
     val settings = state.schedule.settings
     PageScaffold("Region", onBack) {
         FamilyGroup(null, listOf(
-            { p -> FamilyRow(p, "Your raion", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, Khmelnytska oblast", leading = { EntryIcon(Glyph.LOCATION_ON) }, onClick = { go(Overlay.RAION) }) },
+            { p -> FamilyRow(p, "Your raion", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, Khmelnytskyi oblast", leading = { EntryIcon(Glyph.LOCATION_ON) }, onClick = { go(Overlay.RAION) }) },
             { p -> FamilyRow(p, "Outage subqueue", settings?.queue?.toString() ?: "Not chosen", leading = { EntryIcon(Glyph.BOLT) }, onClick = { go(Overlay.QUEUE) }) },
         ))
     }

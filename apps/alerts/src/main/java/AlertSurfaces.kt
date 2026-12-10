@@ -25,7 +25,7 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
     val nextStart: String? = null) {
     val compactDetail: String get() = checked.ifBlank { nextStart ?: power }
     val tileSubtitle: String get() = checked.ifBlank { next.takeIf { it.startsWith("Next outage ") } ?: power }
-    val description: String get() = listOf("Khmelnytska oblast", state, power, next, checked).filter { it.isNotBlank() }.joinToString(". ")
+    val description: String get() = listOf("Khmelnytskyi oblast", state, power, next, checked).filter { it.isNotBlank() }.joinToString(". ")
 }
 
 internal object AlertSurfaces {

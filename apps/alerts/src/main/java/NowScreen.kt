@@ -93,12 +93,9 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val problem = airProblem(state.airStatus, state.air, now, settings?.mode)
         val look = state.homeLook() ?: look(null)
         val scheme = MaterialTheme.colorScheme
-        val (paper, ink) = when {
-            stale || value == null || value == AirAlertState.UNKNOWN -> scheme.secondaryContainer to scheme.onSecondaryContainer
-            value == AirAlertState.ACTIVE -> scheme.errorContainer to scheme.onErrorContainer
-            value == AirAlertState.PARTIAL -> scheme.tertiaryContainer to scheme.onTertiaryContainer
-            else -> ua.olex.family.Status.good().let { it.paper to it.ink }
-        }
+        val tone = homeTone(value, stale)
+        val paper = tone?.paper ?: scheme.secondaryContainer
+        val ink = tone?.ink ?: scheme.onSecondaryContainer
         ua.olex.family.HeroCard(container = paper) {
             // The headline says the state with its symbol beside it; a small line above appears only when the reading is old, so nothing is said
             // twice ("Air alert status" over "Air alert" did).
@@ -107,7 +104,8 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 Text("Last known", style = MaterialTheme.typography.labelLarge, color = ink)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!stale) Symbol(look.glyph, size = 32.dp, color = ink)
+                // The symbol in the tone's accent: red triangle, amber radar, green tick, so the state shows in colour and shape before the words.
+                if (!stale) Symbol(look.glyph, size = 32.dp, color = tone?.accent ?: ink)
                 Text(look.headline, style = MaterialTheme.typography.headlineMedium, color = ink)
             }
             if (look.detail.isNotBlank()) Text(look.detail, style = MaterialTheme.typography.bodyLarge, color = ink)

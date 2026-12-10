@@ -14,7 +14,7 @@ Alerts warns before things happen: an air raid alert in the owner's oblast, a po
 It shows a map of alerts across Ukraine, today's and tomorrow's outage schedule, and the history.
 
 - Name **Alerts**, package `ua.olex.alerts`, repository `DKurocl/alerts`.
-- Region: Khmelnytska oblast, city Khmelnytskyi, power supplier Khmelnytskoblenergo (hoe.com.ua).
+- Region: Khmelnytskyi oblast, city Khmelnytskyi, power supplier Khmelnytskoblenergo (hoe.com.ua).
   Other regions selectable later, but everything is built and tested for this one first.
 - minSdk and targetSdk per the pixel-apk skill, arm64-v8a only.
 - Releases `alerts-v<versionCode>`, signed with the owner key, Obtainium (`^alerts-`).

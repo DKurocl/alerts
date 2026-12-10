@@ -34,7 +34,7 @@ internal class AlertNotifications(private val context: Context) {
 
     /**
      * [previous] and [current] are the home state (see [home]): ACTIVE is the owner's raion or the whole oblast, PARTIAL only other raions.
-     * [where] says which ("Khmelnytskyi raion", "Khmelnytska oblast"); [nearby] names the other raions under alert.
+     * [where] says which ("Khmelnytskyi raion", "Khmelnytskyi oblast"); [nearby] names the other raions under alert.
      */
     fun air(previous: AirAlertState?, current: AirAlertState, alarmStream: Boolean, where: String, nearby: List<String>, recentBaseline: Boolean = true, monitoring: Boolean = true) {
         if (current == AirAlertState.UNKNOWN) return
@@ -122,7 +122,7 @@ internal class AlertNotifications(private val context: Context) {
         manager.createNotificationChannel(NotificationChannel(NEIGHBOUR_CHANNEL, "Neighbouring oblasts", NotificationManager.IMPORTANCE_DEFAULT))
         for (uid in uids) {
             val name = oblastNames[uid] ?: continue
-            notifyIfAllowed(NEIGHBOUR_ID + (uid.toIntOrNull() ?: 0), notification(NEIGHBOUR_CHANNEL, "Air alert in $name oblast", "Neighbouring Khmelnytska oblast. Not yet reported here.")
+            notifyIfAllowed(NEIGHBOUR_ID + (uid.toIntOrNull() ?: 0), notification(NEIGHBOUR_CHANNEL, "Air alert in $name oblast", "Neighbouring Khmelnytskyi oblast. Not yet reported here.")
                 .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(2 * 60 * 60 * 1000L).build())
         }
     }
