@@ -191,6 +191,12 @@ internal object FamilyMotion {
     const val gestureSync = 450
     // motion: MM-03 choice none
     const val gestureDownload = 420
+    // motion: MM-03 choice none
+    const val gestureBattery = 520
+    // motion: MM-03 choice none
+    const val gestureBolt = 420
+    // motion: MM-03 choice none
+    const val gestureShield = 500
     // motion: MM-03 platform motion-sources.md#1
     val standard = CubicBezierEasing(.2f, 0f, 0f, 1f)
     // motion: MM-03 choice none

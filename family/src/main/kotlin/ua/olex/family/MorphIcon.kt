@@ -36,14 +36,14 @@ class PartPose {
     fun reset(cx: Float = 480f, cy: Float = -480f) { px = cx; py = cy; dx = 0f; dy = 0f; rotation = 0f; sx = 1f; sy = 1f; axis = 0f }
 
     /** The 2x3 affine matrix (a b c d e f) of this pose: x' = a x + c y + e, y' = b x + d y + f. */
-    fun matrix(m: FloatArray) {
+    fun matrix(m: FloatArray, offset: Int = 0) {
         val r = rotation * (PI.toFloat() / 180f); val q = axis * (PI.toFloat() / 180f)
         val cr = cos(r); val sr = sin(r); val cq = cos(q); val sq = sin(q)
         val b11 = sx * cq * cq + sy * sq * sq; val b12 = (sx - sy) * cq * sq; val b22 = sx * sq * sq + sy * cq * cq
         val a = cr * b11 - sr * b12; val c = cr * b12 - sr * b22
         val b = sr * b11 + cr * b12; val d = sr * b12 + cr * b22
-        m[0] = a; m[1] = b; m[2] = c; m[3] = d
-        m[4] = px + dx - (a * px + c * py); m[5] = py + dy - (b * px + d * py)
+        m[offset + 0] = a; m[offset + 1] = b; m[offset + 2] = c; m[offset + 3] = d
+        m[offset + 4] = px + dx - (a * px + c * py); m[offset + 5] = py + dy - (b * px + d * py)
     }
 }
 
@@ -101,10 +101,10 @@ class MorphIcon(val name: String, val contours: List<GlyphContour>, val on: Part
         contours.indices.forEach { i ->
             pose.reset(centres[i].first, centres[i].second)
             if (t > 0f && t < 1f) fn(i, t, pose)
-            pose.matrix(scratch); System.arraycopy(scratch, 0, out, i * 6, 6)
+            pose.matrix(out, i * 6)
         }
     }
-    private val scratch = FloatArray(6)
+
 }
 
 /** The bar's icons: outline and filled masters of each Material Symbol, and a move for the few whose object does something. */
@@ -121,7 +121,7 @@ object MorphIcons {
         "schedule" -> MorphGlyphData.SCHEDULE; "history" -> MorphGlyphData.HISTORY; "computer" -> MorphGlyphData.COMPUTER; "headphones" -> MorphGlyphData.HEADPHONES
         "bolt" -> MorphGlyphData.BOLT; "shield" -> MorphGlyphData.SHIELD; "widgets" -> MorphGlyphData.WIDGETS; "map" -> MorphGlyphData.MAP
         "play_circle" -> MorphGlyphData.PLAY_CIRCLE; "bookmark" -> MorphGlyphData.BOOKMARK; "star" -> MorphGlyphData.STAR; "cloud" -> MorphGlyphData.CLOUD
-        "lock" -> MorphGlyphData.LOCK; "battery_full" -> MorphGlyphData.BATTERY_FULL; "sync" -> MorphGlyphData.SYNC; "description" -> MorphGlyphData.DESCRIPTION
+        "lock" -> MorphGlyphData.LOCK; "battery_full" -> MorphGlyphData.BATTERY_FULL; "battery_android_0" -> MorphGlyphData.BATTERY_ANDROID_0; "sync" -> MorphGlyphData.SYNC; "description" -> MorphGlyphData.DESCRIPTION
         "image" -> MorphGlyphData.IMAGE; "radar" -> MorphGlyphData.RADAR; "emoji_objects" -> MorphGlyphData.EMOJI_OBJECTS; "school" -> MorphGlyphData.SCHOOL
         "alarm" -> ClockMorphData.ALARM
         "language" -> ClockMorphData.LANGUAGE
@@ -134,7 +134,7 @@ object MorphIcons {
 
     /** Every icon that has been drawn, for tests and galleries. */
     val names = listOf("home", "search", "queue_music", "apps", "menu_book", "auto_stories", "folder", "settings", "notifications", "download", "movie", "tv", "person", "explore",
-        "library_music", "storage", "schedule", "history", "computer", "headphones", "bolt", "shield", "widgets", "map", "play_circle", "bookmark", "star", "cloud", "lock", "battery_full", "sync", "description", "image",
+        "library_music", "storage", "schedule", "history", "computer", "headphones", "bolt", "shield", "widgets", "map", "play_circle", "bookmark", "star", "cloud", "lock", "battery_full", "battery_android_0", "sync", "description", "image",
         "radar", "emoji_objects", "school", "bar_chart", "alarm", "language", "hourglass_empty", "timer", "bedtime")
 
     private fun build(name: String): MorphIcon {
@@ -190,6 +190,15 @@ object MorphIcons {
         "sync" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 180f * glide(t) } to FamilyMotion.gestureSync),
         // The arrow drops into the tray and comes back up.
         "download" to ({ i: Int, t: Float, p: PartPose -> if (i == 0) p.dy = 60f * kotlin.math.sin(PI.toFloat() * glide(t)) } to FamilyMotion.gestureDownload),
+        // The battery charges: its body rises from its foot by a little and settles back, as a level climbing.
+        "battery_full" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -80f
+            p.sy = 1f + 0.08f * kotlin.math.max(0f, ring(seg(t, 0.08f, 0.85f), 1f, 0.5f)) } to FamilyMotion.gestureBattery),
+        // The level fills: the battery stretches a little from its left end toward the tip and settles back.
+        "battery_android_0" to ({ _: Int, t: Float, p: PartPose -> p.px = 40f; p.py = -480f; p.sx = 1f + 0.06f * bump(t, 0.08f, 0.8f) } to FamilyMotion.gestureBattery),
+        // The bolt strikes: it drops a little, fast, and comes back up.
+        "bolt" to ({ _: Int, t: Float, p: PartPose -> p.dy = 48f * bump(t, 0.08f, 0.62f) } to FamilyMotion.gestureBolt),
+        // The shield rocks once from its point, as a shield takes a blow, and settles upright.
+        "shield" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -80f; p.rotation = ring(seg(t, 0.08f, 1f), 9f, 1f) } to FamilyMotion.gestureShield),
     )
 
     /*

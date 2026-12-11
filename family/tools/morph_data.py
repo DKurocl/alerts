@@ -4,7 +4,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from fontTools.pens.basePen import BasePen
 from fontTools.pens.recordingPen import RecordingPen
 src,dst=sys.argv[1],sys.argv[2]
-names=dict(home=0xE9B2,search=0xEF7A,queue_music=0xE03D,apps=0xE5C3,menu_book=0xEA19,auto_stories=None,folder=0xE2C7,settings=0xE8B8,notifications=0xE7F5,download=0xF090,movie=0xE404,tv=None,person=0xF0D3,explore=0xE87A,library_music=None,storage=None,schedule=None,history=None,computer=None,headphones=None,bolt=None,shield=None,widgets=None,map=None,play_circle=None,bookmark=None,star=None,cloud=None,lock=None,battery_full=0xE1A5,sync=None,description=None,image=None,radar=None,emoji_objects=None,school=None,bar_chart=None)
+names=dict(home=0xE9B2,search=0xEF7A,queue_music=0xE03D,apps=0xE5C3,menu_book=0xEA19,auto_stories=None,folder=0xE2C7,settings=0xE8B8,notifications=0xE7F5,download=0xF090,movie=0xE404,tv=None,person=0xF0D3,explore=0xE87A,library_music=None,storage=None,schedule=None,history=None,computer=None,headphones=None,bolt=None,shield=None,widgets=None,map=None,play_circle=None,bookmark=None,star=None,cloud=None,lock=None,battery_full=0xE1A5,battery_android_0=None,sync=None,description=None,image=None,radar=None,emoji_objects=None,school=None,bar_chart=None)
 clock_mode=len(sys.argv)>3 and sys.argv[3]=="--clock"
 if clock_mode:names=dict(alarm=None,language=None,hourglass_empty=None,timer=None,bedtime=None)
 class P(BasePen):
