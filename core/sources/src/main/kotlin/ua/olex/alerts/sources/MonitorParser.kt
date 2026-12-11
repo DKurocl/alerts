@@ -72,8 +72,11 @@ object MonitorParser {
         return if (regions.isEmpty()) null else regions to line.substring(colon + 1).trim()
     }
 
-    /** Leading emoji, bullets and dashes off a line: "Ⓜ️⚔️Зпрж: ...", "- 2х реактивні на Олешню", "⚠️2 Герань-5 на Мізоч". */
-    private fun tidy(line: String): String = line.trimStart { !it.isLetterOrDigit() }.trim()
+    /**
+     * Leading emoji, bullets and dashes off a line: "Ⓜ️⚔️Зпрж: ...", "- 2х реактивні на Олешню", "⚠️2 Герань-5 на Мізоч". An arrow is a
+     * direction: "→Народичі/Овруч (2х)" heads there.
+     */
+    private fun tidy(line: String): String = line.replace(Regex("\\s*(→|➡️|➡|->|=>)\\s*"), " на ").trimStart { !it.isLetterOrDigit() }.trim()
 
     /**
      * Every report in one post. [recentType] is what the channel last said was flying, within the last minutes, for the lines that do not

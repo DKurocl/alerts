@@ -124,11 +124,13 @@ object ThreatParser {
                 val town = pair ?: gazetteer.find(word, oblasts, last)
                 // A village in the oblast the post is about beats a town elsewhere that only shares the stem: "район Хмільниці" on a
                 // Chernihiv channel is the village Хмільниця, not Хмільник in Vinnytsia oblast.
-                val village = if (villages != null && afterPreposition && (town == null || (oblasts.isNotEmpty() && town.uid !in oblasts))) {
-                    (if (next != null && next.length >= 3 && next[0].isUpperCase() && !slashed[i + 1]) villages.findPair(word, next, oblasts, last, strict = true)?.also { if (town == null || it.uid in oblasts) skip = i + 1 } else null)
-                        ?: villages.find(word, oblasts, last, strict = true)
+                // The oblasts the post names and those its channel watches: "район Хмільниці на Пакуль на північ Київщини" on a Chernihiv channel.
+                val around = oblasts + context
+                val village = if (villages != null && afterPreposition && (town == null || (around.isNotEmpty() && town.uid !in around))) {
+                    (if (next != null && next.length >= 3 && next[0].isUpperCase() && !slashed[i + 1]) villages.findPair(word, next, around, last, strict = true)?.also { if (town == null || it.uid in around) skip = i + 1 } else null)
+                        ?: villages.find(word, around, last, strict = true)
                 } else null
-                val place = if (village != null && (town == null || village.uid in oblasts)) village else town
+                val place = if (village != null && (town == null || village.uid in around)) village else town
                 if (place == null) { lastWasPlace = false; return@forEachIndexed }
                 val before = points.lastOrNull()
                 val bLon = before?.lon; val bLat = before?.lat

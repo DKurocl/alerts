@@ -87,3 +87,8 @@ vibuxaviasia AGGREGATOR
 war_monitor AGGREGATOR
 monitoring_zaxid AGGREGATOR
 rocket_danger_lviv AGGREGATOR
+# Not on NEPTUN's list: national channels that also name places in Khmelnytskyi oblast, and Khmelnytskyi LIVE (2026-12-11).
+PpoUARadar AGGREGATOR
+deraketaua AGGREGATOR
+mon1tor_ua AGGREGATOR
+khmlv REGIONAL 3

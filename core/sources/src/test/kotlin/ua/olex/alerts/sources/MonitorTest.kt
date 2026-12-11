@@ -49,6 +49,14 @@ class MonitorTest {
         assertEquals("Казачья Лопань", bombs.first().threat.position()?.name)
     }
 
+    @Test fun anArrowHeadsThere() {
+        val r = read("✈️Житомирщина:\n→Народичі/Овруч (2х);\n→Олевськ/Рівненщина.", aggregator)
+        assertEquals(2, r.size)
+        assertEquals(2, r[0].count)
+        assertEquals(PointRole.TO, r[1].threat.position()?.role)
+        assertEquals("Олевськ", r[1].threat.position()?.name)
+    }
+
     @Test fun leavesOutWhatIsNotATarget() {
         assertTrue(read("🔴 Чернігівський район (Чернігівська обл.)\nЧервоний рівень тривоги. Прямуйте в укриття!").isEmpty())
         assertTrue(read("⚪️Відбій загрози застосування балістичного озброєння").isEmpty())
@@ -80,6 +88,13 @@ class MonitorTest {
         val tracker = Tracker(places)
         read("Станом на 02:30:\n- 1х реактивний на Петруші\n- 1х реактивний на Клубівку", regional).forEach(tracker::add)
         assertEquals(2, tracker.snapshot(t0.plusSeconds(30)).size)
+    }
+
+    @Test fun theAirForcesAllClearEndsItsKind() {
+        val tracker = Tracker(places)
+        read("2 реактивних на Кропивницький").forEach(tracker::add)
+        ThreatParser.standDowns(listOf(TgPost("kpszsu/9", t0.plusSeconds(60), "Відбій загрози БпЛА"))).forEach(tracker::standDown)
+        assertTrue(tracker.snapshot(t0.plusSeconds(90)).isEmpty())
     }
 
     @Test fun anAggregatorAloneIsNotShownAndATargetExpires() {

@@ -77,7 +77,7 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
     private fun placeOf(r: Report): Point? {
         val p = r.threat.position() ?: return null
         val lat = p.lat; val lon = p.lon
-        if (lat != null && lon != null) return Point(lat, lon, r.at, p.role == PointRole.TO, false, p.name)
+        if (lat != null && lon != null) return Point(lat, lon, r.at, p.role == PointRole.TO, false, p.name, p.oblast)
         val uid = p.uid ?: return null
         val c = gazetteer?.centreOf(uid) ?: return null
         return Point(c.second, c.first, r.at, p.role == PointRole.TO, true, p.name, uid)
@@ -134,6 +134,14 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
     }
 
     private fun postOf(r: Report) = r.channel.name + "/" + r.threat.id.substringBefore('#')
+
+    /**
+     * The Air Force's all-clear for some kinds ("Відбій загрози балістики", "Відбій загрози БпЛА на Сумщині"): every target of those kinds
+     * last reported before it, in the oblasts it names or anywhere when it names none, is gone.
+     */
+    fun standDown(s: ua.olex.alerts.model.StandDown) {
+        tracks.removeAll { t -> t.type in s.types && t.updated < s.at && (s.oblasts.isEmpty() || t.last.oblast == null || t.last.oblast in s.oblasts) }
+    }
 
     /** What the map should show at [now]: every target still alive and reported strongly enough. */
     fun snapshot(now: Instant): List<FusedTarget> {

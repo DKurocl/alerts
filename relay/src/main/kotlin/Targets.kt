@@ -66,6 +66,8 @@ internal fun collectTargets(output: File, probe: Boolean) {
             for (post in fresh) state.posts[post.id] = post
             fresh.mapNotNull { it.id.substringAfterLast('/').toLongOrNull() }.maxOrNull()?.let { state.newest = maxOf(state.newest ?: 0, it) }
             state.posts.values.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(90) }
+            // The Air Force's all-clears end the targets of their kind.
+            if (state.channel.kind == SourceKind.OFFICIAL) ua.olex.alerts.sources.ThreatParser.standDowns(fresh).forEach(tracker::standDown)
             if (fresh.isNotEmpty()) {
                 // The whole recent hour again, so a line without a kind takes the kind the channel named a few posts before; only new lines go on.
                 MonitorParser.readAll(state.posts.values.toList(), state.channel, gazetteer, villages)
