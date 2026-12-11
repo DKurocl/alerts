@@ -72,13 +72,13 @@ object OblastText {
         "25" to listOf("чернігівськ", "чернігівщин", "чернігові"),
     )
 
-    /** The same oblasts as some channels write them, in Russian: "Харьковской", "Черниговщины". */
+    /** The same oblasts as some channels write them, in Russian: "Харьковской", "Черниговщины". Not "Черкасская": a village near Kharkiv is too. */
     private val russian = mapOf(
         "4" to listOf("винницк", "винниччин"), "8" to listOf("волынск", "волыни"), "9" to listOf("днепропетровск", "днепропетровщин"), "10" to listOf("житомирщин"),
         "12" to listOf("запорожск", "запорожь"), "13" to listOf("ивано-франковск"), "14" to listOf("киевск", "киевщин"), "15" to listOf("кировоградск", "кировоградщин"),
         "27" to listOf("львовск", "львовщин"), "17" to listOf("николаевск", "николаевщин"), "18" to listOf("одесск", "одесщин"), "19" to listOf("полтавщин"),
         "5" to listOf("ровенск", "ровенщин"), "20" to listOf("сумщин"), "21" to listOf("тернопольск", "тернопольщин"), "22" to listOf("харьковск", "харьковщин"),
-        "23" to listOf("херсонщин"), "3" to listOf("хмельницк", "хмельниччин"), "24" to listOf("черкасск", "черкасщин"), "26" to listOf("черновицк"),
+        "23" to listOf("херсонщин"), "3" to listOf("хмельницк", "хмельниччин"), "24" to listOf("черкасщин"), "26" to listOf("черновицк"),
         "25" to listOf("черниговск", "черниговщин"),
     )
 

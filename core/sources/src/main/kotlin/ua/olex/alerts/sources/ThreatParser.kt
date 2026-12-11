@@ -121,10 +121,14 @@ object ThreatParser {
                     else -> null
                 }
                 val afterPreposition = tokens.getOrNull(i - 1)?.lowercase()?.trim('.')?.let { it in fromWords || it in toWords || it in atWords } == true
-                val place = pair ?: gazetteer.find(word, oblasts, last) ?: if (villages != null && afterPreposition) {
-                    (if (next != null && next.length >= 3 && next[0].isUpperCase() && !slashed[i + 1]) villages.findPair(word, next, oblasts, last, strict = true)?.also { skip = i + 1 } else null)
+                val town = pair ?: gazetteer.find(word, oblasts, last)
+                // A village in the oblast the post is about beats a town elsewhere that only shares the stem: "район Хмільниці" on a
+                // Chernihiv channel is the village Хмільниця, not Хмільник in Vinnytsia oblast.
+                val village = if (villages != null && afterPreposition && (town == null || (oblasts.isNotEmpty() && town.uid !in oblasts))) {
+                    (if (next != null && next.length >= 3 && next[0].isUpperCase() && !slashed[i + 1]) villages.findPair(word, next, oblasts, last, strict = true)?.also { if (town == null || it.uid in oblasts) skip = i + 1 } else null)
                         ?: villages.find(word, oblasts, last, strict = true)
                 } else null
+                val place = if (village != null && (town == null || village.uid in oblasts)) village else town
                 if (place == null) { lastWasPlace = false; return@forEachIndexed }
                 val before = points.lastOrNull()
                 val bLon = before?.lon; val bLat = before?.lat
@@ -138,7 +142,7 @@ object ThreatParser {
         return if (points.isEmpty()) null else Threat(id, post.at, type, points.distinctBy { it.name }, title, headingOf(text.lowercase()))
     }
 
-    private val atWords = setOf("р-ні", "районі", "над", "біля", "поблизу", "повз", "через", "околицях", "околиці", "межах", "в", "у", "під", "районе", "возле", "около", "вблизи", "мимо")
+    private val atWords = setOf("р-ні", "районі", "район", "над", "біля", "поблизу", "повз", "через", "околицях", "околиці", "межах", "в", "у", "під", "районе", "возле", "около", "вблизи", "мимо")
     private val toWords = setOf("напрямку", "напрямок", "бік", "сторону", "до", "на", "курс", "курсом", "направлении", "направление")
     private val fillerWords = setOf("м", "міста", "місто", "смт", "с", "села", "селища", "н", "п", "району", "громади", "області", "обл", "бік", "тот")
 

@@ -40,6 +40,10 @@ class MonitorTest {
         assertEquals(ThreatType.JET_DRONE, read("⚠️2 Герань-5 з Рівненщини на Львів!").single().type)
         // A village the town list lacks, after "на"; not the town Хорол that only shares its first letters.
         assertEquals("Хоробичі", read("Пролітає на Хоробичі", regional).single().threat.position()?.name)
+        // On a Chernihiv channel "Хмільниці" is the village there, not the town Хмільник in Vinnytsia oblast.
+        assertEquals("25", read("реактивний пролітає район Хмільниці на Пакуль", MonitorChannel("Northern_Sich_ukr", SourceKind.REGIONAL, setOf("14", "25"))).single().threat.points.first().oblast)
+        // "Черкасскую Лозовую" is a village near Kharkiv, not Cherkasy oblast.
+        assertTrue(read("❗на Дементиевку, Черкасскую Лозовую", MonitorChannel("Nablydatel_Dozor", SourceKind.REGIONAL, setOf("22"))).none { r -> r.threat.points.any { it.uid == "24" } })
         val bombs = read("❗❗ БОМБЫ курсом на Казачью Лопань, Слатино", MonitorChannel("Nablydatel_Dozor", SourceKind.REGIONAL, setOf("22")))
         assertEquals(ThreatType.BOMB, bombs.first().type)
         assertEquals("Казачья Лопань", bombs.first().threat.position()?.name)
