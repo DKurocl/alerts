@@ -33,7 +33,7 @@ internal object AlertSurfaces {
         val value = air?.home(raion, nearbyFull)
         val (fresh, state) = when {
             air == null -> Tone.UNKNOWN to "No data yet"
-            value == AirAlertState.ACTIVE -> Tone.ALERT to "Air alert"
+            value == AirAlertState.ACTIVE -> Tone.ALERT to homeHeadline(air, raion)
             value == AirAlertState.PARTIAL -> Tone.PARTIAL to "Alert nearby"
             value == AirAlertState.NO_ALERT_REPORTED -> Tone.CALM to "No alert"
             else -> Tone.UNKNOWN to "Unknown"

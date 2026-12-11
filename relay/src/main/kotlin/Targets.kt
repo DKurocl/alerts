@@ -16,6 +16,7 @@ import ua.olex.alerts.sources.confidence
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.zip.GZIPOutputStream
 import java.time.Duration
 import java.time.Instant
 import kotlin.random.Random
@@ -53,6 +54,7 @@ internal fun collectTargets(output: File, probe: Boolean) {
     val tracker = Tracker(gazetteer)
     val fed = HashSet<String>()
     var written = Instant.EPOCH
+    val day = ReplayRecord(File(output.parentFile, "targets-day.json.gz"))
     var pauseUntil = Instant.EPOCH
     var rounds = 0
     while (true) {
@@ -88,10 +90,44 @@ internal fun collectTargets(output: File, probe: Boolean) {
         state.next = Instant.now().plusSeconds(intervalOf(state.channel.kind) + backoff).plusMillis(Random.nextLong(2000))
         if (fed.size > 50_000) fed.clear()
         written = writeIfDue(output, tracker, states, written)
+        if (!probe) day.recordIfDue(tracker, Instant.now())
         if (probe && ++rounds >= states.size) {
             println(json(tracker.snapshot(Instant.now()), states.size, answering(states, Instant.now()), Instant.now()))
             return
         }
+    }
+}
+
+/**
+ * The targets of the last 24 hours, one picture a minute, for the map replay: targets-day.json.gz beside targets.json. Kept in memory
+ * only, so a restart begins a new day; each picture holds kind, coordinates, count, confidence, heading and place name, nothing else.
+ */
+private class ReplayRecord(private val file: File) {
+    private val frames = java.util.ArrayDeque<Pair<Long, List<FusedTarget>>>()
+    private var last = Instant.EPOCH
+
+    fun recordIfDue(tracker: Tracker, now: Instant) {
+        if (Duration.between(last, now) < Duration.ofSeconds(60)) return
+        last = now
+        frames.addLast(now.toEpochMilli() to tracker.snapshot(now))
+        while (frames.isNotEmpty() && now.toEpochMilli() - frames.first().first > 86_400_000L) frames.removeFirst()
+        val root = JsonObject()
+        root.addProperty("version", 1)
+        root.add("frames", JsonArray().apply {
+            for ((at, targets) in frames) add(JsonArray().apply {
+                add(at)
+                add(JsonArray().apply {
+                    for (t in targets) add(JsonArray().apply {
+                        add(t.type.name); add(Math.round(t.lat * 1000) / 1000.0); add(Math.round(t.lon * 1000) / 1000.0)
+                        add(t.count ?: 1); add(t.confidence().name); add(t.heading?.let { Math.round(it).toInt() } ?: -1); add(t.place)
+                    })
+                })
+            })
+        })
+        val temp = File(file.parentFile, "." + file.name + ".tmp")
+        GZIPOutputStream(temp.outputStream()).use { it.write(root.toString().toByteArray()) }
+        temp.setReadable(true, false)
+        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 }
 

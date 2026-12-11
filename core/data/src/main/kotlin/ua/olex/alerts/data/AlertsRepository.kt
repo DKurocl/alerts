@@ -193,6 +193,8 @@ class AlertsRepository private constructor(private val context: Context) {
     val threatsReadAt = MutableStateFlow<Instant?>(null)
     /** How many monitoring channels the relay reads and how many answered lately; null while the map shows the Air Force channel alone. */
     val threatChannels = MutableStateFlow<Pair<Int, Int>?>(null)
+    /** True when the last attempt to read the relay's targets failed or found them older than two minutes. */
+    val relayDown = MutableStateFlow(false)
     private var lastThreats: Instant? = null
     private var lastChannel: Instant? = null
 
@@ -212,6 +214,7 @@ class AlertsRepository private constructor(private val context: Context) {
             if (error is CancellationException) throw error
             null
         }
+        relayDown.value = relay == null
         var ok = relay != null
         if (relay == null || lastChannel?.let { now < it.plusSeconds(60) } != true) {
             try {

@@ -15,7 +15,8 @@ def main(source, target):
     out, seen = [], set()
     for line in open(source, encoding='utf-8'):
         f = line.rstrip('\n').split('\t')
-        if f[6] != 'P' or f[7] in ('PPLX', 'PPLQ', 'PPLH', 'PPLW') or f[10] not in ADMIN:
+        # Sections of cities (PPLX: Ігрень in Dnipro, Соцмісто in Zaporizhzhia) are kept, the city channels name them; abandoned and historical places are not.
+        if f[6] != 'P' or f[7] in ('PPLQ', 'PPLH', 'PPLW') or f[10] not in ADMIN:
             continue
         alts = [a for a in f[3].split(',') if CYRILLIC.match(a)]
         if not alts:

@@ -36,6 +36,38 @@ import javax.net.ssl.HttpsURLConnection
 internal data class ReplayFrame(val first: Long, val last: Long, val oblasts: JSONObject, val districts: JSONObject)
 internal data class ReplayDay(val start: Long, val end: Long, val frames: List<ReplayFrame>)
 
+/** One target in the relay's record of the day (relay/Targets.kt, targets-day.json.gz). [heading] in degrees, null when none was known. */
+internal class ReplayTarget(val type: ua.olex.alerts.model.ThreatType, val lat: Double, val lon: Double, val count: Int, val confidence: String, val heading: Int?, val place: String)
+
+/** The relay's targets, one picture a minute; a picture counts until two minutes after it was taken. */
+internal class ReplayTargets(val frames: List<Pair<Long, List<ReplayTarget>>>) {
+    fun at(time: Long): List<ReplayTarget> = frames.lastOrNull { it.first <= time }?.takeIf { time - it.first <= 120_000L }?.second.orEmpty()
+}
+
+private fun loadReplayTargets(): ReplayTargets {
+    val connection = URL("https://92.5.67.232/civil/targets-day.json.gz").openConnection() as HttpsURLConnection
+    connection.connectTimeout = 8000
+    connection.readTimeout = 12000
+    connection.instanceFollowRedirects = false
+    try {
+        check(connection.responseCode == 200)
+        val bytes = GZIPInputStream(connection.inputStream).use { it.readNBytes(8 * 1024 * 1024 + 1) }
+        require(bytes.size <= 8 * 1024 * 1024)
+        val json = JSONObject(bytes.toString(Charsets.UTF_8))
+        require(json.getInt("version") == 1)
+        val rows = json.getJSONArray("frames")
+        return ReplayTargets(List(rows.length()) { index ->
+            val row = rows.getJSONArray(index)
+            val list = row.getJSONArray(1)
+            row.getLong(0) to (0 until list.length()).mapNotNull { k ->
+                val t = list.getJSONArray(k)
+                val type = runCatching { ua.olex.alerts.model.ThreatType.valueOf(t.getString(0)) }.getOrNull() ?: return@mapNotNull null
+                ReplayTarget(type, t.getDouble(1), t.getDouble(2), t.getInt(3), t.getString(4), t.getInt(5).takeIf { it >= 0 }, t.optString(6))
+            }
+        })
+    } finally { connection.disconnect() }
+}
+
 private fun loadReplay(): ReplayDay {
     val connection = URL("https://92.5.67.232/civil/day.json.gz").openConnection() as HttpsURLConnection
     connection.connectTimeout = 8000
@@ -127,9 +159,12 @@ private fun ReplayDay.lines(frame: ReplayFrame, map: ua.olex.alerts.model.Ukrain
  * shows each observation at once. Under the map, which oblasts were under alert then; the slider and the buttons stay at the bottom.
  */
 @Composable
-internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: Modifier = Modifier, source: () -> ReplayDay = ::loadReplay) {
+internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: Modifier = Modifier, source: () -> ReplayDay = ::loadReplay,
+    targetSource: () -> ReplayTargets = ::loadReplayTargets) {
     var attempt by remember { mutableIntStateOf(0) }
     var day by remember { mutableStateOf<ReplayDay?>(null) }
+    // The targets are a bonus: without them (an older relay, a restart) the replay is the alert map alone.
+    var targets by remember { mutableStateOf<ReplayTargets?>(null) }
     var failed by remember { mutableStateOf(false) }
     var position by rememberSaveable { mutableLongStateOf(-1L) }
     var playing by remember { mutableStateOf(false) }
@@ -140,6 +175,7 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
             position = if (position < 0) result.frames.lastOrNull()?.last ?: result.end else position.coerceIn(result.start, result.end)
             day = result
         } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
+        targets = try { withContext(Dispatchers.IO) { targetSource() } } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
     val data = day
     val frame = data?.frameAt(position)
@@ -164,6 +200,7 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
         val raionAreas = remember(frame, map) { frame?.let { f -> map.raions.map { f.area(it) } } }
         val oblastAreas = remember(frame, map) { frame?.let { f -> map.oblasts.map { f.area(it) } } }
         val lines = remember(frame, data, map) { frame?.let { data.lines(it, map) }.orEmpty() }
+        val shownTargets = remember(targets, position / 60_000) { targets?.at(position).orEmpty() }
         val described = if (frame == null) "No observation" else if (lines.isEmpty()) "No oblast under alert" else "Alerts in " + lines.joinToString(", ") { it.title }
         Surface(color = colours.water, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().aspectRatio(map.width.toFloat() / map.height)) {
             Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).semantics { contentDescription = "Recorded civil alert map. $described" }) {
@@ -197,10 +234,24 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
                     val border = Stroke(width = 1.05.dp.toPx() / total, join = StrokeJoin.Round)
                     map.oblasts.indices.forEach { drawPath(geometry.oblastPaths[it], colours.oblastLine.copy(alpha = 0.75f), style = border) }
                 }
+                for (t in shownTargets) {
+                    val (x, y) = map.project(t.lon, t.lat)
+                    val alpha = if (t.confidence == "LOW") 0.55f else 1f
+                    drawThreat(t.type, Offset(x * total + o.x, y * total + o.y), 9.dp.toPx(), t.heading?.toFloat(), colours.ink.copy(alpha = alpha), colours.halo.copy(alpha = alpha))
+                }
             }
         }
         // The list takes the room between the map and the controls, so the slider never moves as the oblasts change.
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (shownTargets.isNotEmpty()) {
+                item(key = "targets") { ua.olex.family.GroupTitle("Targets") }
+                itemsIndexed(shownTargets, key = { i, _ -> "t$i" }) { i, t ->
+                    ua.olex.family.FamilyRow(RowPlace(i == 0, i == shownTargets.lastIndex),
+                        t.type.label + (if (t.count > 1) " ×${t.count}" else "") + " near " + ua.olex.alerts.model.Translit.latin(t.place),
+                        when (t.confidence) { "HIGH" -> "High"; "MEDIUM" -> "Medium"; else -> "Low" } + " confidence",
+                        leading = { ThreatGlyph(t.type, 24.dp, t.heading?.toFloat()) })
+                }
+            }
             item(key = "title") { ua.olex.family.GroupTitle("Under alert") }
             when {
                 frame == null -> item(key = "none") { ua.olex.family.FamilyRow(RowPlace.Alone, "No observation at this time", "The relay recorded nothing here") }

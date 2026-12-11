@@ -44,6 +44,8 @@ internal data class AppState(
     val standDowns: List<ua.olex.alerts.model.StandDown> = emptyList(),
     /** The relay's monitoring channels behind [threats]: how many it reads and how many answered lately; null for the Air Force channel alone. */
     val threatChannels: Pair<Int, Int>? = null,
+    /** The relay did not answer with fresh targets: the map shows the Air Force channel alone. */
+    val relayDown: Boolean = false,
 )
 
 internal class AppActions(

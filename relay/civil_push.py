@@ -1,5 +1,6 @@
 """Send a refresh hint for a newly observed regional civil warning change."""
 import datetime
+import json
 import os
 import sqlite3
 import time
@@ -10,7 +11,10 @@ from google.oauth2 import service_account
 from requests import RequestException
 from google.auth.exceptions import GoogleAuthError
 
+import target_push
+
 TOPIC = "alerts-civil-khmelnytskyi-v1"
+TARGETS = Path("/var/www/alerts-replay/targets.json")
 URL = "https://fcm.googleapis.com/v1/projects/alerts-3bf08/messages:send"
 
 
@@ -45,6 +49,22 @@ def send_latest(db, session, cursor):
     temp.replace(cursor)
 
 
+def send_targets(session, record):
+    """A target near home (see target_push.py), told to the phone once, and again when it comes much closer."""
+    if not TARGETS.exists():
+        return
+    feed = json.loads(TARGETS.read_text())
+    told = json.loads(record.read_text()) if record.exists() else {}
+    messages, told = target_push.due(feed, told, int(time.time() * 1000))
+    for data in messages:
+        message = {"topic": TOPIC, "data": data, "android": {"priority": "high", "ttl": "300s"}}
+        response = session.post(URL, json={"message": message}, timeout=12)
+        response.raise_for_status()
+    temp = record.with_suffix(".tmp")
+    temp.write_text(json.dumps(told))
+    temp.replace(record)
+
+
 def main():
     credentials = service_account.Credentials.from_service_account_file(
         os.path.join(os.environ["CREDENTIALS_DIRECTORY"], "fcm.json"),
@@ -55,8 +75,9 @@ def main():
     while True:
         try:
             send_latest(db, session, Path("/var/lib/alerts-push/cursor"))
+            send_targets(session, Path("/var/lib/alerts-push/targets-told.json"))
             delay = 2
-        except (RequestException, GoogleAuthError, sqlite3.Error) as error:
+        except (RequestException, GoogleAuthError, sqlite3.Error, ValueError, OSError) as error:
             print(type(error).__name__, flush=True)
             delay = min(delay * 2, 60)
         time.sleep(delay)

@@ -213,6 +213,27 @@ internal class AlertNotifications(private val context: Context) {
             .setTimeoutAfter(java.time.Duration.between(java.time.Instant.now(), slot.end).toMillis().coerceAtLeast(60_000)).build())
     }
 
+    /**
+     * A target the relay's monitoring channels place near home (relay/target_push.py): "Jet drone ×2 towards Starokostiantyniv",
+     * "38 km from home · 3 sources, high". One notice per target, replaced as it comes closer, gone after ten minutes.
+     */
+    fun targetNear(data: Map<String, String>) {
+        val type = runCatching { ua.olex.alerts.model.ThreatType.valueOf(data["type"].orEmpty()) }.getOrNull() ?: return
+        val place = ua.olex.alerts.model.Translit.latin(data["place"].orEmpty())
+        val count = data["count"]?.toIntOrNull()?.takeIf { it > 1 }?.let { " ×$it" }.orEmpty()
+        val where = if (place.isEmpty()) "" else (if (data["approaching"] == "1") " towards " else " near ") + place
+        val km = data["km"]?.toIntOrNull()
+        val sources = data["sources"]?.toIntOrNull()?.let { if (it == 1) "1 source" else "$it sources" }
+        val level = when (data["confidence"]) { "HIGH" -> "high"; "MEDIUM" -> "medium"; else -> null }
+        val text = listOfNotNull(km?.let { if (it <= 5) "Over home" else "$it km from home" }, listOfNotNull(sources, level).joinToString(", ").ifEmpty { null })
+            .joinToString(" · ")
+        manager.createNotificationChannel(NotificationChannel(TARGET_CHANNEL, "Targets near home", NotificationManager.IMPORTANCE_HIGH))
+        val id = TARGET_ID + Math.floorMod(data["id"].orEmpty().hashCode(), 40)
+        val updated = data["updated"]?.toLongOrNull() ?: System.currentTimeMillis()
+        notifyIfAllowed(id, notification(TARGET_CHANNEL, type.label + count + where, text)
+            .setWhen(updated).setShowWhen(true).setTimeoutAfter(10 * 60 * 1000L).setCategory(Notification.CATEGORY_ALARM).build())
+    }
+
     private fun notification(channel: String, title: String, text: String): Notification.Builder =
         Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_status_alert)
@@ -261,6 +282,8 @@ internal class AlertNotifications(private val context: Context) {
         private const val POWER_BACK_ID = 850
         private const val POWER_OFF_ID = 851
         private const val CLASS_CHANNEL = "classes"
+        private const val TARGET_ID = 870
+        private const val TARGET_CHANNEL = "targets_near"
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     }
 }

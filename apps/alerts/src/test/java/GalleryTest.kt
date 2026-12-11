@@ -508,10 +508,12 @@ class GalleryTest {
         val earlier = ReplayFrame(1000, 30000, org.json.JSONObject("""{"3":["ACTIVE","RED"]}"""), org.json.JSONObject())
         val frame = ReplayFrame(45000, 61000, org.json.JSONObject("""{"3":["ACTIVE","RED"],"10":["PARTIAL",null]}"""), districts)
         compose.setContent { FamilyTheme(dark = dark) {
-            CivilReplay(geometry, {}) { ReplayDay(1000, 61000, listOf(earlier, frame)) }
+            CivilReplay(geometry, {}, source = { ReplayDay(1000, 61000, listOf(earlier, frame)) },
+                targetSource = { ReplayTargets(listOf(50_000L to listOf(ReplayTarget(ua.olex.alerts.model.ThreatType.JET_DRONE, 51.0, 28.3, 3, "HIGH", 250, "Овруч")))) })
         } }
         compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Yellow level · 2 of ${zhytomyr.size} raions", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Jet drone ×3 near Ovruch").assertIsDisplayed()
         val path = File("build/reports/ui-previews").apply { mkdirs() }
         File(path, "map-replay-${if (dark) "dark" else "light"}.png").outputStream().use {
             check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))

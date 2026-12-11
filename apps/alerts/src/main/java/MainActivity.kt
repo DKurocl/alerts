@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
     private var threats by mutableStateOf(emptyList<ua.olex.alerts.model.Threat>())
     private var threatsReadAt by mutableStateOf<java.time.Instant?>(null)
     private var threatChannels by mutableStateOf<Pair<Int, Int>?>(null)
+    private var relayDown by mutableStateOf(false)
     private var standDowns by mutableStateOf(emptyList<ua.olex.alerts.model.StandDown>())
     private var detail by mutableStateOf<ua.olex.alerts.model.AlertDetail?>(null)
     private var battery by mutableStateOf(ua.olex.alerts.model.BatteryLog())
@@ -176,6 +177,7 @@ class MainActivity : ComponentActivity() {
                 launch { repository.threats.collect { threats = it } }
                 launch { repository.threatsReadAt.collect { threatsReadAt = it } }
                 launch { repository.threatChannels.collect { threatChannels = it } }
+                launch { repository.relayDown.collect { relayDown = it } }
                 launch { repository.standDowns.collect { standDowns = it } }
                 launch { repository.detail.collect { detail = it } }
                 launch { repository.noteFlow(BatteryStore.KEY).collect { battery = BatteryStore.decode(it) } }
@@ -209,7 +211,7 @@ class MainActivity : ComponentActivity() {
                         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, now.atZone(outageZone).toLocalDate(), HOME_OBLAST) { oblastNames[it] ?: it }), air, airStatus, history, pastSchedules,
                         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
                         androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }, OutlookStore.get(this), observed, gridEvents, threats, threatsReadAt, battery,
-                        detail = detail, standDowns = standDowns, threatChannels = threatChannels),
+                        detail = detail, standDowns = standDowns, threatChannels = threatChannels, relayDown = relayDown),
                     actions = AppActions(
                         schedule = ScheduleActions(
                             onRefresh = ::refresh,

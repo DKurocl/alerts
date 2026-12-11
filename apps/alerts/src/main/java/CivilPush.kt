@@ -24,7 +24,10 @@ class CivilPush : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        if (message.from != "/topics/$CIVIL_TOPIC" || message.data["kind"] != "civil_refresh") return
+        if (message.from != "/topics/$CIVIL_TOPIC") return
+        // A target the relay sees near home: told at once, no refresh needed.
+        if (message.data["kind"] == "target_near") { AlertNotifications(this).targetNear(message.data); return }
+        if (message.data["kind"] != "civil_refresh") return
         val work = OneTimeWorkRequestBuilder<CivilPushWorker>()
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build()
         WorkManager.getInstance(this).enqueueUniqueWork("civil-push-refresh", ExistingWorkPolicy.APPEND_OR_REPLACE, work)

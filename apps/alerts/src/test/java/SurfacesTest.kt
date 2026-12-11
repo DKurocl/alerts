@@ -37,6 +37,12 @@ class SurfacesTest {
     private fun content(state: AirAlertState?, mode: PollMode = PollMode.LIVE, q: QueueId? = queue, schedule: List<QueueSchedule> = rows("12:00-14:00"), checked: Instant = now.minusSeconds(30)) =
         AlertSurfaces.content(state?.let { air(it, checked) }, mode, q, schedule, now)
 
+    @Test fun aYellowLevelAtHomeSaysSo() {
+        val yellow = AirSnapshot(mapOf(HOME_OBLAST to AirAlertState.PARTIAL), now.minusSeconds(30), mapOf("3/Хмельницький район" to null),
+            levels = mapOf("3/Хмельницький район" to ua.olex.alerts.model.AirAlertLevel.YELLOW))
+        assertEquals("Air alert · Yellow level", AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now).state)
+    }
+
     @Test fun anAlertIsAnAlertWithItsToneAndWords() {
         val c = content(AirAlertState.ACTIVE)
         assertEquals(Tone.ALERT, c.tone); assertEquals("Air alert", c.state)

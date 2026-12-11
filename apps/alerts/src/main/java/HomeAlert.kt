@@ -34,7 +34,8 @@ internal fun AppState.homeLook(): AlertLook? {
     val air = air ?: return null
     val raion = schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     return when (val state = air.home(raion, schedule.settings?.nearbyFull == true)) {
-        AirAlertState.ACTIVE -> AlertLook("Air alert", when {
+        // A yellow level here says so on the row itself: the owner saw the row red while the map coloured the raion amber.
+        AirAlertState.ACTIVE -> AlertLook(homeHeadline(air, raion), when {
             air.states[HOME_OBLAST] == AirAlertState.ACTIVE -> "In the whole oblast"
             air.activeRaions == null -> "Some districts of the oblast"
             air.raionActive("$HOME_OBLAST/$raion") == false -> "In ${air.homeRaions().joinToString(", ") { it.raionShort() }}"
@@ -44,6 +45,12 @@ internal fun AppState.homeLook(): AlertLook? {
             ua.olex.family.Glyph.RADAR)
         else -> look(state)
     }
+}
+
+/** "Air alert", or "Air alert · Yellow level" when the feed gives the owner's raion (or the oblast) the yellow level. */
+internal fun homeHeadline(air: AirSnapshot, raion: String): String {
+    val level = air.levelOf("$HOME_OBLAST/$raion") ?: air.levelOf(HOME_OBLAST)
+    return if (level == ua.olex.alerts.model.AirAlertLevel.YELLOW) "Air alert · Yellow level" else "Air alert"
 }
 
 /** When the owner's raion went under alert, if the feed said so. */
