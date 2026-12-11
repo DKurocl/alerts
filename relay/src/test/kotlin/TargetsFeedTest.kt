@@ -1,0 +1,43 @@
+package ua.olex.alerts.relay
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ua.olex.alerts.model.Confidence
+import ua.olex.alerts.model.Gazetteer
+import ua.olex.alerts.model.Place
+import ua.olex.alerts.model.ThreatType
+import ua.olex.alerts.sources.MonitorParser
+import ua.olex.alerts.sources.RelayTargets
+import ua.olex.alerts.sources.TgPost
+import ua.olex.alerts.sources.Tracker
+import java.io.File
+import java.time.Instant
+
+/** What the relay writes is what the phone reads: targets.json from the tracker, back through [RelayTargets]. */
+class TargetsFeedTest {
+    @Test fun theFeedCarriesKindCountPlaceAndSources() {
+        val places = Gazetteer(File("../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map(Place::parse))
+        val channels = monitorChannels().associateBy { it.name }
+        val at = Instant.parse("2026-12-11T00:30:00Z")
+        val tracker = Tracker(places)
+        MonitorParser.read(TgPost("Ukrainian_Intelligence/1", at, "Чернігівщина: 5 реактивних на Славутич"), channels.getValue("Ukrainian_Intelligence"), places).forEach(tracker::add)
+        MonitorParser.read(TgPost("kpszsu/2", at.plusSeconds(30), "🏍 Реактивні БпЛА на Славутич"), channels.getValue("kpszsu"), places).forEach(tracker::add)
+        val feed = RelayTargets.parse(json(tracker.snapshot(at.plusSeconds(60)), 87, 80, at.plusSeconds(60)))
+        assertEquals(80, feed.answering)
+        val target = feed.threats.single()
+        assertEquals(ThreatType.JET_DRONE, target.type)
+        assertEquals(5, target.relay?.count)
+        assertEquals(listOf("Ukrainian_Intelligence", "kpszsu"), target.relay?.sources)
+        assertEquals(Confidence.CONFIRMED, target.relay?.confidence)
+        assertTrue(target.relay?.official == true)
+        assertEquals("Славутич", target.points.first().name)
+    }
+
+    @Test fun everyListedChannelHasAKnownKindAndOblasts() {
+        val channels = monitorChannels()
+        assertTrue(channels.size >= 80)
+        val uids = setOf("3", "4", "5", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "31")
+        channels.forEach { c -> assertTrue(c.name, c.oblasts.all { it in uids }) }
+    }
+}

@@ -63,7 +63,7 @@ object OblastText {
     private val stems = mapOf(
         "4" to listOf("вінницьк", "вінниччин", "вінниці"), "8" to listOf("волинськ", "волині", "волинь", "волинн"), "9" to listOf("дніпропетровськ", "дніпропетровщин", "дніпрі"),
         "28" to listOf("донецьк", "донеччин"), "10" to listOf("житомирськ", "житомирщин", "житомирі"), "11" to listOf("закарпатськ", "закарпатт"),
-        "12" to listOf("запорізьк", "запоріжж"), "13" to listOf("івано-франківськ", "прикарпатт"), "14" to listOf("київськ", "київщин"),
+        "12" to listOf("запорізьк", "запоріжж", "запоріжчин"), "13" to listOf("івано-франківськ", "прикарпатт"), "14" to listOf("київськ", "київщин"),
         "31" to listOf("києві", "києва", "київ "), "15" to listOf("кіровоградськ", "кіровоградщин", "кропивницьк"), "16" to listOf("луганськ", "луганщин"),
         "27" to listOf("львівськ", "львівщин", "львові"), "17" to listOf("миколаївськ", "миколаївщин", "миколаєві"), "18" to listOf("одеськ", "одещин", "одесі"),
         "19" to listOf("полтавськ", "полтавщин", "полтаві"), "5" to listOf("рівненськ", "рівненщин", "рівному"), "20" to listOf("сумськ", "сумщин", "сумах"),
@@ -72,8 +72,18 @@ object OblastText {
         "25" to listOf("чернігівськ", "чернігівщин", "чернігові"),
     )
 
+    /** The same oblasts as some channels write them, in Russian: "Харьковской", "Черниговщины". */
+    private val russian = mapOf(
+        "4" to listOf("винницк", "винниччин"), "8" to listOf("волынск", "волыни"), "9" to listOf("днепропетровск", "днепропетровщин"), "10" to listOf("житомирщин"),
+        "12" to listOf("запорожск", "запорожь"), "13" to listOf("ивано-франковск"), "14" to listOf("киевск", "киевщин"), "15" to listOf("кировоградск", "кировоградщин"),
+        "27" to listOf("львовск", "львовщин"), "17" to listOf("николаевск", "николаевщин"), "18" to listOf("одесск", "одесщин"), "19" to listOf("полтавщин"),
+        "5" to listOf("ровенск", "ровенщин"), "20" to listOf("сумщин"), "21" to listOf("тернопольск", "тернопольщин"), "22" to listOf("харьковск", "харьковщин"),
+        "23" to listOf("херсонщин"), "3" to listOf("хмельницк", "хмельниччин"), "24" to listOf("черкасск", "черкасщин"), "26" to listOf("черновицк"),
+        "25" to listOf("черниговск", "черниговщин"),
+    )
+
     fun regionsIn(text: String): Set<String> {
         val lower = text.lowercase() + " "
-        return stems.filterValues { list -> list.any { it in lower } }.keys
+        return stems.filterValues { list -> list.any { it in lower } }.keys + russian.filterValues { list -> list.any { it in lower } }.keys
     }
 }

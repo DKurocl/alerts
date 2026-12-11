@@ -1,0 +1,89 @@
+# Public Telegram channels read for targets: name, kind, the oblasts a regional channel watches (alerts.in.ua uids).
+# The list NEPTUN publishes at neptun.in.ua/dzherela on 2026-12-11, read the same way, plus what it lacks for the west.
+kpszsu OFFICIAL
+rozvidkaneba INTEL
+Ukrainian_Intelligence INTEL
+zahidnimonitoring REGIONAL 8 27 5
+vin_info_ppo REGIONAL 4
+dnepr_nagladach REGIONAL 9
+dnipro_alerts REGIONAL 9
+nikalert REGIONAL 9
+Radar_Dnipra REGIONAL 9
+shovnebi REGIONAL 9
+kramatorsk_radar REGIONAL 28
+operatyvnyi_donbas REGIONAL 28
+korostentoday REGIONAL 10
+eyes_everywhere_ua REGIONAL 12
+gnilayachereha REGIONAL 12
+info_zp REGIONAL 12
+operatyvnohlep REGIONAL 12
+zaborzp REGIONAL 12
+Northern_Sich_ukr REGIONAL 14 25
+kievinform_ua1 REGIONAL 14 31
+kyiv_nebo REGIONAL 14 31
+krop_vanek REGIONAL 15
+raketnanebespeka REGIONAL 27
+pivden_FPV REGIONAL 17 23
+korabely_media REGIONAL 17
+Shturval_media REGIONAL 18 17
+delta_odesa REGIONAL 18
+odessa_inform REGIONAL 18
+odessa_knight REGIONAL 18
+odessaveter REGIONAL 18
+ReniHub REGIONAL 18
+temporis_odesa REGIONAL 18
+kremen_sv REGIONAL 19
+PoltavaRadar REGIONAL 19
+PoltavaRanger REGIONAL 19
+ppopoltavanightfighters REGIONAL 19
+pivden_varta REGIONAL 17 18 23 12
+inforomen REGIONAL 20
+krolevetsnews REGIONAL 20
+monitoring_shostka REGIONAL 20
+rdsprostir REGIONAL 20
+sigshostka REGIONAL 20
+sumygo REGIONAL 20
+sumyregion REGIONAL 20
+svessainfo REGIONAL 20
+fainemisto_tv REGIONAL 21
+cxidua REGIONAL 22
+Karkivw REGIONAL 22
+kharkivlife REGIONAL 22
+kharkov_media REGIONAL 22
+kuptg REGIONAL 22
+monitor1654 REGIONAL 22
+Nablydatel_Dozor REGIONAL 22
+place_kharkiv REGIONAL 22
+tlknewsua REGIONAL 22
+kherson_monitoring REGIONAL 23
+kherson_non_drone REGIONAL 23
+cherkasy_nebbo REGIONAL 24
+horizon_of_war_Official REGIONAL 25
+PhantomChe REGIONAL 25
+RadarChernihiv REGIONAL 25
+ShahedChernihiv REGIONAL 25
+taktychna_rukavuchkaa REGIONAL 25
+kyiv_airdef REGIONAL 14 31
+monitoring_kyiv REGIONAL 14 31
+shahedradar REGIONAL 14 31
+eRadarrua AGGREGATOR
+kudy_letyt AGGREGATOR
+monikppy AGGREGATOR
+monitor_ukr AGGREGATOR
+newspn AGGREGATOR
+povitryanatrivogaaa AGGREGATOR
+radar_raketaa AGGREGATOR
+radar_top_ua AGGREGATOR
+raketa_trevoga AGGREGATOR
+rlsukr AGGREGATOR
+sectorv666 AGGREGATOR
+totallzrada AGGREGATOR
+tryvoga_chomu AGGREGATOR
+ua_radar_raket AGGREGATOR
+UkraineRadar_24_7 AGGREGATOR
+vanek_nikolaev AGGREGATOR
+veselyy_pivden AGGREGATOR
+vibuxaviasia AGGREGATOR
+war_monitor AGGREGATOR
+monitoring_zaxid AGGREGATOR
+rocket_danger_lviv AGGREGATOR

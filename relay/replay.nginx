@@ -12,5 +12,13 @@ server {
         add_header Cache-Control "public, max-age=60";
         limit_except GET { deny all; }
     }
+    location = /civil/targets.json {
+        alias /var/www/alerts-replay/targets.json;
+        default_type application/json;
+        gzip on;
+        gzip_types application/json;
+        add_header Cache-Control "no-cache";
+        limit_except GET { deny all; }
+    }
     location / { return 404; }
 }

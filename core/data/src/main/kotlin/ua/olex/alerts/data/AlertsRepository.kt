@@ -182,34 +182,70 @@ class AlertsRepository private constructor(private val context: Context) {
     /** Ukrenergo's latest findings, newest reading kept for two days. Empty until the first successful read. */
     val grid: Flow<List<ua.olex.alerts.model.GridEvent>> = dao.observeAir("note:grid").map { row -> row?.let { decodeGrid(it.payload) }.orEmpty() }
 
-    /** Recent aerial threats as the Air Force channel words them, read by [refreshThreats]; empty until the first read. */
+    /**
+     * Recent aerial threats: the relay's targets from the monitoring channels when its feed is fresh, else the Air Force channel's own posts.
+     * Empty until the first read.
+     */
     val threats = MutableStateFlow<List<ua.olex.alerts.model.Threat>>(emptyList())
-    /** The channel's stand-downs from the same read, which clear older reports of their kind. */
+    /** The Air Force channel's stand-downs, which clear older reports of their kind. */
     val standDowns = MutableStateFlow<List<ua.olex.alerts.model.StandDown>>(emptyList())
-    /** When the channel was last read successfully, so the map can say how fresh what it shows is. */
+    /** When the threats were last read successfully, so the map can say how fresh what it shows is. */
     val threatsReadAt = MutableStateFlow<Instant?>(null)
+    /** How many monitoring channels the relay reads and how many answered lately; null while the map shows the Air Force channel alone. */
+    val threatChannels = MutableStateFlow<Pair<Int, Int>?>(null)
     private var lastThreats: Instant? = null
+    private var lastChannel: Instant? = null
 
     /**
-     * Reads the Air Force channel, at most every 30 seconds. Which reports the map shows, and for how long, is decided against the alert
-     * map by [ua.olex.alerts.model.TargetRules]; here they are only read and the repeats folded.
+     * Reads the relay's targets every 15 seconds at most, and the Air Force channel every minute (its stand-downs, and its posts when the
+     * relay does not answer or its picture is older than two minutes). Which targets the map shows, and for how long, is decided against
+     * the alert map by [ua.olex.alerts.model.TargetRules].
      */
     suspend fun refreshThreats(gazetteer: ua.olex.alerts.model.Gazetteer): Boolean {
         val now = Instant.now()
-        if (lastThreats?.let { now < it.plusSeconds(30) } == true) return true
+        if (lastThreats?.let { now < it.plusSeconds(15) } == true) return true
         lastThreats = now
-        return try {
-            android.util.Log.i("AlertsPoll", "threat request")
-            val posts = withContext(Dispatchers.IO) { TelegramChannel("kpszsu").latest() }
-            val recent = posts.filter { it.at > now.minus(Duration.ofMinutes(60)) }
-            threats.value = ThreatParser.parse(recent, gazetteer)
-            standDowns.value = ThreatParser.standDowns(recent)
-            threatsReadAt.value = now
-            true
+        val relay = try {
+            android.util.Log.i("AlertsPoll", "relay targets request")
+            withContext(Dispatchers.IO) { readRelayTargets() }.takeIf { Duration.between(it.generated, now).abs() <= Duration.ofMinutes(2) && it.answering > 0 }
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            false
+            null
         }
+        var ok = relay != null
+        if (relay == null || lastChannel?.let { now < it.plusSeconds(60) } != true) {
+            try {
+                android.util.Log.i("AlertsPoll", "threat request")
+                val posts = withContext(Dispatchers.IO) { TelegramChannel("kpszsu").latest() }
+                val recent = posts.filter { it.at > now.minus(Duration.ofMinutes(60)) }
+                standDowns.value = ThreatParser.standDowns(recent)
+                if (relay == null) { threats.value = ThreatParser.parse(recent, gazetteer); threatChannels.value = null; threatsReadAt.value = now }
+                lastChannel = now
+                ok = true
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+            }
+        }
+        if (relay != null) {
+            threats.value = relay.threats
+            threatChannels.value = relay.channels to relay.answering
+            threatsReadAt.value = relay.generated
+        }
+        return ok
+    }
+
+    /** The relay's targets.json, over the same pinned connection as the map replay. */
+    private fun readRelayTargets(): ua.olex.alerts.sources.RelayTargetFeed {
+        val connection = java.net.URL(ua.olex.alerts.sources.RelayTargets.URL).openConnection() as javax.net.ssl.HttpsURLConnection
+        connection.connectTimeout = 6000
+        connection.readTimeout = 8000
+        connection.instanceFollowRedirects = false
+        try {
+            check(connection.responseCode == 200)
+            val bytes = connection.inputStream.use { it.readNBytes(2 * 1024 * 1024 + 1) }
+            require(bytes.size <= 2 * 1024 * 1024)
+            return ua.olex.alerts.sources.RelayTargets.parse(bytes.toString(Charsets.UTF_8))
+        } finally { connection.disconnect() }
     }
 
     /** Reads Ukrenergo's channel, at most every 20 minutes. Returns the findings that were not known before, or null if nothing was read. */

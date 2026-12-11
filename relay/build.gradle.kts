@@ -23,4 +23,5 @@ dependencies {
 }
 
 // Every alerts.in.ua location uid, the same list the app uses (scripts/make_regions.py), to find the home raion in their list.
-tasks.processResources { from(rootProject.file("apps/alerts/src/main/assets/regions.txt")) }
+// The settlements the app reads the Air Force with, for the monitoring channels too (villages.txt adds GeoNames' villages, CC BY 4.0).
+tasks.processResources { from(rootProject.file("apps/alerts/src/main/assets/regions.txt")); from(rootProject.file("apps/alerts/src/main/assets/places.txt")) }

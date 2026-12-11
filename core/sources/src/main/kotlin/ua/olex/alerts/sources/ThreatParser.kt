@@ -14,7 +14,7 @@ import ua.olex.alerts.model.position
  * is left out, and a post with no known place or oblast is not drawn. This is a reading of text, not a feed of positions.
  */
 object ThreatParser {
-    private val fromWords = setOf("з", "із", "від")
+    private val fromWords = setOf("з", "із", "від", "от", "из")
     private val skipWords = setOf("бпла", "бандероль", "ракета", "ракети", "україна", "росія", "рф")
 
     fun parse(posts: List<TgPost>, gazetteer: Gazetteer): List<Threat> = latest(posts.flatMap { post -> readAll(post, gazetteer) })
@@ -81,19 +81,24 @@ object ThreatParser {
 
     private fun isOblast(word: String): Boolean {
         val w = word.lowercase()
-        return OblastText.regionsIn("$word ").isNotEmpty() && (Regex("[щч]ин(а|и|і|у|ою)$").containsMatchIn(w) || w.contains("ськ") || w.contains("зьк") ||
+        return OblastText.regionsIn("$word ").isNotEmpty() && (Regex("[щч]ин(а|и|і|у|ою)$").containsMatchIn(w) || w.contains("ськ") || w.contains("зьк") || w.contains("ск") ||
             w.contains("цьк") || listOf("волин", "закарпатт", "прикарпатт", "буковин").any { w.startsWith(it) })
     }
 
-    /** One target: [text] is its lines (with the post's header), [title] the line shown for it. */
-    private fun readText(id: String, post: TgPost, text: String, type: ThreatType, gazetteer: Gazetteer, title: String = text.lineSequence().first().trim()): Threat? {
+    /**
+     * One target: [text] is its lines (with the post's header), [title] the line shown for it. [context] are oblasts the text does not name
+     * but its source is about (a regional channel's own oblast), to choose between two places of one name.
+     */
+    internal fun readText(id: String, post: TgPost, text: String, type: ThreatType, gazetteer: Gazetteer, title: String = text.lineSequence().first().trim(), context: Set<String> = emptySet(),
+        /** Villages, read only for a word right after "на", "повз", "біля" and the like, so a capitalised word is not taken for one. */
+        villages: Gazetteer? = null): Threat? {
         // Words with the character before each, so "Обухів/Узин" (either of two) can be told from two places in a row.
         val found = Regex("[\\p{L}'ʼ’-]+").findAll(text).toList()
         val tokens = found.map { it.value }
         val slashed = found.map { m -> m.range.first >= 2 && text[m.range.first - 1] == '/' && text[m.range.first - 2].isLetter() }
         fun clean(raw: String) = raw.trim('.', ',', '!', '?', ';', ':', '(', ')', '"', '«', '»', '➡', '️', '-')
         // The oblasts the target's lines name anywhere, first: they decide which of two places with one name it means.
-        val oblasts = tokens.map(::clean).filter { it.length >= 3 && it[0].isUpperCase() && isOblast(it) }.flatMap { OblastText.regionsIn("$it ") }.toSet()
+        val oblasts = tokens.map(::clean).filter { it.length >= 3 && it[0].isUpperCase() && isOblast(it) }.flatMap { OblastText.regionsIn("$it ") }.toSet().ifEmpty { context }
         val points = ArrayList<ThreatPoint>()
         var last: ua.olex.alerts.model.Place? = null
         var lastWasPlace = false
@@ -115,7 +120,11 @@ object ThreatParser {
                     next != null && next.length >= 3 && next[0].isUpperCase() && !slashed[i + 1] -> gazetteer.findPair(word, next, oblasts, last)?.also { skip = i + 1 }
                     else -> null
                 }
-                val place = pair ?: gazetteer.find(word, oblasts, last)
+                val afterPreposition = tokens.getOrNull(i - 1)?.lowercase()?.trim('.')?.let { it in fromWords || it in toWords || it in atWords } == true
+                val place = pair ?: gazetteer.find(word, oblasts, last) ?: if (villages != null && afterPreposition) {
+                    (if (next != null && next.length >= 3 && next[0].isUpperCase() && !slashed[i + 1]) villages.findPair(word, next, oblasts, last, strict = true)?.also { skip = i + 1 } else null)
+                        ?: villages.find(word, oblasts, last, strict = true)
+                } else null
                 if (place == null) { lastWasPlace = false; return@forEachIndexed }
                 val before = points.lastOrNull()
                 val bLon = before?.lon; val bLat = before?.lat
@@ -129,9 +138,9 @@ object ThreatParser {
         return if (points.isEmpty()) null else Threat(id, post.at, type, points.distinctBy { it.name }, title, headingOf(text.lowercase()))
     }
 
-    private val atWords = setOf("р-ні", "районі", "над", "біля", "поблизу", "повз", "через", "околицях", "околиці", "межах", "в", "у", "під")
-    private val toWords = setOf("напрямку", "напрямок", "бік", "сторону", "до", "на")
-    private val fillerWords = setOf("м", "міста", "місто", "смт", "с", "села", "селища", "н", "п", "району", "громади", "області", "обл", "бік")
+    private val atWords = setOf("р-ні", "районі", "над", "біля", "поблизу", "повз", "через", "околицях", "околиці", "межах", "в", "у", "під", "районе", "возле", "около", "вблизи", "мимо")
+    private val toWords = setOf("напрямку", "напрямок", "бік", "сторону", "до", "на", "курс", "курсом", "направлении", "направление")
+    private val fillerWords = setOf("м", "міста", "місто", "смт", "с", "села", "селища", "н", "п", "району", "громади", "області", "обл", "бік", "тот")
 
     /**
      * Whether the post says the target is at a place, heads to it or comes from it, by the words just before the name: "в р-ні Нивок",
@@ -188,16 +197,18 @@ object ThreatParser {
         return null
     }
 
-    private fun typeOf(text: String, lower: String): ThreatType? = when {
+    internal fun typeOf(text: String, lower: String): ThreatType? = when {
         // "КАБ", "КАБи", "керованих авіаційних бомб": a bomb, even when the post starts with a rocket emoji.
         lower.split(Regex("[^\\p{L}]+")).any { it.startsWith("каб") && it.length <= 5 } || "бомб" in lower -> ThreatType.BOMB
         // Ballistics: minutes from launch to impact, so a report names a direction or an oblast, never a place to watch.
-        Regex("балістик|балістичн|іскандер|кинджал|kn-23|кн-23").containsMatchIn(lower) -> ThreatType.BALLISTIC
+        Regex("балістик|балістичн|баллист|іскандер|искандер|кинджал|кинжал|kn-23|кн-23").containsMatchIn(lower) -> ThreatType.BALLISTIC
+        // Monitoring channels name the jet drone in slang: "реактив", "РБпЛА", "Герань-5", "турба". It comes before the rocket emoji, which
+        // some channels put in front of every post.
+        "🏍" in text || Regex("реактив|рбпла|герань[- ]?5|(?<!\\p{L})турб").containsMatchIn(lower) -> ThreatType.JET_DRONE
         "🚀" in text || Regex("ракет|бандероль|калібр|х-\\d|циркон|швидкісн").containsMatchIn(lower) -> ThreatType.MISSILE
-        "🏍" in text || "реактивн" in lower -> ThreatType.JET_DRONE
         "розвідувальн" in lower -> ThreatType.RECON
-        "✈" in text || Regex("літак|ту-\\d|міг-\\d|су-\\d").containsMatchIn(lower) -> ThreatType.AIRCRAFT
-        "🛵" in text || "бпла" in lower || "шахед" in lower -> ThreatType.DRONE
+        "✈" in text || Regex("літак|самолет|авіаці|авиаци|ту-\\d|міг-\\d|миг-\\d|су-\\d").containsMatchIn(lower) -> ThreatType.AIRCRAFT
+        "🛵" in text || Regex("бпла|шахед|герань|гербер|мопед|беспилот|безпілот|(?<!\\p{L})дрон").containsMatchIn(lower) -> ThreatType.DRONE
         else -> null
     }
 }

@@ -38,7 +38,8 @@ internal class Home(val district: String, val province: String, val onset: Insta
  * when an alert starts, neither ends one early, and an outage of one source never holds back the other's news.
  */
 fun main(args: Array<String>) {
-    require(args.size == 2 && args[0] in setOf("collect", "probe")) { "Usage: relay collect|probe DATABASE" }
+    if (args.size == 2 && args[0] in setOf("targets", "probe-targets")) return collectTargets(File(args[1]), args[0] == "probe-targets")
+    require(args.size == 2 && args[0] in setOf("collect", "probe")) { "Usage: relay collect|probe DATABASE, or relay targets|probe-targets OUTPUT" }
     val probe = args[0] == "probe"
     val publicFeed = KlymenkoSource()
     val api = AlertsInUaSource()

@@ -193,17 +193,52 @@ private fun bearing(a: Offset, b: Offset): Float? {
 }
 
 /** How the map says how far a target can be trusted. */
-private fun confidenceWords(m: ua.olex.alerts.model.TargetMark): String = when (m.confidence) {
-    ua.olex.alerts.model.Confidence.CONFIRMED -> "Confirmed: the alert here is for " + m.causes.filter { m.threat.type in it.targets }.joinToString(", ") { it.label.lowercase() }
-    ua.olex.alerts.model.Confidence.LIKELY -> if (m.causes.isEmpty()) "Area under alert" else "Area under alert for " + m.causes.joinToString(", ") { it.label.lowercase() }
-    ua.olex.alerts.model.Confidence.UNVERIFIED -> "Not confirmed by an alert yet"
+private fun confidenceWords(m: ua.olex.alerts.model.TargetMark): String {
+    m.threat.relay?.let { r ->
+        val names = r.sources.take(3).joinToString(", ") + if (r.sources.size > 3) " and ${r.sources.size - 3} more" else ""
+        val level = when (m.confidence) {
+            ua.olex.alerts.model.Confidence.CONFIRMED -> if (r.official) "High: the Air Force reports it" else "High"
+            ua.olex.alerts.model.Confidence.LIKELY -> "Medium"
+            ua.olex.alerts.model.Confidence.UNVERIFIED -> if (m.age <= ua.olex.alerts.model.TargetRules.GRACE) "Not confirmed by an alert yet" else "Low"
+        }
+        return "$level. Reported by $names" + if (r.kindGuessed) ". Kind not named" else ""
+    }
+    return when (m.confidence) {
+        ua.olex.alerts.model.Confidence.CONFIRMED -> "Confirmed: the alert here is for " + m.causes.filter { m.threat.type in it.targets }.joinToString(", ") { it.label.lowercase() }
+        ua.olex.alerts.model.Confidence.LIKELY -> if (m.causes.isEmpty()) "Area under alert" else "Area under alert for " + m.causes.joinToString(", ") { it.label.lowercase() }
+        ua.olex.alerts.model.Confidence.UNVERIFIED -> "Not confirmed by an alert yet"
+    }
 }
 
 /** The same in a list row, where the kind is already in the title: one short word on how sure. */
-private fun confidenceShort(m: ua.olex.alerts.model.TargetMark): String = when (m.confidence) {
-    ua.olex.alerts.model.Confidence.CONFIRMED -> "Confirmed"
-    ua.olex.alerts.model.Confidence.LIKELY -> "Area under alert"
-    ua.olex.alerts.model.Confidence.UNVERIFIED -> "Not confirmed yet"
+private fun confidenceShort(m: ua.olex.alerts.model.TargetMark): String {
+    m.threat.relay?.let { r ->
+        val sources = if (r.sources.size == 1) "1 source" else "${r.sources.size} sources"
+        val level = when (m.confidence) {
+            ua.olex.alerts.model.Confidence.CONFIRMED -> "high"
+            ua.olex.alerts.model.Confidence.LIKELY -> "medium"
+            ua.olex.alerts.model.Confidence.UNVERIFIED -> if (m.age <= ua.olex.alerts.model.TargetRules.GRACE) "not confirmed yet" else "low"
+        }
+        return "$sources, $level"
+    }
+    return when (m.confidence) {
+        ua.olex.alerts.model.Confidence.CONFIRMED -> "Confirmed"
+        ua.olex.alerts.model.Confidence.LIKELY -> "Area under alert"
+        ua.olex.alerts.model.Confidence.UNVERIFIED -> "Not confirmed yet"
+    }
+}
+
+/** A target's name in a row or a card: its kind, how many when more than one, and where ("Jet drone ×4 towards Horodnia"). */
+private fun targetTitle(m: ua.olex.alerts.model.TargetMark, g: MapGeometry): String {
+    val count = m.threat.relay?.count?.takeIf { it > 1 }?.let { " ×$it" } ?: ""
+    return m.threat.type.label + count + " " + placeWords(m, g)
+}
+
+/** Who read the targets and when, for the switch in Map details and the empty list. */
+private fun targetSource(readAt: Instant?, channels: Pair<Int, Int>?, now: Instant): String = when {
+    readAt == null -> "Not read yet"
+    channels != null -> "${channels.second} of ${channels.first} monitoring channels, read " + readAt.checkedAt(now)
+    else -> "Air Force channel read " + readAt.checkedAt(now)
 }
 
 /** The dot that keys a row to the map: the area's fill inside its edge, so a light amber still shows on a light card. */
@@ -304,7 +339,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     var showTargets by remember { mutableStateOf(targetPreferences.getBoolean("targets", true)) }
     // While the map is open the Air Force channel is read every 45 seconds; closed, nothing is fetched.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(45_000) } } }
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(20_000) } } }
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
     val showDetails = detailsOpen && air != null && geometry != null
     PageScaffold(if (showDetails) "Map details" else "Map", onBack = if (showDetails) ({ detailsOpen = false }) else null, modifier = modifier, bottomBar = bottomBar, scroll = false,
@@ -352,13 +387,13 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         if (g == null) return@PageScaffold
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }
-        MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, showTargets, { showTargets = !showTargets; targetPreferences.edit { putBoolean("targets", showTargets) } }, actions.onRaion, showDetails, { detailsOpen = it }, Modifier.weight(1f).padding(bottom = 8.dp),
+        MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, state.threatChannels, showTargets, { showTargets = !showTargets; targetPreferences.edit { putBoolean("targets", showTargets) } }, actions.onRaion, showDetails, { detailsOpen = it }, Modifier.weight(1f).padding(bottom = 8.dp),
             airKnown = !stale, detail = state.detail?.takeIf { java.time.Duration.between(it.checkedAt, state.schedule.now) <= java.time.Duration.ofMinutes(5) }, standDowns = state.standDowns) { selected = it }
     }
 }
 
 @Composable
-private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, threatsReadAt: Instant?, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier = Modifier,
+private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, threatsReadAt: Instant?, threatChannels: Pair<Int, Int>?, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier = Modifier,
     airKnown: Boolean = true, detail: ua.olex.alerts.model.AlertDetail? = null, standDowns: List<ua.olex.alerts.model.StandDown> = emptyList(), onSelect: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
@@ -578,12 +613,12 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         }
                     }
                 } else {
-                    item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show targets", threatsReadAt?.let { "Air Force channel read " + it.checkedAt(now) } ?: "Air Force channel not read yet", showTargets) { onToggleTargets() } }
+                    item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show targets", targetSource(threatsReadAt, threatChannels, now), showTargets) { onToggleTargets() } }
                     if (markers.isEmpty()) item { Text(if (air.states.values.none { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }) "No targets: no air alert anywhere." else "No current targets under an alert.",
                         style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
                     itemsIndexed(markers, key = { _, m -> m.threat.id }) { i, m ->
                         val t = m.threat
-                        FamilyRow(RowPlace(i == 0, i == markers.lastIndex), t.type.label + " " + placeWords(m.mark, g), shortAge(t.at, now) + " · " + confidenceShort(m.mark),
+                        FamilyRow(RowPlace(i == 0, i == markers.lastIndex), targetTitle(m.mark, g), shortAge(t.at, now) + " · " + confidenceShort(m.mark),
                             modifier = Modifier.padding(top = if (i == 0) 8.dp else 0.dp),
                             leading = { ThreatGlyph(t.type, 24.dp, m.heading) }) {
                             setMenuOpen(false); chooseTarget(m)
@@ -598,7 +633,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     val chosenDot = markers.firstOrNull { selected == "t:" + it.threat.id }
     val threat = chosenDot?.threat
     val chosenRaion = selected.substringAfter('/', "").takeIf { it.isNotEmpty() && !selected.startsWith("t:") }
-    val chosenTitle = if (threat != null && chosenDot != null) threat.type.label + " " + placeWords(chosenDot.mark, g) else if (threat != null) threat.type.label else if (chosenRaion != null) chosenRaion.raionShort() + " raion" else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
+    val chosenTitle = if (threat != null && chosenDot != null) targetTitle(chosenDot.mark, g) else if (threat != null) threat.type.label else if (chosenRaion != null) chosenRaion.raionShort() + " raion" else oblastNames[selected.substringBefore('/')]?.let { "$it oblast" } ?: selected
     val chosenSince = air.activeRaions?.get(selected)
     val causesHere = detail?.causesOf(selected).orEmpty()
     val hromadasHere = detail?.hromadas?.filter { it.raionKey == selected || (('/' !in selected) && it.raionKey.substringBefore('/') == selected) }.orEmpty()
@@ -608,7 +643,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
         groundHere.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.label },
         hromadasHere.takeIf { it.isNotEmpty() }?.let { list -> list.take(2).joinToString(", ") { h -> hromadaName(h.name) + " (" + h.kinds.joinToString("/") { it.label.lowercase() } + ")" } + if (list.size > 2) " and ${list.size - 2} more" else "" },
     ).joinToString(". ")
-    val chosenLine = if (threat != null && chosenDot != null) shortAge(threat.at, now).replaceFirstChar { it.uppercase() } + " · " + confidenceWords(chosenDot.mark) + ". " + threat.text.dropWhile { !it.isLetter() && it != '"' }.replace('\n', ' ')
+    val chosenLine = if (threat != null && chosenDot != null) shortAge(threat.at, now).replaceFirstChar { it.uppercase() } + " · " + confidenceWords(chosenDot.mark) + "." +
+        threat.text.dropWhile { !it.isLetter() && it != '"' }.replace('\n', ' ').let { if (it.isEmpty()) "" else " $it" }
         else if (chosenState == AirAlertState.ACTIVE) levelWord(air.levelOf(selected)) + (chosenSince?.let { " for ${Duration.between(it, now).words()}" } ?: "") + (if (extra.isEmpty()) "" else ". $extra")
         else look(chosenState).headline + (if (extra.isEmpty()) "" else ". $extra")
     val canMakeHome = chosenRaion != null && selected.substringBefore('/') == HOME_OBLAST && selected != homeKey
@@ -822,6 +858,16 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     }
                     if (selected == "t:" + m.threat.id) drawCircle(cs.primary, 17.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                     drawThreat(m.threat.type, c, 11.dp.toPx(), d.heading, ink, colours.halo.copy(alpha = alpha))
+                    // A group: how many, small at the mark's lower right, on a halo like the names.
+                    m.threat.relay?.count?.takeIf { it > 1 }?.let { n ->
+                        val style = TextStyle(color = ink, fontSize = 10f.div(mapFontScale).sp, fontWeight = FontWeight.SemiBold)
+                        val label = measurer.measure(n.toString(), style, maxLines = 1)
+                        val at = Offset(c.x + 7.dp.toPx(), c.y + 3.dp.toPx())
+                        val edge = measurer.measure(n.toString(), style.copy(color = colours.halo.copy(alpha = alpha)), maxLines = 1)
+                        val spread = 1.3f * density / 2.6f
+                        for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(at.x + dx * spread, at.y + dy * spread))
+                        drawText(label, topLeft = at)
+                    }
                 }
                 // The owner's place: a ring and a dot at the centre of the raion.
                 g.centres[homeKey]?.let { c ->
@@ -875,10 +921,10 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                 FamilyRow(RowPlace.Alone, "Targets hidden", "Turn them on in Map details", leading = { ua.olex.family.EntryIcon(Glyph.VIEW_LIST) }) { tab = 1; setMenuOpen(true) }
             }
             markers.isEmpty() -> item(key = "targets-none") {
-                FamilyRow(RowPlace.Alone, "No targets", threatsReadAt?.let { "Air Force channel read " + it.checkedAt(now) } ?: "Air Force channel not read yet")
+                FamilyRow(RowPlace.Alone, "No targets", targetSource(threatsReadAt, threatChannels, now))
             }
             else -> itemsIndexed(markers, key = { _, m -> "t" + m.threat.id }) { i, m ->
-                FamilyRow(RowPlace(i == 0, i == markers.lastIndex), m.threat.type.label + " " + placeWords(m.mark, g), shortAge(m.threat.at, now) + " · " + confidenceShort(m.mark),
+                FamilyRow(RowPlace(i == 0, i == markers.lastIndex), targetTitle(m.mark, g), shortAge(m.threat.at, now) + " · " + confidenceShort(m.mark),
                     leading = { ThreatGlyph(m.threat.type, 24.dp, m.heading) }) { chooseTarget(m) }
             }
         }

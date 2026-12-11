@@ -128,6 +128,7 @@ internal fun AboutPage(state: AppState, onBack: () -> Unit) {
             { p -> FamilyRow(p, "Version", state.versionName) },
             { p -> FamilyRow(p, "Sources", "vadimklimenko.com, Ukrenergo, the Air Force and hoe.com.ua") },
             { p -> FamilyRow(p, "Volunteer alert map", "Regional alert backup and history from https://alerts.in.ua") },
+            { p -> FamilyRow(p, "Targets", "Public monitoring channels on Telegram, read and combined by the owner's relay; villages from GeoNames (CC BY 4.0)") },
             { p -> FamilyRow(p, "Storage", "Your timetable, settings and local history are stored on this phone.") },
         ))
     }

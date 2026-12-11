@@ -26,11 +26,25 @@ class ThreatPoint(
     val oblast: String? = null,
 )
 
-/** One line from the Air Force channel, read into a type and the places it names, in the order they were written. [text] is the post itself. */
+/**
+ * One line from the Air Force channel, read into a type and the places it names, in the order they were written. [text] is the post itself.
+ * A target from the relay's monitoring feed has no post: [relay] holds what the channels said of it together.
+ */
 class Threat(
     val id: String, val at: Instant, val type: ThreatType, val points: List<ThreatPoint>, val text: String,
     /** Where it is heading, in degrees clockwise from north, when the post says ("курс на захід" is 270); null when it does not. */
     val heading: Double? = null,
+    val relay: RelayReport? = null,
+)
+
+/**
+ * What the relay knows of a target from the monitoring channels: how many fly together ([count], null when no channel said), which
+ * channels reported it in their own words in the last quarter of an hour, how sure that makes it, when it was first reported, whether
+ * the kind is only a guess, and where it was reported before ([trail], lon and lat, oldest first).
+ */
+class RelayReport(
+    val count: Int?, val sources: List<String>, val confidence: Confidence, val official: Boolean,
+    val firstSeen: Instant, val kindGuessed: Boolean, val trail: List<Pair<Double, Double>> = emptyList(),
 )
 
 /**
@@ -70,6 +84,9 @@ class Gazetteer(places: List<Place>) {
         }
     }
 
+    /** The middle of an oblast's settlements as (lon, lat), for a report that names only the oblast. */
+    fun centreOf(uid: String): Pair<Double, Double>? = centres[uid]
+
     /**
      * The place a word names, or null. Short names must match exactly, longer ones by a shared stem of at least five letters.
      *
@@ -77,7 +94,7 @@ class Gazetteer(places: List<Place>) {
      * decides: a place in an oblast the post names ([oblasts]) wins, then the one nearest the place named before it ([near]). A place
      * that is in none of the named oblasts and far from all of them is a wrong reading, not a target, and is left out.
      */
-    fun find(word: String, oblasts: Set<String> = emptySet(), near: Place? = null): Place? {
+    fun find(word: String, oblasts: Set<String> = emptySet(), near: Place? = null, strict: Boolean = false): Place? {
         val stem = stem(word)
         if (stem.length < 4 && stem !in SHORT_OK || stem in STOP) return null
         var matches = ArrayList<Place>(); var best = -1
@@ -87,15 +104,18 @@ class Gazetteer(places: List<Place>) {
             // A town's name only changes its ending ("Шепетівка", "Шепетівку", "Шепетівці"), so it may differ in one last letter and be
             // at most two longer or shorter: "Олександрію" is not "Олександрівка". A hromada's adjective is matched by its whole stem
             // (one letter may differ in long names): "Багачки" is not "Багачевська".
-            val ok = if (place.town) common >= (if (shorter >= 5) shorter - 1 else shorter) && Math.abs(stem.length - root.length) <= 2
-                else common >= (if (shorter >= 9) shorter - 1 else shorter)
+            // A town that differs in its last letter must be about as long: "Хоробичі" is not "Хорол". A hromada's adjective needs a stem of
+            // four letters at least: "Гірманку" is not "Гірська".
+            val diff = Math.abs(stem.length - root.length)
+            val ok = if (place.town) (common >= shorter && diff <= 2) || (shorter >= 5 && common == shorter - 1 && diff <= 1)
+                else common >= (if (shorter >= 9) shorter - 1 else shorter) && (shorter >= 4 || root in SHORT_OK)
             if (!ok || shorter < 3) continue
             // The longer shared stem wins, then a town over a hromada, then the name closest in length to the word.
             val score = common * 100 + (if (place.town) 50 else 0) - Math.abs(stem.length - root.length)
             if (score > best) { matches = ArrayList(); best = score }
             if (score == best) matches += place
         }
-        return choose(matches, oblasts, near)
+        return choose(matches, oblasts, near, strict)
     }
 
     /**
@@ -103,7 +123,7 @@ class Gazetteer(places: List<Place>) {
      * The first word must share its stem (four letters will do: "Кривого" is "Кривий"), the second its whole stem but for an "і" that
      * becomes "о" ("Ріг", "Рогу").
      */
-    fun findPair(first: String, second: String, oblasts: Set<String> = emptySet(), near: Place? = null): Place? {
+    fun findPair(first: String, second: String, oblasts: Set<String> = emptySet(), near: Place? = null, strict: Boolean = false): Place? {
         val a = stem(first); val b = loose(stem(second))
         if (a.length < 3 || b.length < 3) return null
         val matches = pairs.filter { (x, y, _) ->
@@ -111,11 +131,29 @@ class Gazetteer(places: List<Place>) {
             val shorter = minOf(b.length, y.length)
             head && b.commonPrefixWith(y).length >= (if (shorter >= 6) shorter - 1 else shorter) && Math.abs(b.length - y.length) <= 2
         }.map { it.third }
-        return choose(matches, oblasts, near)
+        return choose(matches, oblasts, near, strict)
     }
 
-    private fun choose(matches: List<Place>, oblasts: Set<String>, near: Place?): Place? {
+    /**
+     * [strict], for a list of villages where one name is often a dozen places: with nothing in the post to choose by (no oblast, no place
+     * before it), a name that is not unique is not read at all, and a place must lie in a named oblast or near the place named before it.
+     */
+    private fun choose(matches: List<Place>, oblasts: Set<String>, near: Place?, strict: Boolean = false): Place? {
         if (matches.isEmpty()) return null
+        if (strict) {
+            // One village may be listed twice, under its Ukrainian and its Russian name: one place, not two to choose between.
+            val unique = matches.distinctBy { Math.round(it.lon * 50) to Math.round(it.lat * 50) }
+            if (unique.size < matches.size) return choose(unique, oblasts, near, strict)
+            val inside = matches.filter { it.uid != null && it.uid in oblasts }
+            val close = near?.let { n -> matches.filter { km(it.lon, it.lat, n.lon, n.lat) <= NEAR_KM } }.orEmpty()
+            return when {
+                inside.size == 1 -> inside.first()
+                inside.size > 1 -> near?.let { n -> inside.minBy { km(it.lon, it.lat, n.lon, n.lat) } }
+                close.isNotEmpty() -> close.minBy { km(it.lon, it.lat, near!!.lon, near.lat) }
+                oblasts.isEmpty() && near == null && matches.size == 1 -> matches.first()
+                else -> null
+            }
+        }
         val named = oblasts.mapNotNull { centres[it] }
         val pick = matches.firstOrNull { it.uid != null && it.uid in oblasts }
             ?: near?.let { n -> matches.minBy { km(it.lon, it.lat, n.lon, n.lat) } }
@@ -128,6 +166,8 @@ class Gazetteer(places: List<Place>) {
     companion object {
         /** Further than this from the middle of every oblast a post names, a place is not what the post meant. */
         const val FAR_KM = 220.0
+        /** A village is taken for the place named before it in a post when it lies this close to it. */
+        const val NEAR_KM = 80.0
 
         /** Distance on the ground, close enough for a country the size of Ukraine. */
         fun km(lon1: Double, lat1: Double, lon2: Double, lat2: Double): Double {

@@ -66,8 +66,10 @@ object TargetRules {
             else -> Cover.CLEAR
         }
         val listed = oblast?.let(causes)
+        val fused = t.relay?.confidence
         val confidence = when (state) {
-            Cover.ALERT -> if (listed != null && listed.any { t.type in it.targets }) Confidence.CONFIRMED else Confidence.LIKELY
+            // The monitoring feed's own measure under an alert: the Air Force or several channels, one good channel, a hint.
+            Cover.ALERT -> fused ?: if (listed != null && listed.any { t.type in it.targets }) Confidence.CONFIRMED else Confidence.LIKELY
             Cover.CLEAR -> if (age <= GRACE) Confidence.UNVERIFIED else return@mapNotNull null
             Cover.UNKNOWN -> if (age <= UNCHECKED) Confidence.UNVERIFIED else return@mapNotNull null
         }

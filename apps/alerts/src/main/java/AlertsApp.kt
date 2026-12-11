@@ -37,6 +37,8 @@ internal data class AppState(
     val threats: List<ua.olex.alerts.model.Threat> = emptyList(),
     /** When the Air Force channel was last read; null before the first read. */
     val threatsReadAt: java.time.Instant? = null,
+    /** The relay's monitoring channels behind [threats]: how many it reads and how many answered lately; null for the Air Force channel alone. */
+    val threatChannels: Pair<Int, Int>? = null,
     val battery: ua.olex.alerts.model.BatteryLog = ua.olex.alerts.model.BatteryLog(),
     /** What the owner's alerts.in.ua token adds: hromada alerts, ground alerts, the threats behind each alert. Null without a token. */
     val detail: ua.olex.alerts.model.AlertDetail? = null,

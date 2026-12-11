@@ -607,6 +607,36 @@ class GalleryTest {
     }
 
     @Test
+    fun relayTargetsSayHowManyAndWhoReportedThem() {
+        // Targets from the relay's monitoring channels: a group of four near Horodnia reported by five channels, one jet drone the
+        // Air Force reports, and a drone that only one regional channel saw.
+        fun relay(id: String, type: ua.olex.alerts.model.ThreatType, name: String, lon: Double, lat: Double, ago: Long, count: Int?, sources: List<String>,
+                  confidence: ua.olex.alerts.model.Confidence, official: Boolean = false, heading: Double? = null) =
+            ua.olex.alerts.model.Threat("relay:$id", now.minusSeconds(ago), type, listOf(point(name, lon, lat, role = TO)), "", heading,
+                ua.olex.alerts.model.RelayReport(count, sources, confidence, official, now.minusSeconds(ago + 600), false))
+        val relayThreats = listOf(
+            relay("1", ua.olex.alerts.model.ThreatType.JET_DRONE, "Городня", 31.59, 51.89, 60, 4, listOf("Northern_Sich_ukr", "RadarChernihiv", "horizon_of_war_Official", "monikppy", "rozvidkaneba"), ua.olex.alerts.model.Confidence.CONFIRMED, heading = 200.0),
+            relay("2", ua.olex.alerts.model.ThreatType.JET_DRONE, "Харківська", 36.23, 49.99, 120, null, listOf("kpszsu", "kharkivlife"), ua.olex.alerts.model.Confidence.CONFIRMED, official = true),
+            relay("3", ua.olex.alerts.model.ThreatType.DRONE, "Чугуївська", 36.69, 49.84, 300, 2, listOf("kharkov_media"), ua.olex.alerts.model.Confidence.LIKELY),
+        )
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "25" to AirAlertState.ACTIVE)), threats = relayThreats, threatsReadAt = now, threatChannels = 87 to 81)
+        compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        output.resolve("map-relay-targets-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
+        compose.onNodeWithText("Targets").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("81 of 87 monitoring channels", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("×4", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("5 sources, high", substring = true).assertIsDisplayed()
+        output.resolve("map-relay-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    @Test
     fun rendersEveryThreatSilhouette() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         compose.setContent {

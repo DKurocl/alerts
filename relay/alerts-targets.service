@@ -1,0 +1,30 @@
+[Unit]
+Description=Alerts targets from the monitoring channels
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=alerts-relay
+Group=alerts-relay
+WorkingDirectory=/var/www/alerts-replay
+# The channels' pages and 50,000 village names: more room than the alert collector needs.
+Environment=JAVA_OPTS=-Xmx128m
+ExecStart=/opt/alerts-relay/current/relay/bin/relay targets /var/www/alerts-replay/targets.json
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/www/alerts-replay
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CPUQuota=40%
+Nice=10
+IOSchedulingClass=idle
+IOWeight=10
+MemoryMax=320M
+MemoryHigh=260M
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

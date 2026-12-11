@@ -1,0 +1,89 @@
+package ua.olex.alerts.sources
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ua.olex.alerts.model.Gazetteer
+import ua.olex.alerts.model.Place
+import ua.olex.alerts.model.PointRole
+import ua.olex.alerts.model.ThreatType
+import ua.olex.alerts.model.position
+import java.io.File
+import java.time.Instant
+
+/** Lines as the monitoring channels wrote them on the night of 2026-12-11, and what the relay makes of them. */
+class MonitorTest {
+    private val places = Gazetteer(File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map(Place::parse))
+    private val villages = Gazetteer(File("../../relay/src/main/resources/villages.txt").readLines().filter { it.isNotBlank() }.map(Place::parse))
+    private val t0 = Instant.parse("2026-12-11T00:30:00Z")
+    private val regional = MonitorChannel("RadarChernihiv", SourceKind.REGIONAL, setOf("25"))
+    private val intel = MonitorChannel("Ukrainian_Intelligence", SourceKind.INTEL)
+    private val aggregator = MonitorChannel("sectorv666", SourceKind.AGGREGATOR)
+
+    private fun read(text: String, channel: MonitorChannel = intel, at: Instant = t0, id: String = channel.name + "/1") =
+        MonitorParser.read(TgPost(id, at, text), channel, places, villages = villages)
+
+    @Test fun readsCountKindAndPlaceOfEachTarget() {
+        val r = read("Чернігівщина: 5 реактивних на Славутич\nЖитомирщина: реактивний на Коростень")
+        assertEquals(2, r.size)
+        assertEquals(ThreatType.JET_DRONE, r[0].type)
+        assertEquals(5, r[0].count)
+        assertEquals("Славутич", r[0].threat.position()?.name)
+        assertEquals(PointRole.TO, r[0].threat.position()?.role)
+        assertEquals("Коростень", r[1].threat.position()?.name)
+        assertNull(r[1].count)
+    }
+
+    @Test fun readsSlangRussianAndVillages() {
+        assertEquals(ThreatType.JET_DRONE, read("Реактив від Новокиївки на Томаківку", MonitorChannel("eyes_everywhere_ua", SourceKind.REGIONAL, setOf("12"))).single().type)
+        assertEquals(ThreatType.JET_DRONE, read("⚠️2 Герань-5 з Рівненщини на Львів!").single().type)
+        // A village the town list lacks, after "на"; not the town Хорол that only shares its first letters.
+        assertEquals("Хоробичі", read("Пролітає на Хоробичі", regional).single().threat.position()?.name)
+        val bombs = read("❗❗ БОМБЫ курсом на Казачью Лопань, Слатино", MonitorChannel("Nablydatel_Dozor", SourceKind.REGIONAL, setOf("22")))
+        assertEquals(ThreatType.BOMB, bombs.first().type)
+        assertEquals("Казачья Лопань", bombs.first().threat.position()?.name)
+    }
+
+    @Test fun leavesOutWhatIsNotATarget() {
+        assertTrue(read("🔴 Чернігівський район (Чернігівська обл.)\nЧервоний рівень тривоги. Прямуйте в укриття!").isEmpty())
+        assertTrue(read("⚪️Відбій загрози застосування балістичного озброєння").isEmpty())
+        assertTrue(read("Кривий Ріг та Криворіжжя локаційно чисто 📡.").isEmpty())
+        // "15 хв" is minutes, not fifteen drones.
+        assertNull(read("15 хв до Шостки йому, може довернути", MonitorChannel("monitoring_shostka", SourceKind.REGIONAL, setOf("20"))).firstOrNull()?.count)
+    }
+
+    @Test fun aLineWithoutAKindTakesTheChannelsLastOne() {
+        val posts = listOf(TgPost("zaborzp/1", t0, "🚧✈️🚀Реактив на Хортицький"), TgPost("zaborzp/2", t0.plusSeconds(60), "Далі на Дніпрорудне"))
+        val r = MonitorParser.readAll(posts, MonitorChannel("zaborzp", SourceKind.REGIONAL, setOf("12")), places, villages)
+        assertEquals(ThreatType.JET_DRONE, r.last().type)
+    }
+
+    @Test fun foldsReportsIntoTargetsAndCountsCopiesOnce() {
+        val tracker = Tracker(places)
+        // The same target from an intelligence channel and a regional one, in their own words.
+        read("5 реактивних на Славутич").forEach(tracker::add)
+        read("2х реактивні повз Славутич", regional, t0.plusSeconds(60)).forEach(tracker::add)
+        // An aggregator repeating the intelligence channel's line word for word adds nothing.
+        read("5 реактивних на Славутич", aggregator, t0.plusSeconds(90), "sectorv666/9").forEach(tracker::add)
+        val targets = tracker.snapshot(t0.plusSeconds(120))
+        assertEquals(1, targets.size)
+        assertEquals(listOf("RadarChernihiv", "Ukrainian_Intelligence"), targets.single().sources)
+        assertEquals(FusedConfidence.HIGH, targets.single().confidence())
+    }
+
+    @Test fun twoLinesOfOnePostAreTwoTargets() {
+        val tracker = Tracker(places)
+        read("Станом на 02:30:\n- 1х реактивний на Петруші\n- 1х реактивний на Клубівку", regional).forEach(tracker::add)
+        assertEquals(2, tracker.snapshot(t0.plusSeconds(30)).size)
+    }
+
+    @Test fun anAggregatorAloneIsNotShownAndATargetExpires() {
+        val tracker = Tracker(places)
+        read("2 реактивних на Кропивницький", aggregator).forEach(tracker::add)
+        assertTrue(tracker.snapshot(t0.plusSeconds(30)).isEmpty())
+        read("2 реактивних на Кропивницький").forEach(tracker::add)
+        assertEquals(1, tracker.snapshot(t0.plusSeconds(30)).size)
+        assertTrue(tracker.snapshot(t0.plusSeconds(25 * 60)).isEmpty())
+    }
+}

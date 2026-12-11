@@ -8,11 +8,18 @@ data class TgPost(val id: String, val at: Instant, val text: String)
 
 /**
  * The latest posts of a public channel, read from its public web preview (t.me/s/<name>): no account, no login, nothing sent
- * about the reader. Only channels of institutions are read: Ukrenergo for the grid and the Air Force for aerial threats.
+ * about the reader. The phone reads Ukrenergo for the grid and the Air Force for aerial threats; the relay reads the monitoring channels
+ * of monitor-channels.txt.
  */
 class TelegramChannel(private val name: String) {
     private val http = SourceHttp()
     fun latest(): List<TgPost> = TelegramParser.parse(http.get("https://t.me/s/$name").body)
+
+    /** Only the posts after the one numbered [after] (a fifth of the page when nothing is new), or the latest page when [after] is null. */
+    fun since(after: Long?): List<TgPost> {
+        val page = http.get("https://t.me/s/$name" + (after?.let { "?after=$it" } ?: "")).body
+        return if (after != null && !page.contains("tgme_widget_message ")) emptyList() else TelegramParser.parse(page)
+    }
 }
 
 object TelegramParser {
