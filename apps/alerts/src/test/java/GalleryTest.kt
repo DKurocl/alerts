@@ -613,7 +613,8 @@ class GalleryTest {
         fun relay(id: String, type: ua.olex.alerts.model.ThreatType, name: String, lon: Double, lat: Double, ago: Long, count: Int?, sources: List<String>,
                   confidence: ua.olex.alerts.model.Confidence, official: Boolean = false, heading: Double? = null) =
             ua.olex.alerts.model.Threat("relay:$id", now.minusSeconds(ago), type, listOf(point(name, lon, lat, role = TO)), "", heading,
-                ua.olex.alerts.model.RelayReport(count, sources, confidence, official, now.minusSeconds(ago + 600), false))
+                ua.olex.alerts.model.RelayReport(count, sources, confidence, official, now.minusSeconds(ago + 600), false,
+                    listOf(lon + 0.9 to lat + 0.5, lon + 0.5 to lat + 0.3, lon to lat)))
         val relayThreats = listOf(
             relay("1", ua.olex.alerts.model.ThreatType.JET_DRONE, "Городня", 31.59, 51.89, 60, 4, listOf("Northern_Sich_ukr", "RadarChernihiv", "horizon_of_war_Official", "monikppy", "rozvidkaneba"), ua.olex.alerts.model.Confidence.CONFIRMED, heading = 200.0),
             relay("2", ua.olex.alerts.model.ThreatType.JET_DRONE, "Харківська", 36.23, 49.99, 120, null, listOf("kpszsu", "kharkivlife"), ua.olex.alerts.model.Confidence.CONFIRMED, official = true),

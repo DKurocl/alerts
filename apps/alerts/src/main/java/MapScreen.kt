@@ -851,6 +851,18 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         drawCircle(colours.ink.copy(alpha = 0.06f * alpha), rr, c)
                         drawCircle(colours.ink.copy(alpha = 0.3f * alpha), rr, c, style = Stroke(1.dp.toPx(), pathEffect = dash))
                     }
+                    // Where the channels placed it before: a faint dotted path into the mark, so its course reads at a glance.
+                    m.threat.relay?.trail?.takeIf { it.size >= 2 }?.let { trail ->
+                        val path = Path()
+                        trail.forEachIndexed { k, (lon, lat) ->
+                            val (x, y) = map.project(lon, lat)
+                            val p = Offset(x, y) * total + o
+                            if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+                        }
+                        path.lineTo(c.x, c.y)
+                        drawPath(path, ink.copy(alpha = 0.45f * alpha), style = Stroke(1.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), 3.dp.toPx()))))
+                    }
                     d.towards?.let { t ->
                         val tp = t * total + o
                         drawLine(ink.copy(alpha = 0.7f * alpha), c, tp, 1.5.dp.toPx(), pathEffect = dash)
