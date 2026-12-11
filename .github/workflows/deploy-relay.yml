@@ -109,7 +109,7 @@ jobs:
         if: inputs.mode == 'deploy'
         run: |
           set -euo pipefail
-          scp -q relay/civil_push.py relay/target_push.py relay/alerts-targets.service relay:/tmp/
+          scp -q relay/civil_push.py relay/target_push.py relay/alerts-targets.service relay/alerts-push.service relay/replay.nginx relay:/tmp/
           ssh relay 'bash -s' <<'EOF'
           set -eu
           sudo cp -p /opt/alerts-relay/civil_push.py /opt/alerts-relay/civil_push.py.previous
@@ -118,10 +118,19 @@ jobs:
           sudo install -m 644 -o root -g root /tmp/civil_push.py /opt/alerts-relay/civil_push.py
           # The targets service runs the same build as the collector, so it restarts on the new one.
           sudo install -m 644 -o root -g root /tmp/alerts-targets.service /etc/systemd/system/alerts-targets.service
+          # The push service writes health.json beside targets.json; nginx serves it.
+          sudo install -m 644 -o root -g root /tmp/alerts-push.service /etc/systemd/system/alerts-push.service
+          sudo cp -p /etc/nginx/conf.d/replay.conf /etc/nginx/conf.d/replay.conf.previous
+          sudo install -m 644 -o root -g root /tmp/replay.nginx /etc/nginx/conf.d/replay.conf
+          if sudo nginx -t; then sudo systemctl reload nginx; else
+            echo "nginx refused the new site; the previous one is back"
+            sudo install -m 644 -o root -g root /etc/nginx/conf.d/replay.conf.previous /etc/nginx/conf.d/replay.conf
+            exit 1
+          fi
           sudo systemctl daemon-reload
           sudo systemctl enable alerts-targets
           sudo systemctl restart alerts-targets
-          rm -f /tmp/civil_push.py /tmp/target_push.py /tmp/alerts-targets.service
+          rm -f /tmp/civil_push.py /tmp/target_push.py /tmp/alerts-targets.service /tmp/alerts-push.service /tmp/replay.nginx
           sudo systemctl restart alerts-push
           sleep 5
           if ! systemctl is-active --quiet alerts-push; then

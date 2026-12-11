@@ -1,7 +1,5 @@
 package ua.olex.alerts.sources
 
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
 import java.io.InputStream
 
 data class JournalStudent(val name: String, val entries: List<Pair<String, String>>)
@@ -20,12 +18,12 @@ object GradeJournal {
             require(bytes.size() + count <= limit) { "Journal file is too large." }
             bytes.write(buffer, 0, count)
         }
-        val document = Jsoup.parse(bytes.toByteArray().inputStream(), null, "")
-        val heading = document.getElementsMatchingOwnText(Regex("^\\s*Дисципліна\\s*:", RegexOption.IGNORE_CASE).toPattern())
-            .firstOrNull()?.text()?.substringAfter(':')?.trim()?.takeIf { it.length in 1..240 }
+        val document = Html.parse(bytes.toByteArray())
+        val subject = Regex("^\\s*Дисципліна\\s*:", RegexOption.IGNORE_CASE)
+        val heading = document.first { subject.containsMatchIn(it.ownText()) }?.text()?.substringAfter(':')?.trim()?.takeIf { it.length in 1..240 }
         requireNotNull(heading) { "Open a subject journal and save that page as HTML." }
-        for (table in document.select("table")) {
-            val rows = table.select("tr").filter { it.closest("table") === table }
+        for (table in document.select { it.tag == "table" }) {
+            val rows = table.select { it.tag == "tr" && it.closest("table") === table }
             val start = rows.indexOfFirst { r -> cells(r).any { it.text().trim().equals("Студенти", true) } }
             if (start < 0) continue
             val headers = mutableMapOf<Int, MutableList<String>>()
@@ -41,7 +39,7 @@ object GradeJournal {
                         if (value.isEmpty()) null else {
                             val label = headers[col].orEmpty().joinToString(" / ")
                             require(label.isNotBlank()) { "A grade column is missing its heading." }
-                            label to if (values[col].select("s,del,strike").isEmpty()) value else "$value (crossed out)"
+                            label to if (values[col].select { it.tag == "s" || it.tag == "del" || it.tag == "strike" }.isEmpty()) value else "$value (crossed out)"
                         }
                     }
                     students += JournalStudent(values[nameColumn].text(), entries)
@@ -66,6 +64,6 @@ object GradeJournal {
         throw IllegalArgumentException("This file has no supported student grade table.")
     }
 
-    private fun cells(row: Element) = row.children().filter { it.normalName() in setOf("th", "td") }
-    private fun span(cell: Element, name: String) = (cell.attr(name).toIntOrNull() ?: 1).coerceIn(1, 256)
+    private fun cells(row: HtmlElement) = row.children.filter { it.tag == "th" || it.tag == "td" }
+    private fun span(cell: HtmlElement, name: String) = (cell.attr(name).toIntOrNull() ?: 1).coerceIn(1, 256)
 }

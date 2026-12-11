@@ -20,6 +20,12 @@ android {
         versionName = code.toString()
     }
     buildFeatures { compose = true }
+    // The UI is English: library strings in the other 80-odd languages only filled resources.arsc, which ships uncompressed.
+    androidResources { localeFilters += "en" }
+    packaging {
+        // Licence texts, Kotlin's reflection tables and library version stamps: nothing in the app reads them at run time.
+        resources.excludes += listOf("META-INF/androidx/**/LICENSE.txt", "META-INF/*.version", "kotlin/**/*.kotlin_builtins", "kotlin/*.kotlin_builtins")
+    }
     testOptions { unitTests.isIncludeAndroidResources = true }
     buildTypes {
         release {

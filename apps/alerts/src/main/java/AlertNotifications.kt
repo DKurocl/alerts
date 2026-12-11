@@ -105,6 +105,16 @@ internal class AlertNotifications(private val context: Context) {
 
     fun staleResolved() = manager.cancel(STALE_ID)
 
+    /** Push mode: the relay that sends the alert pushes has not answered since [since]. */
+    fun relayDown(since: java.time.Instant) {
+        manager.createNotificationChannel(NotificationChannel(STALE_CHANNEL, "Monitoring problems", NotificationManager.IMPORTANCE_DEFAULT))
+        notifyIfAllowed(RELAY_ID, notification(STALE_CHANNEL, "Server push is not answering",
+            "Since ${timeFormat.format(since.atZone(outageZone))}. Alerts are still checked every 15 minutes; Live checks every 30 seconds.")
+            .setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_ERROR).build())
+    }
+
+    fun relayBack() = manager.cancel(RELAY_ID)
+
     fun schedule(date: java.time.LocalDate, today: java.time.LocalDate, change: ScheduleChange, queue: String, windows: List<String>) {
         manager.createNotificationChannel(NotificationChannel(SCHEDULE_CHANNEL, "Schedule changes", NotificationManager.IMPORTANCE_DEFAULT))
         // The notice lives until its day is over, so another day's is named by its weekday: "Tomorrow's" would be wrong after midnight.
@@ -271,6 +281,7 @@ internal class AlertNotifications(private val context: Context) {
         private const val NEARBY_RAION_ID = 835
         private const val NEARBY_CHANNEL = "nearby_raions"
         private const val STALE_ID = 802
+        private const val RELAY_ID = 804
         private const val SCHEDULE_ID = 820
         private const val CLEAR_CHANNEL = "all_clear"
         private const val STALE_CHANNEL = "monitoring_problems"

@@ -1,6 +1,5 @@
 package ua.olex.alerts.sources
 
-import org.jsoup.Jsoup
 import java.time.Instant
 import java.time.format.DateTimeParseException
 
@@ -24,15 +23,13 @@ class TelegramChannel(private val name: String) {
 
 object TelegramParser {
     fun parse(html: String): List<TgPost> {
-        val document = Jsoup.parse(html)
-        val posts = document.select("div.tgme_widget_message").mapNotNull { message ->
+        val document = Html.parse(html)
+        val posts = document.select { it.tag == "div" && it.hasClass("tgme_widget_message") }.mapNotNull { message ->
             val id = message.attr("data-post").ifEmpty { return@mapNotNull null }
-            val stamp = message.selectFirst("time[datetime]")?.attr("datetime") ?: return@mapNotNull null
+            val stamp = message.first { it.tag == "time" && it.hasAttr("datetime") }?.attr("datetime") ?: return@mapNotNull null
             val at = try { java.time.OffsetDateTime.parse(stamp).toInstant() } catch (_: DateTimeParseException) { return@mapNotNull null }
-            val body = message.selectFirst(".tgme_widget_message_text") ?: return@mapNotNull null
-            val copy = body.clone()
-            copy.select("br").forEach { it.before("\n"); it.remove() }
-            val text = copy.wholeText().lineSequence().map(String::trim).joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+            val body = message.first { it.hasClass("tgme_widget_message_text") } ?: return@mapNotNull null
+            val text = body.wholeText().lineSequence().map(String::trim).joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
             if (text.isEmpty()) null else TgPost(id, at, text)
         }
         if (posts.isEmpty() && !html.contains("tgme_widget_message")) throw SourceFormatException("The channel preview has no posts.")

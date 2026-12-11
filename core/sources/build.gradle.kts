@@ -11,10 +11,10 @@ kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 dependencies {
     implementation(project(":core:model"))
-    implementation(libs.gson)
-    implementation(libs.okhttp)
-    implementation(libs.jsoup)
     testImplementation(libs.junit)
+    // Only to check Html.kt and Json.kt against the libraries they replaced.
+    testImplementation(libs.jsoup)
+    testImplementation(libs.gson)
 }
 
 sourceSets.test {

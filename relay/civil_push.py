@@ -15,6 +15,7 @@ import target_push
 
 TOPIC = "alerts-civil-khmelnytskyi-v1"
 TARGETS = Path("/var/www/alerts-replay/targets.json")
+HEALTH = Path("/var/www/alerts-replay/health.json")
 URL = "https://fcm.googleapis.com/v1/projects/alerts-3bf08/messages:send"
 
 
@@ -41,7 +42,9 @@ def send_latest(db, session, cursor):
             # The phone checks its own sources on "civil_refresh"; state and source say what the relay saw, for its record.
             message = {"topic": TOPIC, "data": {"kind": "civil_refresh", "state": "CLEAR" if district == "CLEAR" else "ALERT",
                                                 "source": via or "public", "detected": detected},
-                       "android": {"priority": "high", "ttl": "120s", "collapse_key": "civil_refresh"}}
+                       # An hour: a phone that was offline still gets the newest hint when it is back (the key keeps only the
+                       # latest), and a late hint only makes it read the sources once more.
+                       "android": {"priority": "high", "ttl": "3600s", "collapse_key": "civil_refresh"}}
             response = session.post(URL, json={"message": message}, timeout=12)
             response.raise_for_status()
     temp = cursor.with_suffix(".tmp")
@@ -65,6 +68,17 @@ def send_targets(session, record):
     temp.replace(record)
 
 
+def write_health(db, now_ms):
+    """The heartbeat the phone checks in Push mode (RelayWatch.kt): this loop's time and when each alert source last answered."""
+    sources = {}
+    for source, confirmed in db.execute("SELECT source, confirmed FROM validators"):
+        sources[source] = int(datetime.datetime.fromisoformat(confirmed.replace("Z", "+00:00")).timestamp() * 1000)
+    temp = HEALTH.with_suffix(".tmp")
+    temp.write_text(json.dumps({"version": 1, "generated": now_ms, "sources": sources}))
+    temp.chmod(0o644)
+    temp.replace(HEALTH)
+
+
 def main():
     credentials = service_account.Credentials.from_service_account_file(
         os.path.join(os.environ["CREDENTIALS_DIRECTORY"], "fcm.json"),
@@ -76,6 +90,7 @@ def main():
         try:
             send_latest(db, session, Path("/var/lib/alerts-push/cursor"))
             send_targets(session, Path("/var/lib/alerts-push/targets-told.json"))
+            write_health(db, int(time.time() * 1000))
             delay = 2
         except (RequestException, GoogleAuthError, sqlite3.Error, ValueError, OSError) as error:
             print(type(error).__name__, flush=True)

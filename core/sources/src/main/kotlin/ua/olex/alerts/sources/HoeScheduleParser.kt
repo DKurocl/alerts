@@ -1,7 +1,5 @@
 package ua.olex.alerts.sources
 
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Element
 import ua.olex.alerts.model.ManualSchedule
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.OutageInterval
@@ -27,12 +25,7 @@ object HoeScheduleParser {
      * additions or revisions belongs to the day whose full schedule follows it.
      */
     fun parseAll(html: String): List<ScheduleDay> {
-        val content = Jsoup.parse(html).selectFirst(".content-main .post")
-            ?: throw ScheduleFormatException("Missing schedule article.")
-        val groups = mutableListOf<MutableList<String>>(mutableListOf())
-        for (element in content.children()) {
-            if (element.tagName() == "hr") groups.add(mutableListOf()) else if (element.tagName() == "p") groups.last().addAll(paragraphLines(element))
-        }
+        val groups = lineGroups(html)
         val days = mutableListOf<ScheduleDay>()
         var failure: ScheduleFormatException? = null
         var pending = mutableListOf<String>()
@@ -48,6 +41,17 @@ object HoeScheduleParser {
         }
         if (days.isEmpty()) throw failure ?: ScheduleFormatException("Missing schedule article.")
         return days.distinctBy(ScheduleDay::date).sortedByDescending(ScheduleDay::date)
+    }
+
+    /** The article's paragraphs as trimmed lines, one group per block between rules. */
+    internal fun lineGroups(html: String): List<List<String>> {
+        val content = Html.parse(html).first { e -> e.hasClass("post") && generateSequence(e.parent) { it.parent }.any { it.hasClass("content-main") } }
+            ?: throw ScheduleFormatException("Missing schedule article.")
+        val groups = mutableListOf<MutableList<String>>(mutableListOf())
+        for (element in content.children) {
+            if (element.tag == "hr") groups.add(mutableListOf()) else if (element.tag == "p") groups.last().addAll(paragraphLines(element))
+        }
+        return groups
     }
 
     private fun parseDay(lines: List<String>): ScheduleDay {
@@ -92,10 +96,8 @@ object HoeScheduleParser {
         })
     }
 
-    private fun paragraphLines(paragraph: Element): List<String> {
-        val withBreaks = paragraph.clone()
-        withBreaks.getElementsByTag("br").forEach { it.before("\n"); it.remove() }
-        return withBreaks.wholeText().lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+    private fun paragraphLines(paragraph: HtmlElement): List<String> {
+        return paragraph.wholeText().lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
     }
 
     private enum class Section { PLANNED, POSSIBLE, ADDITION }

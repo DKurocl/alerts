@@ -1,7 +1,5 @@
 package ua.olex.alerts.sources
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
 import ua.olex.alerts.model.ClassKind
 import ua.olex.alerts.model.Lesson
 import ua.olex.alerts.model.TimetableData
@@ -145,7 +143,7 @@ object TimetableImport {
 
 /** Just enough JavaScript to lift a page's `const NAME = <literal>;` data: object keys may be bare, strings are double quoted. */
 internal object JavaScriptData {
-    fun literal(script: String, name: String): com.google.gson.JsonElement {
+    fun literal(script: String, name: String): JsonElement {
         val start = Regex("""\b(?:const|let|var)\s+$name\s*=\s*""").find(script)?.range?.last?.plus(1)
             ?: throw SourceFormatException("The page has no $name data.")
         val open = script[start]

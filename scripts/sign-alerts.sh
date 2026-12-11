@@ -19,7 +19,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 
 "$tools/zipalign" -f -P 16 4 "$1" "$scratch/aligned.apk"
 "$tools/apksigner" sign --ks "$OWNER_KEYSTORE_PATH" --ks-key-alias "$OWNER_KEY_ALIAS" \
-    --ks-pass env:OWNER_KEYSTORE_PASSWORD --key-pass env:OWNER_KEY_PASSWORD \
+    --ks-pass env:OWNER_KEYSTORE_PASSWORD --key-pass env:OWNER_KEY_PASSWORD --v1-signing-enabled false \
     --out "$scratch/signed.apk" "$scratch/aligned.apk"
 "$tools/zipalign" -c -P 16 4 "$scratch/signed.apk"
 "$tools/apksigner" verify --verbose --print-certs "$scratch/signed.apk" > "$scratch/certificates"

@@ -39,6 +39,8 @@ internal object AlertPolling {
 
     suspend fun restoreMode(context: Context) {
         val mode = AlertsRepository.Provider.get(context).preferences.snapshot().mode
+        // Subscribing again costs nothing and heals a subscription lost with a new FCM token or a cleared Play services cache.
+        if (mode == PollMode.PUSH) runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic(CIVIL_TOPIC) }
         try {
             applyMode(context, mode)
         } catch (error: android.app.ForegroundServiceStartNotAllowedException) {
@@ -174,6 +176,7 @@ class SaverAlertWorker(context: Context, parameters: WorkerParameters) : Corouti
         val mode = AlertsRepository.Provider.get(applicationContext).preferences.snapshot().mode
         if (mode == PollMode.SAVER || mode == PollMode.PUSH) {
             AlertPolling.refresh(applicationContext, refreshSchedule = true)
+            if (mode == PollMode.PUSH) RelayWatch.check(applicationContext, AlertsRepository.Provider.get(applicationContext))
             BatteryStore.sample(applicationContext, AlertsRepository.Provider.get(applicationContext), mode)
             android.util.Log.i("AlertsPoll", "Saver worker finished")
         }
@@ -202,10 +205,12 @@ class LiveAlertService : Service() {
             val repository = AlertsRepository.Provider.get(this)
             polling = scope.launch {
                 while (isActive) {
-                    val settings = repository.preferences.snapshot()
-                    if (settings.mode != PollMode.LIVE) break
                     val began = android.os.SystemClock.elapsedRealtime()
-                    run {
+                    var wait = 30_000L
+                    // One failed round must never end Live in silence while its notification still says it is monitoring.
+                    val live = guarded {
+                        val settings = repository.preferences.snapshot()
+                        if (settings.mode != PollMode.LIVE) return@guarded false
                         val wake = getSystemService(PowerManager::class.java)
                             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ua.olex.alerts:source-request")
                         wake.acquire(10_000)
@@ -215,19 +220,31 @@ class LiveAlertService : Service() {
                             if (wake.isHeld) wake.release()
                         }
                         watchdog.check(repository.alertStatus.value, repository.lastAirSuccess)
+                        BatteryStore.sample(this@LiveAlertService, repository, settings.mode)
+                        wait = AlertPolling.pollDelay(this@LiveAlertService, repository, settings)
+                        true
                     }
-                    BatteryStore.sample(this@LiveAlertService, repository, settings.mode)
-                    delay((AlertPolling.pollDelay(this@LiveAlertService, repository, settings) - (android.os.SystemClock.elapsedRealtime() - began)).coerceAtLeast(1L))
+                    if (live == false) break
+                    delay((wait - (android.os.SystemClock.elapsedRealtime() - began)).coerceAtLeast(1L))
                 }
             }
             scope.launch {
                 while (isActive) {
-                    AlertPolling.refresh(this@LiveAlertService, refreshSchedule = true, refreshAir = false)
+                    guarded { AlertPolling.refresh(this@LiveAlertService, refreshSchedule = true, refreshAir = false) }
                     delay(SCHEDULE_INTERVAL.toMillis())
                 }
             }
         }
         return START_STICKY
+    }
+
+    /** The block's result, or null when it failed; the failure is logged and the loop goes on. */
+    private suspend fun <T> guarded(block: suspend () -> T): T? = try {
+        block()
+    } catch (error: Exception) {
+        if (error is kotlinx.coroutines.CancellationException) throw error
+        android.util.Log.e("AlertsPoll", "Live round failed; the next one follows on schedule", error)
+        null
     }
 
     override fun onDestroy() {

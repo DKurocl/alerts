@@ -103,31 +103,47 @@ internal fun collectTargets(output: File, probe: Boolean) {
 }
 
 /**
- * The targets of the last 24 hours, one picture a minute, for the map replay: targets-day.json.gz beside targets.json. Kept in memory
- * only, so a restart begins a new day; each picture holds kind, coordinates, count, confidence, heading and place name, nothing else.
+ * The targets of the last 24 hours, one picture a minute, for the map replay: targets-day.json.gz beside targets.json. A restart (a deploy,
+ * a reboot) reads the file back, so the day goes on; each picture holds kind, coordinates, count, confidence, heading and place name.
  */
-private class ReplayRecord(private val file: File) {
-    private val frames = java.util.ArrayDeque<Pair<Long, List<FusedTarget>>>()
+internal class ReplayRecord(private val file: File, now: Instant = Instant.now()) {
+    private val frames = java.util.ArrayDeque<Pair<Long, JsonArray>>()
     private var last = Instant.EPOCH
+
+    init {
+        try {
+            if (file.isFile) {
+                val root = com.google.gson.JsonParser.parseString(java.util.zip.GZIPInputStream(file.inputStream()).use { it.readBytes().toString(Charsets.UTF_8) }).asJsonObject
+                if (root.get("version").asInt == 1) for (frame in root.getAsJsonArray("frames")) {
+                    val at = frame.asJsonArray[0].asLong
+                    if (now.toEpochMilli() - at in 0..86_400_000L) frames.addLast(at to frame.asJsonArray[1].asJsonArray)
+                }
+            }
+        } catch (e: Exception) {
+            frames.clear()
+            System.err.println("targets-day.json.gz unreadable, the day starts again: " + e.javaClass.simpleName)
+        }
+    }
+
+    val size get() = frames.size
 
     fun recordIfDue(tracker: Tracker, now: Instant) {
         if (Duration.between(last, now) < Duration.ofSeconds(60)) return
         last = now
-        frames.addLast(now.toEpochMilli() to tracker.snapshot(now))
+        record(now, tracker.snapshot(now))
+    }
+
+    fun record(now: Instant, targets: List<FusedTarget>) {
+        frames.addLast(now.toEpochMilli() to JsonArray().apply {
+            for (t in targets) add(JsonArray().apply {
+                add(t.type.name); add(Math.round(t.lat * 1000) / 1000.0); add(Math.round(t.lon * 1000) / 1000.0)
+                add(t.count ?: 1); add(t.confidence().name); add(t.heading?.let { Math.round(it).toInt() } ?: -1); add(t.place)
+            })
+        })
         while (frames.isNotEmpty() && now.toEpochMilli() - frames.first().first > 86_400_000L) frames.removeFirst()
         val root = JsonObject()
         root.addProperty("version", 1)
-        root.add("frames", JsonArray().apply {
-            for ((at, targets) in frames) add(JsonArray().apply {
-                add(at)
-                add(JsonArray().apply {
-                    for (t in targets) add(JsonArray().apply {
-                        add(t.type.name); add(Math.round(t.lat * 1000) / 1000.0); add(Math.round(t.lon * 1000) / 1000.0)
-                        add(t.count ?: 1); add(t.confidence().name); add(t.heading?.let { Math.round(it).toInt() } ?: -1); add(t.place)
-                    })
-                })
-            })
-        })
+        root.add("frames", JsonArray().apply { for ((at, targets) in frames) add(JsonArray().apply { add(at); add(targets) }) })
         val temp = File(file.parentFile, "." + file.name + ".tmp")
         GZIPOutputStream(temp.outputStream()).use { it.write(root.toString().toByteArray()) }
         temp.setReadable(true, false)

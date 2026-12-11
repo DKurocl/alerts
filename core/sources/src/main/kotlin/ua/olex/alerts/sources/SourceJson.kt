@@ -1,20 +1,9 @@
 package ua.olex.alerts.sources
 
-import com.google.gson.GsonBuilder
-import com.google.gson.JsonElement
-import com.google.gson.JsonObject
-import com.google.gson.JsonParseException
-import com.google.gson.Strictness
-
 class SourceFormatException(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
 
-private val strictJson = GsonBuilder().setStrictness(Strictness.STRICT).create()
-
-internal fun parseJson(body: String): JsonElement = try {
-    strictJson.fromJson(body, JsonElement::class.java) ?: throw SourceFormatException("Empty JSON response.")
-} catch (error: JsonParseException) {
-    throw SourceFormatException("Malformed source JSON.", error)
-}
+internal fun parseJson(body: String): JsonElement =
+    if (body.isBlank()) throw SourceFormatException("Empty JSON response.") else JsonReader(body).document()
 
 internal fun JsonElement.objectValue(label: String): JsonObject =
     if (isJsonObject) asJsonObject else throw SourceFormatException("$label must be an object.")

@@ -60,12 +60,12 @@ object KlymenkoParser {
     }
 
     /** "red" or "yellow"; anything else (null, or a word the feed may add later) is read as no level rather than as an error. */
-    private fun com.google.gson.JsonObject.level(): AirAlertLevel? =
+    private fun JsonObject.level(): AirAlertLevel? =
         when (get("alert_level")?.takeIf { it.isJsonPrimitive }?.asString) { "red" -> AirAlertLevel.RED; "yellow" -> AirAlertLevel.YELLOW; else -> null }
 
-    private fun com.google.gson.JsonObject.instant(key: String): java.time.Instant? =
+    private fun JsonObject.instant(key: String): java.time.Instant? =
         get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.let { runCatching { java.time.OffsetDateTime.parse(it).toInstant() }.getOrNull() }
 
-    private fun com.google.gson.JsonObject.flag(key: String, label: String): Boolean =
+    private fun JsonObject.flag(key: String, label: String): Boolean =
         get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: throw SourceFormatException("Missing $key for $label.")
 }

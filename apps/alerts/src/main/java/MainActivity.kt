@@ -316,7 +316,10 @@ class MainActivity : ComponentActivity() {
         }
         repository.preferences.setMode(mode)
         AlertPolling.applyMode(this, mode)
-        if (previous == PollMode.PUSH && mode != previous) FirebaseMessaging.getInstance().unsubscribeFromTopic(CIVIL_TOPIC)
+        if (previous == PollMode.PUSH && mode != previous) {
+            FirebaseMessaging.getInstance().unsubscribeFromTopic(CIVIL_TOPIC)
+            RelayWatch.reset(this, repository)
+        }
     }
 
     private fun change(block: suspend () -> Unit) {

@@ -16,6 +16,8 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 UMask=0077
+# health.json for the phone, beside targets.json.
+ReadWritePaths=/var/www/alerts-replay
 MemoryMax=96M
 
 [Install]

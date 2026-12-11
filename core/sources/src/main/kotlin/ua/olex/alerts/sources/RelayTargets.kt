@@ -1,7 +1,5 @@
 package ua.olex.alerts.sources
 
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import ua.olex.alerts.model.Confidence
 import ua.olex.alerts.model.PointRole
 import ua.olex.alerts.model.RelayReport
@@ -22,27 +20,27 @@ object RelayTargets {
     const val URL = "https://92.5.67.232/civil/targets.json"
 
     fun parse(text: String): RelayTargetFeed {
-        val root = JsonParser.parseString(text).asJsonObject
-        require(root.get("version").asInt == 1) { "Unknown targets version" }
-        val threats = root.getAsJsonArray("targets").mapNotNull { element ->
+        val root = parseJson(text).asJsonObject
+        require(root.req("version").asInt == 1) { "Unknown targets version" }
+        val threats = root.reqArray("targets").mapNotNull { element ->
             val o = element.asJsonObject
-            val type = runCatching { ThreatType.valueOf(o.get("type").asString) }.getOrNull() ?: return@mapNotNull null
-            val lat = o.get("lat").asDouble; val lon = o.get("lon").asDouble
+            val type = runCatching { ThreatType.valueOf(o.req("type").asString) }.getOrNull() ?: return@mapNotNull null
+            val lat = o.req("lat").asDouble; val lon = o.req("lon").asDouble
             val place = o.string("place") ?: ""
             val approaching = o.get("approaching")?.asBoolean == true
             val oblast = o.string("oblast")
             val region = o.get("region")?.asBoolean == true && oblast != null
             val role = if (approaching) PointRole.TO else PointRole.AT
             val here = if (region) ThreatPoint(place, null, null, oblast, false, role = role) else ThreatPoint(place, lon, lat, null, false, role = role)
-            val to = o.getAsJsonObject("to")?.let { d -> ThreatPoint(d.get("name").asString, d.get("lon").asDouble, d.get("lat").asDouble, null, false, role = PointRole.TO) }
+            val to = o.getAsJsonObject("to")?.let { d -> ThreatPoint(d.req("name").asString, d.req("lon").asDouble, d.req("lat").asDouble, null, false, role = PointRole.TO) }
             val trail = o.getAsJsonArray("trail")?.map { p -> p.asJsonArray.let { it[1].asDouble to it[0].asDouble } }.orEmpty()
             val confidence = when (o.string("confidence")) { "HIGH" -> Confidence.CONFIRMED; "MEDIUM" -> Confidence.LIKELY; else -> Confidence.UNVERIFIED }
-            Threat("relay:" + o.get("id").asString, Instant.ofEpochMilli(o.get("updated").asLong), type, listOfNotNull(here, to.takeIf { !approaching }), "",
+            Threat("relay:" + o.req("id").asString, Instant.ofEpochMilli(o.req("updated").asLong), type, listOfNotNull(here, to.takeIf { !approaching }), "",
                 o.get("heading")?.takeIf { !it.isJsonNull }?.asDouble,
-                RelayReport(o.get("count")?.takeIf { !it.isJsonNull }?.asInt, o.getAsJsonArray("sources").map { it.asString }, confidence,
-                    o.get("official")?.asBoolean == true, Instant.ofEpochMilli(o.get("first").asLong), o.get("guessed")?.asBoolean == true, trail))
+                RelayReport(o.get("count")?.takeIf { !it.isJsonNull }?.asInt, o.reqArray("sources").map { it.asString }, confidence,
+                    o.get("official")?.asBoolean == true, Instant.ofEpochMilli(o.req("first").asLong), o.get("guessed")?.asBoolean == true, trail))
         }
-        return RelayTargetFeed(Instant.ofEpochMilli(root.get("generated").asLong), root.get("channels").asInt, root.get("answering").asInt, threats)
+        return RelayTargetFeed(Instant.ofEpochMilli(root.req("generated").asLong), root.req("channels").asInt, root.req("answering").asInt, threats)
     }
 
     private fun JsonObject.string(key: String): String? = get(key)?.takeIf { !it.isJsonNull }?.asString

@@ -1,7 +1,5 @@
 package ua.olex.alerts.sources
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
 import ua.olex.alerts.model.OutlookHead
 import ua.olex.alerts.model.OutlookModel
 import ua.olex.alerts.model.Remaining
@@ -26,11 +24,11 @@ object OutlookImport {
         val remaining = (root.get("remaining")?.objectValue("remaining") ?: throw SourceFormatException("Missing remaining.")).entrySet().associate { (elapsed, value) ->
             val r = value.objectValue("bucket")
             (elapsed.toIntOrNull() ?: throw SourceFormatException("Bad bucket $elapsed.")) to
-                Remaining(r.get("median").asInt, r.get("p25").asInt, r.get("p80").asInt, r.get("n").asInt)
+                Remaining(r.req("median").asInt, r.req("p25").asInt, r.req("p80").asInt, r.req("n").asInt)
         }
         val through = try { LocalDate.parse(root.requiredText("trainedThrough")) } catch (e: DateTimeParseException) { throw SourceFormatException("Bad trainedThrough.", e) }
-        return OutlookModel(through, root.get("band").asDouble, root.get("holdoutDays").asInt, heads, remaining,
-            root.get("alertsLastYear").asInt, root.get("medianLength").asInt,
+        return OutlookModel(through, root.req("band").asDouble, root.req("holdoutDays").asInt, heads, remaining,
+            root.req("alertsLastYear").asInt, root.req("medianLength").asInt,
             root.get("onShare")?.takeIf { it.isJsonArray }?.asJsonArray?.map { row -> row.asJsonArray.map { it.asDouble } }.orEmpty())
     }
 }

@@ -26,5 +26,11 @@ server {
         add_header Cache-Control "public, max-age=60";
         limit_except GET { deny all; }
     }
+    location = /civil/health.json {
+        alias /var/www/alerts-replay/health.json;
+        default_type application/json;
+        add_header Cache-Control "no-cache";
+        limit_except GET { deny all; }
+    }
     location / { return 404; }
 }

@@ -237,6 +237,32 @@ class AlertsRepository private constructor(private val context: Context) {
         return ok
     }
 
+    /**
+     * Whether the relay that sends the alert pushes is working: its health.json, written by the push loop every few seconds, is under
+     * three minutes old and one of its alert sources answered within ten. False when it cannot be read at all.
+     */
+    suspend fun relayHealthy(now: Instant = Instant.now()): Boolean = try {
+        withContext(Dispatchers.IO) {
+            val connection = java.net.URL(RELAY_HEALTH).openConnection() as javax.net.ssl.HttpsURLConnection
+            connection.connectTimeout = 6000
+            connection.readTimeout = 8000
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            try {
+                check(connection.responseCode == 200)
+                val json = JSONObject(connection.inputStream.use { it.readNBytes(16 * 1024) }.toString(Charsets.UTF_8))
+                require(json.getInt("version") == 1)
+                val sources = json.getJSONObject("sources")
+                val heard = sources.keys().asSequence().maxOfOrNull { sources.getLong(it) } ?: 0L
+                Duration.between(Instant.ofEpochMilli(json.getLong("generated")), now).abs() <= Duration.ofMinutes(3) &&
+                    Duration.between(Instant.ofEpochMilli(heard), now).abs() <= Duration.ofMinutes(10)
+            } finally { connection.disconnect() }
+        }
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        false
+    }
+
     /** The relay's targets.json, over the same pinned connection as the map replay. */
     private fun readRelayTargets(): ua.olex.alerts.sources.RelayTargetFeed {
         val connection = java.net.URL(ua.olex.alerts.sources.RelayTargets.URL).openConnection() as javax.net.ssl.HttpsURLConnection
@@ -404,6 +430,8 @@ private fun decodeIntervals(encoded: String): List<OutageInterval> = JSONArray(e
 
 /** How long a published schedule stays on the phone: the statistics are made from these. */
 private const val KEEP_DAYS = 730L
+/** The relay's heartbeat (relay/civil_push.py), on the pinned address of replay_network_security.xml. */
+private const val RELAY_HEALTH = "https://92.5.67.232/civil/health.json"
 
 private const val RAION_PREFIX = "r:"
 private const val RAIONS_KNOWN = "r:known"

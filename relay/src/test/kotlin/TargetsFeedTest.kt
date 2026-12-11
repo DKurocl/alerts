@@ -16,6 +16,19 @@ import java.time.Instant
 
 /** What the relay writes is what the phone reads: targets.json from the tracker, back through [RelayTargets]. */
 class TargetsFeedTest {
+    @Test fun aRestartKeepsTheDaysReplay() {
+        val file = File.createTempFile("targets-day", ".json.gz").also { it.deleteOnExit() }
+        file.delete()
+        val start = Instant.parse("2026-12-11T00:00:00Z")
+        val first = ReplayRecord(file, start)
+        for (minute in 0L..2L) first.record(start.plusSeconds(minute * 60), emptyList())
+        assertEquals(3, ReplayRecord(file, start.plusSeconds(600)).size)
+        // A day later only what is younger than 24 hours comes back.
+        assertEquals(1, ReplayRecord(file, start.plusSeconds(86_400L + 90)).size)
+        file.writeText("not gzip")
+        assertEquals(0, ReplayRecord(file, start).size)
+    }
+
     @Test fun theFeedCarriesKindCountPlaceAndSources() {
         val places = Gazetteer(File("../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map(Place::parse))
         val channels = monitorChannels().associateBy { it.name }
