@@ -30,6 +30,19 @@ class SourceFixtureTest {
         assertEquals(LocalTime.of(17, 0), queue.first().end.atZone(outageZone).toLocalTime())
     }
 
+    @Test fun appliesASameDayRevisionFromItsOwnTime() {
+        // 11 December: the base schedule, an addition from 9:40 and a full revision from 11:00, newest first on the page.
+        val schedule = HoeScheduleParser.parse(fixture("hoe/forecast-revision-2026-12-11.html"))
+        assertEquals(LocalDate.of(2026, 12, 11), schedule.date)
+        fun hours(group: Int, sub: Int) = schedule.queues.getValue(QueueId(group, sub)).joinToString("; ") {
+            it.start.atZone(outageZone).toLocalTime().toString() + "-" + it.end.atZone(outageZone).toLocalTime().toString().replace("00:00", "24:00")
+        }
+        assertEquals("00:00-02:00; 12:00-16:00; 19:00-22:00", hours(1, 1))
+        assertEquals("08:00-12:00; 14:00-16:00; 22:00-24:00", hours(4, 1))
+        assertEquals("08:00-12:00; 16:00-19:00", hours(5, 1))
+        assertEquals("10:00-12:00; 15:00-19:00; 22:00-24:00", hours(6, 1))
+    }
+
     @Test fun readsTheLateNightAdditionsAboveTheSchedule() {
         val schedule = HoeScheduleParser.parse(fixture("hoe/schedule-2026-12-01-update.html"))
         assertEquals(LocalDate.of(2026, 12, 1), schedule.date)

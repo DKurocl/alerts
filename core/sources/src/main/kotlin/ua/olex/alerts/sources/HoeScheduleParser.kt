@@ -13,6 +13,7 @@ import java.time.format.ResolverStyle
 import java.util.Locale
 
 object HoeScheduleParser {
+    private val revisionTime = Regex("""\(оновлено з\s*(\d{1,2}):(\d{2})\)""")
     private val datePattern = Regex("""\b\d{2}\.\d{2}\.\d{4}\b""")
     private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu", Locale.ROOT)
         .withResolverStyle(ResolverStyle.STRICT)
@@ -64,35 +65,52 @@ object HoeScheduleParser {
         }
 
         var section: Section? = null
+        var revisedFrom: java.time.Instant? = null
         val planned = mutableMapOf<QueueId, List<OutageInterval>>()
         val possible = mutableMapOf<QueueId, List<OutageInterval>>()
-        val additions = mutableMapOf<QueueId, List<OutageInterval>>()
+        val additions = mutableMapOf<QueueId, MutableList<OutageInterval>>()
+        // Newest first on the page; each one replaces its subqueues' hours from its own time on.
+        val revisions = mutableListOf<Pair<java.time.Instant, MutableMap<QueueId, List<OutageInterval>>>>()
         for (line in lines) {
             val lower = line.lowercase(Locale.ROOT)
+            val revision = if ("оновлено графік" in lower) revisionTime.find(lower) else null
             when {
+                // "оновлено графік ... (оновлено з 11:00)." followed straight by subqueues: the day's schedule from 11:00 on.
+                // When "Додаткові години..." follows instead, the next line makes it an addition, as before.
+                revision != null -> {
+                    val (hour, minute) = revision.destructured
+                    revisedFrom = date.atTime(java.time.LocalTime.of(hour.toInt().coerceIn(0, 23), minute.toInt().coerceIn(0, 59))).atZone(ua.olex.alerts.model.outageZone).toInstant()
+                    section = Section.REVISION
+                    revisions += revisedFrom!! to mutableMapOf()
+                }
                 lower.startsWith("години відсутності електроенергії") -> section = Section.PLANNED
                 lower.startsWith("додаткові години відсутності електроенергії") -> section = Section.ADDITION
                 lower.startsWith("можливі години відсутності електроенергії") -> section = Section.POSSIBLE
                 lower.startsWith("підчерга") || lower.startsWith("черга ") -> {
                     val (queue, text) = ManualSchedule.parseQueueLine(line)
                         ?: throw ScheduleFormatException("Invalid schedule row: $line")
-                    val target = when (section) {
-                        Section.PLANNED -> planned
-                        Section.POSSIBLE -> possible
-                        Section.ADDITION -> additions
+                    val kind = if (section == Section.POSSIBLE) OutageKind.POSSIBLE else OutageKind.PLANNED
+                    val intervals = ManualSchedule.parseRanges(date, text, kind)
+                    val duplicate = when (section) {
+                        Section.PLANNED -> planned.put(queue, intervals) != null
+                        Section.POSSIBLE -> possible.put(queue, intervals) != null
+                        Section.ADDITION -> { additions.getOrPut(queue) { mutableListOf() } += intervals; false }
+                        Section.REVISION -> revisions.last().second.put(queue, intervals) != null
                         null -> throw ScheduleFormatException("Missing schedule section for $queue.")
                     }
-                    val kind = if (section == Section.POSSIBLE) OutageKind.POSSIBLE else OutageKind.PLANNED
-                    if (target.put(queue, ManualSchedule.parseRanges(date, text, kind)) != null) {
-                        throw ScheduleFormatException("Duplicate schedule row for $queue.")
-                    }
+                    if (duplicate) throw ScheduleFormatException("Duplicate schedule row for $queue.")
                 }
             }
         }
         val missing = QueueId.all.filterNot(planned::containsKey)
         if (missing.isNotEmpty()) throw ScheduleFormatException("Missing planned schedule for ${missing.joinToString()}.")
         return ScheduleDay(date, planned.mapValues { (queue, intervals) ->
-            mergeOutages(intervals + additions[queue].orEmpty() + possible[queue].orEmpty())
+            var hours = intervals + additions[queue].orEmpty()
+            for ((from, revised) in revisions.reversed()) {
+                val replacement = revised[queue] ?: continue
+                hours = hours.mapNotNull { it.until(from) } + replacement
+            }
+            mergeOutages(hours + possible[queue].orEmpty())
         })
     }
 
@@ -100,5 +118,12 @@ object HoeScheduleParser {
         return paragraph.wholeText().lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
     }
 
-    private enum class Section { PLANNED, POSSIBLE, ADDITION }
+    /** The part of this outage before [cut], or null when it starts at or after it. */
+    private fun OutageInterval.until(cut: java.time.Instant): OutageInterval? = when {
+        start >= cut -> null
+        end > cut -> copy(end = cut)
+        else -> this
+    }
+
+    private enum class Section { PLANNED, POSSIBLE, ADDITION, REVISION }
 }
