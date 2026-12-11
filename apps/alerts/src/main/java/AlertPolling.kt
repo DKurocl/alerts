@@ -40,13 +40,14 @@ internal object AlertPolling {
     suspend fun restoreMode(context: Context) {
         val repository = AlertsRepository.Provider.get(context)
         val mode = repository.preferences.snapshot().mode
-        // Subscribing again costs nothing and heals a subscription lost with a new FCM token or a cleared Play services cache.
-        if (PushTopic.wanted(mode)) PushTopic.subscribe(repository, waitMillis = 8_000)
         try {
             applyMode(context, mode)
         } catch (error: android.app.ForegroundServiceStartNotAllowedException) {
             android.util.Log.w("AlertsPoll", "Android deferred monitoring until the app is visible", error)
         }
+        // After the mode is running, never before it: subscribing again costs nothing and heals a subscription lost with a new FCM
+        // token or a cleared Play services cache.
+        if (PushTopic.wanted(mode)) PushTopic.subscribe(repository, waitMillis = 8_000)
     }
 
     fun applyMode(context: Context, mode: PollMode) {
