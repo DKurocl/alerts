@@ -177,9 +177,6 @@ internal class MapColors(cs: androidx.compose.material3.ColorScheme) {
 /** This colour at [alpha] over [base], as one opaque colour: translucent fills would let the seams under them show through. */
 internal fun Color.over(base: Color, alpha: Float): Color = androidx.compose.ui.graphics.lerp(base, this.copy(alpha = 1f), alpha)
 
-/**
- * A target as the map draws it: the rules' [mark], its place in map units ([at]), the way it points (degrees clockwise from north, null
- * when nothing says), and the place it heads to ([towards]) for the dashed line. [region] when the post named only an oblast.
 
 internal object CivilMapGeometry {
     @Volatile var cached: MapGeometry? = null

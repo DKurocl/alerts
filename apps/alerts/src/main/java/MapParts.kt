@@ -80,6 +80,9 @@ import ua.olex.family.rememberHaptics
 import java.time.Duration
 import java.time.Instant
 
+/**
+ * A target as the map draws it: the rules' [mark], its place in map units ([at]), the way it points (degrees clockwise from north, null
+ * when nothing says), and the place it heads to ([towards]) for the dashed line. [region] when the post named only an oblast.
  */
 internal class TargetDot(val mark: ua.olex.alerts.model.TargetMark, val at: Offset, val heading: Float?, val towards: Offset?, val region: Boolean) {
     val threat: Threat get() = mark.threat
