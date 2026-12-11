@@ -64,6 +64,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -308,8 +310,11 @@ fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modi
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (onBack != null) {
             val haptics = rememberHaptics()
-            androidx.compose.material3.IconButton(onClick = { haptics.tick(); onBack() },
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "Back" }) {
+            // The 40 dp disc Settings draws, inside a plain 48 dp round touch target whose size does not depend on Material's
+            // IconButton defaults.
+            Box(Modifier.size(48.dp).clip(CircleShape)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Go back") { haptics.tick(); onBack() }
+                .semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
                 Box(Modifier.size(40.dp).background(Surfaces.control, CircleShape), contentAlignment = Alignment.Center) {
                     Symbol(Glyph.ARROW_BACK, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

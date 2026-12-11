@@ -11,6 +11,8 @@ StateDirectoryMode=0700
 WorkingDirectory=/var/lib/alerts-relay
 ExecStart=/opt/alerts-relay/current/relay/bin/relay collect /var/lib/alerts-relay/region.db
 Restart=always
+# The JVM ends with 143 on the SIGTERM of a stop or restart: that is a clean stop, not a failure.
+SuccessExitStatus=143
 RestartSec=10
 NoNewPrivileges=true
 ProtectSystem=strict

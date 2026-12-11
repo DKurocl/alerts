@@ -11,6 +11,8 @@ WorkingDirectory=/var/www/alerts-replay
 Environment=JAVA_OPTS=-Xmx128m
 ExecStart=/opt/alerts-relay/current/relay/bin/relay targets /var/www/alerts-replay/targets.json
 Restart=always
+# The JVM ends with 143 on the SIGTERM of a stop or restart: that is a clean stop, not a failure.
+SuccessExitStatus=143
 RestartSec=15
 NoNewPrivileges=true
 ProtectSystem=strict
