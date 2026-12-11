@@ -2,6 +2,7 @@ package ua.olex.alerts
 
 import android.content.Context
 import ua.olex.alerts.data.AlertsRepository
+import ua.olex.alerts.data.RelayHealth
 import java.time.Duration
 import java.time.Instant
 
@@ -19,15 +20,18 @@ internal object RelayWatch {
         AlertNotifications(context).relayBack()
     }
 
-    suspend fun check(context: Context, repository: AlertsRepository, now: Instant = Instant.now()) {
+    /** Reads the heartbeat, updates the notice and returns what it read. */
+    suspend fun check(context: Context, repository: AlertsRepository, now: Instant = Instant.now()): RelayHealth {
         val notices = AlertNotifications(context)
-        if (repository.relayHealthy(now)) {
+        val health = repository.relayHealth(now)
+        if (health.alerts) {
             if (!repository.note(KEY).isNullOrEmpty()) repository.putNote(KEY, "")
             notices.relayBack()
-            return
+            return health
         }
         val since = repository.note(KEY)?.toLongOrNull()?.let(Instant::ofEpochMilli)
             ?: now.also { repository.putNote(KEY, it.toEpochMilli().toString()) }
         if (Duration.between(since, now) >= LIMIT) notices.relayDown(since)
+        return health
     }
 }

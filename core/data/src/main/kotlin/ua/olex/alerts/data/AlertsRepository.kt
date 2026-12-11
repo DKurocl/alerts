@@ -238,10 +238,11 @@ class AlertsRepository private constructor(private val context: Context) {
     }
 
     /**
-     * Whether the relay that sends the alert pushes is working: its health.json, written by the push loop every few seconds, is under
-     * three minutes old and one of its alert sources answered within ten. False when it cannot be read at all.
+     * How the relay that sends the pushes is doing, from its health.json (written by the push loop every few seconds): [RelayHealth.alerts]
+     * when the file is under three minutes old and an alert source answered within ten, [RelayHealth.outages] when its outage watch also
+     * finished a round within fifteen. Both false when it cannot be read at all.
      */
-    suspend fun relayHealthy(now: Instant = Instant.now()): Boolean = try {
+    suspend fun relayHealth(now: Instant = Instant.now()): RelayHealth = try {
         withContext(Dispatchers.IO) {
             val connection = java.net.URL(RELAY_HEALTH).openConnection() as javax.net.ssl.HttpsURLConnection
             connection.connectTimeout = 6000
@@ -254,13 +255,15 @@ class AlertsRepository private constructor(private val context: Context) {
                 require(json.getInt("version") == 1)
                 val sources = json.getJSONObject("sources")
                 val heard = sources.keys().asSequence().maxOfOrNull { sources.getLong(it) } ?: 0L
-                Duration.between(Instant.ofEpochMilli(json.getLong("generated")), now).abs() <= Duration.ofMinutes(3) &&
+                val alerts = Duration.between(Instant.ofEpochMilli(json.getLong("generated")), now).abs() <= Duration.ofMinutes(3) &&
                     Duration.between(Instant.ofEpochMilli(heard), now).abs() <= Duration.ofMinutes(10)
+                val outages = alerts && json.optLong("outages", 0L).let { it > 0 && Duration.between(Instant.ofEpochMilli(it), now).abs() <= Duration.ofMinutes(15) }
+                RelayHealth(alerts, outages)
             } finally { connection.disconnect() }
         }
     } catch (error: Exception) {
         if (error is CancellationException) throw error
-        false
+        RelayHealth(alerts = false, outages = false)
     }
 
     /** The relay's targets.json, over the same pinned connection as the map replay. */
@@ -278,10 +281,11 @@ class AlertsRepository private constructor(private val context: Context) {
     }
 
     /** Reads Ukrenergo's channel, at most every 20 minutes. Returns the findings that were not known before, or null if nothing was read. */
-    suspend fun refreshGrid(): List<ua.olex.alerts.model.GridEvent>? = try {
+    suspend fun refreshGrid(force: Boolean = false): List<ua.olex.alerts.model.GridEvent>? = try {
         val previous = dao.air("note:grid")
         val now = Instant.now()
-        if (previous != null && now.toEpochMilli() - previous.fetchedAt in 0..1_200_000) null
+        // A push from the relay says the channel has news: read at once (still not twice within a minute).
+        if (previous != null && now.toEpochMilli() - previous.fetchedAt in 0..(if (force) 60_000 else 1_200_000)) null
         else {
             android.util.Log.i("AlertsPoll", "grid request")
             val events = GridParser.parse(withContext(Dispatchers.IO) { TelegramChannel("ukrenergo").latest() })
@@ -430,6 +434,9 @@ private fun decodeIntervals(encoded: String): List<OutageInterval> = JSONArray(e
 
 /** How long a published schedule stays on the phone: the statistics are made from these. */
 private const val KEEP_DAYS = 730L
+
+/** What the relay's heartbeat says: the alert pushes work, and the outage watch (schedule and Ukrenergo) works too. */
+data class RelayHealth(val alerts: Boolean, val outages: Boolean)
 /** The relay's heartbeat (relay/civil_push.py), on the pinned address of replay_network_security.xml. */
 private const val RELAY_HEALTH = "https://92.5.67.232/civil/health.json"
 

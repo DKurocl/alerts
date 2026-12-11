@@ -56,6 +56,7 @@ internal fun collectTargets(output: File, probe: Boolean) {
     var written = Instant.EPOCH
     var logged = Instant.now()
     val day = ReplayRecord(File(output.parentFile, "targets-day.json.gz"))
+    if (!probe) OutageWatch(File(output.parentFile, "outages.json")).start()
     var pauseUntil = Instant.EPOCH
     var rounds = 0
     while (true) {

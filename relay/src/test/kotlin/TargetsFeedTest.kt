@@ -16,6 +16,21 @@ import java.time.Instant
 
 /** What the relay writes is what the phone reads: targets.json from the tracker, back through [RelayTargets]. */
 class TargetsFeedTest {
+    @Test fun outageFingerprintsMoveOnlyWhenTheScheduleOrTheFindingsDo() {
+        val html = File("../testdata/hoe/page-2026-12-02-three-days.html").readText()
+        val days = ua.olex.alerts.sources.HoeScheduleParser.parseAll(html)
+        val a = OutageWatch.scheduleFingerprint(days)
+        assertEquals(a, OutageWatch.scheduleFingerprint(days.reversed()))
+        val changed = days.first().let { d -> d.copy(queues = d.queues.mapValues { (_, v) -> v.drop(1) }) }
+        assertTrue(a != OutageWatch.scheduleFingerprint(listOf(changed) + days.drop(1)))
+        val posts = ua.olex.alerts.sources.TelegramParser.parse(File("../testdata/telegram/ukrenergo-2026-12-02.html").readText())
+        val events = ua.olex.alerts.sources.GridParser.parse(posts)
+        val at = posts.maxOf { it.at }
+        assertEquals(OutageWatch.gridFingerprint(events, at), OutageWatch.gridFingerprint(events.shuffled(), at))
+        val newest = events.maxBy { it.at }
+        assertTrue(OutageWatch.gridFingerprint(events, at) != OutageWatch.gridFingerprint(events - newest, at))
+    }
+
     @Test fun aRestartKeepsTheDaysReplay() {
         val file = File.createTempFile("targets-day", ".json.gz").also { it.deleteOnExit() }
         file.delete()

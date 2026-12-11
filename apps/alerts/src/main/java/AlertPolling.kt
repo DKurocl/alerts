@@ -38,9 +38,10 @@ internal object AlertPolling {
     private const val SAVER_NAME = "alerts-saver"
 
     suspend fun restoreMode(context: Context) {
-        val mode = AlertsRepository.Provider.get(context).preferences.snapshot().mode
+        val repository = AlertsRepository.Provider.get(context)
+        val mode = repository.preferences.snapshot().mode
         // Subscribing again costs nothing and heals a subscription lost with a new FCM token or a cleared Play services cache.
-        if (mode == PollMode.PUSH) runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic(CIVIL_TOPIC) }
+        if (PushTopic.wanted(mode)) PushTopic.subscribe(repository, waitMillis = 8_000)
         try {
             applyMode(context, mode)
         } catch (error: android.app.ForegroundServiceStartNotAllowedException) {
@@ -62,14 +63,16 @@ internal object AlertPolling {
         }
     }
 
-    suspend fun refresh(context: Context, refreshSchedule: Boolean, refreshAir: Boolean = true) {
+    suspend fun refresh(context: Context, refreshSchedule: Boolean, refreshAir: Boolean = true, forceGrid: Boolean = false) {
         val repository = AlertsRepository.Provider.get(context)
         if (refreshAir) refreshAir(context, repository)
         if (refreshSchedule) {
             val today = java.time.LocalDate.now(outageZone)
             val queue = repository.preferences.snapshot().queue
             val before = repository.scheduleNow(today)
-            if (repository.refreshSchedule(today) && queue != null && before.isNotEmpty()) {
+            val read = repository.refreshSchedule(today)
+            if (read) repository.putNote(SCHEDULE_READ, java.time.Instant.now().toEpochMilli().toString())
+            if (read && queue != null && before.isNotEmpty()) {
                 val after = repository.scheduleNow(today)
                 for (date in listOf(today, today.plusDays(1))) {
                     val old = before.firstOrNull { it.date == date && it.queue == queue }
@@ -80,7 +83,7 @@ internal object AlertPolling {
                 }
             }
             OutageAlarms(context).reschedule()
-            repository.refreshGrid()?.let { fresh -> gridNotices(context, repository, fresh) }
+            repository.refreshGrid(forceGrid)?.let { fresh -> gridNotices(context, repository, fresh) }
             AlertSurfaces.refresh(context)
         }
     }
@@ -126,8 +129,10 @@ internal object AlertPolling {
     }
 
     /**
-     * How long Live waits before the next check: 30 seconds, or 45 while nothing is happening near (no alert at home or in the neighbouring
-     * oblasts, and the outlook model sees a quiet hour). Fewer radio wakeups for most of the day, and any sign of activity brings back 30.
+     * How long Live waits before the next check: 30 seconds while anything is happening near (an alert at home or in the oblasts around,
+     * or an outlook above quiet). While calm, 45 seconds; and 2 minutes when the relay's pushes back Live up (FCM confirmed the topic and
+     * the relay's heartbeat is healthy), because a change then arrives by push within seconds and the poll is only the safety net. Each
+     * check wakes the radio, which is what Live costs.
      */
     suspend fun pollDelay(context: Context, repository: AlertsRepository, settings: ua.olex.alerts.data.AlertSettings): Long {
         if (!settings.smartPolling) return 30_000
@@ -135,8 +140,31 @@ internal object AlertPolling {
         if (air.home(settings.raion, settings.nearbyFull) != AirAlertState.NO_ALERT_REPORTED) return 30_000
         val quiet = (NEIGHBOURS + ua.olex.alerts.model.OutlookModel.RING2).none { air.states[it].isAlert() != false }
         val low = OutlookStore.get(context)?.forReading(air, settings.raion)?.band == ua.olex.alerts.model.RiskBand.LOW
-        return if (quiet && low) 45_000 else 30_000
+        return liveInterval(calm = quiet && low) { pushBacked(repository) }
     }
+
+    /** 30 s unless [calm]; then 2 min when the relay's pushes back Live up, else 45 s. */
+    internal suspend fun liveInterval(calm: Boolean, pushBacked: suspend () -> Boolean): Long =
+        if (!calm) 30_000 else if (pushBacked()) 120_000 else 45_000
+
+    /**
+     * Whether the 15-minute check may leave the outage schedule and Ukrenergo to the relay: its outage watch is healthy, FCM confirmed the
+     * topic, and the schedule was read within three hours (so a missed push costs at most that).
+     */
+    internal fun outagesCovered(health: ua.olex.alerts.data.RelayHealth?, subscribed: Boolean, lastReadMillis: Long, nowMillis: Long): Boolean =
+        health?.outages == true && subscribed && nowMillis - lastReadMillis in 0 until Duration.ofHours(3).toMillis()
+
+    @Volatile private var relayChecked: Pair<java.time.Instant, Boolean>? = null
+
+    /** The relay's pushes reach this phone: a confirmed subscription and a healthy heartbeat, read at most every ten minutes. */
+    private suspend fun pushBacked(repository: AlertsRepository, now: java.time.Instant = java.time.Instant.now()): Boolean {
+        if (!PushTopic.subscribed(repository)) return false
+        val known = relayChecked?.takeIf { Duration.between(it.first, now) < Duration.ofMinutes(10) }
+        return known?.second ?: repository.relayHealth(now).alerts.also { relayChecked = now to it }
+    }
+
+    /** When the outage schedule was last read: the 15-minute check leaves it to the relay's pushes for up to three hours after that. */
+    const val SCHEDULE_READ = "schedule_read_at"
 
     /** Keeps the phone's own record of alerts and how the forecasts turned out; every poll feeds it, so it learns without a server. */
     private suspend fun learn(context: Context, repository: AlertsRepository, reading: ua.olex.alerts.data.AirSnapshot, raion: String, home: AirAlertState) {
@@ -175,8 +203,13 @@ class SaverAlertWorker(context: Context, parameters: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         val mode = AlertsRepository.Provider.get(applicationContext).preferences.snapshot().mode
         if (mode == PollMode.SAVER || mode == PollMode.PUSH) {
-            AlertPolling.refresh(applicationContext, refreshSchedule = true)
-            if (mode == PollMode.PUSH) RelayWatch.check(applicationContext, AlertsRepository.Provider.get(applicationContext))
+            val repository = AlertsRepository.Provider.get(applicationContext)
+            // In Push mode the relay watches the outage schedule and Ukrenergo and pushes their changes, so this check reads them only
+            // when the relay's watch is not healthy, the topic is not confirmed, or three hours passed since the last read.
+            val health = if (mode == PollMode.PUSH) RelayWatch.check(applicationContext, repository) else null
+            val lastRead = repository.note(AlertPolling.SCHEDULE_READ)?.toLongOrNull() ?: 0L
+            val covered = AlertPolling.outagesCovered(health, PushTopic.subscribed(repository), lastRead, System.currentTimeMillis())
+            AlertPolling.refresh(applicationContext, refreshSchedule = !covered)
             BatteryStore.sample(applicationContext, AlertsRepository.Provider.get(applicationContext), mode)
             android.util.Log.i("AlertsPoll", "Saver worker finished")
         }

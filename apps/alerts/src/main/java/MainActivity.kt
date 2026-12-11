@@ -8,8 +8,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
-import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.withContext
 import java.io.File
 import android.content.pm.PackageManager
@@ -304,22 +302,16 @@ class MainActivity : ComponentActivity() {
 
     private fun selectMonitoringMode(mode: PollMode) = change {
         val previous = repository.preferences.snapshot().mode
-        if (mode == PollMode.PUSH) {
-            try {
-                FirebaseMessaging.getInstance().subscribeToTopic(CIVIL_TOPIC).await()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                android.widget.Toast.makeText(this, "Could not connect to server push. Try again.", android.widget.Toast.LENGTH_LONG).show()
-                return@change
-            }
+        // Push mode needs the topic before it is chosen; Live only listens to it, so it subscribes after and never waits on it.
+        if (mode == PollMode.PUSH && !PushTopic.subscribe(repository)) {
+            android.widget.Toast.makeText(this, "Could not connect to server push. Try again.", android.widget.Toast.LENGTH_LONG).show()
+            return@change
         }
         repository.preferences.setMode(mode)
         AlertPolling.applyMode(this, mode)
-        if (previous == PollMode.PUSH && mode != previous) {
-            FirebaseMessaging.getInstance().unsubscribeFromTopic(CIVIL_TOPIC)
-            RelayWatch.reset(this, repository)
-        }
+        if (previous == PollMode.PUSH && mode != previous) RelayWatch.reset(this, repository)
+        if (PushTopic.wanted(previous) && !PushTopic.wanted(mode)) PushTopic.unsubscribe(repository)
+        if (mode == PollMode.LIVE) PushTopic.subscribe(repository)
     }
 
     private fun change(block: suspend () -> Unit) {

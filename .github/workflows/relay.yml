@@ -16,6 +16,8 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew :core:model:test :core:sources:test :relay:test :relay:distZip
+      # The push loop's decisions, without its Google libraries: which targets to tell, which outage sources changed.
+      - run: cd relay && python3 -m unittest test_target_push test_outage_push
       - run: cd relay/build/distributions && sha256sum relay.zip > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:

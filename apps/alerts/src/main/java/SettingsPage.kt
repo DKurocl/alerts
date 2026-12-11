@@ -145,13 +145,13 @@ private fun modeSummary(state: AppState, mode: PollMode) = when (mode) {
 internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boolean) -> Unit, onBack: () -> Unit) {
     val mode = state.schedule.settings?.mode ?: PollMode.OFF
     val modes = listOf(PollMode.PUSH, PollMode.LIVE, PollMode.SAVER, PollMode.OFF)
-    val titles = listOf("Server push" to "Regional alert changes by push. Android periodically checks alerts and outage schedules.", "Live" to "Frequent checks with an ongoing notification", "Saver" to "Background checks about every 15 minutes or later", "Off" to "Only while the app is open")
+    val titles = listOf("Server push" to "Regional alert changes by push. Android periodically checks alerts and outage schedules.", "Live" to "Frequent checks with an ongoing notification, and server push", "Saver" to "Background checks about every 15 minutes or later", "Off" to "Only while the app is open")
     PageScaffold("Monitoring", onBack) {
         FamilyGroup(null, modes.mapIndexed { i, m -> { p: ua.olex.family.RowPlace ->
             FamilyRow(p, titles[i].first, titles[i].second + (if (m != PollMode.OFF) drainLine(state, m)?.let { ". $it" }.orEmpty() else ""), selected = m == mode,
                 leading = { androidx.compose.material3.RadioButton(selected = m == mode, onClick = null) }, onClick = { if (m != mode) onMode(m) })
         } })
-        FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "Every 45 s while calm, 30 s otherwise", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null && mode == PollMode.LIVE, onChange = onSmart) })
+        FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "While calm: every 2 min with server push, else 45 s. 30 s when alerts are near", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null && mode == PollMode.LIVE, onChange = onSmart) })
         // Honest about deep sleep: Android may stretch the wait of an app that is not unrestricted while the phone sleeps unplugged.
         if (!state.schedule.access.unrestricted && mode != PollMode.OFF) Text("Android can delay background checks while the phone sleeps. Saver waits for a system maintenance window.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))

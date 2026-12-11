@@ -109,12 +109,13 @@ jobs:
         if: inputs.mode == 'deploy'
         run: |
           set -euo pipefail
-          scp -q relay/civil_push.py relay/target_push.py relay/alerts-targets.service relay/alerts-push.service relay/replay.nginx relay:/tmp/
+          scp -q relay/civil_push.py relay/target_push.py relay/outage_push.py relay/alerts-targets.service relay/alerts-push.service relay/replay.nginx relay:/tmp/
           ssh relay 'bash -s' <<'EOF'
           set -eu
           sudo cp -p /opt/alerts-relay/civil_push.py /opt/alerts-relay/civil_push.py.previous
           # civil_push.py imports target_push.py (which targets to tell the phone about); both go together.
           sudo install -m 644 -o root -g root /tmp/target_push.py /opt/alerts-relay/target_push.py
+          sudo install -m 644 -o root -g root /tmp/outage_push.py /opt/alerts-relay/outage_push.py
           sudo install -m 644 -o root -g root /tmp/civil_push.py /opt/alerts-relay/civil_push.py
           # The targets service runs the same build as the collector, so it restarts on the new one.
           sudo install -m 644 -o root -g root /tmp/alerts-targets.service /etc/systemd/system/alerts-targets.service
@@ -130,7 +131,7 @@ jobs:
           sudo systemctl daemon-reload
           sudo systemctl enable alerts-targets
           sudo systemctl restart alerts-targets
-          rm -f /tmp/civil_push.py /tmp/target_push.py /tmp/alerts-targets.service /tmp/alerts-push.service /tmp/replay.nginx
+          rm -f /tmp/civil_push.py /tmp/target_push.py /tmp/outage_push.py /tmp/alerts-targets.service /tmp/alerts-push.service /tmp/replay.nginx
           sudo systemctl restart alerts-push
           sleep 5
           if ! systemctl is-active --quiet alerts-push; then

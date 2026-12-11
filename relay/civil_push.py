@@ -11,11 +11,13 @@ from google.oauth2 import service_account
 from requests import RequestException
 from google.auth.exceptions import GoogleAuthError
 
+import outage_push
 import target_push
 
 TOPIC = "alerts-civil-khmelnytskyi-v1"
 TARGETS = Path("/var/www/alerts-replay/targets.json")
 HEALTH = Path("/var/www/alerts-replay/health.json")
+OUTAGES = Path("/var/www/alerts-replay/outages.json")
 URL = "https://fcm.googleapis.com/v1/projects/alerts-3bf08/messages:send"
 
 
@@ -68,13 +70,36 @@ def send_targets(session, record):
     temp.replace(record)
 
 
+def send_outages(session, record):
+    """An "outage_refresh" push when the outage schedule or Ukrenergo's findings change: the phone then reads that source itself,
+    instead of reading both every 15 minutes."""
+    if not OUTAGES.exists():
+        return
+    told = json.loads(record.read_text()) if record.exists() else {}
+    changed, told = outage_push.changes(json.loads(OUTAGES.read_text()), told)
+    if changed:
+        message = {"topic": TOPIC, "data": {"kind": "outage_refresh", "what": ",".join(changed)},
+                   "android": {"priority": "high", "ttl": "21600s", "collapse_key": "outage_refresh"}}
+        response = session.post(URL, json={"message": message}, timeout=12)
+        response.raise_for_status()
+    temp = record.with_suffix(".tmp")
+    temp.write_text(json.dumps(told))
+    temp.replace(record)
+
+
 def write_health(db, now_ms):
     """The heartbeat the phone checks in Push mode (RelayWatch.kt): this loop's time and when each alert source last answered."""
     sources = {}
     for source, confirmed in db.execute("SELECT source, confirmed FROM validators"):
         sources[source] = int(datetime.datetime.fromisoformat(confirmed.replace("Z", "+00:00")).timestamp() * 1000)
+    health = {"version": 1, "generated": now_ms, "sources": sources}
+    try:
+        # When the outage watch last finished a round: the phone leaves the outage sources to the relay only while this is recent.
+        health["outages"] = json.loads(OUTAGES.read_text())["generated"]
+    except (OSError, ValueError, KeyError):
+        pass
     temp = HEALTH.with_suffix(".tmp")
-    temp.write_text(json.dumps({"version": 1, "generated": now_ms, "sources": sources}))
+    temp.write_text(json.dumps(health))
     temp.chmod(0o644)
     temp.replace(HEALTH)
 
@@ -90,6 +115,7 @@ def main():
         try:
             send_latest(db, session, Path("/var/lib/alerts-push/cursor"))
             send_targets(session, Path("/var/lib/alerts-push/targets-told.json"))
+            send_outages(session, Path("/var/lib/alerts-push/outages-told.json"))
             write_health(db, int(time.time() * 1000))
             delay = 2
         except (RequestException, GoogleAuthError, sqlite3.Error, ValueError, OSError) as error:
