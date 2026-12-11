@@ -109,12 +109,19 @@ jobs:
         if: inputs.mode == 'deploy'
         run: |
           set -euo pipefail
-          scp -q relay/civil_push.py relay:/tmp/civil_push.py
+          scp -q relay/civil_push.py relay/target_push.py relay/alerts-targets.service relay:/tmp/
           ssh relay 'bash -s' <<'EOF'
           set -eu
           sudo cp -p /opt/alerts-relay/civil_push.py /opt/alerts-relay/civil_push.py.previous
+          # civil_push.py imports target_push.py (which targets to tell the phone about); both go together.
+          sudo install -m 644 -o root -g root /tmp/target_push.py /opt/alerts-relay/target_push.py
           sudo install -m 644 -o root -g root /tmp/civil_push.py /opt/alerts-relay/civil_push.py
-          rm -f /tmp/civil_push.py
+          # The targets service runs the same build as the collector, so it restarts on the new one.
+          sudo install -m 644 -o root -g root /tmp/alerts-targets.service /etc/systemd/system/alerts-targets.service
+          sudo systemctl daemon-reload
+          sudo systemctl enable alerts-targets
+          sudo systemctl restart alerts-targets
+          rm -f /tmp/civil_push.py /tmp/target_push.py /tmp/alerts-targets.service
           sudo systemctl restart alerts-push
           sleep 5
           if ! systemctl is-active --quiet alerts-push; then
@@ -131,8 +138,9 @@ jobs:
         run: |
           sleep 180
           ssh relay 'bash -s' <<'EOF'
-          systemctl show alerts-relay alerts-push alerts-replay.timer -p Id -p ActiveState -p NRestarts -p MemoryCurrent
-          sudo journalctl -u alerts-relay -u alerts-push -u alerts-replay --since "-5 min" --no-pager | tail -n 40
+          systemctl show alerts-relay alerts-push alerts-targets alerts-replay.timer -p Id -p ActiveState -p NRestarts -p MemoryCurrent
+          sudo journalctl -u alerts-relay -u alerts-push -u alerts-targets -u alerts-replay --since "-5 min" --no-pager | tail -n 40
+          python3 -c 'import json,time; d=json.load(open("/var/www/alerts-replay/targets.json")); print("targets", len(d["targets"]), "channels answering", d["answering"], "of", d["channels"], "written", round(time.time() - d["generated"] / 1000), "s ago")' 
           sudo python3 - <<'PY'
           import datetime, sqlite3, time
           db = sqlite3.connect("file:/var/lib/alerts-relay/region.db?mode=ro", uri=True)
