@@ -84,6 +84,45 @@ class MonitorTest {
         assertEquals(FusedConfidence.HIGH, targets.single().confidence())
     }
 
+    @Test fun aTargetKeepsItsRouteAndALateChannelOnlyConfirmsIt() {
+        val tracker = Tracker(places)
+        // Brovary, then Baryshivka, then Yahotyn: one jet drone flying east, reported by two channels.
+        read("Реактивний повз Бровари курсом на Баришівку", at = t0, id = "Ukrainian_Intelligence/1").forEach(tracker::add)
+        read("Реактивний повз Баришівку на Яготин", at = t0.plusSeconds(300), id = "Ukrainian_Intelligence/2").forEach(tracker::add)
+        // A channel a step behind still puts it at Brovary: that is the same target, not a second one, and it does not go back.
+        read("Реактивний біля Броварів", MonitorChannel("kyiv_airdef", SourceKind.REGIONAL, setOf("14", "31")), t0.plusSeconds(360), "kyiv_airdef/7").forEach(tracker::add)
+        val targets = tracker.snapshot(t0.plusSeconds(400))
+        assertEquals(1, targets.size)
+        val target = targets.single()
+        assertEquals("Баришівка", target.place)
+        assertTrue(target.trail.size >= 2)
+        assertEquals(listOf("Ukrainian_Intelligence", "kyiv_airdef"), target.sources)
+        assertEquals(1, tracker.stats.created)
+    }
+
+    @Test fun headingToWhereItAlreadyIsIsTheSameTarget() {
+        val tracker = Tracker(places)
+        read("Реактивний у районі Городні", regional, t0, "RadarChernihiv/1").forEach(tracker::add)
+        read("Реактивний на Городню", MonitorChannel("Northern_Sich_ukr", SourceKind.REGIONAL, setOf("14", "25")), t0.plusSeconds(90), "Northern_Sich_ukr/3").forEach(tracker::add)
+        assertEquals(1, tracker.snapshot(t0.plusSeconds(120)).size)
+    }
+
+    @Test fun twoGroupsThatComeTogetherFlyAsOneWithBothCounted() {
+        val tracker = Tracker(places)
+        // One list names two groups 21 km apart, both heading for Kozelets: two targets at first, one group of three once they meet.
+        read("2х реактивні біля Ніжина курсом на Козелець\n1х реактивний біля Носівки курсом на Козелець", regional, t0, "RadarChernihiv/1").forEach(tracker::add)
+        assertEquals(2, tracker.snapshot(t0.plusSeconds(10)).size)
+        val joined = tracker.snapshot(t0.plusSeconds(300))
+        assertEquals(1, joined.size)
+        assertEquals(3, joined.single().count)
+    }
+
+    @Test fun twoGroupsFlyingApartStayTwo() {
+        val tracker = Tracker(places)
+        read("Реактивний біля Ніжина курсом на Козелець\nРеактивний біля Носівки курсом на Прилуки", regional, t0, "RadarChernihiv/1").forEach(tracker::add)
+        assertEquals(2, tracker.snapshot(t0.plusSeconds(300)).size)
+    }
+
     @Test fun twoLinesOfOnePostAreTwoTargets() {
         val tracker = Tracker(places)
         read("Станом на 02:30:\n- 1х реактивний на Петруші\n- 1х реактивний на Клубівку", regional).forEach(tracker::add)

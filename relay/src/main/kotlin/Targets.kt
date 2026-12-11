@@ -54,6 +54,7 @@ internal fun collectTargets(output: File, probe: Boolean) {
     val tracker = Tracker(gazetteer)
     val fed = HashSet<String>()
     var written = Instant.EPOCH
+    var logged = Instant.now()
     val day = ReplayRecord(File(output.parentFile, "targets-day.json.gz"))
     var pauseUntil = Instant.EPOCH
     var rounds = 0
@@ -91,6 +92,9 @@ internal fun collectTargets(output: File, probe: Boolean) {
         if (fed.size > 50_000) fed.clear()
         written = writeIfDue(output, tracker, states, written)
         if (!probe) day.recordIfDue(tracker, Instant.now())
+        // Every ten minutes the journal says how the tracker decided: how many targets it began, how many reports moved one, how many
+        // only confirmed a place it had passed (late channels), how many groups it joined.
+        if (!probe && Duration.between(logged, Instant.now()) >= Duration.ofMinutes(10)) { logged = Instant.now(); println("tracker " + tracker.stats + " shown " + tracker.snapshot(logged).size) }
         if (probe && ++rounds >= states.size) {
             println(json(tracker.snapshot(Instant.now()), states.size, answering(states, Instant.now()), Instant.now()))
             return

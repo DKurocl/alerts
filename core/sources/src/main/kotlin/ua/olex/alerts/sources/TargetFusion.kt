@@ -9,9 +9,10 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * One target (or one group flying together) as every channel that saw it describes it. [lat] and [lon] are where it was last placed:
- * the place a report says it is at, or, for a report that only names where it heads ([approaching]), that place. [region] when the reports
- * name only an oblast. [score] adds the weight of each channel that reported it in its own words in the last [Tracker.WINDOW].
+ * One target (or one group flying together) followed from report to report. [lat] and [lon] are where the last report placed it: a place it
+ * was at or passed, or, when the newest report only names where it heads ([approaching]), that place. [region] when the reports name only
+ * an oblast. [score] adds the weight of each channel that reported it in its own words in the last [Tracker.WINDOW]. [trail] is its route:
+ * every place a report put it, oldest first.
  */
 class FusedTarget(
     val id: String,
@@ -47,122 +48,282 @@ fun FusedTarget.confidence(): FusedConfidence = when {
 }
 
 /**
- * Folds the reports of many channels into targets, the way the people who watch these channels do: a report near where a known target of the
- * same kind could be by now is that target again; a copy of another channel's line adds nothing; a target nobody mentions for as long as its
- * kind flies is gone. A national aggregator alone is not shown: it is usually a copy, and counts only beside someone else.
+ * Follows targets from report to report, as the people who watch these channels do. Each target keeps its route (the places reports put it
+ * at) and where it heads. A new report is the same target when it puts it where the target can be by now (flown on from its last place
+ * towards where it heads, at its kind's speed), where it already was a few minutes ago (a channel that posts late), where it was heading,
+ * or names its last place as where it came from; then it adds a source and, if it is news, a step of the route. Two targets that turn out to
+ * fly together (close, the same way or to the same place, reported by different posts) become one, keeping both routes and the larger count.
+ * Lines of one post are never one target: a list names each target once. A copy of another channel's line adds no weight; a national
+ * aggregator alone is not shown; a target nobody mentions for as long as its kind flies is gone.
  */
 class Tracker(private val gazetteer: Gazetteer? = null) {
+    /** A place a report put the target at ([approaching] false), or the place a report said it heads to ([approaching] true). */
     private class Point(val lat: Double, val lon: Double, val at: Instant, val approaching: Boolean, val region: Boolean, val name: String, val oblast: String? = null)
 
-    private class Track(val id: String, var type: ThreatType, var typed: Boolean, val first: Instant) {
+    private class Contribution(val channel: String, val kind: SourceKind, val fingerprint: String, val at: Instant)
+
+    private class Track(val id: String, var type: ThreatType, var typed: Boolean, var first: Instant) {
         var count: Int? = null
         var countWeight = 0.0
-        val points = ArrayList<Point>()
+        /** The places it was at or passed, oldest first. */
+        val fixes = ArrayList<Point>()
+        /** Where the newest report on its way said it heads. */
+        var destination: Point? = null
         var heading: Double? = null
-        var destination: ThreatPoint? = null
-        /** Every report that placed it: which channel, how weighty, the line's letters (a copy has the same) and when. */
         val reports = ArrayList<Contribution>()
+        /** The posts that placed it, with where: two lines of one post at two places are two targets. */
+        val posts = HashMap<String, Point>()
         var updated: Instant = first
-        /** The post that last placed it: two lines of one post are two targets ("1х на Петруші", "1х на Клубівку"). */
-        var post = ""
-        val last: Point get() = points.last()
+        val lastFix: Point? get() = fixes.lastOrNull()
+        /** What the map shows: the newer of its last place and the place it heads to. */
+        val shown: Point get() = listOfNotNull(lastFix, destination).maxBy { it.at }
     }
 
-    private class Contribution(val channel: String, val kind: SourceKind, val fingerprint: String, val at: Instant)
+    /** How the tracker decided, for the relay's log and the lab: new targets, reports that confirmed a place passed, targets joined. */
+    class Stats {
+        var created = 0; var moved = 0; var confirmedLate = 0; var joined = 0
+        override fun toString() = "created=$created moved=$moved confirmedLate=$confirmedLate joined=$joined"
+    }
+    val stats = Stats()
 
     private val tracks = ArrayList<Track>()
     private var serial = 0
 
-    /** Where a report puts its target, or null when it names no place on the map. */
-    private fun placeOf(r: Report): Point? {
-        val p = r.threat.position() ?: return null
+    private fun pointOf(p: ThreatPoint, at: Instant): Point? {
         val lat = p.lat; val lon = p.lon
-        if (lat != null && lon != null) return Point(lat, lon, r.at, p.role == PointRole.TO, false, p.name, p.oblast)
+        if (lat != null && lon != null) return Point(lat, lon, at, p.role == PointRole.TO, false, p.name, p.oblast)
         val uid = p.uid ?: return null
         val c = gazetteer?.centreOf(uid) ?: return null
-        return Point(c.second, c.first, r.at, p.role == PointRole.TO, true, p.name, uid)
+        return Point(c.second, c.first, at, p.role == PointRole.TO, true, p.name, uid)
     }
 
-    private fun compatible(a: ThreatType, aTyped: Boolean, b: ThreatType?): Boolean = b == null || !aTyped || a == b ||
-        // A drone and a jet drone are often told apart only later, and channels differ; missiles and bombs are not drones.
-        (a in DRONES && b in DRONES)
+    private fun compatible(a: ThreatType, aTyped: Boolean, b: ThreatType?, bTyped: Boolean = true): Boolean =
+        b == null || !aTyped || !bTyped || a == b ||
+            // A drone and a jet drone are often told apart only later, and channels differ; missiles and bombs are not drones.
+            (a in DRONES && b in DRONES)
 
-    /** How far a target of this kind can be from where it was [since] ago, with room for how loosely places are named. */
-    private fun reach(type: ThreatType, since: Duration, region: Boolean): Double {
-        val kmh = when (type) { ThreatType.BALLISTIC, ThreatType.BOMB, ThreatType.AIRCRAFT -> 250; else -> type.kmh }
-        return kmh * since.toMillis().coerceAtLeast(0) / 3_600_000.0 * 1.2 + (if (region) 140.0 else 30.0)
+    private fun speedOf(type: ThreatType): Double = when (type) { ThreatType.BALLISTIC, ThreatType.BOMB, ThreatType.AIRCRAFT -> 250.0; else -> type.kmh.toDouble() }
+
+    /**
+     * Where the target can be at [at]: its last place, flown on towards where it heads (or along its heading) at its kind's speed, for at most
+     * 20 minutes and never past the place it heads to; the place it heads to when no report placed it yet.
+     */
+    private fun predicted(t: Track, at: Instant): Pair<Double, Double> {
+        val fix = t.lastFix ?: return t.destination!!.let { it.lat to it.lon }
+        val minutes = (Duration.between(fix.at, at).toMillis() / 60_000.0).coerceIn(0.0, 20.0)
+        val reach = speedOf(t.type) * minutes / 60.0
+        val dest = t.destination?.takeIf { it.at >= fix.at }
+        if (dest != null) {
+            val total = Gazetteer.km(fix.lon, fix.lat, dest.lon, dest.lat)
+            if (total < 1) return dest.lat to dest.lon
+            val f = minOf(1.0, reach / total)
+            return (fix.lat + (dest.lat - fix.lat) * f) to (fix.lon + (dest.lon - fix.lon) * f)
+        }
+        val h = t.heading ?: return fix.lat to fix.lon
+        val dLat = reach * Math.cos(Math.toRadians(h)) / 111.0
+        val dLon = reach * Math.sin(Math.toRadians(h)) / (111.0 * Math.cos(Math.toRadians(fix.lat)))
+        return (fix.lat + dLat) to (fix.lon + dLon)
+    }
+
+    private fun km(a: Pair<Double, Double>, lat: Double, lon: Double) = Gazetteer.km(a.second, a.first, lon, lat)
+
+    /** How badly a report fits a target, in kilometres; null when it does not fit at all. Also whether it only confirms a place passed. */
+    private fun fit(t: Track, place: Point, origin: Point?, heading: Double?, r: Report): Pair<Double, Boolean>? {
+        val life = Duration.ofMinutes(lifeOf(t.type))
+        if (Duration.between(t.updated, r.at) > life || !compatible(t.type, t.typed, r.type)) return null
+        if (t.posts[postOf(r)]?.let { Gazetteer.km(it.lon, it.lat, place.lon, place.lat) > POST_KM } == true) return null
+        val wide = place.region || t.shown.region
+        val gate = if (wide) 150.0 else SAME_KM
+        val now = predicted(t, r.at)
+        val costs = ArrayList<Pair<Double, Boolean>>()
+        if (!place.approaching) {
+            costs += km(now, place.lat, place.lon) to false
+            // A channel that posts late puts it where it already was: a source, not a step back.
+            t.fixes.filter { Duration.between(it.at, r.at) <= LATE }.dropLast(1).forEach { f ->
+                costs += Gazetteer.km(f.lon, f.lat, place.lon, place.lat) to true
+            }
+            t.destination?.let { d -> costs += Gazetteer.km(d.lon, d.lat, place.lon, place.lat) to false }
+        } else {
+            t.destination?.let { d -> costs += Gazetteer.km(d.lon, d.lat, place.lon, place.lat) to false }
+            // Heading to where it already is: a channel a step behind.
+            costs += (km(now, place.lat, place.lon) + 5) to false
+            // A new place it heads to that lies ahead on its way.
+            val bearingTo = bearing(now.first, now.second, place.lat, place.lon)
+            val along = t.heading ?: t.destination?.let { d -> bearing(now.first, now.second, d.lat, d.lon) }
+            if (bearingTo != null && along != null && angle(bearingTo, along) <= 45 && km(now, place.lat, place.lon) <= 150)
+                costs += (20.0 + angle(bearingTo, along) / 3) to false
+        }
+        origin?.let { o -> costs += km(now, o.lat, o.lon) to false; t.lastFix?.let { f -> costs += Gazetteer.km(f.lon, f.lat, o.lon, o.lat) to false } }
+        // No way known yet: it may have flown anywhere within its reach since its last place, at a cost for the guess.
+        val fix = t.lastFix
+        if (fix != null && t.heading == null && t.destination == null && !wide) {
+            val minutes = Duration.between(fix.at, r.at).toMillis() / 60_000.0
+            if (minutes in 0.0..15.0) {
+                val d = Gazetteer.km(fix.lon, fix.lat, place.lon, place.lat)
+                if (d <= 90) costs += (maxOf(0.0, d - speedOf(t.type) * minutes / 60.0) + 15.0) to false
+            }
+        }
+        // A report's own heading that points another way makes the fit worse.
+        val penalty = if (heading != null && t.heading != null && angle(heading, t.heading!!) > 90) 15.0 else 0.0
+        val best = costs.minByOrNull { it.first } ?: return null
+        return if (best.first + penalty <= gate) (best.first + penalty) to best.second else null
     }
 
     fun add(r: Report) {
-        val place = placeOf(r) ?: return
-        val life = Duration.ofMinutes(lifeOf(r.type ?: ThreatType.DRONE))
-        val origin = r.threat.points.firstOrNull { it.role == PointRole.FROM && it.lat != null }
-        fun near(lat: Double?, lon: Double?, km: Double) = lat != null && lon != null && Gazetteer.km(lon, lat, place.lon, place.lat) <= km
-        // The same target when the report puts it where the target was (or anywhere in the oblast, for an oblast-wide report), where it was
-        // heading, or names the target's last place as where it came from; or, within a few minutes, where it can have flown since.
-        val candidates = tracks.filter { t ->
-            if (Duration.between(t.updated, r.at) > life || !compatible(t.type, t.typed, r.type) || t.post == postOf(r)) return@filter false
-            val since = Duration.between(t.last.at, r.at)
-            val wide = t.last.region || place.region
-            near(t.last.lat, t.last.lon, if (wide) 150.0 else SAME_KM) ||
-                near(t.destination?.lat, t.destination?.lon, SAME_KM) ||
-                (origin != null && Gazetteer.km(origin.lon!!, origin.lat!!, t.last.lon, t.last.lat) <= SAME_KM) ||
-                (since <= Duration.ofMinutes(6) && near(t.last.lat, t.last.lon, minOf(reach(t.type, since, wide), 70.0)))
-        }
-        // The same place again, or the place it was heading to: the nearest such target. A region-wide report joins the newest one in it.
-        val track = candidates.minByOrNull { t ->
-            val d = Gazetteer.km(t.last.lon, t.last.lat, place.lon, place.lat)
-            val dest = t.destination?.let { dp -> if (dp.lat != null && dp.lon != null) Gazetteer.km(dp.lon!!, dp.lat!!, place.lon, place.lat) else null }
-            minOf(d, dest ?: d)
-        } ?: Track("f" + (++serial), r.type ?: ThreatType.DRONE, r.type != null, r.at).also { tracks += it }
+        val p = r.threat.position() ?: return
+        val place = pointOf(p, r.at) ?: return
+        val origin = r.threat.points.firstOrNull { it.role == PointRole.FROM && it.lat != null && it !== p }?.let { pointOf(it, r.at) }
+        val ahead = r.threat.points.drop(r.threat.points.indexOf(p) + 1).firstOrNull { it.role == PointRole.TO && it.lat != null }?.let { pointOf(it, r.at) }
+        val fits = tracks.mapNotNull { t -> fit(t, place, origin, r.threat.heading, r)?.let { t to it } }
+        val chosen = fits.minByOrNull { it.second.first }
+        val track = chosen?.first ?: Track("f" + (++serial), r.type ?: ThreatType.DRONE, r.type != null, r.at).also { tracks += it; stats.created++ }
+        val late = chosen?.second?.second == true
         if (!track.typed && r.type != null) { track.type = r.type; track.typed = true }
-        // A region-wide report does not move a target already placed at a town in that region.
-        val keepPlace = place.region && track.points.isNotEmpty() && !track.last.region && Duration.between(track.last.at, r.at) < Duration.ofMinutes(10)
-        if (!keepPlace && (track.points.isEmpty() || r.at >= track.last.at)) {
-            val before = track.points.lastOrNull()
-            track.points += place
-            if (before != null && !before.region && !place.region) bearing(before, place)?.let { track.heading = it }
+        if (late) stats.confirmedLate++
+        else {
+            if (place.approaching) {
+                if (track.destination?.let { r.at >= it.at } != false) {
+                    // A new place ahead: the old one, if it can be there by now, was on the way.
+                    track.destination?.let { old ->
+                        if (Gazetteer.km(old.lon, old.lat, place.lon, place.lat) > 15 && km(predicted(track, r.at), old.lat, old.lon) <= SAME_KM)
+                            addFix(track, Point(old.lat, old.lon, r.at, false, old.region, old.name, old.oblast))
+                    }
+                    track.destination = place
+                }
+                // "Від Новокиївки на Томаківку": it was at the place it came from, unless a report placed it since.
+                if (origin != null && track.lastFix?.let { it.at < r.at } != false && !origin.region) addFix(track, Point(origin.lat, origin.lon, r.at, false, false, origin.name, origin.oblast))
+            } else {
+                // A region-wide report does not move a target already placed at a town in that region.
+                val keep = place.region && track.lastFix?.let { !it.region && Duration.between(it.at, r.at) < Duration.ofMinutes(10) } == true
+                if (!keep) addFix(track, place)
+                ahead?.let { if (track.destination?.let { d -> r.at >= d.at } != false) track.destination = it }
+                // Arrived where it was heading: the next report will say where next.
+                track.destination?.let { d -> if (d.at <= r.at && Gazetteer.km(d.lon, d.lat, place.lon, place.lat) <= 15 && ahead == null) track.destination = null }
+            }
+            if (chosen != null) stats.moved++
         }
         r.threat.heading?.let { track.heading = it }
-        r.threat.position()?.let { p -> r.threat.points.drop(r.threat.points.indexOf(p) + 1).firstOrNull { it.role == PointRole.TO && it.lat != null }?.let { track.destination = it } }
-        if (place.approaching) track.destination = null
+        if (track.heading == null || r.threat.heading == null) headingOf(track)?.let { track.heading = it }
         track.reports += Contribution(r.channel.name, r.channel.kind, r.fingerprint, r.at)
+        track.posts[postOf(r)] = place
         // The count from the weightiest channel that gave one.
         r.count?.let { c -> if (r.channel.kind.weight >= track.countWeight) { track.count = c; track.countWeight = r.channel.kind.weight } }
         if (r.at > track.updated) track.updated = r.at
-        track.post = postOf(r)
     }
 
-    private fun postOf(r: Report) = r.channel.name + "/" + r.threat.id.substringBefore('#')
+    private fun addFix(t: Track, p: Point) {
+        val last = t.lastFix
+        if (last != null && p.at < last.at) return
+        // The same place again moves nothing: it is a confirmation.
+        if (last != null && Gazetteer.km(last.lon, last.lat, p.lon, p.lat) < 3) return
+        t.fixes += p
+        if (t.fixes.size > MAX_ROUTE) t.fixes.removeAt(0)
+    }
+
+    /** The way it flies: from the place before to the last one (at least 8 km apart), else from its last place to where it heads. */
+    private fun headingOf(t: Track): Double? {
+        val last = t.lastFix
+        val dest = t.destination
+        if (last != null && dest != null && dest.at >= last.at) bearing(last.lat, last.lon, dest.lat, dest.lon)?.let { return it }
+        if (last == null) return null
+        val before = t.fixes.dropLast(1).lastOrNull { !it.region && Gazetteer.km(it.lon, it.lat, last.lon, last.lat) >= 8 } ?: return null
+        return bearing(before.lat, before.lon, last.lat, last.lon)
+    }
+
+    /**
+     * Two targets that fly together are one: both alive and of one kind, within [TOGETHER_KM] of each other
+     * where they are by now, and heading the same way (within 40 degrees) or to the same place, or sitting at the same place with no way known.
+     */
+    private fun join(now: Instant) {
+        var i = 0
+        while (i < tracks.size) {
+            val a = tracks[i]
+            var j = i + 1
+            while (j < tracks.size) {
+                val b = tracks[j]
+                if (together(a, b, now)) {
+                    absorb(a, b, distinct(a, b))
+                    tracks.removeAt(j)
+                    stats.joined++
+                } else j++
+            }
+            i++
+        }
+    }
+
+    private fun together(a: Track, b: Track, now: Instant): Boolean {
+        if (!compatible(a.type, a.typed, b.type, b.typed)) return false
+        if (Duration.between(a.updated, now) > Duration.ofMinutes(10) || Duration.between(b.updated, now) > Duration.ofMinutes(10)) return false
+        if (a.shown.region || b.shown.region) return false
+        val pa = predicted(a, now); val pb = predicted(b, now)
+        if (km(pa, pb.first, pb.second) > TOGETHER_KM) return false
+        val da = a.destination; val db = b.destination
+        if (da != null && db != null && Gazetteer.km(da.lon, da.lat, db.lon, db.lat) <= 15) return true
+        val ha = a.heading; val hb = b.heading
+        if (ha != null && hb != null) return angle(ha, hb) <= 40
+        return km(pa, pb.first, pb.second) <= 8
+    }
+
+    /** Known to be two groups: one post placed them at two places. Joined, they are a larger group, not one group described twice. */
+    private fun distinct(a: Track, b: Track): Boolean =
+        a.posts.any { (post, pa) -> b.posts[post]?.let { pb -> Gazetteer.km(pa.lon, pa.lat, pb.lon, pb.lat) > POST_KM } == true }
+
+    private fun absorb(into: Track, other: Track, distinct: Boolean) {
+        val route = (into.fixes + other.fixes).sortedBy { it.at }
+        into.fixes.clear(); route.takeLast(MAX_ROUTE).forEach { into.fixes += it }
+        into.destination = listOfNotNull(into.destination, other.destination).maxByOrNull { it.at }
+        if (!into.typed && other.typed) { into.type = other.type; into.typed = true }
+        if (other.first < into.first) into.first = other.first
+        into.reports += other.reports
+        into.posts.putAll(other.posts)
+        // Two groups now flying together add up; two descriptions of one group keep the larger count.
+        if (distinct) into.count = (into.count ?: 1) + (other.count ?: 1)
+        else if ((other.count ?: 0) > (into.count ?: 0)) { into.count = other.count; into.countWeight = other.countWeight }
+        if (other.updated > into.updated) into.updated = other.updated
+        into.heading = headingOf(into) ?: into.heading ?: other.heading
+    }
 
     /**
      * The Air Force's all-clear for some kinds ("Відбій загрози балістики", "Відбій загрози БпЛА на Сумщині"): every target of those kinds
      * last reported before it, in the oblasts it names or anywhere when it names none, is gone.
      */
     fun standDown(s: ua.olex.alerts.model.StandDown) {
-        tracks.removeAll { t -> t.type in s.types && t.updated < s.at && (s.oblasts.isEmpty() || t.last.oblast == null || t.last.oblast in s.oblasts) }
+        tracks.removeAll { t -> t.type in s.types && t.updated < s.at && (s.oblasts.isEmpty() || t.shown.oblast == null || t.shown.oblast in s.oblasts) }
     }
 
     /** What the map should show at [now]: every target still alive and reported strongly enough. */
     fun snapshot(now: Instant): List<FusedTarget> {
         tracks.removeAll { Duration.between(it.updated, now) > Duration.ofMinutes(lifeOf(it.type)) }
+        join(now)
         return tracks.mapNotNull { t ->
             t.reports.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(60) }
+            t.posts.values.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(30) }
             // A line copied word for word by other channels is one source: the weightiest channel that posted it. A channel counts once.
             val recent = t.reports.filter { Duration.between(it.at, now) <= WINDOW }.groupBy { it.fingerprint }.values
                 .map { copies -> copies.maxBy { it.kind.weight } }.associateBy { it.channel }
             val score = recent.values.sumOf { it.kind.weight }
             if (score < SHOWN) return@mapNotNull null
-            val last = t.last
-            FusedTarget(t.id, t.type, !t.typed, t.count, last.lat, last.lon, last.name, last.approaching, last.region, last.oblast, t.heading, t.destination,
+            val shown = t.shown
+            val destination = t.destination?.takeIf { !shown.approaching }?.let { ThreatPoint(it.name, it.lon, it.lat, it.oblast, false, role = PointRole.TO) }
+            FusedTarget(t.id, t.type, !t.typed, t.count, shown.lat, shown.lon, shown.name, shown.approaching, shown.region, shown.oblast, t.heading, destination,
                 t.first, t.updated, recent.keys.sorted(), score, recent.values.any { it.kind == SourceKind.OFFICIAL },
-                t.points.takeLast(6).map { Triple(it.lat, it.lon, it.at) })
+                t.fixes.filter { !it.region }.map { Triple(it.lat, it.lon, it.at) })
         }.sortedByDescending { it.updated }
     }
+
+    private fun postOf(r: Report) = r.channel.name + "/" + r.threat.id.substringBefore('#')
 
     companion object {
         /** Two places within this distance are one place for a report written by a person watching a radar. */
         private const val SAME_KM = 30.0
+        /** Two lines of one post this far apart are two targets; closer, the same one said twice. */
+        private const val POST_KM = 15.0
+        /** Two targets this close where they are by now, flying the same way, fly together. */
+        private const val TOGETHER_KM = 20.0
+        /** How far back a late channel may describe a target. */
+        private val LATE: Duration = Duration.ofMinutes(12)
+        /** The route kept per target. */
+        private const val MAX_ROUTE = 40
         private val DRONES = setOf(ThreatType.DRONE, ThreatType.JET_DRONE, ThreatType.RECON)
         /** The sources that count toward a target's weight are those of the last quarter of an hour. */
         val WINDOW: Duration = Duration.ofMinutes(15)
@@ -172,10 +333,12 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         /** How long a target lives without a new report: as [ThreatType.minutes], but a jet drone is tracked for longer than the channel's line lasts. */
         fun lifeOf(type: ThreatType): Long = when (type) { ThreatType.JET_DRONE -> 20; else -> type.minutes }
 
-        private fun bearing(a: Point, b: Point): Double? {
-            val dx = (b.lon - a.lon) * Math.cos(Math.toRadians((a.lat + b.lat) / 2)); val dy = b.lat - a.lat
+        private fun bearing(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double? {
+            val dx = (lon2 - lon1) * Math.cos(Math.toRadians((lat1 + lat2) / 2)); val dy = lat2 - lat1
             if (Math.hypot(dx, dy) < 0.05) return null
             return (Math.toDegrees(Math.atan2(dx, dy)) + 360) % 360
         }
+
+        private fun angle(a: Double, b: Double): Double { val d = Math.abs(a - b) % 360; return if (d > 180) 360 - d else d }
     }
 }
