@@ -435,7 +435,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
         androidx.compose.material3.TextButton(onClick = { legend = false }) { Text("Done") }
     }, {}) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Markers represent published reports. A marker disappearing does not confirm what happened.")
+            Text("Several reports can describe the same event. A disappearing marker does not establish its outcome.")
             Text("Zoom in for hromada boundaries. Alert colours follow the reporting district or oblast.")
             Text("Boundaries: OCHA Ukraine, COD-AB · CC BY-IGO", style = MaterialTheme.typography.bodySmall)
             for ((label, fill) in listOf("Red level or level unspecified" to colours.alert,

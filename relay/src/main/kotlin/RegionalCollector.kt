@@ -101,11 +101,17 @@ internal fun home(alerts: List<CivilAlert>, locations: AlertLocations): Home {
     val air = alerts.filter { it.kind == AlertKind.AIR }.mapNotNull { a -> locations[a.locationUid]?.let { it to a } }.filter { it.first.oblastUid == HOME_OBLAST }
     val mine = air.filter { (place, _) -> place.kind == LocationKind.OBLAST || place.mapKey == HOME_RAION }
     val whole = air.any { it.first.kind == LocationKind.OBLAST }
-    val first = mine.minByOrNull { it.second.startedAt }?.second
+    val onset = mine.minOfOrNull { it.second.startedAt }
+    val level = when {
+        mine.any { it.second.level == ua.olex.alerts.model.AirAlertLevel.RED } -> "RED"
+        mine.any { it.second.level == ua.olex.alerts.model.AirAlertLevel.YELLOW } -> "YELLOW"
+        mine.isNotEmpty() -> "ACTIVE"
+        else -> "CLEAR"
+    }
     return Home(
-        if (first == null) "CLEAR" else first.level?.name ?: "ACTIVE",
+        level,
         if (whole) "ACTIVE" else if (air.isNotEmpty()) "PARTIAL" else "NO_ALERT_REPORTED",
-        first?.startedAt,
+        onset,
     )
 }
 

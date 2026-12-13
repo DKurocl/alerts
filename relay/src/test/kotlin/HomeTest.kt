@@ -15,6 +15,16 @@ class HomeTest {
     private fun alert(uid: String, at: String, kind: AlertKind = AlertKind.AIR) =
         CivilAlert("a$uid", kind, uid, null, null, Instant.parse(at), null, emptyList(), null)
 
+    @Test fun overlappingWarningsKeepTheEarliestStartAndTheHighestPublishedLevel() {
+        val yellow = alert("3", "2026-12-10T18:00:00Z").copy(level = ua.olex.alerts.model.AirAlertLevel.YELLOW)
+        val red = alert(uid("Хмельницький район", "R"), "2026-12-10T18:05:00Z").copy(level = ua.olex.alerts.model.AirAlertLevel.RED)
+        for (rows in listOf(listOf(yellow, red), listOf(red, yellow))) {
+            val result = home(rows, locations)
+            assertEquals("RED", result.district)
+            assertEquals(yellow.startedAt, result.onset)
+        }
+    }
+
     @Test fun theHomeRaionIsUnderAlertWhenTheOblastItOrAHromadaInItIs() {
         val raion = uid("Хмельницький район", "R")
         val otherRaion = uid("Шепетівський район", "R")

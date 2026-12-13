@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-13 Civil reports: omit inferred counts from map and replay titles. Regional API home summary keeps the highest overlapping published level independently of onset. Known gaps: deployment and device comparison.
+
 - 2026-12-13 Civil map wording: distinguish unread sources and empty report lists in the map and details, label archived reports and explain marker disappearance. Known gaps: device verification pending.
 
 - 2026-12-11 After the owner's look at alerts-v167 on the phone. Map replay was an empty page: each step of the slider threw away the picture and painted a whole share image again on a background thread, and that restarted whenever the theme handed over a new colour scheme, so on the phone nothing reached the screen, least of all while dragging. It now draws the outlines straight onto a canvas, as the live map does, in a card of the country's shape; under it, which oblasts were under alert at that moment (level, how many raions, since when); the time, slider and buttons stay at the bottom. An observation counts until two minutes after it was last seen: the relay reads every 10 to 40 s, and the old lookup said "No observation" in every gap between two readings. The card under the live map now always takes two lines (a long report folds; a tap unfolds it), so the list below it no longer jumps between a raion and a target; a target's title says where it is. Seen in Robolectric renders only.

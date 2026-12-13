@@ -131,11 +131,9 @@ internal fun confidenceShort(m: ua.olex.alerts.model.TargetMark): String {
     }
 }
 
-/** A target's name in a row or a card: its kind, how many when more than one, and where ("Jet drone ×4 towards Horodnia"). */
-internal fun targetTitle(m: ua.olex.alerts.model.TargetMark, g: MapGeometry): String {
-    val count = m.threat.relay?.count?.takeIf { it > 1 }?.let { " ×$it" } ?: ""
-    return m.threat.type.label + count + " " + placeWords(m, g)
-}
+/** A report title describes the published kind and place. */
+internal fun targetTitle(m: ua.olex.alerts.model.TargetMark, g: MapGeometry): String =
+    m.threat.type.label + " " + placeWords(m, g)
 
 /** What is wrong with where the targets come from, as a title and a line, or null when nothing is. */
 internal fun sourceProblem(relayDown: Boolean, channels: Pair<Int, Int>?): Pair<String, String>? = when {

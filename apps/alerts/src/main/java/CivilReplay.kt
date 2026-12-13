@@ -247,7 +247,7 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
                 item(key = "targets") { ua.olex.family.GroupTitle("Archived reports") }
                 itemsIndexed(shownTargets, key = { i, _ -> "t$i" }) { i, t ->
                     ua.olex.family.FamilyRow(RowPlace(i == 0, i == shownTargets.lastIndex),
-                        t.type.label + (if (t.count > 1) " ×${t.count}" else "") + " near " + ua.olex.alerts.model.Translit.latin(t.place),
+                        t.type.label + " near " + ua.olex.alerts.model.Translit.latin(t.place),
                         when (t.confidence) { "HIGH" -> "High"; "MEDIUM" -> "Medium"; else -> "Low" } + " confidence",
                         leading = { ThreatGlyph(t.type, 24.dp, t.heading?.toFloat()) })
                 }
