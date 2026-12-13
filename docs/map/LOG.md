@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-13 Map details links to the public provider of the regional snapshot. Known gaps: link interaction on a physical phone.
+
 - 2026-12-13 Civil reports: omit inferred counts from map and replay titles. Regional API home summary keeps the highest overlapping published level independently of onset. Known gaps: deployment and device comparison.
 
 - 2026-12-13 Civil map wording: distinguish unread sources and empty report lists in the map and details, label archived reports and explain marker disappearance. Known gaps: device verification pending.

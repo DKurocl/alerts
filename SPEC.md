@@ -69,7 +69,7 @@ Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**. System B
 
 The Reports list distinguishes a source that has never been read from a list with no current reports to display. The legend explains that a disappearing marker leaves the outcome unknown. Live and archived report titles omit numerical object estimates because separate reports may describe the same event. Replay labels these entries as archived reports.
 
-In Map details, the Alerts tab searches the bundled town names offline. Selecting a result centres its location and selects its containing civil alert area when known. Double tap zooms in around the tap. The country button restores the overview.
+In Map details, Open alert source opens the provider of the displayed regional snapshot. The Alerts tab searches the bundled town names offline. Selecting a result centres its location and selects its containing civil alert area when known. Double tap zooms in around the tap. The country button restores the overview.
 
 The launcher offers separate country and home oblast civil map widgets. They draw the saved observation, label its date, time and source, and open Map on tap. Neither requests data or schedules a periodic update.
 

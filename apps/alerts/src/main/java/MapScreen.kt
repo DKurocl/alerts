@@ -157,13 +157,13 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }
         MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, state.threatChannels, state.relayDown, showTargets, { showTargets = !showTargets; targetPreferences.edit { putBoolean("targets", showTargets) } }, actions.onRaion, showDetails, { detailsOpen = it }, Modifier.weight(1f).padding(bottom = 8.dp),
-            airKnown = !stale, detail = state.detail?.takeIf { java.time.Duration.between(it.checkedAt, state.schedule.now) <= java.time.Duration.ofMinutes(5) }, standDowns = state.standDowns) { selected = it }
+            onOpenSource = actions.onOpenUrl, airKnown = !stale, detail = state.detail?.takeIf { java.time.Duration.between(it.checkedAt, state.schedule.now) <= java.time.Duration.ofMinutes(5) }, standDowns = state.standDowns) { selected = it }
     }
 }
 
 @Composable
 private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, threatsReadAt: Instant?, threatChannels: Pair<Int, Int>?, relayDown: Boolean, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier = Modifier,
-    airKnown: Boolean = true, detail: ua.olex.alerts.model.AlertDetail? = null, standDowns: List<ua.olex.alerts.model.StandDown> = emptyList(), onSelect: (String) -> Unit) {
+    onOpenSource: (String) -> Unit, airKnown: Boolean = true, detail: ua.olex.alerts.model.AlertDetail? = null, standDowns: List<ua.olex.alerts.model.StandDown> = emptyList(), onSelect: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
@@ -380,6 +380,12 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         FamilyRow(RowPlace(i == 0, i == sorted.lastIndex), row.title, row.summary, modifier = Modifier.padding(top = if (i == 0) 8.dp else 0.dp),
                             leading = { LevelDot(colours.levelOf(air, row.key), colours.edgeOf(air, row.key)) }) {
                             setMenuOpen(false); chooseOblast(id)
+                        }
+                    }
+                    item {
+                        val url = air.mapAttribution ?: "https://vadimklimenko.com/map/"
+                        FamilyRow(RowPlace.Alone, "Open alert source", url.substringAfter("https://").trimEnd('/')) {
+                            onOpenSource(url)
                         }
                     }
                 } else {
