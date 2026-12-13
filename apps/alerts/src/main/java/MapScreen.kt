@@ -312,7 +312,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
 
     // Back closes what the map opened (the list, then the chosen area) before it leaves the screen.
     androidx.activity.compose.BackHandler(enabled = menuOpen || selected.isNotEmpty()) { if (menuOpen) setMenuOpen(false) else onSelect("") }
-    val targetWords = if (showTargets) markers.take(5).joinToString(". ", prefix = if (markers.isEmpty()) "" else ". Targets: ") { m ->
+    val emptyReports = if (threatsReadAt == null) "Awaiting report data" else "No current reports to display"
+    val targetWords = if (showTargets) markers.take(5).joinToString(". ", prefix = if (markers.isEmpty()) "" else ". Published reports: ") { m ->
         m.threat.type.label + (if (m.mark.approaching) " heading to " else " near ") + ua.olex.alerts.model.Translit.latin(m.mark.at.name) + ", reported " + Duration.between(m.threat.at, now).words() + " ago"
     } else ""
     val summary = (if (under.isEmpty()) "No oblast reports an alert" else "Alerts in ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}") + targetWords
@@ -329,7 +330,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             if (name.isBlank()) emptyList() else g.hromadas.filter { it.name.contains(name, ignoreCase = true) }
         }
         Column(modifier.fillMaxWidth()) {
-            ua.olex.family.ConnectedChoice(listOf("Alerts", "Targets"), tab, { tab = it }, Modifier.padding(bottom = 8.dp))
+            ua.olex.family.ConnectedChoice(listOf("Alerts", "Reports"), tab, { tab = it }, Modifier.padding(bottom = 8.dp))
             androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (tab == 0) {
                     item {
@@ -382,8 +383,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         }
                     }
                 } else {
-                    item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show targets", targetSource(threatsReadAt, threatChannels, now), showTargets) { onToggleTargets() } }
-                    if (markers.isEmpty()) item { Text(if (air.states.values.none { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }) "No targets: no air alert anywhere." else "No current targets under an alert.",
+                    item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show report markers", targetSource(threatsReadAt, threatChannels, now), showTargets) { onToggleTargets() } }
+                    if (markers.isEmpty()) item { Text(emptyReports,
                         style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
                     itemsIndexed(markers, key = { _, m -> m.threat.id }) { i, m ->
                         val t = m.threat
@@ -434,6 +435,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
         androidx.compose.material3.TextButton(onClick = { legend = false }) { Text("Done") }
     }, {}) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Markers represent published reports. A marker disappearing does not confirm what happened.")
             Text("Zoom in for hromada boundaries. Alert colours follow the reporting district or oblast.")
             Text("Boundaries: OCHA Ukraine, COD-AB · CC BY-IGO", style = MaterialTheme.typography.bodySmall)
             for ((label, fill) in listOf("Red level or level unspecified" to colours.alert,
@@ -701,17 +703,17 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     leading = { LevelDot(colours.levelOf(air, row.key), colours.edgeOf(air, row.key)) }) { chooseOblast(id) }
             }
         }
-        item(key = "targets") { ua.olex.family.GroupTitle("Targets") }
+        item(key = "targets") { ua.olex.family.GroupTitle("Reports") }
         // Fewer targets than usual is not good news when the source is half blind: say so above them.
         sourceProblem(relayDown, threatChannels)?.let { problem ->
             item(key = "targets-source") { FamilyRow(RowPlace.Alone, problem.first, problem.second, leading = { ua.olex.family.EntryIcon(Glyph.HISTORY) }, modifier = Modifier.padding(bottom = 8.dp)) }
         }
         when {
             !showTargets -> item(key = "targets-off") {
-                FamilyRow(RowPlace.Alone, "Targets hidden", "Turn them on in Map details", leading = { ua.olex.family.EntryIcon(Glyph.VIEW_LIST) }) { tab = 1; setMenuOpen(true) }
+                FamilyRow(RowPlace.Alone, "Report markers hidden", "Show them in Map details", leading = { ua.olex.family.EntryIcon(Glyph.VIEW_LIST) }) { tab = 1; setMenuOpen(true) }
             }
             markers.isEmpty() -> item(key = "targets-none") {
-                FamilyRow(RowPlace.Alone, "No targets", targetSource(threatsReadAt, threatChannels, now))
+                FamilyRow(RowPlace.Alone, emptyReports, targetSource(threatsReadAt, threatChannels, now))
             }
             else -> itemsIndexed(markers, key = { _, m -> "t" + m.threat.id }) { i, m ->
                 FamilyRow(RowPlace(i == 0, i == markers.lastIndex), targetTitle(m.mark, g), shortAge(m.threat.at, now) + " · " + confidenceShort(m.mark),

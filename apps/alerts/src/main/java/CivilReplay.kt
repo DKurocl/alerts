@@ -244,7 +244,7 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
         // The list takes the room between the map and the controls, so the slider never moves as the oblasts change.
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (shownTargets.isNotEmpty()) {
-                item(key = "targets") { ua.olex.family.GroupTitle("Targets") }
+                item(key = "targets") { ua.olex.family.GroupTitle("Archived reports") }
                 itemsIndexed(shownTargets, key = { i, _ -> "t$i" }) { i, t ->
                     ua.olex.family.FamilyRow(RowPlace(i == 0, i == shownTargets.lastIndex),
                         t.type.label + (if (t.count > 1) " ×${t.count}" else "") + " near " + ua.olex.alerts.model.Translit.latin(t.place),

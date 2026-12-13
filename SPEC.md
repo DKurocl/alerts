@@ -67,6 +67,8 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 
 Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**. System Back returns to Now from another top-level destination. Settings opens from Now. Classes has a shortcut to timetable settings.
 
+The Reports list distinguishes a source that has never been read from a list with no current reports to display. The legend explains that a disappearing marker leaves the outcome unknown. Replay labels these entries as archived reports.
+
 In Map details, the Alerts tab searches the bundled town names offline. Selecting a result centres its location and selects its containing civil alert area when known. Double tap zooms in around the tap. The country button restores the overview.
 
 The launcher offers separate country and home oblast civil map widgets. They draw the saved observation, label its date, time and source, and open Map on tap. Neither requests data or schedules a periodic update.
