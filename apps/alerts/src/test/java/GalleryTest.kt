@@ -513,7 +513,9 @@ class GalleryTest {
         } }
         compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Yellow level · 2 of ${zhytomyr.size} raions", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Jet drone ×3 near Ovruch").assertIsDisplayed()
+        compose.onNodeWithText("Archived reports").assertIsDisplayed()
+        // An archived report names its kind and place; the count it was given is a guess, as several reports can be one event.
+        compose.onNodeWithText("Jet drone near Ovruch").assertIsDisplayed()
         val path = File("build/reports/ui-previews").apply { mkdirs() }
         File(path, "map-replay-${if (dark) "dark" else "light"}.png").outputStream().use {
             check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -544,7 +546,7 @@ class GalleryTest {
         compose.onNodeWithText("Map details").assertIsDisplayed()
         compose.onNodeWithContentDescription("Alerts and reports").assertDoesNotExist()
         output.resolve("map-menu-alerts-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNode(androidx.compose.ui.test.hasText("Targets", substring = false)).performClick()
+        compose.onNode(androidx.compose.ui.test.hasText("Reports", substring = false)).performClick()
         compose.waitForIdle()
         output.resolve("map-menu-targets-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNode(androidx.compose.ui.test.hasText("Alerts", substring = false)).performClick()
@@ -563,7 +565,7 @@ class GalleryTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Alerts checked", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
-        compose.onNodeWithText("Targets").performClick()
+        compose.onNodeWithText("Reports").performClick()
         compose.onNodeWithText("Air Force channel read", substring = true).assertIsDisplayed()
         compose.onNodeWithText("31 min ago", substring = true).assertDoesNotExist()
         // Only reports younger than the grace of three minutes stay, faint and marked as not confirmed by an alert yet.
@@ -577,7 +579,7 @@ class GalleryTest {
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
-        compose.onNodeWithText("Targets").performClick()
+        compose.onNodeWithText("Reports").performClick()
         compose.waitForIdle()
         // Four targets under alerts, confirmed by alerts.in.ua's causes; the stale Cherkasy drone is gone.
         compose.onAllNodesWithText("Confirmed", substring = true).assertCountEquals(4)
@@ -599,7 +601,7 @@ class GalleryTest {
         val underArea = listTop()
         output.resolve("map-chosen-area-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
-        compose.onNodeWithText("Targets").performClick()
+        compose.onNodeWithText("Reports").performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText("Confirmed", substring = true)[0].performClick()
         compose.mainClock.advanceTimeBy(1500)
@@ -609,9 +611,10 @@ class GalleryTest {
     }
 
     @Test
-    fun relayTargetsSayHowManyAndWhoReportedThem() {
-        // Targets from the relay's monitoring channels: a group of four near Horodnia reported by five channels, one jet drone the
-        // Air Force reports, and a drone that only one regional channel saw.
+    fun relayReportsSayWhoReportedThemButNotAGuessedCount() {
+        // Reports from the relay's monitoring channels: a group near Horodnia reported by five channels, one jet drone the
+        // Air Force reports, and a drone that only one regional channel saw. The relay's count (four) stays off the title:
+        // separate reports may describe the same event.
         fun relay(id: String, type: ua.olex.alerts.model.ThreatType, name: String, lon: Double, lat: Double, ago: Long, count: Int?, sources: List<String>,
                   confidence: ua.olex.alerts.model.Confidence, official: Boolean = false, heading: Double? = null) =
             ua.olex.alerts.model.Threat("relay:$id", now.minusSeconds(ago), type, listOf(point(name, lon, lat, role = TO)), "", heading,
@@ -631,10 +634,10 @@ class GalleryTest {
         compose.waitForIdle()
         output.resolve("map-relay-targets-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
-        compose.onNodeWithText("Targets").performClick()
+        compose.onNodeWithText("Reports").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("81 of 87 monitoring channels", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("×4", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("×", substring = true).assertDoesNotExist()
         compose.onNodeWithText("5 sources, high", substring = true).assertIsDisplayed()
         output.resolve("map-relay-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
@@ -671,7 +674,7 @@ class GalleryTest {
         compose.onNodeWithText("Map details").assertIsDisplayed()
         compose.onNodeWithContentDescription("Alerts and reports").assertDoesNotExist()
         output.resolve("map-menu-alerts-dark.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
-        compose.onNode(androidx.compose.ui.test.hasText("Targets", substring = false)).performClick()
+        compose.onNode(androidx.compose.ui.test.hasText("Reports", substring = false)).performClick()
         compose.waitForIdle()
         output.resolve("map-menu-targets-dark.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
