@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -192,7 +191,8 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     var cityLabels by remember { mutableStateOf(mapPreferences.getBoolean("cities", false)) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    val spring = remember { Animatable(0f) }
+    val zoom = remember { Animatable(0f) }
+    val zoomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val still = ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     // An alert is a solid colour: a pulse would redraw the whole map every frame for nothing the edge and the list do not already say.
     val pulse = 0.92f
@@ -209,10 +209,16 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
 
     suspend fun animateTo(s1: Float, o1: Offset) {
         val s0 = scale; val o0 = clamp(offset, scale)
-        spring.snapTo(0f)
-        spring.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 300f)) {
-            scale = s0 + (s1 - s0) * value
-            offset = Offset(o0.x + (o1.x - o0.x) * value, o0.y + (o1.y - o0.y) * value)
+        zoom.snapTo(0f)
+        if (still) {
+            scale = s1
+            offset = o1
+            return
+        }
+        zoom.animateTo(1f, zoomSpec) {
+            val progress = value.coerceIn(0f, 1f)
+            scale = s0 + (s1 - s0) * progress
+            offset = Offset(o0.x + (o1.x - o0.x) * progress, o0.y + (o1.y - o0.y) * progress)
         }
     }
 
@@ -459,7 +465,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     LaunchedEffect(selected) { if (selected.isNotEmpty()) { if (still) listState.scrollToItem(0) else listState.animateScrollToItem(0) } }
     var legend by rememberSaveable { mutableStateOf(false) }
     if (legend) ua.olex.family.FamilyDialog("Map legend", { legend = false }, {
-        androidx.compose.material3.TextButton(onClick = { legend = false }) { Text("Done") }
+        ua.olex.family.FamilyButton("Done", { legend = false }, kind = ua.olex.family.ButtonKind.TEXT)
     }, {}) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Several reports can describe the same event. A disappearing marker does not establish its outcome.")

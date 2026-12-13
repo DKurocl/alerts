@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.ensureActive
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,6 +65,13 @@ internal object NoAddressLookup : AddressLookup {
     override suspend fun queues(streetId: String, house: String): List<QueueId> = emptyList()
 }
 
+private data class AddressQuery(val townId: String?, val streetId: String?, val term: String, val house: String?)
+private data class AddressResult(
+    val places: List<AddressOption> = emptyList(),
+    val houses: List<String> = emptyList(),
+    val queues: List<QueueId>? = null,
+)
+
 /**
  * Where the subqueue is set: found from the address (the way the operator's own page does it), or picked from the list. A building
  * can sit on several subqueues; then the page asks which one is yours.
@@ -76,57 +85,57 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
     var streetId by rememberSaveable { mutableStateOf<String?>(null) }
     var house by rememberSaveable { mutableStateOf("") }
     var houseChosen by rememberSaveable { mutableStateOf<String?>(null) }
-    var found by rememberSaveable { mutableStateOf<List<String>?>(null) }
-    var failed by rememberSaveable { mutableStateOf(false) }
-
-    var towns by androidx.compose.runtime.remember { mutableStateOf(emptyList<AddressOption>()) }
-    var streets by androidx.compose.runtime.remember { mutableStateOf(emptyList<AddressOption>()) }
-    var houses by androidx.compose.runtime.remember { mutableStateOf(emptyList<String>()) }
-
-    LaunchedEffect(town, townId) {
-        if (townId != null || town.trim().length < 2) { towns = emptyList(); return@LaunchedEffect }
-        delay(300)
-        runCatching { lookup.settlements(town) }.onSuccess { towns = it; failed = false }.onFailure { failed = true }
+    // Only the visible step owns a request. Typing a house number filters the existing list locally.
+    val query = when {
+        streetId != null -> AddressQuery(townId, streetId, "", houseChosen)
+        townId != null -> street.trim().takeIf { it.length >= 2 }?.let { AddressQuery(townId, null, it, null) }
+        else -> town.trim().takeIf { it.length >= 2 }?.let { AddressQuery(null, null, it, null) }
     }
-    LaunchedEffect(street, townId, streetId) {
-        val parent = townId
-        if (parent == null || streetId != null || street.trim().length < 2) { streets = emptyList(); return@LaunchedEffect }
-        delay(300)
-        runCatching { lookup.streets(parent, street) }.onSuccess { streets = it; failed = false }.onFailure { failed = true }
+    var attempt by remember(query) { mutableStateOf(0) }
+    var result by remember(query, attempt) { mutableStateOf<AddressResult?>(null) }
+    var failed by remember(query, attempt) { mutableStateOf(false) }
+    LaunchedEffect(query, attempt) {
+        val q = query ?: return@LaunchedEffect
+        val answer = try {
+            if (q.streetId == null) delay(300)
+            when {
+                q.townId == null -> AddressResult(places = lookup.settlements(q.term))
+                q.streetId == null -> AddressResult(places = lookup.streets(q.townId, q.term))
+                q.house == null -> AddressResult(houses = lookup.houses(q.streetId))
+                else -> AddressResult(queues = lookup.queues(q.streetId, q.house))
+            }
+        } catch (_: Exception) {
+            ensureActive()
+            failed = true
+            return@LaunchedEffect
+        }
+        ensureActive()
+        result = answer
+        answer.queues?.singleOrNull()?.let { if (it != current) onPick(it) }
     }
-    LaunchedEffect(streetId) {
-        val id = streetId
-        if (id == null) { houses = emptyList(); return@LaunchedEffect }
-        runCatching { lookup.houses(id) }.onSuccess { houses = it; failed = false }.onFailure { failed = true }
-    }
-    LaunchedEffect(streetId, houseChosen) {
-        val id = streetId; val number = houseChosen
-        if (id == null || number == null) { found = null; return@LaunchedEffect }
-        runCatching { lookup.queues(id, number) }.onSuccess { list ->
-            failed = false
-            found = list.map(QueueId::toString)
-            if (list.size == 1) onPick(list.single())
-        }.onFailure { failed = true }
-    }
+    val options = result?.places.orEmpty().map { it.label to it.id }
 
     PageScaffold("Subqueue", onBack) {
         // Where you are now is one row, as everywhere else: a card with a shape would repeat what the bolt already says.
         if (current != null) FamilyGroup(null, listOf { p: RowPlace -> FamilyRow(p, "Subqueue $current", "Find your address to check it") })
-        Step("Town or village", town, { town = it; townId = null; street = ""; streetId = null; house = ""; houseChosen = null; found = null },
-            townId?.let { town }, towns.map { it.label to it.id }) { label, id -> town = label; townId = id }
-        if (townId != null) Step("Street", street, { street = it; streetId = null; house = ""; houseChosen = null; found = null },
-            streetId?.let { street }, streets.map { it.label to it.id }) { label, id -> street = label; streetId = id }
+        Step("Town or village", town, { town = it; townId = null; street = ""; streetId = null; house = ""; houseChosen = null },
+            townId?.let { town }, options) { label, id -> town = label; townId = id }
+        if (townId != null) Step("Street", street, { street = it; streetId = null; house = ""; houseChosen = null },
+            streetId?.let { street }, options) { label, id -> street = label; streetId = id }
         if (streetId != null && houseChosen == null) {
             PillField(house, { house = it }, "House number", ImeAction.Done)
-            val shown = houses.filter { it.startsWith(house.trim(), ignoreCase = true) }.take(24)
+            val shown = result?.houses.orEmpty().filter { it.startsWith(house.trim(), ignoreCase = true) }.take(24)
+            if (shown.isEmpty() && result?.houses?.isNotEmpty() == true) {
+                Text("No matching house number", style = MaterialTheme.typography.bodyMedium)
+            }
             if (shown.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 shown.forEach { FamilyChip(it, false, { house = it; houseChosen = it }) }
             }
         }
         if (houseChosen != null) FamilyRow(RowPlace.Alone, "House $houseChosen", street, trailing = {
-            IconButton(onClick = { houseChosen = null; found = null }, modifier = Modifier.semantics { contentDescription = "Change house" }) { Symbol(Glyph.CLOSE) }
+            IconButton(onClick = { houseChosen = null }, modifier = Modifier.semantics { contentDescription = "Change house" }) { Symbol(Glyph.CLOSE) }
         })
-        found?.let { queues ->
+        result?.queues?.map(QueueId::toString)?.let { queues ->
             when {
                 queues.isEmpty() -> FamilyRow(RowPlace.Alone, "No subqueue for this address", "Pick yours from the list")
                 queues.size == 1 -> FamilyRow(RowPlace.Alone, "Subqueue ${queues.single()} is set", "From the operator for this address")
@@ -139,8 +148,16 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
                 }
             }
         }
-        if (failed) Text("Could not reach Khmelnytskoblenergo. Check the connection and try again.", style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp))
+        when {
+            failed -> {
+                Text("Could not reach Khmelnytskoblenergo.", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp))
+                ua.olex.family.FamilyButton("Retry", { attempt++ }, kind = ua.olex.family.ButtonKind.TEXT)
+            }
+            query != null && result == null -> Text("Searching", style = MaterialTheme.typography.bodyMedium)
+            result != null && result?.queues == null && options.isEmpty() && result?.houses.orEmpty().isEmpty() ->
+                Text("No matches", style = MaterialTheme.typography.bodyMedium)
+        }
         FamilyGroup(null, listOf { p: RowPlace -> FamilyRow(p, "Choose from the list", "All twelve subqueues", leading = { EntryIcon(Glyph.TUNE) }, onClick = onList) })
     }
 }

@@ -1,7 +1,7 @@
 package ua.olex.alerts
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import ua.olex.family.familyExpand
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -31,10 +31,6 @@ import androidx.graphics.shapes.toPath
 import ua.olex.family.LocalPowerSave
 import ua.olex.family.RollingNumber
 import ua.olex.family.rememberHaptics
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -418,18 +414,18 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
     val haptics = rememberHaptics()
     var open by rememberSaveable { mutableStateOf(selected == null) }
     val turn by animateFloatAsState(if (open) 180f else 0f, if (still) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "Chevron")
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
             onClick = { haptics.tick(); open = !open }, color = Surfaces.card, contentColor = cs.primary,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = if (open) 4.dp else 28.dp, bottomEnd = if (open) 4.dp else 28.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (selected == null) "All subqueues" else "Compare with other subqueues", style = MaterialTheme.typography.titleMedium)
+                Text(if (selected == null) "All subqueues" else "Compare with other subqueues", Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
                 Symbol(Glyph.EXPAND_MORE, Modifier.rotate(turn), color = cs.primary)
             }
         }
-        AnimatedVisibility(open, enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(), exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut()) {
+        if (open) {
             Surface(color = Surfaces.card, shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 28.dp, bottomEnd = 28.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     // The queue's number keeps its room when the system font is big.

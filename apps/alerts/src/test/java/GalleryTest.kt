@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import ua.olex.alerts.sources.AddressOption
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -56,6 +58,33 @@ import java.time.LocalDate
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GalleryTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun addressSearchDropsOldRowsAndRetriesOnlyTheCurrentQuery() {
+        val requests = mutableListOf<String>()
+        val lookup = object : AddressLookup by NoAddressLookup {
+            override suspend fun settlements(term: String): List<AddressOption> {
+                requests.add(term)
+                if (requests.size == 2) throw java.io.IOException("Offline fixture")
+                return listOf(AddressOption(term, "Town $term"))
+            }
+        }
+        compose.setContent { FamilyTheme { QueuePage(null, lookup, {}, {}, {}) } }
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextInput("aa")
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Town aa").assertIsDisplayed()
+        field.performTextReplacement("bb")
+        compose.onNodeWithText("Town aa").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Town aa").assertDoesNotExist()
+        compose.onNodeWithText("Retry").performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Town bb").assertIsDisplayed()
+        compose.onNodeWithText("Retry").assertDoesNotExist()
+        compose.onNodeWithText("Town bb").performClick()
+        compose.onNodeWithText("Street").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf("aa", "bb", "bb"), requests) }
+    }
 
     @Test fun restoredSelectionAndReducedMotionUseSettledArtwork() {
         val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
