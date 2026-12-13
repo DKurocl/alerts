@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -170,13 +172,34 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
 }
 
 @Composable
+internal fun MapLegendContent(colours: MapColors) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((label, fill) in listOf(
+            "Red or unspecified level" to colours.alert,
+            "Yellow level" to colours.yellow,
+            "No alert reported" to colours.land,
+            "No data" to colours.unknown,
+        )) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(18.dp).background(fill, CircleShape)
+                    .border(1.dp, if (fill == colours.land) scheme.outline else fill, CircleShape))
+                Text(label, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurface)
+            }
+        }
+        Text("Zoom in for hromadas. Colours show district or oblast alerts.", style = MaterialTheme.typography.bodySmall)
+        Text("Reports may overlap. A marker can disappear while the outcome is unknown.", style = MaterialTheme.typography.bodySmall)
+        Text("OCHA Ukraine · COD-AB · CC BY-IGO", style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
 private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String, threats: List<Threat>, threatsReadAt: Instant?, threatChannels: Pair<Int, Int>?, relayDown: Boolean, showTargets: Boolean, onToggleTargets: () -> Unit, onMakeHome: (String) -> Unit, menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier = Modifier,
     onOpenSource: (String) -> Unit, airKnown: Boolean = true, detail: ua.olex.alerts.model.AlertDetail? = null, standDowns: List<ua.olex.alerts.model.StandDown> = emptyList(), onSelect: (String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
-    // Names on a map keep their size when the system font grows: they sit on a picture, not in a line of text.
-    val mapFontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // Measure place names at the requested text size. Keep only labels that fit.
     val measurer = rememberTextMeasurer()
     val map = g.map
     // The owner's neighbourhood is named first, so a far city never takes the place of the nearest one.
@@ -196,7 +219,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     val still = ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     // An alert is a solid colour: a pulse would redraw the whole map every frame for nothing the edge and the list do not already say.
     val pulse = 0.92f
-    val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys
+    val under = air.oblastsReportingAlerts
 
     // The country is fitted inside the card with a margin of 3 % each side; zoomed in, the map fills it and cannot be dragged away.
     fun base() = minOf(box.width * 0.94f / map.width, box.height * 0.94f / map.height)
@@ -336,7 +359,11 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
         !air.hasFullCoverage -> "Incomplete alert data"
         else -> "No regional alerts reported"
     }
-    val alertHeading = if (airKnown) "Under alert" else "Last known alerts"
+    val alertHeading = when {
+        !airKnown -> "Last known alerts"
+        under.isEmpty() && !air.hasFullCoverage -> "Coverage"
+        else -> "Under alert"
+    }
     val summary = if (under.isEmpty()) emptyAlerts + targetWords
         else "$alertHeading: ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}" + targetWords
     val chosenState = if (selected.startsWith("t:")) AirAlertState.NO_ALERT_REPORTED else air.stateOf(selected)
@@ -457,7 +484,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
             (if ('/' in selected) oblastNames[selected.substringBefore('/')]?.let { " · $it oblast" } ?: "" else "")
     val canMakeHome = chosenRaion != null && selected.substringBefore('/') == HOME_OBLAST && selected != homeKey
     val showChosen = selected.isNotEmpty() && (!selected.startsWith("t:") || threat != null)
-    val makeHome: (@Composable () -> Unit)? = if (canMakeHome && chosenRaion != null) ({
+    val makeHome: (@Composable () -> Unit)? = if (canMakeHome) ({
         ua.olex.family.FamilyButton("My raion", { onMakeHome(chosenRaion) }, kind = ua.olex.family.ButtonKind.TEXT)
     }) else null
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -467,18 +494,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     if (legend) ua.olex.family.FamilyDialog("Map legend", { legend = false }, {
         ua.olex.family.FamilyButton("Done", { legend = false }, kind = ua.olex.family.ButtonKind.TEXT)
     }, {}) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Several reports can describe the same event. A disappearing marker does not establish its outcome.")
-            Text("Zoom in for hromada boundaries. Alert colours follow the reporting district or oblast.")
-            Text("Boundaries: OCHA Ukraine, COD-AB · CC BY-IGO", style = MaterialTheme.typography.bodySmall)
-            for ((label, fill) in listOf("Red level or level unspecified" to colours.alert,
-                "Yellow level" to colours.yellow, "No alert reported" to colours.land, "No data" to colours.unknown)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(18.dp).background(fill, CircleShape))
-                    Text(label)
-                }
-            }
-        }
+        MapLegendContent(colours)
     }
     Column(modifier.fillMaxWidth()) {
     // The card has the country's own shape, so the whole of Ukraine fills it with no empty sea above and below; the words go under it.
@@ -614,14 +630,14 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     val filled = air.stateOf(uid) == AirAlertState.ACTIVE
                     val ink = if (filled) Color.White else colours.ink.copy(alpha = 0.78f)
                     val halo = if (filled) androidx.compose.ui.graphics.lerp(colours.levelOf(air, uid), Color.Black, 0.62f) else colours.halo.copy(alpha = 0.85f)
-                    val label = measurer.measure(name, TextStyle(color = ink, fontSize = 10.5f.div(mapFontScale).sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
+                    val label = measurer.measure(name, TextStyle(color = ink, fontSize = 11.sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                     // At the centre when it is free, else just above or below it (a target or the home dot often sits on the centre), else to the side.
                     val w = label.size.width.toFloat(); val h = label.size.height.toFloat()
                     val rect = listOf(Offset(0f, 0f), Offset(0f, -h), Offset(0f, h), Offset(0f, -1.6f * h), Offset(0f, 1.6f * h), Offset(w * 0.4f, 0f), Offset(-w * 0.4f, 0f))
                         .map { d -> Rect(p.x + d.x - w / 2f, p.y + d.y - h / 2f, p.x + d.x + w / 2f, p.y + d.y + h / 2f) }
-                        .firstOrNull { r -> r.left >= 4 && r.right <= size.width - 4 && taken.none { it.overlaps(r) } } ?: continue
+                        .firstOrNull { r -> r.left >= 4 && r.right <= size.width - 4 && r.top >= 4 && r.bottom <= size.height - 4 && taken.none { it.overlaps(r) } } ?: continue
                     taken += rect
-                    val edge = measurer.measure(name, TextStyle(color = halo, fontSize = 10.5f.div(mapFontScale).sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
+                    val edge = measurer.measure(name, TextStyle(color = halo, fontSize = 11.sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                     val spread = 1.2f * density / 2.6f
                     for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(rect.left + dx * spread, rect.top + dy * spread))
                     drawText(label, topLeft = rect.topLeft)
@@ -631,7 +647,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     val p = Offset(town.x * total + o.x, town.y * total + o.y)
                     if (p.x < 8 || p.y < 8 || p.x > size.width - 8 || p.y > size.height - 8) continue
                     val big = town.tier == 1
-                    val fontSize = (if (big) 12f else 11f).div(mapFontScale).sp
+                    val fontSize = if (big) 12.sp else 11.sp
                     val fill = measurer.measure(town.name, TextStyle(color = colours.ink, fontSize = fontSize, fontWeight = if (big) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                     val dot = if (big) 3.dp.toPx() else 2.dp.toPx()
                     // To the right of the dot, or to the left when the name would run off the map.
@@ -681,7 +697,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     drawThreat(m.threat.type, c, 11.dp.toPx(), d.heading, ink, colours.halo.copy(alpha = alpha))
                     // A group: how many, small at the mark's lower right, on a halo like the names.
                     m.threat.relay?.count?.takeIf { it > 1 }?.let { n ->
-                        val style = TextStyle(color = ink, fontSize = 10f.div(mapFontScale).sp, fontWeight = FontWeight.SemiBold)
+                        val style = TextStyle(color = ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                         val label = measurer.measure(n.toString(), style, maxLines = 1)
                         val at = Offset(c.x + 7.dp.toPx(), c.y + 3.dp.toPx())
                         val edge = measurer.measure(n.toString(), style.copy(color = colours.halo.copy(alpha = alpha)), maxLines = 1)

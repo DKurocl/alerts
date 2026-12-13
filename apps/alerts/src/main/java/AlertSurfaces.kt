@@ -29,7 +29,11 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
         .replace("Air alert · Yellow level", "Yellow alert").replace("air alert · Yellow level", "yellow alert")
     val widgetFooter: String get() = checked.ifBlank { next }
     val compactDetail: String get() = checked.ifBlank { nextStart ?: power }
-    val tileSubtitle: String get() = checked.ifBlank { next.takeIf { it.startsWith("Next outage ") } ?: power }
+    val tileSubtitle: String get() = when (compactDetail) {
+        "Choose your subqueue" -> "No queue"
+        "No schedule yet" -> "No schedule"
+        else -> compactDetail
+    }
     val description: String get() = listOf("Khmelnytskyi oblast", state, power, next, checked).filter { it.isNotBlank() }.joinToString(". ")
 }
 
@@ -47,7 +51,7 @@ internal object AlertSurfaces {
         val stale = air != null && !air.isFresh(now, mode)
         val tone = if (stale) Tone.UNKNOWN else fresh
         // An old answer says so in its own words, as in the app: "Last known", never a plain "No alert" that looks current.
-        val shown = if (stale && air != null) "Last known: " + state.replaceFirstChar { it.lowercase() } else state
+        val shown = if (stale) "Last known: " + state.replaceFirstChar { it.lowercase() } else state
         val checked = if (air != null && stale) "Checked ${air.checkedAt.checkedAt(now)}" else ""
         if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked)
         val (current, upcoming) = outagesAround(rows, queue, now)

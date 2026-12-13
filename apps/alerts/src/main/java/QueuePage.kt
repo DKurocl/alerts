@@ -91,7 +91,7 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
         townId != null -> street.trim().takeIf { it.length >= 2 }?.let { AddressQuery(townId, null, it, null) }
         else -> town.trim().takeIf { it.length >= 2 }?.let { AddressQuery(null, null, it, null) }
     }
-    var attempt by remember(query) { mutableStateOf(0) }
+    var attempt by remember(query) { androidx.compose.runtime.mutableIntStateOf(0) }
     var result by remember(query, attempt) { mutableStateOf<AddressResult?>(null) }
     var failed by remember(query, attempt) { mutableStateOf(false) }
     LaunchedEffect(query, attempt) {

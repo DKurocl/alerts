@@ -3,7 +3,9 @@ package ua.olex.alerts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -75,11 +79,11 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
     PageScaffold("Statistics", onBack) {
         ConnectedChoice(listOf("Week", "Month", "All"), period, { period = it }, Modifier.fillMaxWidth())
         if (stats == null || queue == null) {
-            EmptyState(Glyph.INSIGHTS, "Nothing saved yet", "Every schedule that is checked is kept on this phone, and the numbers appear here.")
+            EmptyState(Glyph.INSIGHTS, "Nothing saved yet", "Statistics appear after the first saved schedule.")
             return@PageScaffold
         }
         PowerShareCard(stats, queue)
-        GroupTitle("Scheduled hours off per day")
+        GroupTitle("Hours off per day")
         BarsCard(
             values = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 },
             highlight = stats.days.takeLast(31).indexOfFirst { it.date == today },
@@ -89,22 +93,23 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
             average = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 }.average(),
         )
         FamilyGroup("Records", records(stats))
-        GroupTitle("Scheduled outages by hour")
+        GroupTitle("Outages by hour")
         HourCard(stats.hourShare)
-        val visibleDates = stats.days.map { it.date }.toSet()
-        val outages = rows.distinctBy { it.date to it.queue }.filter { it.queue == queue && it.date in visibleDates }.sortedByDescending { it.date }
-            .map { it to ua.olex.alerts.model.mergeOutages(it.intervals).filter { i -> i.kind == ua.olex.alerts.model.OutageKind.PLANNED } }.filter { it.second.isNotEmpty() }
-        if (outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { (row, planned) -> { place ->
-            FamilyRow(place, row.date.format(dayFormat), planned.joinToString(", ") { it.label(row.date) },
-                trailing = { Text(Duration.ofMillis(planned.sumOf { Duration.between(it.start, it.end).toMillis() }).hm(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false) })
+        val outages = stats.days.asReversed().filter { it.intervals.isNotEmpty() }
+        if (outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { day -> { place ->
+            val total = day.off.words()
+            val times = day.intervals.joinToString(", ") { it.label(day.date) }
+            val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+            FamilyRow(place, day.date.format(dayFormat), if (large) "$times\n$total" else times,
+                trailing = if (large) null else ({ Text(total, style = MaterialTheme.typography.titleSmall) }))
         } })
-        GroupTitle("By weekday")
+        GroupTitle("Average hours off by weekday")
         WeekdayCard(stats.weekdayHours)
-        GroupTitle("All subqueues")
+        GroupTitle("Daily hours off by subqueue")
         QueuesCard(stats, queue)
         Text(
-            "Planned outages as Khmelnytskoblenergo published them, saved on this phone" + (first?.let { " since ${it.format(shortDate)}" } ?: "") +
-                ". The real power can differ.",
+            "Khmelnytskoblenergo schedules saved on this phone" + (first?.let { " since ${it.format(shortDate)}" } ?: "") +
+                ". Actual outages may differ.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
     }
@@ -120,12 +125,12 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
     Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()
         .semantics(mergeDescendants = true) { contentDescription = "No outage scheduled for $percent percent of the recorded time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Time without a scheduled outage", style = MaterialTheme.typography.titleSmall, color = card.ink)
+            Text("Power on by schedule", style = MaterialTheme.typography.titleSmall, color = card.ink)
             RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = card.ink, tabular = true)
             Text("${stats.totalOff.compact().keepTogether()} off over ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"}, ${stats.averageOff.compact().keepTogether()} a day",
                 style = MaterialTheme.typography.bodyMedium, color = card.ink)
             stats.rank(queue)?.takeIf { stats.queues.size > 1 }?.let { rank ->
-                Text("Rank $rank of ${stats.queues.size}, where 1 has the least time off", style = MaterialTheme.typography.bodyMedium, color = card.ink)
+                Text("Least time off · #$rank of ${stats.queues.size}", style = MaterialTheme.typography.bodyMedium, color = card.ink)
             }
         }
     }
@@ -153,13 +158,25 @@ private fun BarsCard(values: List<Double>, highlight: Int, height: Dp, unit: Str
     val cs = MaterialTheme.colorScheme
     val peak = values.max().coerceAtLeast(1.0)
     CardColumn {
-        Text("Most ${"%.1f".format(Locale.ENGLISH, values.max()).removeSuffix(".0")} $unit" + (average?.let { ", dashed line is the average, ${"%.1f".format(Locale.ENGLISH, it).removeSuffix(".0")} $unit" } ?: ""), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        fun valueLabel(n: Double) = "%.1f".format(Locale.ENGLISH, n).removeSuffix(".0") + "\u00a0" + unit
+        val dash = with(androidx.compose.ui.platform.LocalDensity.current) {
+            androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Peak ${valueLabel(values.max())}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            if (average != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Canvas(Modifier.width(20.dp).height(2.dp)) {
+                    drawLine(cs.onSurfaceVariant, Offset(0f, center.y), Offset(size.width, center.y), 1.5.dp.toPx(), pathEffect = dash)
+                }
+                Text("Avg ${valueLabel(average)}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            }
+        }
         Row(Modifier.fillMaxWidth().height(height).semantics { contentDescription = description }
             .drawWithContent {
                 drawContent()
                 if (average != null && average > 0) {
                     val y = size.height * (1f - (average / peak).toFloat().coerceIn(0f, 1f))
-                    drawLine(cs.onSurface.copy(alpha = 0.7f), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+                    drawLine(cs.onSurface.copy(alpha = 0.7f), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = dash)
                 }
             }, horizontalArrangement = Arrangement.spacedBy(if (values.size > 20) 2.dp else 4.dp), verticalAlignment = Alignment.Bottom) {
             values.forEachIndexed { i, value ->
@@ -180,7 +197,7 @@ private fun Bar(fraction: Double, color: Color, modifier: Modifier) {
     LaunchedEffect(Unit) { shown = true }
     val grown by animateFloatAsState(if (shown) fraction.toFloat().coerceIn(0f, 1f) else 0f,
         if (still) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(), label = "Bar")
-    Box(modifier.fillMaxHeight(grown.coerceAtLeast(0.02f)).background(color, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)))
+    Box(modifier.fillMaxHeight(grown.coerceIn(0f, 1f)).background(color, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)))
 }
 
 @Composable
@@ -188,11 +205,11 @@ private fun HourCard(share: DoubleArray) {
     val cs = MaterialTheme.colorScheme
     val worst = share.indices.maxBy { share[it] }
     CardColumn {
-        Text(if (share[worst] <= 0.0) "No outages in this period" else "Most often at %02d:00, off on %d%% of days".format(worst, Math.round(share[worst] * 100)),
+        Text(if (share[worst] <= 0.0) "No outages in this period" else "%02d:00 to %02d:00 · %d%% of days".format(worst, worst + 1, Math.round(share[worst] * 100)),
             style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().height(80.dp).semantics { contentDescription = "Share of days without power, by hour. Highest at %02d:00.".format(worst) },
+        Row(Modifier.fillMaxWidth().height(80.dp).semantics { contentDescription = "Share of days with a scheduled outage in each hour." },
             horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-            share.forEachIndexed { hour, value -> Bar(value, if (hour == worst && value > 0) cs.primary else cs.primary.copy(alpha = 0.45f), Modifier.weight(1f)) }
+            share.forEach { value -> Bar(value, if (value == share[worst] && value > 0) cs.primary else cs.primary.copy(alpha = 0.45f), Modifier.weight(1f)) }
         }
         HourAxis()
     }
@@ -221,7 +238,6 @@ private fun WeekdayCard(hours: DoubleArray) {
                 }
             }
         }
-        Text("Average hours without power on that weekday.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
 }
 
@@ -232,18 +248,17 @@ private fun QueuesCard(stats: PowerStats, mine: QueueId) {
     CardColumn {
         stats.queues.forEach { item ->
             val yours = item.queue == mine
-            Row(Modifier.fillMaxWidth().height(32.dp).semantics(mergeDescendants = true) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).semantics(mergeDescendants = true) {
                 contentDescription = "Subqueue ${item.queue}: ${"%.1f".format(Locale.ENGLISH, item.hoursPerDay)} hours off a day" + if (yours) ", yours" else ""
             }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(item.queue.toString(), style = MaterialTheme.typography.titleSmall, color = if (yours) cs.primary else cs.onSurface, modifier = Modifier.width(32.dp))
+                Text(item.queue.toString(), style = MaterialTheme.typography.titleSmall, color = if (yours) cs.primary else cs.onSurface, modifier = Modifier.widthIn(min = 32.dp), maxLines = 1)
                 Box(Modifier.weight(1f).height(12.dp).background(cs.onSurface.copy(alpha = 0.08f), RoundedCornerShape(6.dp))) {
                     HorizontalFill(item.hoursPerDay / peak, if (yours) cs.primary else cs.primary.copy(alpha = 0.45f))
                 }
                 Text("%.1f h".format(Locale.ENGLISH, item.hoursPerDay), style = MaterialTheme.typography.labelLarge, color = if (yours) cs.primary else cs.onSurfaceVariant,
-                    modifier = Modifier.width(52.dp))
+                    modifier = Modifier.widthIn(min = 52.dp), maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
         }
-        Text("Average hours without power a day.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
 }
 
@@ -254,7 +269,7 @@ private fun HorizontalFill(fraction: Double, color: Color) {
     LaunchedEffect(Unit) { shown = true }
     val grown by animateFloatAsState(if (shown) fraction.toFloat().coerceIn(0f, 1f) else 0f,
         if (still) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(), label = "Fill")
-    Box(Modifier.fillMaxHeight().fillMaxWidth(grown.coerceAtLeast(0.02f)).background(color, RoundedCornerShape(6.dp)))
+    Box(Modifier.fillMaxHeight().fillMaxWidth(grown.coerceIn(0f, 1f)).background(color, RoundedCornerShape(6.dp)))
 }
 
 /** A number and its unit never part over two lines. */

@@ -9,8 +9,10 @@ import ua.olex.alerts.model.AirAlertState
  * ACTIVE, because it cannot be ruled out that it is the owner's raion.
  */
 internal fun AirSnapshot.home(raion: String, nearbyFull: Boolean = false): AirAlertState {
-    val oblast = states[HOME_OBLAST] ?: return AirAlertState.UNKNOWN
-    if (oblast == AirAlertState.UNKNOWN) return oblast
+    val oblast = states[HOME_OBLAST] ?: AirAlertState.UNKNOWN
+    if (oblast == AirAlertState.UNKNOWN) {
+        return if (raionActive("$HOME_OBLAST/$raion") == true) AirAlertState.ACTIVE else oblast
+    }
     val mine = raionActive("$HOME_OBLAST/$raion") ?: return if (oblast == AirAlertState.PARTIAL) AirAlertState.ACTIVE else oblast
     return when {
         mine || oblast == AirAlertState.ACTIVE -> AirAlertState.ACTIVE

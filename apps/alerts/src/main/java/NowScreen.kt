@@ -81,8 +81,10 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     // While the screen is open the answer is kept current without a tap; the source is about 2 KB and answers "not modified".
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshAir(); kotlinx.coroutines.delay(30_000) } } }
+    val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    val dateFormat = if (largeText) "MMM\u00a0d" else "EEE, MMM\u00a0d"
     val subtitle = (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " · " +
-        now.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", java.util.Locale.ENGLISH))
+        now.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern(dateFormat, java.util.Locale.ENGLISH))
     PageScaffold("Alerts", onBack = null, modifier = modifier, bottomBar = bottomBar, subtitle = subtitle,
         actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) },
         onRefresh = { actions.onRefreshAir(); actions.schedule.onRefresh() },
@@ -108,16 +110,18 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 Text(look.headline, style = MaterialTheme.typography.headlineMedium, color = ink)
             }
             if (look.detail.isNotBlank() && value != null && value != AirAlertState.UNKNOWN) Text(look.detail, style = MaterialTheme.typography.bodyLarge, color = ink)
-            sinceText(state, value)?.takeUnless { stale }?.let { Text(it, color = ink) }
+            val since = sinceText(state, value)?.takeUnless { stale }
+            val checked = state.air?.takeUnless {
+                stale && state.airStatus in setOf(SourceStatus.UNAVAILABLE, SourceStatus.AVAILABLE, SourceStatus.CHECKING)
+            }?.let { "Checked " + it.checkedAt.checkedAt(now) }
             causeText(state, value)?.takeUnless { stale }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
             if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = ink)
-            state.air?.takeUnless { stale && state.airStatus in setOf(SourceStatus.UNAVAILABLE, SourceStatus.AVAILABLE, SourceStatus.CHECKING) }?.let { air ->
-                Text("Checked " + air.checkedAt.checkedAt(now), style = MaterialTheme.typography.labelLarge, color = ink)
-            }
+            val timing = listOfNotNull(since, checked).joinToString(if (largeText) "\n" else " · ")
+            if (timing.isNotBlank()) Text(timing, style = MaterialTheme.typography.bodyMedium, color = ink)
         }
         val event = nextEvent(state)
-        if (event != null) FamilyGroup("Next class", listOf { place ->
-            FamilyRow(place, event.title, event.summary, leading = { EntryIcon(Glyph.SCHEDULE) }, onClick = onClasses)
+        if (event != null) FamilyGroup(if (event.live) "Current class" else "Next class", listOf { place ->
+            FamilyRow(place, event.title, event.summary, leading = if (largeText) null else ({ EntryIcon(Glyph.SCHEDULE) }), onClick = onClasses)
         })
         ua.olex.family.GroupTitle("Power today")
         PowerBlock(RoundedCornerShape(UiTokens.outerCorner), state, onSchedule)
@@ -148,7 +152,7 @@ private fun sinceText(state: AppState, value: AirAlertState?): String? {
     val active = value == AirAlertState.ACTIVE || value == AirAlertState.PARTIAL
     val since = ua.olex.alerts.model.stateSince(periods, active) ?: return null
     val length = Duration.between(since, state.schedule.now).words()
-    return if (active) "For $length, since ${since.clock()}" else "Quiet for $length"
+    return if (active) "Since ${since.clock()} · $length" else "Quiet for $length"
 }
 
 @Composable
@@ -209,7 +213,7 @@ private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
 }
 
 /** What is next in the day: the class now or the next one, how many follow, and what the power does during it. */
-private class EventLine(val title: String, val summary: String)
+private class EventLine(val title: String, val summary: String, val live: Boolean = false)
 
 private fun nextEvent(state: AppState): EventLine? {
     val settings = state.schedule.settings ?: return null
@@ -225,6 +229,6 @@ private fun nextEvent(state: AppState): EventLine? {
     }
     val time = if (now >= first.start) "Now, until ${first.end.clock()}" else "${first.start.clock()} to ${first.end.clock()}"
     // Line one says when and what; line two what the power does during it and how many more follow.
-    val second = listOfNotNull(powerNoteFor(state.schedule, queue, first), if (rest.size > 1) "+${rest.size - 1} more today" else null).joinToString(" · ")
-    return EventLine(first.lesson.subject, "$time · ${kindRoom(first)}" + if (second.isEmpty()) "" else "\n$second")
+    val second = listOfNotNull(powerNoteFor(state.schedule, queue, first), if (rest.size > 1) "${rest.size - 1} more today" else null).joinToString(" · ")
+    return EventLine(first.lesson.subject, "$time · ${kindRoom(first)}" + if (second.isEmpty()) "" else "\n$second", now >= first.start)
 }

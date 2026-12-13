@@ -395,7 +395,15 @@ internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialThem
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
         val height = placeables.maxOf { it.height }
         layout(constraints.maxWidth, height) {
-            placeables.forEachIndexed { i, p -> p.place(((constraints.maxWidth - p.width) * i / 4f).toInt(), 0) }
+            val width = constraints.maxWidth
+            val steps = placeables.lastIndex.coerceAtLeast(1)
+            val compact = placeables.maxOf { it.width } * (steps + 2) > width
+            placeables.forEachIndexed { i, p ->
+                if (!compact || i % 2 == 0 || i == steps) {
+                    val centre = width * i / steps
+                    p.place((centre - p.width / 2).coerceIn(0, width - p.width), 0)
+                }
+            }
         }
     }
 }

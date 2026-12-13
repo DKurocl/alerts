@@ -11,7 +11,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ua.olex.alerts.model.AlertStats
-import ua.olex.alerts.model.alertsByHour
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.mergeOutages
 import ua.olex.family.EmptyState
@@ -38,19 +37,19 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
             var month by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
             val days = if (month) 30L else 7L
             val since = now.minus(Duration.ofDays(days))
-            val visible = periods.filter { (it.finishedAt ?: now) > since && it.startedAt <= now }
+            val visible = periods.filter { minOf(it.finishedAt ?: now, now) > maxOf(since, it.startedAt) }
             ua.olex.family.GroupTitle(if (periods.firstOrNull()?.id?.startsWith("own-") == true) "Home alert record" else "Khmelnytskyi oblast")
             ua.olex.family.ConnectedChoice(listOf("Week", "Month"), if (month) 1 else 0, { month = it == 1 }, Modifier.fillMaxWidth())
             ua.olex.family.ChoiceContent(if (month) 1 else 0) { shown -> val days = if (shown == 1) 30L else 7L
             // The week before, for the week only, and only from the official history (this phone's own record has no known start).
             val official = periods.firstOrNull()?.id?.startsWith("own-") != true
             val before = if (shown == 0 && official) now.minus(Duration.ofDays(7)).let { cut ->
-                AlertStats.of(periods.filter { it.startedAt < cut }.map { if ((it.finishedAt ?: now) > cut) it.copy(finishedAt = cut) else it }, cut, 7)
+                AlertStats.of(periods, cut, 7)
             } else null
-            StatsCard(AlertStats.of(periods, now, days), days, before, official, if (!official) "Phone records only · first alert " + (periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))) else "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now), alertsByHour(periods, now, days = days)) }
+            StatsCard(AlertStats.of(periods, now, days), days, before, official, if (!official) "First recorded here · " + (periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))) else "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now)) }
             if (visible.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts recorded", "Last $days days")
             else FamilyGroup("Alerts", visible.sortedByDescending { it.startedAt }.take(60).map { p -> { place ->
-                val length = Duration.between(p.startedAt, p.finishedAt ?: now)
+                val length = Duration.between(p.startedAt, minOf(p.finishedAt ?: now, now))
                 val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, p.finishedAt ?: now)
                 FamilyRow(place, p.startedAt.dayClock(),
                     listOfNotNull(if (p.finishedAt == null) "Still active, ${length.words()} so far" else "${length.words()}, until ${p.finishedAt!!.clock()}",
@@ -66,26 +65,28 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
 }
 
 @Composable
-private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, official: Boolean, checked: String, hours: IntArray) {
+private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, official: Boolean, checked: String) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(checked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        fun durationLabel(time: Duration) = if (time.isZero) "0 min" else
+            time.words().replace(" min", "\u00a0min").replace(" h", "\u00a0h")
         val share = stats.total.toMillis() * 100.0 / Duration.ofDays(days).toMillis()
         ua.olex.family.StatGrid(listOfNotNull(
             "Alerts" to stats.count.toString(),
-            "Total time" to if (stats.count == 0) "0 min" else stats.total.words(),
-            "Longest" to if (stats.count == 0) "0 min" else stats.longest.words(),
+            "Total time" to durationLabel(stats.total),
+            "Longest" to durationLabel(stats.longest),
             if (official) "Time under alert" to (if (share < 10) "%.1f%%" else "%.0f%%").format(java.util.Locale.ENGLISH, share) else null,
         ))
         before?.let { b ->
             val change = stats.count - b.count
-            Text("Last week · ${b.count} ${if (b.count == 1) "alert" else "alerts"} · ${if (b.count == 0) "0 min" else b.total.words()}. " +
-                when { change > 0 -> "$change more this week."; change < 0 -> "${-change} fewer this week."; else -> "The same number this week." },
+            Text("Previous week · ${b.count} ${if (b.count == 1) "alert" else "alerts"} · ${if (b.count == 0) "0 min" else b.total.words()}. " +
+                when { change > 0 -> "$change more this week."; change < 0 -> "${-change} fewer this week."; else -> "Unchanged." },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (!official) Text("Only alerts observed by this phone are counted. Add a history token in Settings for the regional 30-day record.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!official) Text("Add a token in Settings for 30 days of regional history.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (official && stats.count > 0) {
             Text("Time under alert by hour", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HoursChart(hours)
+            HoursChart(stats.timeByHour)
         }
 
     }

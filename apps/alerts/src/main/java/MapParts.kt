@@ -199,7 +199,7 @@ internal fun AirSnapshot.stateOf(key: String): AirAlertState {
     if ('/' !in key || oblast == AirAlertState.ACTIVE) return oblast
     return when (raionActive(key)) {
         true -> AirAlertState.ACTIVE
-        false -> AirAlertState.NO_ALERT_REPORTED
+        false -> if (oblast == AirAlertState.UNKNOWN) oblast else AirAlertState.NO_ALERT_REPORTED
         null -> oblast
     }
 }
@@ -269,6 +269,10 @@ internal const val REGIONAL_MAP = "https://vadimklimenko.com/map/"
 internal val AirSnapshot.mapAttribution: String?
     get() = if (activeRaions == null) ALERTS_IN_UA_MAP else null
 
+internal val AirSnapshot.oblastsReportingAlerts: Set<String>
+    get() = states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys +
+        activeRaions.orEmpty().keys.map { it.substringBefore('/') }.filter { it in oblastNames }
+
 /** A national all-clear requires a reading for every region. */
 internal val AirSnapshot.hasFullCoverage: Boolean
     get() = oblastNames.keys.all { uid -> states.getOrDefault(uid, AirAlertState.UNKNOWN) != AirAlertState.UNKNOWN }
@@ -284,7 +288,7 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa
         if (air.activeRaions != null) map.raions.forEach { o -> add(shape(o, air.stateOf(o.key), true)) }
     }
     // Count the civil alert states represented in this reading.
-    val under = air.states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys
+    val under = air.oblastsReportingAlerts
     val checked = air.checkedAt.atZone(ua.olex.alerts.model.outageZone)
         .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))
     val count = under.size
@@ -305,6 +309,7 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa
         if (red.isNotEmpty()) add(ShareCard.Map.Key(if (red.all { it.level == ua.olex.alerts.model.AirAlertLevel.RED }) "Red level" else "Red level or level unspecified", ua.olex.alerts.model.AirAlertLevel.RED))
         if (shown.any { it.level == ua.olex.alerts.model.AirAlertLevel.YELLOW }) add(ShareCard.Map.Key("Yellow level", ua.olex.alerts.model.AirAlertLevel.YELLOW))
         if (shown.any { it.state == AirAlertState.PARTIAL }) add(ShareCard.Map.Key("Part of an oblast", null, partial = true))
+        if (fills.any { it.state == AirAlertState.UNKNOWN }) add(ShareCard.Map.Key("No data", null, unknown = true))
     }
     return ShareCard.Map("Air alerts in Ukraine", "$summary  ·  $age $checked\n$provider",
         map.width, map.height, fills, legend)

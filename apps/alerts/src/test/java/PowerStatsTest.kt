@@ -38,7 +38,18 @@ class PowerStatsTest {
         val rows = listOf(QueueSchedule(today.minusDays(1), mine, night, saved, false), row(today, mine, "no outages"))
         val stats = powerStats(rows, mine, null, today)!!
         assertEquals(Duration.ofHours(2), stats.days.first { it.date == today }.off)
+        assertEquals("22:00-24:00", stats.days.first().intervals.single().label(today.minusDays(1)))
+        assertEquals("00:00-02:00", stats.days.last().intervals.single().label(today))
         assertEquals(Duration.ofHours(2), stats.days.first { it.date == today.minusDays(1) }.off)
+    }
+
+    @Test fun theListAndChartBothUseTheNewestSchedule() {
+        val old = row(today, mine, "08:00-12:00")
+        val replacement = row(today, mine, "14:00-15:00").copy(fetchedAt = saved.plusSeconds(60))
+        val stats = powerStats(listOf(old, replacement), mine, null, today)!!
+        assertEquals("14:00-15:00", stats.days.single().intervals.single().label(today))
+        assertEquals(Duration.ofHours(1), stats.totalOff)
+        assertEquals(0.0, stats.hourShare[8], 1e-9)
     }
 
     @Test fun theWindowCutsOffOlderDaysAndAnEmptyOneGivesNothing() {
@@ -46,6 +57,22 @@ class PowerStatsTest {
         assertEquals(1, powerStats(rows, mine, today.minusDays(6), today)!!.days.size)
         assertNull(powerStats(rows, mine, today.plusDays(1), today.plusDays(2)))
         assertNull(powerStats(rows, other, null, today))
+    }
+
+    @Test fun briefOutagesCountOncePerHourAndEqualSubqueuesShareRank() {
+        val times = "08:00-08:10; 08:45-09:00"
+        val stats = powerStats(listOf(row(today, mine, times), row(today, other, times)), mine, null, today)!!
+        assertEquals(1.0, stats.hourShare[8], 1e-9)
+        assertEquals(0.0, stats.hourShare[9], 1e-9)
+        assertEquals(1, stats.rank(mine))
+        assertEquals(1, stats.rank(other))
+    }
+
+    @Test fun scheduledShareUsesTheLengthOfTheLocalDay() {
+        val spring = LocalDate.of(2024, 3, 31)
+        val stats = powerStats(listOf(row(spring, mine, "12:00-13:00")), mine, null, spring)!!
+        assertEquals(22.0 / 23.0, stats.powerShare, 1e-9)
+        assertEquals(1.0, stats.hourShare[12], 1e-9)
     }
 
     @Test fun ranksTheSubqueuesAndFindsTheHourOffMostOften() {

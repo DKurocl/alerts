@@ -7,6 +7,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -261,6 +262,8 @@ class GalleryTest {
             Page("now-offline-empty", noToken.copy(airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
             Page("now-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Alerts"),
             Page("map", alert.copy(threats = threats, detail = detail), "Map", tab = Tab.MAP),
+            Page("map-incomplete", alert.copy(air = air(AirAlertState.NO_ALERT_REPORTED).copy(
+                states = air(AirAlertState.NO_ALERT_REPORTED).states - HOME_OBLAST)), "Map", tab = Tab.MAP),
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule-manual", app.copy(schedule = data.copy(rows = listOf(published.copy(manual = true)))), "Power", tab = Tab.SCHEDULE),
@@ -584,6 +587,63 @@ class GalleryTest {
         assertEquals(true, app.copy(airStatus = SourceStatus.RATE_LIMITED).hasCachedAir)
         assertEquals(true, app.copy(airStatus = SourceStatus.UNAVAILABLE).hasCachedAir)
         assertEquals(true, app.copy(air = air(AirAlertState.ACTIVE, checked = now.minusSeconds(3600))).hasCachedAir)
+    }
+
+    @Test fun incompleteMapNeverPaintsMissingDistrictsAsCalm() {
+        val map = ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText())
+        val snapshot = air(AirAlertState.UNKNOWN)
+        val missing = snapshot.copy(states = snapshot.states - HOME_OBLAST)
+        for (s in listOf(snapshot, missing)) {
+            val key = map.raions.first { it.uid == HOME_OBLAST }.key
+            assertEquals(AirAlertState.UNKNOWN, s.stateOf(key))
+            check(mapCard(map, s, now).legend.any { it.unknown })
+            val withReport = s.copy(activeRaions = mapOf(key to now))
+            assertEquals(AirAlertState.ACTIVE, withReport.stateOf(key))
+            assertEquals(AirAlertState.ACTIVE, withReport.home(key.substringAfter('/')))
+            assertEquals(setOf(HOME_OBLAST), withReport.oblastsReportingAlerts)
+        }
+    }
+
+    @Test fun mapLegendAndChartLabelsScaleWithTheTheme() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val variants = listOf(Variant("light", false, 1f), Variant("dark", true, 1f), Variant("large-font", false, 2f))
+        val index = mutableIntStateOf(0)
+        val charts = mutableStateOf(false)
+        compose.setContent {
+            val variant = variants[index.intValue]
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, variant.fontScale), LocalInline provides true) {
+                FamilyTheme(dark = variant.dark) {
+                    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+                    val palette = MapColors(scheme)
+                    val a = palette.unknown.luminance()
+                    val b = palette.land.luminance()
+                    check((maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f) >= 3f)
+                    androidx.compose.material3.Surface {
+                        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp),
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+                            if (charts.value) {
+                                ua.olex.family.GroupTitle("Time under alert by hour")
+                                HoursChart(ua.olex.alerts.model.AlertStats.of(history.periods, now, 7).timeByHour)
+                                AlertRhythm(outlookModel)
+                            } else {
+                                androidx.compose.material3.Text("Map legend", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+                                MapLegendContent(palette)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        variants.forEachIndexed { i, variant ->
+            for (showCharts in listOf(false, true)) {
+                compose.runOnIdle { index.intValue = i; charts.value = showCharts }
+                val name = if (showCharts) "history-charts" else "map-legend"
+                compose.onNodeWithText(if (showCharts) "Historical alert patterns" else "No data").assertIsDisplayed()
+                output.resolve("$name-${variant.name}.png").outputStream().use {
+                    check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+        }
     }
 
     @Test fun mapSourcesFollowTheDisplayedSnapshotAndStaleDataNeverGivesAnAllClear() {

@@ -157,7 +157,8 @@ internal class MapColors(cs: androidx.compose.material3.ColorScheme) {
     // so the light theme draws its boundary with a dark amber edge (4.1:1). ΔE 31 from the light red, 28 for deuteranopia.
     val yellow = Color(0xFFF5A524)
     val yellowEdge = if (dark) yellow else Color(0xFFAD7000)
-    val unknown = androidx.compose.ui.graphics.lerp(land, water, 0.45f)
+    // Missing observations need a distinct neutral even when the water and land are almost identical.
+    val unknown = androidx.compose.ui.graphics.lerp(land, cs.onSurface, 0.62f)
 
     fun levelOf(air: AirSnapshot, key: String): Color = alertFill(air.levelOf(key))
 

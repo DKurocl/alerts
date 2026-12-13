@@ -58,6 +58,36 @@ class OblastsTest {
         assertEquals(0, AlertStats.of(emptyList(), now).count)
     }
 
+    @Test fun durationBinsClipBothEndsAndCountOverlappingTimeOnce() {
+        val now = Instant.parse("2026-11-30T12:15:00Z")
+        val stats = AlertStats.of(listOf(
+            period("2026-11-30T11:55:00Z", null),
+            period("2026-11-30T11:40:00Z", "2026-11-30T12:20:00Z"),
+            period("2026-11-30T11:43:00Z", "2026-11-30T11:46:00Z"),
+            period("2026-11-23T10:00:00Z", "2026-11-23T12:20:00Z"),
+            period("2026-11-30T12:16:00Z", null),
+            period("2026-11-30T10:00:00Z", "2026-11-30T10:00:00Z"),
+        ), now, 7)
+        assertEquals(4, stats.count)
+        assertEquals(Duration.ofMinutes(40), stats.total)
+        assertEquals(Duration.ofMinutes(35), stats.longest)
+        assertEquals(Duration.ofMinutes(20), stats.timeByHour[13])
+        assertEquals(Duration.ofMinutes(20), stats.timeByHour[14])
+    }
+
+    @Test fun localClockChangeSkipsOrRepeatsAnHourWithoutLosingMinutes() {
+        fun transition(date: String) = AlertStats.of(
+            listOf(period("${date}T00:30:00Z", null)), Instant.parse("${date}T01:30:00Z")
+        )
+        val spring = transition("2024-03-31")
+        assertEquals(Duration.ZERO, spring.timeByHour[3])
+        assertEquals(Duration.ofMinutes(30), spring.timeByHour[2])
+        assertEquals(Duration.ofMinutes(30), spring.timeByHour[4])
+        val autumn = transition("2024-10-27")
+        assertEquals(Duration.ofHours(1), autumn.timeByHour[3])
+        assertEquals(autumn.total, spring.total)
+    }
+
     @Test fun stateSinceUsesTheOpenAlertOrTheLastEnd() {
         val periods = listOf(period("2026-11-29T10:00:00Z", "2026-11-29T12:30:00Z"), period("2026-11-30T11:00:00Z", null))
         assertEquals(Instant.parse("2026-11-30T11:00:00Z"), stateSince(periods, active = true))

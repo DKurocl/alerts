@@ -59,8 +59,8 @@ internal fun classWhen(slot: ClassSlot, now: Instant): String {
     return when {
         now in slot -> "${Duration.between(now, slot.end).toMinutes().coerceAtLeast(1)} min left, until ${timeFormat.format(slot.end.atZone(outageZone))}"
         slot.date == today && Duration.between(now, slot.start) < Duration.ofMinutes(90) -> "$at · in ${Duration.between(now, slot.start).toMinutes().coerceAtLeast(1)} min"
-        slot.date == today -> "today at $at"
-        slot.date == today.plusDays(1) -> "tomorrow at $at"
+        slot.date == today -> "Today at $at"
+        slot.date == today.plusDays(1) -> "Tomorrow at $at"
         else -> "${slot.date.dayOfWeek.word()}, ${slot.date.format(shortDate)} at $at"
     }
 }
@@ -139,11 +139,11 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week
     val headline = slot?.lesson?.subject ?: "No more classes this term"
     val words = slot?.let { listOf(it.lesson.kind.label, it.place(), it.lesson.teacher).filter(String::isNotBlank).joinToString(" · ") }
     ua.olex.family.HeroCard(container = paper) {
-        Text("$lede · ${week.word()} week", style = MaterialTheme.typography.labelLarge, color = ink)
-        if (slot != null) Text(classWhen(slot, now), style = MaterialTheme.typography.headlineMedium, color = ink)
-        Text(headline, style = MaterialTheme.typography.titleLarge, color = ink)
+        if (slot != null) Text("$lede · ${week.word()} week", style = MaterialTheme.typography.labelLarge, color = ink)
+        if (slot != null) Text(classWhen(slot, now), style = MaterialTheme.typography.titleLarge, color = ink)
+        Text(headline, style = MaterialTheme.typography.titleMedium, color = ink)
         if (slot != null) {
-            Text(words.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = ink)
+            Text(words.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = ink)
             if (live) {
                 val done = Duration.between(slot.start, now).toMillis().toFloat() / Duration.between(slot.start, slot.end).toMillis()
                 LinearWavyProgressIndicator(progress = { done.coerceIn(0f, 1f) }, color = ink,
@@ -185,7 +185,7 @@ private fun Today(timetable: Timetable, today: LocalDate, now: Instant, shift: B
         append("Today, ").append(today.format(shortDate))
         if (today.dayOfWeek == DayOfWeek.FRIDAY) timetable.fridayRepeats(today, offset)?.let { append(". Follows ").append(DayOfWeek.of(it).word()) }
     })
-    if (todays.isEmpty()) FamilyRow(RowPlace.Alone, "No classes today", if (timetable.inTerm(today)) "A free day" else "Outside the term")
+    if (todays.isEmpty()) FamilyRow(RowPlace.Alone, "No classes today", if (timetable.inTerm(today)) null else "Outside the term")
     else FamilyGroup(null, slotRows(todays, now, note))
     if (rest.isEmpty()) {
         // Nothing left today: show the next day with classes so the answer to "what is tomorrow" is here.

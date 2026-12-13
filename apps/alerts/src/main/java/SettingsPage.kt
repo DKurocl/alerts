@@ -84,15 +84,15 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
                 leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = if (!access.notifications) actions.schedule.onNotifications else actions.onDoNotDisturb)
         })
         FamilyGroup("Sources", listOf(
-            { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved. Adds history and a backup source" else "Optional. Adds history and a backup source", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
+            { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved · History and backup" else "Optional · History and backup", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
 
             { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted" else "Optimized · Checks may be delayed", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = actions.onBattery) },
         ))
         FamilyGroup("Alerts", listOf(
             { p -> SwitchRow(p, "Use alarm volume", "Play alerts in silent mode", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
-            { p -> SwitchRow(p, "All raions", "Sound the full alert for any raion in your oblast", settings?.nearbyFull == true, enabled = settings != null, onChange = actions.onNearbyFull) },
+            { p -> SwitchRow(p, "All raions", "Sound alerts anywhere in your oblast", settings?.nearbyFull == true, enabled = settings != null, onChange = actions.onNearbyFull) },
             { p -> SwitchRow(p, "Neighbouring oblasts", "Notify me about nearby alerts", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
-            { p -> FamilyRow(p, "Alerts in Do Not Disturb", "Manage interruptions in Android", leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = actions.onDoNotDisturb) },
+            { p -> FamilyRow(p, "Alerts in Do Not Disturb", "Manage in Android", leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = actions.onDoNotDisturb) },
             { p -> FamilyRow(p, "Test the alert", "Play a sample notification", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
         ))
         QuietComparisonSettings()
@@ -106,7 +106,7 @@ internal fun RemindersPage(state: AppState, actions: AppActions, go: (Overlay) -
     PageScaffold("Reminders", onBack) {
         FamilyGroup("System access", listOf(
             { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
-            { p -> FamilyRow(p, "Live updates", if (access.liveUpdates) "Allowed. The time left shows in the status bar" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.UPDATE) }, onClick = actions.schedule.onNotifications) },
+            { p -> FamilyRow(p, "Live updates", if (access.liveUpdates) "Allowed · Countdown in status bar" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.UPDATE) }, onClick = actions.schedule.onNotifications) },
             { p -> FamilyRow(p, "Exact alarms", if (access.exactAlarms) "Allowed" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.TIMER) }, onClick = actions.schedule.onExact) },
         ))
         FamilyGroup("Power", listOf(
@@ -145,7 +145,7 @@ private fun modeSummary(state: AppState, mode: PollMode) = when (mode) {
 internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boolean) -> Unit, onBack: () -> Unit) {
     val mode = state.schedule.settings?.mode ?: PollMode.OFF
     val modes = listOf(PollMode.PUSH, PollMode.LIVE, PollMode.SAVER, PollMode.OFF)
-    val titles = listOf("Server push" to "Push notifications with periodic backup checks", "Live" to "Push and frequent checks with an ongoing notification", "Saver" to "Background checks every 15 minutes or longer", "Off" to "Only while the app is open")
+    val titles = listOf("Server push" to "Push with occasional backup checks", "Live" to "Push, frequent checks and a persistent notification", "Saver" to "Checks every 15 minutes or longer", "Off" to "Only while the app is open")
     PageScaffold("Monitoring", onBack) {
         FamilyGroup(null, modes.mapIndexed { i, m -> { p: ua.olex.family.RowPlace ->
             FamilyRow(p, titles[i].first, titles[i].second + (if (m != PollMode.OFF) drainLine(state, m)?.let { ". $it" }.orEmpty() else ""), selected = m == mode,

@@ -68,22 +68,44 @@ class UkraineMap(
     }
 }
 
-/** The last 30 days of alerts in one oblast, as the History screen counts them. */
-data class AlertStats(val count: Int, val total: Duration, val longest: Duration, val longestStart: Instant?) {
+/** Count individual records, but count each instant under alert only once, even across districts. */
+data class AlertStats(
+    val count: Int,
+    val longest: Duration,
+    val longestStart: Instant?,
+    val timeByHour: List<Duration>,
+) {
+    val total: Duration = timeByHour.fold(Duration.ZERO, Duration::plus)
+
     companion object {
-        /** [periods] of the oblast; an alert still active counts until [now]. Alerts that began before the window count from its start. */
         fun of(periods: List<AirAlertPeriod>, now: Instant, days: Long = 30): AlertStats {
             val from = now.minus(Duration.ofDays(days))
-            var total = Duration.ZERO; var longest = Duration.ZERO; var longestStart: Instant? = null; var count = 0
-            for (p in periods) {
-                val end = p.finishedAt ?: now
-                if (end <= from) continue
+            val hours = MutableList(24) { Duration.ZERO }
+            var coveredUntil = from
+            var longest = Duration.ZERO
+            var longestStart: Instant? = null
+            var count = 0
+            for (p in periods.sortedBy { it.startedAt }) {
                 val start = maxOf(p.startedAt, from)
-                val length = Duration.between(start, end).coerceAtLeast(Duration.ZERO)
-                count++; total += length
-                if (length > longest) { longest = length; longestStart = start }
+                val end = minOf(p.finishedAt ?: now, now)
+                if (start >= end) continue
+                count++
+                val length = Duration.between(start, end)
+                if (length > longest) {
+                    longest = length
+                    longestStart = start
+                }
+                var cursor = maxOf(start, coveredUntil)
+                while (cursor < end) {
+                    // Advance in real time. Both occurrences of a repeated local hour share a bin.
+                    val hour = cursor.atZone(outageZone).truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+                    val next = minOf(end, hour.plusHours(1).toInstant())
+                    hours[hour.hour] += Duration.between(cursor, next)
+                    cursor = next
+                }
+                coveredUntil = maxOf(coveredUntil, end)
             }
-            return AlertStats(count, total, longest, longestStart)
+            return AlertStats(count, longest, longestStart, hours)
         }
     }
 }

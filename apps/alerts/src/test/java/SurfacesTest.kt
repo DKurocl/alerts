@@ -84,8 +84,11 @@ class SurfacesTest {
     }
 
     @Test fun theTileSubtitleCarriesStateAndNextOutage() {
-        assertEquals("Next outage 12:00-14:00", content(AirAlertState.NO_ALERT_REPORTED).tileSubtitle)
-        assertEquals("No schedule yet", content(AirAlertState.ACTIVE, schedule = emptyList()).tileSubtitle)
+        assertEquals("Off 12:00", content(AirAlertState.NO_ALERT_REPORTED).tileSubtitle)
+        assertEquals("No queue", content(AirAlertState.ACTIVE, q = null).tileSubtitle)
+        assertEquals("On 12:30", content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")).tileSubtitle)
+        assertEquals("Checked 10:00", content(AirAlertState.ACTIVE, checked = now.minusSeconds(3600)).tileSubtitle)
+        assertEquals("No schedule", content(AirAlertState.ACTIVE, schedule = emptyList()).tileSubtitle)
         assertTrue(content(AirAlertState.ACTIVE).description.startsWith("Khmelnytskyi oblast. Air alert"))
     }
 
