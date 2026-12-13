@@ -16,6 +16,27 @@ def run(*args):
     return sp.check_output(args, encoding="utf-8", errors="replace", timeout=50).strip()
 
 
+def pull_recording(device, remote, movie):
+    """Retry transport errors only. Never replace a bad transition with a new take."""
+    partial = movie.with_suffix(".part")
+    for attempt in range(3):
+        try:
+            size = int(device.adb("shell", "stat", "-c", "%s", remote))
+            if size <= 0:
+                raise OSError("Empty screen recording")
+            device.adb("pull", remote, partial)
+            if partial.stat().st_size != size:
+                raise OSError("Incomplete screen recording")
+            partial.replace(movie)
+            return
+        except (sp.CalledProcessError, sp.TimeoutExpired, OSError, ValueError) as error:
+            partial.unlink(missing_ok=True)
+            if attempt == 2:
+                raise
+            print(f"Retrying {movie.name} transfer: {error}", flush=True)
+            time.sleep(1 + attempt)
+
+
 def check_frames(movie):
     width, height = 192, 320
     raw = sp.check_output(["ffmpeg", "-v", "error", "-i", str(movie), "-vf",
@@ -142,7 +163,7 @@ def editor(device, output):
     device.screenshot(output / "editor-before.png")
     results = []
     for theme, mode in (("dark", "yes"), ("light", "no")):
-        remote = f"/sdcard/alerts-{theme}.mp4"
+        remote = f"/data/local/tmp/alerts-{theme}-{time.monotonic_ns()}.mp4"
         movie = output / f"editor-{theme}.mp4"
         recorder = sp.Popen([*device.prefix, "shell", "screenrecord", "--size", "480x800", "--time-limit", "9", remote])
         try:
@@ -157,7 +178,7 @@ def editor(device, output):
         finally:
             if recorder.poll() is None:
                 recorder.terminate()
-        device.adb("pull", remote, movie)
+        pull_recording(device, remote, movie)
         device.screenshot(output / f"editor-{theme}.png")
         results.append(dict(theme=theme, frames=check_frames(movie)))
     def luminance(theme):

@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-13 CI 196 failed while copying the light editor recording. Use a unique emulator-local file and retry only the transfer, comparing file sizes before decoding each movie. Frame, text, palette and scroll assertions remain unchanged.
+
 - 2026-12-13 [CI 195](https://github.com/DKurocl/alerts/actions/runs/49163154872) passed the theme check and caught the missing overnight outage description. Restored the TalkBack interval with its type and duration, kept the original assertion and added overnight previews for both themes and large type. No release from that run.
 
 - 2026-12-13 Polished Now, Classes, Power, Settings and Quick Settings. Map, map widget and export distinguish missing districts from calm ones. Added duration bins for alert history, local clock and outage revision tests, scalable chart labels and gallery coverage for missing data, legends and charts. Known gaps include the pending CI, signed emulator walkthrough and physical phone measurements.

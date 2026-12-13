@@ -1,5 +1,7 @@
 # Alerts restyle
 
+- 2026-12-13 Hardened the live-theme recording transfer after the CI 196 ADB failure. A missing or truncated clip still blocks release.
+
 - 2026-12-13 Restored a single accessible reading for the carry-over outage, including its start, end and duration. Added an overnight preview after CI 195 caught the regression.
 
 - 2026-12-13 Refined the four tabs, hourly charts, map legend, settings and tile. Added large text and incomplete coverage previews. See the map log for release evidence.
