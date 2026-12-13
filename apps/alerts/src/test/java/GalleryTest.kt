@@ -272,6 +272,9 @@ class GalleryTest {
             Page("schedule-halves", halves, "Power", tab = Tab.SCHEDULE),
             Page("schedule-tomorrow", app.copy(schedule = data.copy(rows = data.rows + data.rows.map { it.copy(date = date.plusDays(1), intervals = it.intervals.map { w -> w.copy(start = w.start.plus(java.time.Duration.ofDays(1)), end = w.end.plus(java.time.Duration.ofDays(1))) }) })), "Power", tab = Tab.SCHEDULE, day = 1),
             Page("schedule-tomorrow-empty", app, "Power", tab = Tab.SCHEDULE, day = 1),
+            Page("schedule-overnight", app.copy(schedule = data.copy(rows = listOf(published.copy(
+                intervals = ManualSchedule.parseRanges(date, "23:00-01:00", OutageKind.PLANNED))))),
+                "Power", tab = Tab.SCHEDULE, day = 1),
             Page("schedule-calm", app.copy(schedule = data.copy(rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals = emptyList()) else it })), "Power", tab = Tab.SCHEDULE),
             Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, rows = emptyList())), "Power", tab = Tab.SCHEDULE),

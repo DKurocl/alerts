@@ -51,8 +51,11 @@ internal fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>, now: 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (block in blocks) {
                 val duration = Duration.between(maxOf(block.start, start), minOf(block.end, end))
-                val qualifier = if (block.kind == OutageKind.POSSIBLE) "Possible · " else ""
-                Text(qualifier + block.label(date) + " · " + duration.words(), style = MaterialTheme.typography.labelLarge)
+                val kind = if (block.kind == OutageKind.POSSIBLE) "Possible" else "Planned"
+                val times = block.label(date)
+                Text("$kind · $times · ${duration.words()}",
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = "$kind outage, $times, ${duration.words()}" },
+                    style = MaterialTheme.typography.labelLarge)
             }
             Canvas(Modifier.fillMaxWidth().height(44.dp)) {
                 val top = 8.dp.toPx()
@@ -76,7 +79,7 @@ internal fun DayTimeline(date: LocalDate, intervals: List<OutageInterval>, now: 
                     drawCircle(cs.onSurface, 4.dp.toPx(), Offset(x, top / 2))
                 }
             }
-            HourAxis()
+            HourAxis(Modifier.clearAndSetSemantics { })
         }
     }
 }
