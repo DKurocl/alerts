@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-13 Civil map: open both regional and local providers where applicable, preserve attribution and label stale and incomplete snapshots. Added regression coverage for source changes, missing regions, outages and recovery. Known gaps: final CI and device confirmation pending.
+
 - 2026-12-13 Civil collector deployed from green relay run 49044110508 (7cd701b). Measured after restart: public confirmation age 3.7 s, alerts.in.ua 1.5 s, public replay database 3.7 s, zero systemd restarts. Only the regional collector class changed. Known gaps: no Pixel delivery timing.
 
 - 2026-12-13 Main CI 187 failed: eight gallery tests still looked for the old Targets wording and a guessed count (×4). They now follow the Reports wording, check the Archived reports title in replay and that no count appears. The launcher icon is regenerated at the kit's 50 dp (Google's own icons measure about 69% of the visible 72 dp). Known gaps: physical phone.

@@ -263,9 +263,15 @@ internal fun MapButton(glyph: Glyph, description: String, modifier: Modifier = M
     }
 }
 
-/** Credit for a picture drawn from the oblast fallback, which is alerts.in.ua's own feed. */
+internal const val ALERTS_IN_UA_MAP = "https://alerts.in.ua"
+internal const val REGIONAL_MAP = "https://vadimklimenko.com/map/"
+
 internal val AirSnapshot.mapAttribution: String?
-    get() = if (activeRaions == null) "https://alerts.in.ua" else null
+    get() = if (activeRaions == null) ALERTS_IN_UA_MAP else null
+
+/** A national all-clear requires a reading for every region. */
+internal val AirSnapshot.hasFullCoverage: Boolean
+    get() = oblastNames.keys.all { uid -> states.getOrDefault(uid, AirAlertState.UNKNOWN) != AirAlertState.UNKNOWN }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 /** The picture for sharing: the map as it is now. */
@@ -284,7 +290,12 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa
     val count = under.size
     val provider = air.mapAttribution ?: ("Public regional feed" + if (alertsInUa) " and alerts.in.ua" else "")
     val age = if (Duration.between(air.checkedAt, now) > Duration.ofMinutes(4)) "Cached" else "Checked"
-    val summary = when (count) { 0 -> "No oblast under alert"; 1 -> "1 oblast under alert"; else -> "$count oblasts under alert" }
+    val summary = when {
+        count == 0 && !air.hasFullCoverage -> "Incomplete alert data"
+        count == 0 -> "No alerts reported"
+        count == 1 -> "1 oblast under alert"
+        else -> "$count oblasts under alert"
+    }
     // A key for every colour the picture uses, so whoever gets it can read it without the app.
     val shown = fills.filter { it.state == AirAlertState.ACTIVE || it.state == AirAlertState.PARTIAL }
     val legend = buildList {

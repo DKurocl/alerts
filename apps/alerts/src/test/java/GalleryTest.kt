@@ -171,9 +171,9 @@ class GalleryTest {
     private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published) + others, SourceStatus.AVAILABLE, false, ReminderAccess(true, false), pastWeek,
         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, date, "3") { oblastNames[it] ?: it })
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
-    private fun appActionsFor(schedule: ScheduleActions) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
+    private fun appActionsFor(schedule: ScheduleActions, openUrl: (String) -> Unit = {}) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
         onAlarmStream = {}, onNeighbours = {}, onSmartPolling = {}, onNearbyFull = {}, onPowerBack = {}, onRaion = {}, onRefreshThreats = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
-        onResetTimetable = {}, onTestAlert = {}, onDoNotDisturb = {}, onBattery = {}, onOpenUrl = {})
+        onResetTimetable = {}, onTestAlert = {}, onDoNotDisturb = {}, onBattery = {}, onOpenUrl = openUrl)
     private val appActions = appActionsFor(actions)
 
     /** The feed's raions for a test state: the owner's raion under alert for ACTIVE, a neighbouring one for PARTIAL, plus Kharkiv and Kyiv oblasts in alert. */
@@ -529,6 +529,36 @@ class GalleryTest {
         assertEquals(40_000L, day.frameAt(40_000)?.first)
         assertEquals(40_000L, day.frameAt(170_000)?.first)
         assertEquals(null, day.frameAt(171_000))
+    }
+
+    @Test fun mapSourcesFollowTheDisplayedSnapshotAndStaleDataNeverGivesAnAllClear() {
+        val snapshot = air(AirAlertState.NO_ALERT_REPORTED)
+        val state = mutableStateOf(app.copy(air = snapshot, detail = detail))
+        val opened = mutableListOf<String>()
+        val callbacks = appActionsFor(actions) { opened.add(it) }
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme { AlertsApp(state.value, callbacks, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
+        compose.onNodeWithText("Open alert source").performClick()
+        compose.onNodeWithText("Open local alert source").performClick()
+        assertEquals(listOf("https://vadimklimenko.com/map/", "https://alerts.in.ua"), opened)
+
+        compose.runOnIdle { state.value = app.copy(air = snapshot.copy(activeRaions = null), detail = detail) }
+        compose.onNodeWithText("Open local alert source").assertDoesNotExist()
+        compose.onNodeWithText("Open alert source").performClick()
+        assertEquals("https://alerts.in.ua", opened.drop(2).single())
+
+        compose.runOnIdle { state.value = app.copy(air = snapshot, airStatus = SourceStatus.UNAVAILABLE) }
+        compose.onNodeWithText("Current alert status unavailable").assertIsDisplayed()
+        compose.onNodeWithText("No regional alerts reported").assertDoesNotExist()
+        compose.runOnIdle { state.value = app.copy(air = snapshot.copy(states = snapshot.states - HOME_OBLAST)) }
+        compose.onNodeWithText("Incomplete alert data").assertIsDisplayed()
+        compose.runOnIdle { state.value = app.copy(air = snapshot) }
+        compose.onNodeWithText("No regional alerts reported").assertIsDisplayed()
     }
 
     @Test fun zoomsTheMapToTheHomeOblast() {

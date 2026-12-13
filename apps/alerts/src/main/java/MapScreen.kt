@@ -95,6 +95,9 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         return
     }
     val air = state.air
+    val detail = state.detail?.takeIf {
+        Duration.between(it.checkedAt, state.schedule.now) in Duration.ofMinutes(-2)..Duration.ofMinutes(5)
+    }
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     val homeKey = "$HOME_OBLAST/$home"
     val stale = air != null && (state.airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE ||
@@ -113,18 +116,19 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     PageScaffold(if (showDetails) "Map details" else "Map", onBack = if (showDetails) ({ detailsOpen = false }) else null, modifier = modifier, bottomBar = bottomBar, scroll = false,
         subtitle = air?.let {
             val checked = when {
+                stale -> "Last checked " + it.checkedAt.checkedAt(state.schedule.now)
                 showDetails -> null
-                stale -> "Alert status last checked " + it.checkedAt.checkedAt(state.schedule.now)
                 else -> "Alerts checked " + it.checkedAt.checkedAt(state.schedule.now)
             }
-            listOfNotNull(it.mapAttribution, checked).joinToString(" · ").ifEmpty { null }
+            val credit = if (detail != null) ALERTS_IN_UA_MAP else it.mapAttribution
+            listOfNotNull(credit, checked).joinToString(" · ").ifEmpty { null }
         }, actions = {
         if (showDetails) return@PageScaffold
         if (air != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", {
             shareScope.launch {
                 val g = geometry ?: withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
                 actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now,
-                    alertsInUa = state.detail?.let { Duration.between(it.checkedAt, state.schedule.now) <= Duration.ofMinutes(5) } == true))
+                    alertsInUa = detail != null))
             }
         })
         HeaderAction(Glyph.INSIGHTS, "Alert history", onHistory)
@@ -157,7 +161,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }
         MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.threats, state.threatsReadAt, state.threatChannels, state.relayDown, showTargets, { showTargets = !showTargets; targetPreferences.edit { putBoolean("targets", showTargets) } }, actions.onRaion, showDetails, { detailsOpen = it }, Modifier.weight(1f).padding(bottom = 8.dp),
-            onOpenSource = actions.onOpenUrl, airKnown = !stale, detail = state.detail?.takeIf { java.time.Duration.between(it.checkedAt, state.schedule.now) <= java.time.Duration.ofMinutes(5) }, standDowns = state.standDowns) { selected = it }
+            onOpenSource = actions.onOpenUrl, airKnown = !stale, detail = detail, standDowns = state.standDowns) { selected = it }
     }
 }
 
@@ -316,7 +320,14 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
     val targetWords = if (showTargets) markers.take(5).joinToString(". ", prefix = if (markers.isEmpty()) "" else ". Published reports: ") { m ->
         m.threat.type.label + (if (m.mark.approaching) " heading to " else " near ") + ua.olex.alerts.model.Translit.latin(m.mark.at.name) + ", reported " + Duration.between(m.threat.at, now).words() + " ago"
     } else ""
-    val summary = (if (under.isEmpty()) "No oblast reports an alert" else "Alerts in ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}") + targetWords
+    val emptyAlerts = when {
+        !airKnown -> "Current alert status unavailable"
+        !air.hasFullCoverage -> "Incomplete alert data"
+        else -> "No regional alerts reported"
+    }
+    val alertHeading = if (airKnown) "Under alert" else "Last known alerts"
+    val summary = if (under.isEmpty()) emptyAlerts + targetWords
+        else "$alertHeading: ${under.mapNotNull(oblastNames::get).sorted().joinToString(", ")}" + targetWords
     val chosenState = if (selected.startsWith("t:")) AirAlertState.NO_ALERT_REPORTED else air.stateOf(selected)
     if (menuOpen) {
         val sorted = under.sortedBy { oblastNames[it] }
@@ -373,7 +384,7 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                         }
                     }
 
-                    if (sorted.isEmpty()) item { Text("No active alerts reported.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                    if (sorted.isEmpty()) item { Text(emptyAlerts, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
                     // The same grouped rows as the targets, one group: the outer corners round, the joins tight.
                     itemsIndexed(sorted, key = { _, id -> id }) { i, id ->
                         val row = oblastLine(id)
@@ -382,11 +393,16 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                             setMenuOpen(false); chooseOblast(id)
                         }
                     }
-                    item {
-                        val url = air.mapAttribution ?: "https://vadimklimenko.com/map/"
-                        FamilyRow(RowPlace.Alone, "Open alert source", url.substringAfter("https://").trimEnd('/')) {
-                            onOpenSource(url)
-                        }
+                    val regionalUrl = air.mapAttribution ?: REGIONAL_MAP
+                    val showDetailSource = regionalUrl != ALERTS_IN_UA_MAP && detail != null
+                    item(key = "regional-source") {
+                        FamilyRow(RowPlace(true, !showDetailSource), "Open alert source",
+                            regionalUrl.substringAfter("https://").trimEnd('/'), Modifier.padding(top = 8.dp),
+                            trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(regionalUrl) }
+                    }
+                    if (showDetailSource) item(key = "detail-source") {
+                        FamilyRow(RowPlace(false, true), "Open local alert source", "alerts.in.ua",
+                            trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(ALERTS_IN_UA_MAP) }
                     }
                 } else {
                     item { ua.olex.family.SwitchRow(RowPlace.Alone, "Show report markers", targetSource(threatsReadAt, threatChannels, now), showTargets) { onToggleTargets() } }
@@ -699,9 +715,9 @@ private fun MapCard(g: MapGeometry, air: AirSnapshot, now: Instant, colours: Map
                     if (active) colours.edgeOf(air, dotKey) else colours.oblastLine)
             }, action = makeHome)
         }
-        item(key = "under") { ua.olex.family.GroupTitle("Under alert") }
+        item(key = "under") { ua.olex.family.GroupTitle(alertHeading) }
         if (news.isEmpty()) item(key = "calm") {
-            FamilyRow(RowPlace.Alone, "No air alerts", "No oblast reports one")
+            FamilyRow(RowPlace.Alone, emptyAlerts, "Checked " + air.checkedAt.checkedAt(now))
         } else {
             itemsIndexed(news, key = { _, id -> "u$id" }) { i, id ->
                 val row = oblastLine(id)
