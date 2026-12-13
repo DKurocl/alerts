@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-13 Published [alerts-v190](https://github.com/DKurocl/alerts/releases/tag/alerts-v190) from a2a8305 after [CI](https://github.com/DKurocl/alerts/actions/runs/49062586806) verify, theme, sign and profile succeeded. Reviewed the gallery. Re-downloaded Latest and verified the tested APK hash, package and owner signer against v181. On the API 37 emulator the signed APK sent the displayed regional URL to Chrome and preserved scroll on Back and a theme switch at 200% font. Isolated fixtures verified fallback and dual provider links. CI emulator cold start median computed at 340 ms from 7 runs. Measured 21/21 successful HTTPS samples over 540 s, computed p90 confirmation ages of 9.76 s for the public feed and 10.42 s for alerts.in.ua. Known gaps include physical Pixel delivery, Obtainium sync and the full Live/Saver test.
+
 - 2026-12-13 Civil map: open both regional and local providers where applicable, preserve attribution and label stale and incomplete snapshots. Added regression coverage for source changes, missing regions, outages and recovery. Known gaps: final CI and device confirmation pending.
 
 - 2026-12-13 Civil collector deployed from green relay run 49044110508 (7cd701b). Measured after restart: public confirmation age 3.7 s, alerts.in.ua 1.5 s, public replay database 3.7 s, zero systemd restarts. Only the regional collector class changed. Known gaps: no Pixel delivery timing.
