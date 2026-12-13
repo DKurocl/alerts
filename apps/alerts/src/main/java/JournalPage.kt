@@ -24,6 +24,7 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     var selected by remember { mutableStateOf<String?>(null) }
     var imported by remember { mutableStateOf<JournalSubject?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var updated by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var portalOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -43,6 +44,7 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
         imported = null
     }
     fun startBatch(links: List<String>) {
+        updated = 0
         queue = links
         position = 0
         batchName = preferences.getString("row", null)
@@ -72,7 +74,7 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
             batchName = student.name
             if (rememberRow) preferences.edit { putString("subjects", cipher.encrypt(JSONArray(queue).toString())) }
             if (position == queue.lastIndex) {
-                message = "Updated ${queue.size} subject journals."
+                updated = queue.size
                 stopBatch()
             } else {
                 position++
@@ -154,16 +156,39 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                 })
             }
             else -> {
-                FamilyButton("Connect to university journal", { message = null; portalOpen = true })
-                Text("Open the semester journal list after signing in. Choose your row once for the whole list.")
-                if (preferences.contains("subjects")) FamilyButton("Refresh semester", ::refreshSaved)
-                FamilyButton("Import HTML file", { picker.launch(arrayOf("text/html", "application/xhtml+xml")) }, enabled = !busy)
-                FamilyButton("Open in browser", openPortal)
+                val saved = preferences.contains("subjects")
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (rememberRow && preferences.contains("row")) FamilyButton("Forget my row", { preferences.edit { remove("row"); remove("subjects") }; rememberRow = false })
-                titles.forEachIndexed { index, name ->
-                    FamilyRow(RowPlace(index == 0, index == titles.lastIndex), name, null) { selected = name }
+                if (titles.isEmpty()) {
+                    HeroCard {
+                        Text("Connect your journal", style = MaterialTheme.typography.headlineSmall)
+                        Text("Sign in, open the semester list and choose your row once.",
+                            style = MaterialTheme.typography.bodyMedium)
+                        FamilyButton("Sign in", { message = null; portalOpen = true }, kind = ButtonKind.PRIMARY, enabled = !busy)
+                    }
+                } else {
+                    FamilyGroup("Subjects", titles.map { name -> { p ->
+                        FamilyRow(p, name, null, leading = { EntryIcon(Glyph.DESCRIPTION) }, onClick = { selected = name })
+                    } })
+                    if (updated > 0) Text(if (updated == 1) "Updated 1 subject" else "Updated $updated subjects",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                FamilyGroup("Journal options", buildList {
+                    if (saved) add { p -> FamilyRow(p, "Refresh semester", null, enabled = !busy,
+                        leading = { EntryIcon(Glyph.REFRESH) }, onClick = ::refreshSaved) }
+                    if (titles.isNotEmpty()) add { p -> FamilyRow(p, "Connect to university journal", null, enabled = !busy,
+                        leading = { EntryIcon(Glyph.PERSON) }, onClick = { message = null; portalOpen = true }) }
+                    add { p -> FamilyRow(p, if (busy) "Importing grades" else "Import HTML file", null,
+                        leading = { EntryIcon(Glyph.FOLDER_OPEN) }, enabled = !busy,
+                        onClick = { picker.launch(arrayOf("text/html", "application/xhtml+xml")) }) }
+                    add { p -> FamilyRow(p, "Open in browser", "isu1.khmnu.edu.ua",
+                        leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = openPortal) }
+                    if (rememberRow && preferences.contains("row")) add { p ->
+                        FamilyRow(p, "Forget my row", "Keep saved grades on this device", enabled = !busy, onClick = {
+                            preferences.edit { remove("row"); remove("subjects") }
+                            rememberRow = false
+                        })
+                    }
+                })
             }
         }
     }

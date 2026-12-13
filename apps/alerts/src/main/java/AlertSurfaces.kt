@@ -18,11 +18,16 @@ import ua.olex.alerts.model.scheduledPowerAt
 import java.time.Duration
 import java.time.Instant
 
-internal enum class Tone { CALM, PARTIAL, ALERT, UNKNOWN }
+internal enum class Tone { CALM, PARTIAL, YELLOW, ALERT, UNKNOWN;
+    val localAlert: Boolean get() = this == ALERT || this == YELLOW
+}
 
 /** What the tile and the widget say, built from the cache alone so neither ever waits for the network. Times are clock times: a countdown would be wrong a minute later and nothing refreshes them on a timer. */
 internal data class SurfaceContent(val tone: Tone, val state: String, val power: String, val next: String, val checked: String,
     val nextStart: String? = null) {
+    val widgetTitle: String get() = state.replace("Last known: ", "Last: ")
+        .replace("Air alert · Yellow level", "Yellow alert").replace("air alert · Yellow level", "yellow alert")
+    val widgetFooter: String get() = checked.ifBlank { next }
     val compactDetail: String get() = checked.ifBlank { nextStart ?: power }
     val tileSubtitle: String get() = checked.ifBlank { next.takeIf { it.startsWith("Next outage ") } ?: power }
     val description: String get() = listOf("Khmelnytskyi oblast", state, power, next, checked).filter { it.isNotBlank() }.joinToString(". ")
@@ -33,7 +38,7 @@ internal object AlertSurfaces {
         val value = air?.home(raion, nearbyFull)
         val (fresh, state) = when {
             air == null -> Tone.UNKNOWN to "No data yet"
-            value == AirAlertState.ACTIVE -> Tone.ALERT to homeHeadline(air, raion)
+            value == AirAlertState.ACTIVE -> (if (air.isYellowAtHome(raion)) Tone.YELLOW else Tone.ALERT) to homeHeadline(air, raion)
             value == AirAlertState.PARTIAL -> Tone.PARTIAL to "Alert nearby"
             value == AirAlertState.NO_ALERT_REPORTED -> Tone.CALM to "No alert"
             else -> Tone.UNKNOWN to "Unknown"

@@ -26,14 +26,13 @@ import java.time.Duration
 @Composable
 internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
     val now = state.schedule.now
-    val queue = state.schedule.settings?.queue
     PageScaffold("Alert history", onBack = onBack, modifier = modifier) {
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (history == null && state.schedule.settings?.hasToken != true) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "No alerts recorded yet", "Alerts at home are saved on this phone from now on, and the statistics appear here.") })
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "No alerts recorded yet", "Home alerts will appear here as this phone records them.") })
         } else if (history == null) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "alerts.in.ua allows two history requests a minute, so this can take a moment.") })
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "Getting regional history from alerts.in.ua") })
         } else {
             // The same choice of period as the power statistics: the last week against the last month (all that is loaded).
             var month by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -49,7 +48,7 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
                 AlertStats.of(periods.filter { it.startedAt < cut }.map { if ((it.finishedAt ?: now) > cut) it.copy(finishedAt = cut) else it }, cut, 7)
             } else null
             StatsCard(AlertStats.of(periods, now, days), days, before, official, if (!official) "Phone records only · first alert " + (periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))) else "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now), alertsByHour(periods, now, days = days)) }
-            if (visible.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts recorded in this period", "No entries in the selected ${days} days.")
+            if (visible.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts recorded", "Last $days days")
             else FamilyGroup("Alerts", visible.sortedByDescending { it.startedAt }.take(60).map { p -> { place ->
                 val length = Duration.between(p.startedAt, p.finishedAt ?: now)
                 val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, p.finishedAt ?: now)
@@ -60,7 +59,7 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
         }
         state.outlook?.let {
             AlertRhythm(it)
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical model", "Validation and phone observations", onClick = onOutlook) })
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical model", "Accuracy and phone observations", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
         }
 
     }
@@ -79,13 +78,13 @@ private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, offici
         ))
         before?.let { b ->
             val change = stats.count - b.count
-            Text("Week before: ${b.count} ${if (b.count == 1) "alert" else "alerts"}, ${if (b.count == 0) "0" else b.total.words()}. " +
+            Text("Last week · ${b.count} ${if (b.count == 1) "alert" else "alerts"} · ${if (b.count == 0) "0 min" else b.total.words()}. " +
                 when { change > 0 -> "$change more this week."; change < 0 -> "${-change} fewer this week."; else -> "The same number this week." },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!official) Text("Only alerts observed by this phone are counted. Add a history token in Settings for the regional 30-day record.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (official && stats.count > 0) {
-            Text("Hours of the day under alert", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Time under alert by hour", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HoursChart(hours)
         }
 

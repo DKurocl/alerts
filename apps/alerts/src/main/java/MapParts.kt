@@ -216,8 +216,8 @@ internal fun levelWord(level: ua.olex.alerts.model.AirAlertLevel?): String = whe
 internal fun shortAge(at: Instant, now: Instant): String = if (at > now) at.checkedAt(now) else Duration.between(at, now).words() + " ago"
 
 /**
- * The owner's raion on top of the map, in the tone the Now card uses for the same state ([homeTone]): red while the alert is theirs, amber
- * while it is elsewhere in the oblast, green when calm, neutral when the reading is old or unknown. The symbol differs too, and the text.
+ * The owner's raion on top of the map, in the tone the Now card uses for the same state ([homeTone]): amber for yellow and for warnings
+ * elsewhere in the oblast, green when calm, neutral when the reading is old or unknown. The symbol differs too, and the text.
  */
 @Composable
 internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, mark: Color, still: Boolean) {
@@ -276,7 +276,7 @@ internal val AirSnapshot.hasFullCoverage: Boolean
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 /** The picture for sharing: the map as it is now. */
 /** [alertsInUa]: alerts.in.ua's list was read with the map, so its alerts may be on it and its volunteers are credited (their terms, 7.1). */
-internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa: Boolean = false): ShareCard.Map {
+internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa: Boolean = false, cached: Boolean = false): ShareCard.Map {
     val fills = buildList {
         fun shape(o: ua.olex.alerts.model.MapOutline, state: AirAlertState, raion: Boolean) =
             ShareCard.Map.Shape(o.xs, o.ys, state, raion, air.levelOf(o.key))
@@ -289,9 +289,11 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa
         .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))
     val count = under.size
     val provider = air.mapAttribution ?: ("Public regional feed" + if (alertsInUa) " and alerts.in.ua" else "")
-    val age = if (Duration.between(air.checkedAt, now) > Duration.ofMinutes(4)) "Cached" else "Checked"
+    val isCached = cached || Duration.between(air.checkedAt, now) !in Duration.ofMinutes(-2)..Duration.ofMinutes(4)
+    val age = if (isCached) "Cached" else "Checked"
     val summary = when {
         count == 0 && !air.hasFullCoverage -> "Incomplete alert data"
+        count == 0 && isCached -> "No alerts at last check"
         count == 0 -> "No alerts reported"
         count == 1 -> "1 oblast under alert"
         else -> "$count oblasts under alert"

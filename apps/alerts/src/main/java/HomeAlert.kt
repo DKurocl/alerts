@@ -49,22 +49,28 @@ internal fun AppState.homeLook(): AlertLook? {
 
 /** "Air alert", or "Air alert · Yellow level" when the feed gives the owner's raion (or the oblast) the yellow level. */
 internal fun homeHeadline(air: AirSnapshot, raion: String): String {
-    val level = air.levelOf("$HOME_OBLAST/$raion") ?: air.levelOf(HOME_OBLAST)
-    return if (level == ua.olex.alerts.model.AirAlertLevel.YELLOW) "Air alert · Yellow level" else "Air alert"
+    return if (air.isYellowAtHome(raion)) "Air alert · Yellow level" else "Air alert"
 }
+
+internal fun AirSnapshot.isYellowAtHome(raion: String) =
+    levelOf("$HOME_OBLAST/$raion") == ua.olex.alerts.model.AirAlertLevel.YELLOW
+
+internal val AppState.hasCachedAir: Boolean
+    get() = air != null && (airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE ||
+        airStatus == ua.olex.alerts.data.SourceStatus.UNAUTHORIZED ||
+        airStatus == ua.olex.alerts.data.SourceStatus.RATE_LIMITED ||
+        !air.isFresh(schedule.now, schedule.settings?.mode ?: ua.olex.alerts.data.PollMode.PUSH))
 
 /** When the owner's raion went under alert, if the feed said so. */
 internal fun AppState.raionSince(): java.time.Instant? =
     air?.activeRaions?.get("$HOME_OBLAST/${schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION}")
 
-/**
- * The home status tone, the same on Now and Map: red only while the alert is the owner's, amber while it is elsewhere in the oblast, green
- * when calm; null (the neutral tone) when the reading is old or unknown. The family's fixed tones, not the wallpaper's: the dynamic third
- * tone came out the same pink as the alert (OKLab difference 2.3), and a wallpaper may hand it any hue. Amber is "partial" in the family.
- */
+/** Local yellow keeps the warning symbol. Nearby warnings use the radar symbol. */
 @androidx.compose.runtime.Composable
-internal fun homeTone(state: AirAlertState?, stale: Boolean): ua.olex.family.StatusColors? = when {
-    stale || state == null || state == AirAlertState.UNKNOWN -> null
+internal fun AppState.homeTone(state: AirAlertState?): ua.olex.family.StatusColors? = when {
+    hasCachedAir || state == null || state == AirAlertState.UNKNOWN -> null
+    state == AirAlertState.ACTIVE && air?.isYellowAtHome(schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION) == true ->
+        ua.olex.family.Status.warn()
     state == AirAlertState.ACTIVE -> ua.olex.family.Status.bad()
     state == AirAlertState.PARTIAL -> ua.olex.family.Status.warn()
     else -> ua.olex.family.Status.good()

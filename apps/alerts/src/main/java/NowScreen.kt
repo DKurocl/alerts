@@ -64,12 +64,12 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
     val age = air?.let { Duration.between(it.checkedAt, now) }
     val stale = air != null && mode != null && !air.isFresh(now, mode)
     return when {
-        status == SourceStatus.NO_TOKEN -> "No backup token. Add an alerts.in.ua token in Settings for backup alerts and history."
-        status == SourceStatus.UNAUTHORIZED -> "alerts.in.ua refused the token. Check it in Settings."
-        status == SourceStatus.RATE_LIMITED -> "alerts.in.ua asked Alerts to slow down. Showing the last answer."
-        status == SourceStatus.UNAVAILABLE && age != null -> "The alert source is unreachable. Last known ${age.words()} ago, so this may be out of date."
-        status == SourceStatus.UNAVAILABLE -> "The alert source is unreachable and nothing is stored yet."
-        stale && age != null -> "Last checked ${age.words()} ago." + if (mode == PollMode.SAVER) " Switch to Live monitoring for fresher answers." else " Check the connection."
+        status == SourceStatus.NO_TOKEN -> "Add a backup token in Settings for alert history."
+        status == SourceStatus.UNAUTHORIZED -> "Check your alerts.in.ua token in Settings."
+        status == SourceStatus.RATE_LIMITED -> "Updates paused by alerts.in.ua."
+        status == SourceStatus.UNAVAILABLE && age != null -> "Source unavailable. Checked ${age.words()} ago."
+        status == SourceStatus.UNAVAILABLE -> "Source unavailable. Pull down to retry."
+        stale && age != null -> "Last update ${age.words()} ago"
         else -> null
     }
 }
@@ -88,12 +88,11 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         onRefresh = { actions.onRefreshAir(); actions.schedule.onRefresh() },
         busy = state.schedule.refreshing || state.airStatus == SourceStatus.CHECKING) {
         val value = state.home
-        val stale = state.air != null && (state.airStatus == SourceStatus.UNAVAILABLE || state.airStatus == SourceStatus.UNAUTHORIZED ||
-            settings?.mode?.let { !state.air.isFresh(now, it) } == true)
+        val stale = state.hasCachedAir
         val problem = airProblem(state.airStatus, state.air, now, settings?.mode)
         val look = state.homeLook() ?: look(null)
         val scheme = MaterialTheme.colorScheme
-        val tone = homeTone(value, stale)
+        val tone = state.homeTone(value)
         val paper = tone?.paper ?: scheme.secondaryContainer
         val ink = tone?.ink ?: scheme.onSecondaryContainer
         ua.olex.family.HeroCard(container = paper) {
@@ -108,11 +107,11 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 if (!stale) Symbol(look.glyph, size = 32.dp, color = tone?.accent ?: ink)
                 Text(look.headline, style = MaterialTheme.typography.headlineMedium, color = ink)
             }
-            if (look.detail.isNotBlank()) Text(look.detail, style = MaterialTheme.typography.bodyLarge, color = ink)
+            if (look.detail.isNotBlank() && value != null && value != AirAlertState.UNKNOWN) Text(look.detail, style = MaterialTheme.typography.bodyLarge, color = ink)
             sinceText(state, value)?.takeUnless { stale }?.let { Text(it, color = ink) }
             causeText(state, value)?.takeUnless { stale }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
             if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = ink)
-            state.air?.let { air ->
+            state.air?.takeUnless { stale && state.airStatus in setOf(SourceStatus.UNAVAILABLE, SourceStatus.AVAILABLE, SourceStatus.CHECKING) }?.let { air ->
                 Text("Checked " + air.checkedAt.checkedAt(now), style = MaterialTheme.typography.labelLarge, color = ink)
             }
         }
@@ -143,7 +142,8 @@ private fun causeText(state: AppState, value: AirAlertState?): String? {
 }
 
 private fun sinceText(state: AppState, value: AirAlertState?): String? {
-    if (value == AirAlertState.ACTIVE) state.raionSince()?.let { since -> return "For ${Duration.between(since, state.schedule.now).words()}, since ${since.clock()}" }
+    if (value == null || value == AirAlertState.UNKNOWN) return null
+    if (value == AirAlertState.ACTIVE) state.raionSince()?.let { since -> return "Since ${since.clock()} · ${Duration.between(since, state.schedule.now).words()}" }
     val periods = state.history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST } ?: return null
     val active = value == AirAlertState.ACTIVE || value == AirAlertState.PARTIAL
     val since = ua.olex.alerts.model.stateSince(periods, active) ?: return null
@@ -166,7 +166,7 @@ private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
     val row = state.schedule.rows.firstOrNull { it.queue == queue && it.date == today }
     if (queue == null || row == null) {
         val title = if (queue == null) "Choose your subqueue" else "No schedule for today yet"
-        val summary = if (queue == null) "Needed for outage times" else "Power, subqueue $queue"
+        val summary = if (queue == null) "Needed for outage times" else "Subqueue $queue"
         Block(shape, onClick = onSchedule) {
             Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(36.dp).background(cs.primaryContainer, CircleShape), contentAlignment = Alignment.Center) { Symbol(Glyph.BOLT, size = 20.dp, color = cs.onPrimaryContainer) }
@@ -185,7 +185,7 @@ private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
     val off = status.mode == PowerMode.OFF
     val line = when {
         off -> listOfNotNull(status.countdown, windows.firstOrNull { it.kind == OutageKind.PLANNED && now >= it.start && now < it.end }?.let { "at ${it.end.clock()}" }).joinToString(", ")
-        status.countdown != null -> status.countdown + (upcoming?.let { ", ${it.start.clock()} to ${it.end.clock()}" }.orEmpty())
+        status.countdown != null -> status.countdown.replaceFirstChar { it.uppercase() } + (upcoming?.let { " · ${it.start.clock()} to ${it.end.clock()}" }.orEmpty())
         upcoming != null -> "Next outage ${if (upcoming.start.atZone(ua.olex.alerts.model.outageZone).toLocalDate() == today) "today" else "tomorrow"}, ${upcoming.start.clock()} to ${upcoming.end.clock()}"
         else -> status.detail.orEmpty()
     }

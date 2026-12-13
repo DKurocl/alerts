@@ -40,7 +40,16 @@ class SurfacesTest {
     @Test fun aYellowLevelAtHomeSaysSo() {
         val yellow = AirSnapshot(mapOf(HOME_OBLAST to AirAlertState.PARTIAL), now.minusSeconds(30), mapOf("3/Хмельницький район" to null),
             levels = mapOf("3/Хмельницький район" to ua.olex.alerts.model.AirAlertLevel.YELLOW))
-        assertEquals("Air alert · Yellow level", AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now).state)
+        val local = AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now)
+        assertEquals("Air alert · Yellow level", local.state)
+        assertEquals("Yellow alert", local.widgetTitle)
+        assertEquals(Tone.YELLOW, local.tone)
+        assertTrue(local.tone.localAlert)
+        assertTrue(!Tone.PARTIAL.localAlert)
+        val cached = AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now.plusSeconds(3600))
+        assertEquals(Tone.UNKNOWN, cached.tone)
+        assertEquals("Last: yellow alert", cached.widgetTitle)
+        assertEquals(cached.checked, cached.widgetFooter)
     }
 
     @Test fun anAlertIsAnAlertWithItsToneAndWords() {
@@ -100,16 +109,19 @@ class SurfacesTest {
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         }
-        val cases = mapOf("calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
+        val yellow = air(AirAlertState.ACTIVE).copy(levels = mapOf(HOME_OBLAST to ua.olex.alerts.model.AirAlertLevel.YELLOW))
+        val cases = mapOf("yellow" to AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now), "calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
             "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
-        for ((name, c) in cases) for (compact in listOf(false, true)) {
-            val view = AlertWidget.views(context, c, compact).apply(context, FrameLayout(context))
-            val w = (context.resources.displayMetrics.density * 200).toInt(); val h = (context.resources.displayMetrics.density * (if (compact) 64 else 110)).toInt()
+        for ((name, c) in cases) for ((variant, width, height) in listOf(
+            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40))) {
+            val view = AlertWidget.views(context, c, variant.isNotEmpty(), variant == "-narrow").apply(context, FrameLayout(context))
+            val w = (context.resources.displayMetrics.density * width).toInt()
+            val h = (context.resources.displayMetrics.density * height).toInt()
             view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, w, h)
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
-            File(out, "widget-$name${if (compact) "-compact" else ""}-$theme.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            File(out, "widget-$name$variant-$theme.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 }

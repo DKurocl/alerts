@@ -221,6 +221,9 @@ class GalleryTest {
         val pages = listOf(
             Page("now-calm", app, "Alerts"),
             Page("now-alert", alert, "Alerts"),
+            Page("now-red", alert.copy(air = air(AirAlertState.ACTIVE).copy(
+                levels = mapOf(HOME_OBLAST to ua.olex.alerts.model.AirAlertLevel.RED))), "Alerts"),
+            Page("now-rate-limited", app.copy(airStatus = SourceStatus.RATE_LIMITED), "Alerts"),
             Page("now-raised", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, mapOf("5" to AirAlertState.ACTIVE, "10" to AirAlertState.ACTIVE, "4" to AirAlertState.PARTIAL, "27" to AirAlertState.ACTIVE))), "Alerts"),
             Page("now-partial", app.copy(air = air(AirAlertState.PARTIAL)), "Alerts"),
             Page("now-stale", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(3 * 3600)), airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
@@ -243,6 +246,7 @@ class GalleryTest {
             Page("classes", app, "Classes", tab = Tab.CLASSES),
             Page("grade-journal", app, "Grade journal", tab = Tab.CLASSES, overlay = Overlay.JOURNAL),
             Page("classes-alert", alert, "Classes", tab = Tab.CLASSES),
+            Page("classes-end", app.copy(schedule = data.copy(now = Instant.parse("2026-12-29T10:00:00Z"))), "Classes", tab = Tab.CLASSES),
             Page("classes-week-view", app, "Classes", tab = Tab.CLASSES, openText = "Week"),
             Page("history", app, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("history-loading", app.copy(history = null), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
@@ -261,6 +265,7 @@ class GalleryTest {
             Page("timetable", app, "Timetable", overlay = Overlay.TIMETABLE),
             Page("token", app, "alerts.in.ua token", overlay = Overlay.TOKEN),
             Page("mode", app, "Monitoring", overlay = Overlay.MODE),
+            Page("mode-push", app.copy(schedule = data.copy(settings = settings.copy(mode = ua.olex.alerts.data.PollMode.PUSH))), "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
             Page("power-stats", app.copy(schedule = data.copy(past = archive)), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
@@ -506,7 +511,10 @@ class GalleryTest {
         val zhytomyr = map.raionNames("10")
         val districts = org.json.JSONObject(zhytomyr.mapIndexed { i, name -> "10/$name" to if (i < 2) "YELLOW" else "CLEAR" }.toMap())
         val earlier = ReplayFrame(1000, 30000, org.json.JSONObject("""{"3":["ACTIVE","RED"]}"""), org.json.JSONObject())
-        val frame = ReplayFrame(45000, 61000, org.json.JSONObject("""{"3":["ACTIVE","RED"],"10":["PARTIAL",null]}"""), districts)
+        val data = org.json.JSONObject(oblastNames.keys.associateWith { listOf("NO_ALERT_REPORTED", null) })
+        data.put("3", org.json.JSONArray(listOf("ACTIVE", "RED")))
+        data.put("10", org.json.JSONArray(listOf("PARTIAL", null)))
+        val frame = ReplayFrame(45000, 61000, data, districts)
         compose.setContent { FamilyTheme(dark = dark) {
             CivilReplay(geometry, {}, source = { ReplayDay(1000, 61000, listOf(earlier, frame)) },
                 targetSource = { ReplayTargets(listOf(50_000L to listOf(ReplayTarget(ua.olex.alerts.model.ThreatType.JET_DRONE, 51.0, 28.3, 3, "HIGH", 250, "Овруч")))) })
@@ -522,13 +530,31 @@ class GalleryTest {
         }
     }
 
-    @Test fun replayKeepsAnObservationAcrossTheGapToTheNext() {
+    @Test fun replayOnlyBridgesConsecutiveObservationsWithinTheCollectorLimit() {
         val empty = org.json.JSONObject()
         val day = ReplayDay(0, 600_000, listOf(ReplayFrame(0, 10_000, empty, empty), ReplayFrame(40_000, 50_000, empty, empty)))
         assertEquals(0L, day.frameAt(25_000)?.first)
         assertEquals(40_000L, day.frameAt(40_000)?.first)
-        assertEquals(40_000L, day.frameAt(170_000)?.first)
-        assertEquals(null, day.frameAt(171_000))
+        assertEquals(40_000L, day.frameAt(50_000)?.first)
+        assertEquals(null, day.frameAt(50_001))
+        val gap = day.copy(frames = listOf(day.frames.first(), ReplayFrame(67_054, 70_000, empty, empty)))
+        assertEquals(0L, gap.frameAt(10_000)?.first)
+        assertEquals(null, gap.frameAt(10_001))
+        assertEquals(null, gap.frameAt(67_053))
+        assertEquals(67_054L, gap.frameAt(67_054)?.first)
+        assertEquals(false, gap.frames.first().complete())
+        val regions = org.json.JSONObject(oblastNames.keys.associateWith { listOf("NO_ALERT_REPORTED") })
+        val complete = gap.frames.first().copy(oblasts = regions)
+        assertEquals(true, complete.complete())
+        regions.put(HOME_OBLAST, org.json.JSONArray(listOf("UNKNOWN")))
+        assertEquals(false, complete.complete())
+    }
+
+    @Test fun staleOrRateLimitedReadingsNeverUseALiveTone() {
+        assertEquals(false, app.hasCachedAir)
+        assertEquals(true, app.copy(airStatus = SourceStatus.RATE_LIMITED).hasCachedAir)
+        assertEquals(true, app.copy(airStatus = SourceStatus.UNAVAILABLE).hasCachedAir)
+        assertEquals(true, app.copy(air = air(AirAlertState.ACTIVE, checked = now.minusSeconds(3600))).hasCachedAir)
     }
 
     @Test fun mapSourcesFollowTheDisplayedSnapshotAndStaleDataNeverGivesAnAllClear() {

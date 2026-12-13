@@ -108,7 +108,7 @@ internal fun powerStatus(date: LocalDate, windows: List<OutageInterval>, now: In
     val planned = windows.filter { it.kind == OutageKind.PLANNED }.sortedBy { it.start }
     val possible = windows.filter { it.kind == OutageKind.POSSIBLE }
     if (planned.isEmpty()) {
-        return if (possible.isEmpty()) PowerStatus("No planned outages", null, "Nothing planned", if (today) PowerMode.ON else PowerMode.OTHER)
+        return if (possible.isEmpty()) PowerStatus("No planned outages", null, null, if (today) PowerMode.ON else PowerMode.OTHER)
         else PowerStatus("Outages are possible", null, null, if (today) PowerMode.ON else PowerMode.OTHER)
     }
     if (!today) {
@@ -118,9 +118,9 @@ internal fun powerStatus(date: LocalDate, windows: List<OutageInterval>, now: In
     val current = planned.firstOrNull { now >= it.start && now < it.end }
     val next = planned.firstOrNull { it.start > now }
     return when {
-        current != null -> PowerStatus("Scheduled outage", "back in " + Duration.between(now, current.end).compactClock(), "Scheduled to end at ${current.end.clock()}", PowerMode.OFF)
-        next != null -> PowerStatus("No scheduled outage now", "off in " + Duration.between(now, next.start).compactClock(), "Scheduled to start at ${next.start.clock()}", PowerMode.ON)
-        else -> PowerStatus("No scheduled outage now", null, "No more outages today", PowerMode.ON)
+        current != null -> PowerStatus("Scheduled outage", "back in " + Duration.between(now, current.end).compactClock(), "Ends at ${current.end.clock()}", PowerMode.OFF)
+        next != null -> PowerStatus("No scheduled outage now", "off in " + Duration.between(now, next.start).compactClock(), "Next outage at ${next.start.clock()}", PowerMode.ON)
+        else -> PowerStatus("No more planned outages today", null, null, PowerMode.ON)
     }
 }
 
@@ -150,11 +150,7 @@ internal class MorphShape(private val morph: Morph, private val progress: Float)
     }
 }
 
-/**
- * Your subqueue now, in the colour of what it is doing: green-ish calm when the power is on, the strong primary when it is off.
- * A big shape beside the headline is a cookie that slowly turns while the power is on and morphs into a burst when it goes off;
- * the day's bar grows in on a bounce and a bubble pulses where the day is now.
- */
+/** One reading with the date and source above it and the day strip below. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PowerHero(
@@ -163,9 +159,8 @@ internal fun PowerHero(
     val status = powerStatus(date, windows, now, today)
     val colors = powerColors(status.mode)
     ua.olex.family.HeroCard(container = colors.paper) {
-        Text(date.format(shortDayFormat), style = MaterialTheme.typography.labelLarge, color = colors.ink)
-        Text(heading ?: status.headline, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
-        if (heading != null) Text(status.headline, style = MaterialTheme.typography.bodyLarge, color = colors.ink)
+        Text(listOfNotNull(date.format(shortDayFormat), heading).joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = colors.ink)
+        Text(status.headline, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
         val timing = if (today) status.detail?.takeIf { status.countdown != null } else status.countdown
         timing?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
         PowerDayStrip(date, windows, if (today) now else null, paper = colors.paper, ink = colors.ink, accent = colors.accent)
@@ -186,8 +181,11 @@ internal fun PowerDayStrip(date: LocalDate, windows: List<OutageInterval>, now: 
         HourCells(date, windows, now, ink, paper, accent,
             scrubbable = interactive, animateIn = false)
         HourAxis(color = ink)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            val labels = listOf("Planned" to 1f) + if (windows.any { it.kind == OutageKind.POSSIBLE }) listOf("Possible" to 0.55f) else emptyList()
+        if (windows.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            val labels = buildList {
+                if (windows.any { it.kind == OutageKind.PLANNED }) add("Planned" to 1f)
+                if (windows.any { it.kind == OutageKind.POSSIBLE }) add("Possible" to 0.55f)
+            }
             for ((label, opacity) in labels) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(10.dp).background(accent.copy(alpha = opacity), RoundedCornerShape(2.dp)))

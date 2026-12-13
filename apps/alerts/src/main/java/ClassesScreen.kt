@@ -90,7 +90,10 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
     val now = state.schedule.now
     val today = now.atZone(outageZone).toLocalDate()
     var view by rememberSaveable { mutableIntStateOf(0) }
-    var weekIndex by rememberSaveable { mutableIntStateOf(0) }
+    var weekIndex by rememberSaveable(today, timetable.termStart, timetable.termEnd) {
+        val inTerm = today.coerceIn(timetable.termStart, timetable.termEnd)
+        mutableIntStateOf(java.time.temporal.ChronoUnit.WEEKS.between(today.with(DayOfWeek.MONDAY), inTerm.with(DayOfWeek.MONDAY)).toInt())
+    }
     val monday = today.with(DayOfWeek.MONDAY).plusWeeks(weekIndex.toLong())
     val inWeek = timetable.weekDays(monday)
     PageScaffold("Classes", onBack = null, modifier = modifier.swipeSwitch(onNext = if (view == 0) ({ view = 1 }) else null, onPrevious = if (view == 1) ({ view = 0 }) else null), bottomBar = bottomBar, actions = {
@@ -100,7 +103,9 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         })
         HeaderAction(Glyph.EDIT, "Timetable settings", onTimetable)
     }) {
-        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ua.olex.family.FamilyButton("Grade journal", onJournal)
             ua.olex.family.FamilyButton("Moodle", { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") })
         }
@@ -108,11 +113,10 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
             EmptyState(Glyph.SCHEDULE, "The term is over", "It ended on ${timetable.termEnd.format(shortDate)}. Import the next one.", action = "Timetable settings", onAction = onTimetable)
             return@PageScaffold
         }
-        val alert = state.home == AirAlertState.ACTIVE
+        val alert = !state.hasCachedAir && state.home == AirAlertState.ACTIVE
         val queue = settings?.queue
         val noteOf: (ClassSlot) -> String? = { slot -> powerNoteFor(state.schedule, queue, slot) }
         // The choice stays put at the top; the next class belongs to Today, the week has its own heading and needs the room.
-        ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
         ua.olex.family.ChoiceContent(view) { shown ->
             if (shown == 0) {
                 val upcoming = timetable.upcoming(now, shift, offset)
@@ -133,7 +137,7 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week
     val follows = slot?.date?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }?.let { timetable.fridayRepeats(it, offset) }
     val lede = (if (live) "Now" else "Next") + (follows?.let { ". Friday as ${DayOfWeek.of(it).word()}" } ?: "")
     val headline = slot?.lesson?.subject ?: "No more classes this term"
-    val words = slot?.let { "${it.lesson.kind.label}, ${it.place()}, ${it.lesson.teacher}" }
+    val words = slot?.let { listOf(it.lesson.kind.label, it.place(), it.lesson.teacher).filter(String::isNotBlank).joinToString(" · ") }
     ua.olex.family.HeroCard(container = paper) {
         Text("$lede · ${week.word()} week", style = MaterialTheme.typography.labelLarge, color = ink)
         if (slot != null) Text(classWhen(slot, now), style = MaterialTheme.typography.headlineMedium, color = ink)
@@ -146,7 +150,7 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week
                     modifier = Modifier.fillMaxWidth())
             }
             if (alert && slot.date == now.atZone(outageZone).toLocalDate()) {
-                Text("Air alert in the oblast now", style = MaterialTheme.typography.titleSmall, color = ink)
+                Text("Air alert in the oblast", style = MaterialTheme.typography.titleSmall, color = ink)
             }
             note(slot)?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = ink) }
         }

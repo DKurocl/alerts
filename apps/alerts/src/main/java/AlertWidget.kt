@@ -38,25 +38,29 @@ class AlertWidget : AppWidgetProvider() {
     internal companion object {
         /** One answer per size: the launcher picks the largest layout that fits the cell it has. */
         fun sized(context: Context, content: SurfaceContent): RemoteViews =
-            RemoteViews(mapOf(SizeF(110f, 40f) to views(context, content, compact = true), SizeF(180f, 100f) to views(context, content)))
+            RemoteViews(mapOf(
+                SizeF(110f, 40f) to views(context, content, compact = true, narrow = true),
+                SizeF(180f, 56f) to views(context, content, compact = true),
+                SizeF(180f, 100f) to views(context, content),
+            ))
 
-        fun views(context: Context, content: SurfaceContent, compact: Boolean = false): RemoteViews =
+        fun views(context: Context, content: SurfaceContent, compact: Boolean = false, narrow: Boolean = false): RemoteViews =
             RemoteViews(context.packageName, if (compact) R.layout.alert_widget_compact else R.layout.alert_widget).apply {
                 val root = android.R.id.background
                 setInt(root, "setBackgroundResource", when (content.tone) {
                     Tone.ALERT -> R.drawable.widget_alert
-                    Tone.PARTIAL -> R.drawable.widget_partial
+                    Tone.PARTIAL, Tone.YELLOW -> R.drawable.widget_partial
                     Tone.CALM -> R.drawable.widget_calm
                     Tone.UNKNOWN -> R.drawable.widget_unknown
                 })
                 val ink = context.getColor(when (content.tone) {
                     Tone.ALERT -> R.color.widget_alert_text
-                    Tone.PARTIAL -> R.color.widget_partial_text
+                    Tone.PARTIAL, Tone.YELLOW -> R.color.widget_partial_text
                     Tone.CALM -> R.color.widget_calm_text
                     Tone.UNKNOWN -> R.color.widget_unknown_text
                 })
                 setImageViewResource(R.id.widget_icon, when (content.tone) {
-                    Tone.ALERT -> R.drawable.ic_widget_alert
+                    Tone.ALERT, Tone.YELLOW -> R.drawable.ic_widget_alert
                     Tone.PARTIAL -> R.drawable.ic_widget_partial
                     Tone.CALM -> R.drawable.ic_widget_calm
                     Tone.UNKNOWN -> R.drawable.ic_widget_unknown
@@ -65,9 +69,24 @@ class AlertWidget : AppWidgetProvider() {
                 setColorStateList(R.id.widget_icon, "setBackgroundTintList", ColorStateList.valueOf(Color.argb(0x26, Color.red(ink), Color.green(ink), Color.blue(ink))))
                 val lines = if (compact) listOf(R.id.widget_state, R.id.widget_power) else listOf(R.id.widget_state, R.id.widget_power, R.id.widget_next)
                 for (id in lines) setTextColor(id, ink)
-                setTextViewText(R.id.widget_state, content.state)
-                setTextViewText(R.id.widget_power, if (compact) content.compactDetail else content.power)
-                if (!compact) setTextViewText(R.id.widget_next, listOf(content.checked, content.next).filter { it.isNotBlank() }.joinToString(" · "))
+                if (narrow) {
+                    setViewVisibility(R.id.widget_icon, android.view.View.GONE)
+                    val dp = context.resources.displayMetrics.density
+                    setViewPadding(root, (6 * dp).toInt(), (2 * dp).toInt(), (14 * dp).toInt(), (2 * dp).toInt())
+                }
+                val title = when {
+                    narrow && content.checked.isNotEmpty() -> "Out of date"
+                    else -> content.widgetTitle
+                }
+                setTextViewText(R.id.widget_state, title)
+                setTextViewText(R.id.widget_power, when {
+                    narrow && content.checked.isNotEmpty() -> content.checked.removePrefix("Checked ")
+                    compact -> content.compactDetail
+                    content.checked.isNotEmpty() && content.nextStart?.startsWith("Off ") == true && content.next.startsWith("Next outage ") ->
+                        "Next outage ${content.nextStart.removePrefix("Off ")}"
+                    else -> content.power
+                })
+                if (!compact) setTextViewText(R.id.widget_next, content.widgetFooter)
                 setContentDescription(root, content.description)
                 setOnClickPendingIntent(root, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }

@@ -86,14 +86,14 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
         FamilyGroup("Sources", listOf(
             { p -> FamilyRow(p, "alerts.in.ua token", if (settings?.hasToken == true) "Saved. Adds history and a backup source" else "Optional. Adds history and a backup source", leading = { EntryIcon(Glyph.VPN_KEY) }, onClick = { go(Overlay.TOKEN) }) },
 
-            { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted. Open the app's battery settings" else "Optimized by Android. Checks may be delayed in sleep", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = actions.onBattery) },
+            { p -> FamilyRow(p, "Background activity", if (access.unrestricted) "Unrestricted" else "Optimized · Checks may be delayed", leading = { EntryIcon(Glyph.BATTERY_FULL) }, onClick = actions.onBattery) },
         ))
         FamilyGroup("Alerts", listOf(
-            { p -> SwitchRow(p, "Alert sound on the alarm stream", "Sounds in silent mode", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
-            { p -> SwitchRow(p, "Other raions as full alert", "Sound the full alert for any raion of the oblast", settings?.nearbyFull == true, enabled = settings != null, onChange = actions.onNearbyFull) },
-            { p -> SwitchRow(p, "Neighbouring oblasts", "A notice when a neighbouring oblast reports an alert", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
-            { p -> FamilyRow(p, "Alerts in Do Not Disturb", "So a night alert still sounds", leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = actions.onDoNotDisturb) },
-            { p -> FamilyRow(p, "Test the alert", "A sample alert, with its sound", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
+            { p -> SwitchRow(p, "Use alarm volume", "Play alerts in silent mode", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
+            { p -> SwitchRow(p, "All raions", "Sound the full alert for any raion in your oblast", settings?.nearbyFull == true, enabled = settings != null, onChange = actions.onNearbyFull) },
+            { p -> SwitchRow(p, "Neighbouring oblasts", "Notify me about nearby alerts", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
+            { p -> FamilyRow(p, "Alerts in Do Not Disturb", "Manage interruptions in Android", leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = actions.onDoNotDisturb) },
+            { p -> FamilyRow(p, "Test the alert", "Play a sample notification", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
         ))
         QuietComparisonSettings()
     }
@@ -122,14 +122,14 @@ internal fun AboutPage(state: AppState, onBack: () -> Unit) {
         ua.olex.family.HeroCard {
             Text("Alerts", style = MaterialTheme.typography.headlineMedium)
             Text("Local air alerts, outage schedules and class reminders.", style = MaterialTheme.typography.bodyLarge)
-            Text("Alerts checks public sources for updates. Follow official emergency instructions when an alert is reported.", style = MaterialTheme.typography.bodyMedium)
+            Text("Follow official emergency instructions during alerts.", style = MaterialTheme.typography.bodyMedium)
         }
         FamilyGroup("App information", listOf(
             { p -> FamilyRow(p, "Version", state.versionName) },
             { p -> FamilyRow(p, "Sources", "vadimklimenko.com, Ukrenergo, the Air Force and hoe.com.ua") },
             { p -> FamilyRow(p, "Volunteer alert map", "Regional alert backup and history from https://alerts.in.ua") },
-            { p -> FamilyRow(p, "Targets", "Public monitoring channels on Telegram, read and combined by the owner's relay; villages from GeoNames (CC BY 4.0)") },
-            { p -> FamilyRow(p, "Storage", "Your timetable, settings and local history are stored on this phone.") },
+            { p -> FamilyRow(p, "Reports", "Public Telegram channels via the relay. Place names from GeoNames (CC BY 4.0).") },
+            { p -> FamilyRow(p, "Storage", "Timetable, grades, settings and local history stay on this phone.") },
         ))
     }
 }
@@ -145,15 +145,15 @@ private fun modeSummary(state: AppState, mode: PollMode) = when (mode) {
 internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boolean) -> Unit, onBack: () -> Unit) {
     val mode = state.schedule.settings?.mode ?: PollMode.OFF
     val modes = listOf(PollMode.PUSH, PollMode.LIVE, PollMode.SAVER, PollMode.OFF)
-    val titles = listOf("Server push" to "Regional alert changes by push. Android periodically checks alerts and outage schedules.", "Live" to "Frequent checks with an ongoing notification, and server push", "Saver" to "Background checks about every 15 minutes or later", "Off" to "Only while the app is open")
+    val titles = listOf("Server push" to "Push notifications with periodic backup checks", "Live" to "Push and frequent checks with an ongoing notification", "Saver" to "Background checks every 15 minutes or longer", "Off" to "Only while the app is open")
     PageScaffold("Monitoring", onBack) {
         FamilyGroup(null, modes.mapIndexed { i, m -> { p: ua.olex.family.RowPlace ->
             FamilyRow(p, titles[i].first, titles[i].second + (if (m != PollMode.OFF) drainLine(state, m)?.let { ". $it" }.orEmpty() else ""), selected = m == mode,
                 leading = { androidx.compose.material3.RadioButton(selected = m == mode, onClick = null) }, onClick = { if (m != mode) onMode(m) })
         } })
-        FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "While calm: every 2 min with server push, else 45 s. 30 s when alerts are near", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null && mode == PollMode.LIVE, onChange = onSmart) })
+        if (mode == PollMode.LIVE) FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "Every 30 s near alerts. Otherwise every 2 min with push or 45 s without it.", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null && mode == PollMode.LIVE, onChange = onSmart) })
         // Honest about deep sleep: Android may stretch the wait of an app that is not unrestricted while the phone sleeps unplugged.
-        if (!state.schedule.access.unrestricted && mode != PollMode.OFF) Text("Android can delay background checks while the phone sleeps. Saver waits for a system maintenance window.",
+        if (!state.schedule.access.unrestricted && mode != PollMode.OFF) Text("Android may delay checks while your phone sleeps.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }

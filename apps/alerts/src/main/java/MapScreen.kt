@@ -100,9 +100,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     }
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     val homeKey = "$HOME_OBLAST/$home"
-    val stale = air != null && (state.airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE ||
-        state.airStatus == ua.olex.alerts.data.SourceStatus.UNAUTHORIZED ||
-        state.schedule.settings?.mode?.let { !air.isFresh(state.schedule.now, it) } == true)
+    val stale = state.hasCachedAir
     // Nothing is selected until the owner taps: the map starts as a clean picture, with no names and no card.
     var selected by rememberSaveable { mutableStateOf("") }
     // Targets are on unless the owner turned them off: every mark is checked against the alert map, so none outlives its alert.
@@ -113,32 +111,39 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshThreats(); kotlinx.coroutines.delay(20_000) } } }
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
     val showDetails = detailsOpen && air != null && geometry != null
-    PageScaffold(if (showDetails) "Map details" else "Map", onBack = if (showDetails) ({ detailsOpen = false }) else null, modifier = modifier, bottomBar = bottomBar, scroll = false,
-        subtitle = air?.let {
-            val checked = when {
-                stale -> "Last checked " + it.checkedAt.checkedAt(state.schedule.now)
-                showDetails -> null
-                else -> "Alerts checked " + it.checkedAt.checkedAt(state.schedule.now)
-            }
-            val credit = if (detail != null) ALERTS_IN_UA_MAP else it.mapAttribution
-            listOfNotNull(credit, checked).joinToString(" · ").ifEmpty { null }
-        }, actions = {
+    val credit = if (detail != null || air?.mapAttribution != null) "alerts.in.ua" else null
+    val checked = air?.let {
+        val time = it.checkedAt.checkedAt(state.schedule.now)
+        when {
+            stale -> "Last checked $time"
+            showDetails -> null
+            else -> "Alerts checked $time"
+        }
+    }
+    val caption = listOfNotNull(checked, credit).joinToString(" · ").ifEmpty { null }
+    val expanded = LocalDensity.current.fontScale > 1.3f || stale ||
+        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width < 380 * LocalDensity.current.density
+    PageScaffold(if (showDetails) "Map details" else "Map", onBack = if (showDetails) ({ detailsOpen = false }) else null, modifier = modifier, bottomBar = bottomBar, scroll = air == null,
+        subtitle = if (expanded) null else caption, actions = {
         if (showDetails) return@PageScaffold
         if (air != null) HeaderAction(Glyph.SHARE, "Share the map as a picture", {
             shareScope.launch {
                 val g = geometry ?: withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
                 actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now,
-                    alertsInUa = detail != null))
+                    alertsInUa = detail != null, cached = stale))
             }
         })
         HeaderAction(Glyph.INSIGHTS, "Alert history", onHistory)
         HeaderAction(Glyph.HISTORY, "Map replay", { replay = true })
     }) {
         val g = geometry
+        if (expanded && caption != null) Text(caption, style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
         if (air == null) {
             EmptyState(Glyph.MAP, "No alert data yet",
-                airProblem(state.airStatus, null, state.schedule.now, state.schedule.settings?.mode)
-                    ?: "Waiting for the first regional alert reading.")
+                if (state.airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE) "Regional source unavailable." else airProblem(state.airStatus, null, state.schedule.now, state.schedule.settings?.mode)
+                    ?: "Waiting for a regional update.",
+                action = if (state.airStatus == ua.olex.alerts.data.SourceStatus.CHECKING) null else "Retry", onAction = actions.onRefreshAir)
             return@PageScaffold
         }
         if (!showDetails) air.home(home).let { local ->
@@ -151,7 +156,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             }
             val started = air.activeRaions?.get(homeKey)?.takeIf { local == AirAlertState.ACTIVE && it <= air.checkedAt }
             val localStatus = if (started == null) status else "$status · since ${started.checkedAt(state.schedule.now)}"
-            val tone = homeTone(local, stale)
+            val tone = state.homeTone(local)
             val ink = tone?.ink ?: MaterialTheme.colorScheme.onSecondaryContainer
             HomeStatus(home.raionShort() + " raion", if (stale) "Last known: " + localStatus.replaceFirstChar { it.lowercase() } else localStatus,
                 if (stale) Glyph.HISTORY else look.glyph, tone?.paper ?: MaterialTheme.colorScheme.secondaryContainer, ink, tone?.accent ?: ink,

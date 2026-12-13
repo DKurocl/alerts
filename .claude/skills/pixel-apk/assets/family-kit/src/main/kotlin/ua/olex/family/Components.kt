@@ -65,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -396,9 +397,15 @@ fun PageScaffold(
                 }
                 val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
                 androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = pulled, onRefresh = { haptics.tick(); pulled = true; onRefresh() }, state = state,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                     indicator = { androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = pulled, modifier = Modifier.align(Alignment.TopCenter)) },
-                ) { page(Modifier.fillMaxSize()) }
+                ) {
+                    // Make room above the reading. Follow the indicator through pull, refresh and release.
+                    page(Modifier.fillMaxSize().offset {
+                        val threshold = androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.PositionalThreshold
+                        androidx.compose.ui.unit.IntOffset(0, (state.distanceFraction * threshold.toPx()).toInt())
+                    })
+                }
             }
         }
     }

@@ -120,12 +120,24 @@ private fun ReplayFrame.area(outline: MapOutline): Area {
 /** Whether an oblast was under alert (all or part of it) in this observation. */
 private fun ReplayFrame.underAlert(uid: String): Boolean = oblasts.optJSONArray(uid)?.optString(0).let { it == "ACTIVE" || it == "PARTIAL" }
 
-/** The observation at [at]: the last one seen before it, if it was still being seen up to two minutes earlier (the relay reads every 10 to 40 s). */
+// Match PublicMapHistory's continuity limit. An outage of the collector is unknown for the entire gap.
+private const val CONTINUOUS_MS = 30_000L
+
+internal fun ReplayFrame.complete(): Boolean = oblastNames.keys.all { uid ->
+    when (oblasts.optJSONArray(uid)?.optString(0)) {
+        "ACTIVE", "PARTIAL", "NO_ALERT_REPORTED" -> true
+        else -> false
+    }
+}
+
 internal fun ReplayDay.frameAt(at: Long): ReplayFrame? {
+    if (at !in start..end) return null
     var low = 0; var high = frames.size - 1; var found = -1
     while (low <= high) { val mid = (low + high) ushr 1; if (frames[mid].first <= at) { found = mid; low = mid + 1 } else high = mid - 1 }
     val frame = frames.getOrNull(found) ?: return null
-    return frame.takeIf { at - it.last <= 120_000L }
+    if (at <= frame.last) return frame
+    val next = frames.getOrNull(found + 1) ?: return null
+    return frame.takeIf { next.first - it.last <= CONTINUOUS_MS }
 }
 
 /** An oblast under alert in the observation, as the list under the replay map says it. */
@@ -146,9 +158,15 @@ private fun ReplayDay.lines(frame: ReplayFrame, map: ua.olex.alerts.model.Ukrain
         }
         // The alert began at the first of the observations in a row that had it, when that is inside the recorded day.
         var first = index
-        while (first > 0 && frames[first - 1].underAlert(uid) && frames[first].first - frames[first - 1].last <= 120_000L) first--
-        val since = if (first > 0) "since " + Instant.ofEpochMilli(frames[first].first).clock() else null
-        val extent = if (whole || names.isEmpty()) "whole oblast" else "${inAlert.size} of ${names.size} raions"
+        while (first > 0 && frames[first - 1].underAlert(uid) && frames[first].first - frames[first - 1].last <= CONTINUOUS_MS) first--
+        val knownStart = first > 0 && frames[first].first - frames[first - 1].last <= CONTINUOUS_MS &&
+            frames[first - 1].oblasts.optJSONArray(uid)?.optString(0) == "NO_ALERT_REPORTED"
+        val since = if (knownStart) "since " + Instant.ofEpochMilli(frames[first].first).clock() else null
+        val extent = when {
+            whole -> "Whole oblast"
+            names.isEmpty() || inAlert.isEmpty() -> "Part of the oblast"
+            else -> "${inAlert.size} of ${names.size} raions"
+        }
         val levelName = when (level) { AirAlertLevel.RED -> "Red level"; AirAlertLevel.YELLOW -> "Yellow level"; null -> null }
         ReplayLine(uid, oblastNames[uid] ?: uid, listOfNotNull(levelName, extent, since).joinToString(" · "), level)
     }.sortedBy { it.title }
@@ -179,11 +197,12 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
     }
     val data = day
     val frame = data?.frameAt(position)
+    val lastObserved = data?.frames?.lastOrNull()?.last ?: data?.end ?: 0L
     LaunchedEffect(playing, data) {
         if (playing && data != null) {
-            while (position < data.end) {
+            while (position < lastObserved) {
                 delay(350)
-                position = minOf(position + 60000L, data.end)
+                position = minOf(position + 60000L, lastObserved)
             }
             playing = false
         }
@@ -191,7 +210,7 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
     PageScaffold("Map replay", onBack, modifier, scroll = false) {
         if (data == null || geometry == null) {
             Text(if (failed) "Replay unavailable" else "Loading observations")
-            if (failed) TextButton(onClick = { attempt++ }) { Text("Retry") }
+            if (failed) ua.olex.family.FamilyButton("Retry", { attempt++ })
             return@PageScaffold
         }
         val map = geometry.map
@@ -201,7 +220,13 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
         val oblastAreas = remember(frame, map) { frame?.let { f -> map.oblasts.map { f.area(it) } } }
         val lines = remember(frame, data, map) { frame?.let { data.lines(it, map) }.orEmpty() }
         val shownTargets = remember(targets, position / 60_000) { targets?.at(position).orEmpty() }
-        val described = if (frame == null) "No observation" else if (lines.isEmpty()) "No oblast under alert" else "Alerts in " + lines.joinToString(", ") { it.title }
+        val incomplete = frame != null && !frame.complete()
+        val described = when {
+            frame == null -> "No observation"
+            lines.isEmpty() && incomplete -> "Incomplete alert data"
+            lines.isEmpty() -> "No alerts reported"
+            else -> (if (incomplete) "Incomplete alert data. " else "") + "Alerts in " + lines.joinToString(", ") { it.title }
+        }
         Surface(color = colours.water, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth().aspectRatio(map.width.toFloat() / map.height)) {
             Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).semantics { contentDescription = "Recorded civil alert map. $described" }) {
                 val total = minOf(size.width * 0.94f / map.width, size.height * 0.94f / map.height)
@@ -252,25 +277,29 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
                         leading = { ThreatGlyph(t.type, 24.dp, t.heading?.toFloat()) })
                 }
             }
-            item(key = "title") { ua.olex.family.GroupTitle("Under alert") }
+            if (lines.isNotEmpty()) item(key = "title") { ua.olex.family.GroupTitle("Under alert") }
+            if (incomplete) item(key = "incomplete") {
+                ua.olex.family.FamilyRow(RowPlace.Alone, "Incomplete alert data", "Some regions have no observation")
+            }
             when {
-                frame == null -> item(key = "none") { ua.olex.family.FamilyRow(RowPlace.Alone, "No observation at this time", "The relay recorded nothing here") }
-                lines.isEmpty() -> item(key = "calm") { ua.olex.family.FamilyRow(RowPlace.Alone, "No air alerts", "No oblast reported one") }
+                frame == null -> item(key = "none") { ua.olex.family.FamilyRow(RowPlace.Alone, "No observation at this time", "No regional data recorded") }
+                lines.isEmpty() -> if (!incomplete) item(key = "calm") { ua.olex.family.FamilyRow(RowPlace.Alone, "No alerts reported", null) }
                 else -> itemsIndexed(lines, key = { _, it -> it.uid }) { i, it ->
                     ua.olex.family.FamilyRow(RowPlace(i == 0, i == lines.lastIndex), it.title, it.summary,
                         leading = { LevelDot(colours.alertFill(it.level), if (it.level == AirAlertLevel.YELLOW) colours.yellowEdge else colours.alertEdge) })
                 }
             }
         }
-        Text(Instant.ofEpochMilli(position).dayClock(), style = MaterialTheme.typography.titleMedium)
-        Slider(value = ((position - data.start).toDouble() / (data.end - data.start)).toFloat().coerceIn(0f, 1f),
-            onValueChange = { playing = false; position = data.start + ((data.end - data.start) * it.toDouble()).toLong() })
+        val reading = Instant.ofEpochMilli(position).dayClock()
+        Text(reading, style = MaterialTheme.typography.titleMedium)
+        ua.olex.family.FamilySlider("Replay time", reading, value = ((position - data.start).toDouble() / (data.end - data.start)).toFloat().coerceIn(0f, 1f),
+            onChange = { playing = false; position = data.start + ((data.end - data.start) * it.toDouble()).toLong() })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = {
-                if (!playing && position >= (data.frames.lastOrNull()?.last ?: data.end)) position = data.frames.firstOrNull()?.first ?: data.start
+            ua.olex.family.FamilyButton(if (playing) "Pause" else "Play", {
+                if (!playing && position >= lastObserved) position = data.frames.firstOrNull()?.first ?: data.start
                 playing = !playing
-            }, enabled = data.frames.isNotEmpty()) { Text(if (playing) "Pause" else "Play") }
-            TextButton(onClick = onBack) { Text("Now") }
+            }, enabled = data.frames.isNotEmpty())
+            ua.olex.family.FamilyButton("Now", onBack, kind = ua.olex.family.ButtonKind.TEXT)
         }
     }
 }

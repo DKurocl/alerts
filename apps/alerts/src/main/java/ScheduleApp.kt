@@ -146,14 +146,14 @@ internal fun ScheduleApp(
                         } else {
                             val updated = row.fetchedAt.atZone(outageZone).format(updateFormat)
                             val note = when {
-                                row.manual -> "Manual schedule, saved $updated"
+                                row.manual -> "Saved $updated"
                                 state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
                                 else -> null
                             }
-                            PowerHero(date, queue, windowsOf(state, date, queue), state.now, shown == 0, note, scheduleHeading(row.manual, state.source)) { route = ScheduleRoute.QUEUE }
                             val intervals = windowsOf(state, date, queue).sortedBy { it.start }
-                            if (intervals.isNotEmpty()) FamilyGroup("Outage intervals", intervals.map { interval -> { p ->
-                                FamilyRow(p, interval.label(date), if (interval.kind == OutageKind.POSSIBLE) "Possible outage" else "Planned outage")
+                            PowerHero(date, queue, intervals, state.now, shown == 0, note, scheduleHeading(row.manual, state.source)) { route = ScheduleRoute.QUEUE }
+                            if (intervals.isNotEmpty()) FamilyGroup("Outages", intervals.map { interval -> { p ->
+                                FamilyRow(p, interval.label(date), if (interval.kind == OutageKind.POSSIBLE) "Possible" else "Planned")
                             } })
                             PowerFacts(state, date, queue, shown == 0) { day = 1 - day }
                         }

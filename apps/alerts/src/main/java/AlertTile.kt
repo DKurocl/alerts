@@ -27,12 +27,12 @@ class AlertTile : TileService() {
             tile.subtitle = content.tileSubtitle
             tile.contentDescription = content.description
             tile.icon = android.graphics.drawable.Icon.createWithResource(this@AlertTile, when (content.tone) {
-                Tone.ALERT -> R.drawable.ic_widget_alert
+                Tone.ALERT, Tone.YELLOW -> R.drawable.ic_widget_alert
                 Tone.PARTIAL -> R.drawable.ic_widget_partial
                 Tone.CALM -> R.drawable.ic_widget_calm
                 Tone.UNKNOWN -> R.drawable.ic_widget_unknown
             })
-            tile.state = if (content.tone == Tone.ALERT) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            tile.state = if (content.tone.localAlert) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             tile.updateTile()
         }
     }
