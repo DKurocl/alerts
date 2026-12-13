@@ -1,5 +1,7 @@
 # Map work log
 
+- 2026-12-13 Emulator API 37: tapped Open alert source with injected public and fallback snapshots in an isolated debug build of 2d4bf08. Android delivered the respective HTTPS VIEW intents to Chrome. Regional relay CI 49044110508 passed. Known gaps: production SSH rejected the configured key, physical phone untested, no new Obtainium release.
+
 - 2026-12-13 Map details links to the public provider of the regional snapshot. Known gaps: link interaction on a physical phone.
 
 - 2026-12-13 Civil reports: omit inferred counts from map and replay titles. Regional API home summary keeps the highest overlapping published level independently of onset. Known gaps: deployment and device comparison.
