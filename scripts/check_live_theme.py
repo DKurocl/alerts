@@ -66,15 +66,31 @@ class Emulator:
     def adb(self, *args):
         return run(*self.prefix, *map(str, args))
 
+    def keyboard_visible(self):
+        # The input method service may still be switching focus immediately after typing.
+        for attempt in range(3):
+            try:
+                return "mInputShown=true" in self.adb("shell", "dumpsys", "input_method")
+            except (sp.CalledProcessError, sp.TimeoutExpired):
+                if attempt == 2:
+                    raise
+                time.sleep(.5 * (attempt + 1))
+
     def find(self, label, attribute="text", tap_target=False, contains=False, timeout=40):
         deadline = time.monotonic() + timeout
         visible = []
         while time.monotonic() < deadline:
             path = "/data/local/tmp/alerts-theme.xml"
-            if "dumped to" not in self.adb("shell", "uiautomator", "dump", path):
+            try:
+                if "dumped to" not in self.adb("shell", "uiautomator", "dump", path):
+                    time.sleep(.25)
+                    continue
+                root = ET.fromstring(self.adb("shell", "cat", path))
+            except (sp.CalledProcessError, sp.TimeoutExpired, ET.ParseError):
+                if time.monotonic() >= deadline:
+                    raise
                 time.sleep(.25)
                 continue
-            root = ET.fromstring(self.adb("shell", "cat", path))
             parents = {child: parent for parent in root.iter() for child in parent}
             visible = [(n.get("text") or n.get("content-desc")) for n in root.iter("node")
                        if n.get("text") or n.get("content-desc")]
@@ -157,9 +173,10 @@ def editor(device, output):
     device.tap(anchor)
     device.tap(device.find("android.widget.EditText", "class"))
     device.adb("shell", "input", "text", "PixelSample")
-    if "mInputShown=true" in device.adb("shell", "dumpsys", "input_method"):
-        device.adb("shell", "input", "keyevent", "KEYCODE_BACK")
     device.find("PixelSample")
+    if device.keyboard_visible():
+        device.adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        device.find("PixelSample")
     device.screenshot(output / "editor-before.png")
     results = []
     for theme, mode in (("dark", "yes"), ("light", "no")):

@@ -1,5 +1,7 @@
 # Alerts restyle
 
+- 2026-12-13 Synchronized the keyboard probe with the visible editor after CI 197 failed on a system status query. Read retries are bounded.
+
 - 2026-12-13 Hardened the live-theme recording transfer after the CI 196 ADB failure. A missing or truncated clip still blocks release.
 
 - 2026-12-13 Restored a single accessible reading for the carry-over outage, including its start, end and duration. Added an overnight preview after CI 195 caught the regression.
