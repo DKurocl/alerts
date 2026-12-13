@@ -1,5 +1,7 @@
 # Alerts restyle
 
+- 2026-12-13 Reviewed [v198](https://github.com/DKurocl/alerts/releases/tag/alerts-v198) against v193 and checked the light and dark gallery, editor transitions, system tile, scalable charts and signed emulator walkthrough. Computed contrast between the missing data and no alert fills from preview pixels of 4.07:1 in dark and 5.51:1 in light. See the [map log](../map/LOG.md) for CI, release checks and known gaps.
+
 - 2026-12-13 Synchronized the keyboard probe with the visible editor after CI 197 failed on a system status query. Read retries are bounded.
 
 - 2026-12-13 Hardened the live-theme recording transfer after the CI 196 ADB failure. A missing or truncated clip still blocks release.
