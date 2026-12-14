@@ -1,5 +1,11 @@
 # Relay host preflight
 
+## Regional civil delivery
+
+The collector merges the coverage of all three Khmelnytskyi raions from the existing public and optional API reads. Each raion enters on the first report and leaves when no fresh source still reports it. Configured freshness is 90 seconds. A new district, a replacement or the last end produces one combined observation. A change of severity alone or confirmation of the same coverage does not. The collector obtains a full reading for each legacy source at its next scheduled check, without another polling loop. The additive SQLite column area_mask is nullable for existing rows.
+
+The push process sends only civil_refresh and detected time to the existing topic. The notification wording and local priority depend on the phone's verified reading and selected area. The durable cursor advances after FCM accepts a request. It skips the initial baseline and stale records. FCM acceptance does not measure device delivery.
+
 Measured over SSH on the dedicated VM on 2026-12-08: Ubuntu 24.04.5 LTS, x86_64, 2 visible logical CPUs, 952 MiB RAM with 725 MiB available, no swap, 42,989 MiB available on the root filesystem. Short vmstat samples during initial boot showed 30 to 69 percent CPU steal; steady-state performance is unmeasured. NTP synchronized and unattended upgrades active. Counted 24 running services and 6 INPUT-chain listing lines. No WireGuard interface on this VM.
 
 ## Deploy from GitHub Actions

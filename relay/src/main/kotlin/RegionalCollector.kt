@@ -4,6 +4,7 @@ import ua.olex.alerts.model.AlertKind
 import ua.olex.alerts.model.AlertLocations
 import ua.olex.alerts.model.CivilAlert
 import ua.olex.alerts.model.LocationKind
+import ua.olex.alerts.sources.AirFeed
 import ua.olex.alerts.sources.AlertsInUaSource
 import ua.olex.alerts.sources.KlymenkoSource
 import ua.olex.alerts.sources.SourceHttpException
@@ -16,6 +17,13 @@ import kotlin.random.Random
 
 private const val HOME_OBLAST = "3"
 private const val HOME_RAION = "$HOME_OBLAST/Хмельницький район"
+// Stable local bits for the three raions. A changed set matters even if the oblast stays partial.
+private val raions = listOf(HOME_RAION, "3/Кам'янець-Подільський район", "3/Шепетівський район")
+private const val ALL = 7
+private const val COMMUNITY_ONLY = 8
+private fun coverage(active: (String) -> Boolean): Int =
+    raions.foldIndexed(0) { index, mask, key -> if (active(key)) mask or (1 shl index) else mask }
+
 private const val PUBLIC = "public"
 private const val API = "alerts.in.ua"
 private const val COMBINED = "combined"
@@ -23,10 +31,17 @@ private const val COMBINED = "combined"
 private val FRESH: Duration = Duration.ofSeconds(90)
 
 /** What one source says about the home raion: "CLEAR", or the alert's level ("RED", "YELLOW") or "ACTIVE" when it gives none. */
-internal class Home(val district: String, val province: String, val onset: Instant?)
+internal data class Home(val district: String, val province: String, val onset: Instant?, val mask: Int)
+
+internal fun home(feed: AirFeed): Home {
+    val local = feed.raions.getValue(HOME_RAION)
+    val province = feed.oblasts.getValue(HOME_OBLAST).state.name
+    val mask = if (province == "ACTIVE") ALL else coverage { feed.raions.getValue(it).active }
+    return Home(if (local.active) local.level?.name ?: "ACTIVE" else "CLEAR", province, local.since, mask)
+}
 
 /**
- * Watches the home raion in two independent sources and writes every change to SQLite, where civil_push.py sends it to the phone.
+ * Watches the home oblast's raions in two independent sources and writes every change to SQLite, where civil_push.py sends it to the phone.
  *
  * - The public regional feed, every 10 seconds, no key.
  * - alerts.in.ua's list of active alerts, every 10 seconds halfway between, with the owner's token (the file in ALERTS_IN_UA_TOKEN_FILE,
@@ -60,12 +75,12 @@ fun main(args: Array<String>) {
             var delay = 10L
             var quiet = false
             try {
-                val validator = validator(db, source)
+                // Old rows have no coverage. Obtain a full reading on the next scheduled request, including after migration.
+                val validator = validator(db, source)?.takeIf { (latest(db, source)?.mask ?: -1) >= 0 }
                 val detected = Instant.now()
                 val home: Home? = when (source) {
                     PUBLIC -> publicFeed.current(validator?.first.takeIf { history.hasBaseline() }).also { history.record(it, detected) }?.let { feed ->
-                        val raion = feed.raions.getValue(HOME_RAION)
-                        Home(if (raion.active) raion.level?.name ?: "ACTIVE" else "CLEAR", feed.oblasts.getValue(HOME_OBLAST).state.name, raion.since)
+                        home(feed)
                             .also { confirm(db, source, feed.lastModified, detected) }
                     } ?: run { check(validator != null) { "Missing conditional baseline" }; confirm(db, source, validator.first, detected); null }
                     else -> {
@@ -112,10 +127,12 @@ internal fun home(alerts: List<CivilAlert>, locations: AlertLocations): Home {
         level,
         if (whole) "ACTIVE" else if (air.isNotEmpty()) "PARTIAL" else "NO_ALERT_REPORTED",
         onset,
+        if (whole) ALL else coverage { key -> air.any { (place, _) -> place.mapKey == key } }
+            .let { if (it == 0 && air.isNotEmpty()) COMMUNITY_ONLY else it },
     )
 }
 
-private fun prepare(db: Connection) = db.createStatement().use {
+internal fun prepare(db: Connection) = db.createStatement().use {
     it.execute("CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY, detected TEXT NOT NULL, district TEXT NOT NULL, province TEXT NOT NULL, onset TEXT)")
     it.execute("CREATE TABLE IF NOT EXISTS checkpoint(id INTEGER PRIMARY KEY CHECK(id=1), modified TEXT, confirmed TEXT NOT NULL)")
     it.execute("CREATE TABLE IF NOT EXISTS validators(source TEXT PRIMARY KEY, modified TEXT, confirmed TEXT NOT NULL)")
@@ -123,6 +140,8 @@ private fun prepare(db: Connection) = db.createStatement().use {
     // Rows from before the second source are the public feed's.
     if ("source" !in columns) it.execute("ALTER TABLE observations ADD COLUMN source TEXT NOT NULL DEFAULT '$PUBLIC'")
     if ("via" !in columns) it.execute("ALTER TABLE observations ADD COLUMN via TEXT")
+    if ("area_mask" !in columns) it.execute("ALTER TABLE observations ADD COLUMN area_mask INTEGER")
+    it.execute("CREATE INDEX IF NOT EXISTS observations_source_id ON observations(source,id)")
 }
 
 /** The source's Last-Modified and when it last answered. The public feed's also lives in checkpoint, as before. */
@@ -134,7 +153,7 @@ private fun validator(db: Connection, source: String): Pair<String?, Instant>? =
         q.executeQuery("SELECT modified, confirmed FROM checkpoint WHERE id=1").use { if (it.next()) it.getString(1) to Instant.parse(it.getString(2)) else null }
     } else null
 
-private fun confirm(db: Connection, source: String, modified: String?, at: Instant) {
+internal fun confirm(db: Connection, source: String, modified: String?, at: Instant) {
     db.prepareStatement("INSERT OR REPLACE INTO validators VALUES(?,?,?)").use {
         it.setString(1, source); it.setString(2, modified); it.setString(3, at.toString()); it.executeUpdate()
     }
@@ -143,40 +162,52 @@ private fun confirm(db: Connection, source: String, modified: String?, at: Insta
     }
 }
 
-/** A row when the source's word on the home raion changed. */
-private fun observe(db: Connection, source: String, at: Instant, home: Home, via: String? = null) {
-    db.prepareStatement("""
-        INSERT INTO observations(detected,district,province,onset,source,via)
-        SELECT ?,?,?,?,?,? WHERE NOT EXISTS (
-            SELECT 1 FROM (SELECT * FROM observations WHERE source=? ORDER BY id DESC LIMIT 1)
-            WHERE district=? AND province=? AND onset IS ?
-        )
-    """.trimIndent()).use {
-        val onset = home.onset?.toString()
-        listOf(at.toString(), home.district, home.province, onset, source, via, source, home.district, home.province, onset)
+/** Latest state per provider. Older installations only tracked the home district. */
+private fun latest(db: Connection, source: String): Home? =
+    db.prepareStatement("SELECT district, province, onset, area_mask FROM observations WHERE source=? ORDER BY id DESC LIMIT 1").use { q ->
+        q.setString(1, source)
+        q.executeQuery().use { row ->
+            if (!row.next()) null else Home(row.getString(1), row.getString(2), row.getString(3)?.let(Instant::parse),
+                row.getString(4)?.toInt() ?: -1)
+        }
+    }
+
+internal fun observe(db: Connection, source: String, at: Instant, home: Home, via: String? = null) {
+    if (latest(db, source) == home) return
+    db.prepareStatement("INSERT INTO observations(detected,district,province,onset,source,via,area_mask) VALUES(?,?,?,?,?,?,?)").use {
+        listOf(at.toString(), home.district, home.province, home.onset?.toString(), source, via)
             .forEachIndexed { i, s -> it.setString(i + 1, s) }
+        it.setInt(7, home.mask)
         it.executeUpdate()
     }
 }
 
-/** The state of the sources that answered lately, together; a combined row when it changes. */
-private fun combine(db: Connection, now: Instant) {
-    val latest = listOf(PUBLIC, API).mapNotNull { source ->
+/** A single refresh for a change anywhere in the oblast. No second refresh on confirmation or a level change. */
+internal fun combine(db: Connection, now: Instant) {
+    val readings = listOf(PUBLIC, API).mapNotNull { source ->
         val confirmed = validator(db, source)?.second ?: return@mapNotNull null
         if (Duration.between(confirmed, now) > FRESH) return@mapNotNull null
-        db.prepareStatement("SELECT district, province, onset FROM observations WHERE source=? ORDER BY id DESC LIMIT 1").use { q ->
-            q.setString(1, source)
-            q.executeQuery().use { if (it.next()) source to Home(it.getString(1), it.getString(2), it.getString(3)?.let(Instant::parse)) else null }
-        }
+        latest(db, source)?.let { source to it }
     }
-    if (latest.isEmpty()) return
-    val alerting = latest.filter { it.second.district != "CLEAR" }
-    val (via, home) = alerting.firstOrNull() ?: latest.first()
-    val state = if (alerting.isEmpty()) Home("CLEAR", latest.first().second.province, null) else Home(home.district, home.province, alerting.mapNotNull { it.second.onset }.minOrNull())
-    val last = db.createStatement().use { q ->
-        q.executeQuery("SELECT district FROM observations WHERE source='$COMBINED' ORDER BY id DESC LIMIT 1").use { if (it.next()) it.getString(1) else null }
+    if (readings.isEmpty() || readings.none { it.second.mask >= 0 }) return
+    val local = readings.filter { it.second.district != "CLEAR" }
+    val last = latest(db, COMBINED)
+    val mask = readings.fold(0) { union, (_, state) ->
+        // Preserve the legacy home warning until that provider has its first complete reading or expires.
+        union or (if (state.mask >= 0) state.mask else if (state.district == "CLEAR") 0 else 1)
     }
-    // Only the alert itself matters to the phone: a change of level or province alone is not news worth a push.
-    if (last != null && (last == "CLEAR") == (state.district == "CLEAR")) return
-    observe(db, COMBINED, now, state, if (alerting.isEmpty()) latest.joinToString(",") { it.first } else alerting.joinToString(",") { it.first })
+    val previous = last?.let { if (it.mask >= 0) it.mask else if (it.district == "CLEAR") 0 else 1 }
+    if (previous == mask) return
+    val state = Home(
+        local.firstOrNull()?.second?.district ?: "CLEAR",
+        when {
+            mask == 0 -> "NO_ALERT_REPORTED"
+            mask and ALL == ALL -> "ACTIVE"
+            else -> "PARTIAL"
+        },
+        local.mapNotNull { it.second.onset }.minOrNull(),
+        mask,
+    )
+    val via = readings.filter { mask == 0 || it.second.mask > 0 }.joinToString(",") { it.first }
+    observe(db, COMBINED, now, state, via)
 }

@@ -6,11 +6,6 @@ import sqlite3
 import time
 from pathlib import Path
 
-from google.auth.transport.requests import AuthorizedSession
-from google.oauth2 import service_account
-from requests import RequestException
-from google.auth.exceptions import GoogleAuthError
-
 import outage_push
 import target_push
 
@@ -22,8 +17,7 @@ URL = "https://fcm.googleapis.com/v1/projects/alerts-3bf08/messages:send"
 
 
 def latest(db):
-    """The newest change of the home raion's alert as the sources give it together (see RegionalCollector.kt), with what it is and which
-    source said it first; a collector from before the second source wrote only its own rows."""
+    """Newest district coverage change. Older collectors use the same combined cursor."""
     try:
         return db.execute("SELECT id, detected, district, via FROM observations WHERE source='combined' ORDER BY id DESC LIMIT 1").fetchone()
     except sqlite3.OperationalError:
@@ -35,15 +29,14 @@ def send_latest(db, session, cursor):
     row = latest(db)
     if not row:
         return
-    event, detected, district, via = row
+    event, detected, _, _ = row
     if cursor.exists():
         if event == int(cursor.read_text()):
             return
         age = time.time() - datetime.datetime.fromisoformat(detected.replace("Z", "+00:00")).timestamp()
         if 0 <= age < 120:
-            # The phone checks its own sources on "civil_refresh"; state and source say what the relay saw, for its record.
-            message = {"topic": TOPIC, "data": {"kind": "civil_refresh", "state": "CLEAR" if district == "CLEAR" else "ALERT",
-                                                "source": via or "public", "detected": detected},
+            # One hint for the whole oblast. A change nearby must never be labelled as a local all-clear.
+            message = {"topic": TOPIC, "data": {"kind": "civil_refresh", "detected": detected},
                        # An hour: a phone that was offline still gets the newest hint when it is back (the key keeps only the
                        # latest), and a late hint only makes it read the sources once more.
                        "android": {"priority": "high", "ttl": "3600s", "collapse_key": "civil_refresh"}}
@@ -105,6 +98,11 @@ def write_health(db, now_ms):
 
 
 def main():
+    from google.auth.transport.requests import AuthorizedSession
+    from google.oauth2 import service_account
+    from requests import RequestException
+    from google.auth.exceptions import GoogleAuthError
+
     credentials = service_account.Credentials.from_service_account_file(
         os.path.join(os.environ["CREDENTIALS_DIRECTORY"], "fcm.json"),
         scopes=["https://www.googleapis.com/auth/firebase.messaging"])

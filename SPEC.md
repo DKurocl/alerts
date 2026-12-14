@@ -49,7 +49,7 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 
 | Mode | How | For |
 |---|---|---|
-| **Push** (planned) | Regional civil alert changes arrive by FCM. Silent, collapsible heartbeats track relay freshness. No permanent notification or frequent phone polling. | A configured device with Google Play services. |
+| **Push** | The relay sends a collapsible FCM refresh hint when the set of raions under air alert in Khmelnytskyi oblast changes. The phone checks current data against its selected raion. Periodic checks also read the HTTPS heartbeat. No permanent notification. | A configured device with Google Play services. |
 | **Live** | A foreground service of type `specialUse` with one ongoing low-priority notification, checking the public feed every 30 s (45 s in smart quiet periods), with a partial wake lock only for the request itself. | Frequent checks when Android allows network access. |
 | **Saver** | WorkManager every 15 min (Android's minimum), no service. | Schedules and a rough alert state. |
 | **Off** | Only when the app is open. | |
