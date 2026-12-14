@@ -17,6 +17,7 @@ import com.google.firebase.messaging.RemoteMessage
 import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.SourceStatus
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 internal const val CIVIL_TOPIC = "alerts-civil-khmelnytskyi-v1"
@@ -45,7 +46,9 @@ class CivilPush : FirebaseMessagingService() {
         }
         if (message.data["kind"] != "civil_refresh") return
         // The newest push wins: each one reads the sources afresh, so an older check still running has nothing left to add.
+        val detected = message.data["detected"]?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
         val work = OneTimeWorkRequestBuilder<CivilPushWorker>()
+            .setInputData(androidx.work.workDataOf("detected" to detected))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
@@ -54,15 +57,24 @@ class CivilPush : FirebaseMessagingService() {
     }
 }
 
+/**
+ * A failed or coalesced request has no result. Never treat the status from an older poll as a successful read.
+ * A fresh hint can beat the phone's feed by tens of seconds. Allow two retries in that case, then leave it to
+ * the existing fallback. The hint itself can never create an alert or clear one.
+ */
+internal fun retryCivilRefresh(changed: Boolean?, attempt: Int, detected: Long, now: Long): Boolean = when (changed) {
+    null -> attempt < 4
+    true -> false
+    false -> attempt < 2 && detected > 0 && now - detected in -5_000L..120_000L
+}
+
 class CivilPushWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val repository = AlertsRepository.Provider.get(applicationContext)
         if (!PushTopic.wanted(repository.preferences.snapshot().mode)) return Result.success()
-        AlertPolling.refreshAir(applicationContext, repository, force = true)
-        // The push said the alert changed; a source that did not answer just now must not swallow that. Four more tries, 15 s to 2 min apart,
-        // then the 15-minute check takes over.
-        val answered = repository.alertStatus.value == SourceStatus.AVAILABLE || repository.alertStatus.value == SourceStatus.NO_TOKEN
-        return if (answered || runAttemptCount >= 4) Result.success() else Result.retry()
+        val changed = AlertPolling.refreshAir(applicationContext, repository, force = true)
+        val detected = inputData.getLong("detected", 0L)
+        return if (retryCivilRefresh(changed, runAttemptCount, detected, System.currentTimeMillis())) Result.retry() else Result.success()
     }
 }
 

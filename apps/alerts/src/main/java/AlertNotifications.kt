@@ -36,26 +36,35 @@ internal class AlertNotifications(private val context: Context) {
      * [previous] and [current] are the home state (see [home]): ACTIVE is the owner's raion or the whole oblast, PARTIAL only other raions.
      * [where] says which ("Khmelnytskyi raion", "Khmelnytskyi oblast"); [nearby] names the other raions under alert.
      */
-    fun air(previous: AirAlertState?, current: AirAlertState, alarmStream: Boolean, where: String, nearby: List<String>, recentBaseline: Boolean = true, monitoring: Boolean = true) {
+    fun air(previous: AirAlertState?, current: AirAlertState, alarmStream: Boolean, where: String, nearby: List<String>,
+            recentBaseline: Boolean = true, monitoring: Boolean = true, previousNearby: List<String> = nearby) {
         if (current == AirAlertState.UNKNOWN) return
+        if (previous == AirAlertState.PARTIAL && current != AirAlertState.PARTIAL) manager.cancel(NEARBY_RAION_ID)
         if (previous == null || previous == AirAlertState.UNKNOWN) {
             if (monitoring && current == AirAlertState.ACTIVE) alertStarted(where, alarmStream, test = false, inEffect = true)
+            if (monitoring && current == AirAlertState.PARTIAL) nearbyStarted(nearby)
             return
         }
         val wasMine = previous == AirAlertState.ACTIVE
         val isMine = current == AirAlertState.ACTIVE
         if (!wasMine && isMine) alertStarted(where, alarmStream, test = false, inEffect = !recentBaseline)
-        else if (wasMine && !isMine) allClear(where, nearby)
-        if (previous != AirAlertState.PARTIAL && current == AirAlertState.PARTIAL) nearbyStarted(nearby)
-        if (current == AirAlertState.NO_ALERT_REPORTED) manager.cancel(NEARBY_RAION_ID)
+        else if (wasMine && !isMine) allClear(where, nearby) // already names any raions still active
+        else if (current == AirAlertState.PARTIAL) {
+            val newlyActive = nearby.any { it !in previousNearby }
+            if (previous != AirAlertState.PARTIAL || newlyActive) nearbyStarted(nearby)
+            else if (nearby != previousNearby && manager.activeNotifications.any { it.id == NEARBY_RAION_ID }) {
+                // Keep the visible list current without resurrecting a dismissed notice for a removal.
+                nearbyStarted(nearby, updateOnly = true)
+            }
+        }
     }
 
     /** A quiet notice that another raion of the oblast is under alert while the owner's is not. */
-    private fun nearbyStarted(raions: List<String>) {
+    private fun nearbyStarted(raions: List<String>, updateOnly: Boolean = false) {
         manager.createNotificationChannel(NotificationChannel(NEARBY_CHANNEL, "Alerts nearby", NotificationManager.IMPORTANCE_DEFAULT))
         val names = raions.joinToString(", ") { it.raionShort() }.ifEmpty { "another raion" }
-        notifyIfAllowed(NEARBY_RAION_ID, notification(NEARBY_CHANNEL, "Air alert nearby", "$names. Not reported in your raion yet.")
-            .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(2 * 60 * 60 * 1000L).build())
+        notifyIfAllowed(NEARBY_RAION_ID, notification(NEARBY_CHANNEL, "Air alert nearby", "$names. No alert reported in your raion.")
+            .setOnlyAlertOnce(updateOnly).setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(2 * 60 * 60 * 1000L).build())
     }
 
     /** The real alert notification, on the real channel, marked as a test: it proves the sound and the Live Update work. */

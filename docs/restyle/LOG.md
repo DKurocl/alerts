@@ -1,5 +1,7 @@
 # Alerts restyle
 
+- 2026-12-14 Refresh the nearby notice when district coverage changes, clear it on escalation, avoid a second notice on local stand-down and retry an early or coalesced hint. Added Android notification and retry tests. Known gaps include the pending build, server rollout and delivery measurement.
+
 - 2026-12-14 Added civil refresh events for changes across all raions in the home oblast, reusing the existing source requests and FCM topic. Added coverage, migration, restart and failed-send tests. Known gaps include CI, deployment and delivery on a sleeping phone.
 
 - 2026-12-13 Reviewed [v198](https://github.com/DKurocl/alerts/releases/tag/alerts-v198) against v193 and checked the light and dark gallery, editor transitions, system tile, scalable charts and signed emulator walkthrough. Computed contrast between the missing data and no alert fills from preview pixels of 4.07:1 in dark and 5.51:1 in light. See the [map log](../map/LOG.md) for CI, release checks and known gaps.

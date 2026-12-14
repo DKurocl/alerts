@@ -54,6 +54,7 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 | **Saver** | WorkManager every 15 min (Android's minimum), no service. | Schedules and a rough alert state. |
 | **Off** | Only when the app is open. | |
 
+- A nearby alert has its own notification. An unchanged reading does not repeat it. Adding a raion updates the list, removing one updates the visible notice quietly. A home warning replaces the nearby notice. A local all-clear lists remaining nearby alerts in a single message. A push never decides the warning by itself. If a fresh hint beats the public feed, the worker can retry twice. A skipped or failed check keeps the bounded retry path.
 - Restore the selected mode on opening Alerts, boot and app update. Removing the optional backup token preserves that mode. A fresh reading after a gap can notify a change from the last known home state. When monitoring first finds an active home alert without a recent baseline, it reports an alert in effect without a start timer.
 - Outage reminders are exact alarms (`setExactAndAllowWhileIdle`) set from the cached schedule; no
   polling is needed for them. Schedules refresh every 2 hours in Live, every 15 min worth of jobs in

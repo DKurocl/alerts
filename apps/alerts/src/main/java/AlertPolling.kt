@@ -90,8 +90,8 @@ internal object AlertPolling {
     }
 
     /** [force]: a push from the relay says the alert changed, so check now even if the last check was moments ago. */
-    suspend fun refreshAir(context: Context, repository: AlertsRepository, force: Boolean = false) {
-        val (previous, current) = repository.refreshAir(force) ?: return
+    suspend fun refreshAir(context: Context, repository: AlertsRepository, force: Boolean = false): Boolean? {
+        val (previous, current) = repository.refreshAir(force) ?: return null
         val prefs = repository.preferences.snapshot()
         val value = current.home(prefs.raion, prefs.nearbyFull)
         val recentBaseline = previous?.isFresh(current.checkedAt, prefs.mode) == true
@@ -100,8 +100,10 @@ internal object AlertPolling {
             else if (current.states[HOME_OBLAST] == AirAlertState.ACTIVE || current.raionActive("$HOME_OBLAST/${prefs.raion}") == null) "Khmelnytskyi oblast"
             else if (current.raionActive("$HOME_OBLAST/${prefs.raion}") == false) current.homeRaions().joinToString(", ") { it.raionShort() } + " raion"
             else "${prefs.raion.raionShort()} raion"
-        AlertNotifications(context).air(prior, value, prefs.alarmStream, where, current.homeRaions().filter { it != prefs.raion },
-            recentBaseline = recentBaseline, monitoring = prefs.mode != PollMode.OFF)
+        val nearby = current.homeRaions().filter { it != prefs.raion }
+        val previousNearby = previous?.homeRaions().orEmpty().filter { it != prefs.raion }
+        AlertNotifications(context).air(prior, value, prefs.alarmStream, where, nearby,
+            recentBaseline = recentBaseline, monitoring = prefs.mode != PollMode.OFF, previousNearby = previousNearby)
         if (prefs.neighbours) {
             val earlier = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states
             val started = NEIGHBOURS.filter { uid -> earlier != null && earlier[uid].isAlert() == false && current.states[uid].isAlert() == true }
@@ -110,6 +112,12 @@ internal object AlertPolling {
         if (!recentBaseline || prior != value) AlertSurfaces.refresh(context)
         if (previous?.copy(checkedAt = current.checkedAt) != current) CivilMapWidget.update(context)
         learn(context, repository, current, prefs.raion, value)
+        // A relay change may precede the phone's public feed. Report whether it was visible on this read.
+        return when {
+            value == AirAlertState.UNKNOWN -> null
+            prior == null || prior == AirAlertState.UNKNOWN -> value != AirAlertState.NO_ALERT_REPORTED
+            else -> prior != value || previousNearby != nearby
+        }
     }
 
     /** Ukrenergo announced hourly schedules, or reports emergency outages or cuts in the owner's oblast: one notice per finding. */

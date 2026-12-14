@@ -11,6 +11,18 @@ import ua.olex.alerts.data.RelayHealth
 class PushCoverTest {
     private val hour = 3_600_000L
 
+    @Test fun civilRefreshRetriesWhenALiveHintBeatsTheFeedOrAPollGotInFirst() {
+        val t = 5_000_000L
+        assertFalse(retryCivilRefresh(true, 0, t, t))
+        assertTrue(retryCivilRefresh(false, 0, t, t + 1_000))
+        assertTrue(retryCivilRefresh(false, 1, t, t + 16_000))
+        assertFalse(retryCivilRefresh(false, 2, t, t + 46_000))
+        assertFalse(retryCivilRefresh(false, 0, t, t + 121_000))
+        assertFalse(retryCivilRefresh(false, 0, 0L, t))
+        assertTrue(retryCivilRefresh(null, 0, t, t))
+        assertFalse(retryCivilRefresh(null, 4, t, t))
+    }
+
     @Test fun liveSlowsDownOnlyWhenCalmAndBackedByPush() = runBlocking {
         var asked = 0
         assertEquals(30_000L, AlertPolling.liveInterval(calm = false) { asked++; true })
