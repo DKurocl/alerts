@@ -168,6 +168,11 @@ internal fun PillField(value: String, onValue: (String) -> Unit, label: String, 
     TextField(
         value, onValue, modifier.fillMaxWidth(), placeholder = { Text(label) }, singleLine = true,
         leadingIcon = { Symbol(Glyph.SEARCH, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        trailingIcon = if (value.isEmpty()) null else ({
+            IconButton(onClick = { onValue("") }, modifier = Modifier.semantics { contentDescription = "Clear search" }) {
+                Symbol(Glyph.CLOSE)
+            }
+        }),
         shape = RoundedCornerShape(50), keyboardOptions = KeyboardOptions(imeAction = ime),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Surfaces.card, unfocusedContainerColor = Surfaces.card,

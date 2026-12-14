@@ -2,6 +2,8 @@ package ua.olex.alerts
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -75,7 +77,7 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
 }
 
 @Composable
-internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier) {
+internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier, onMap: () -> Unit) {
     val settings = state.schedule.settings
     val now = state.schedule.now
     // While the screen is open the answer is kept current without a tap; the source is about 2 KB and answers "not modified".
@@ -97,17 +99,18 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val tone = state.homeTone(value)
         val paper = tone?.paper ?: scheme.secondaryContainer
         val ink = tone?.ink ?: scheme.onSecondaryContainer
-        ua.olex.family.HeroCard(container = paper) {
+        ua.olex.family.HeroCard(modifier = Modifier.clip(RoundedCornerShape(28.dp))
+            .clickable(onClickLabel = "Show my raion on the map", onClick = onMap), container = paper) {
             // The headline says the state with its symbol beside it; a small line above appears only when the reading is old, so nothing is said
             // twice ("Air alert status" over "Air alert" did).
             if (stale) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Symbol(Glyph.HISTORY, size = 24.dp, color = ink)
-                Text("Last known", style = MaterialTheme.typography.labelLarge, color = ink)
+                Text("Last known", style = MaterialTheme.typography.titleLarge, color = ink)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The symbol in the tone's accent: red triangle, amber radar, green tick, so the state shows in colour and shape before the words.
                 if (!stale) Symbol(look.glyph, size = 32.dp, color = tone?.accent ?: ink)
-                Text(look.headline, style = MaterialTheme.typography.headlineMedium, color = ink)
+                Text(look.headline, style = if (stale) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, color = ink)
             }
             if (look.detail.isNotBlank() && value != null && value != AirAlertState.UNKNOWN) Text(look.detail, style = MaterialTheme.typography.bodyLarge, color = ink)
             val since = sinceText(state, value)?.takeUnless { stale }

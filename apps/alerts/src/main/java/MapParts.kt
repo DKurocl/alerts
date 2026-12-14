@@ -246,7 +246,7 @@ internal fun ChosenCard(title: String, line: String, unfolded: Boolean, onToggle
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             leading()
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium), color = cs.onSecondaryContainer, maxLines = 1)
+                Text(title, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium), color = cs.onSecondaryContainer, maxLines = if (unfolded) Int.MAX_VALUE else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(line, style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer, minLines = 2, maxLines = if (unfolded) Int.MAX_VALUE else 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }

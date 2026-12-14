@@ -98,6 +98,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             FamilyNavBar(items, tab, { savedTab = it })
         }
     }
+    var homeMapVisit by rememberSaveable { mutableIntStateOf(0) }
     var timetableFromRoot by rememberSaveable { mutableStateOf(false) }
     fun open(destination: Overlay) {
         if (destination == Overlay.TIMETABLE) timetableFromRoot = overlay == null
@@ -152,9 +153,12 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                                 val none: @Composable () -> Unit = {}
                                 when (Tab.entries[tab]) {
                                     Tab.NOW -> NowScreen(state, actions, none, { open(Overlay.SETTINGS) },
-                                        { savedTab = Tab.SCHEDULE.ordinal }, { savedTab = Tab.CLASSES.ordinal })
+                                        { savedTab = Tab.SCHEDULE.ordinal }, { savedTab = Tab.CLASSES.ordinal },
+                                        onMap = { homeMapVisit++; savedTab = Tab.MAP.ordinal })
                                     Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) }, { open(Overlay.JOURNAL) })
-                                    Tab.MAP -> MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
+                                    Tab.MAP -> androidx.compose.runtime.key(homeMapVisit) {
+                                        MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
+                                    }
                                     Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = initialDay)
                                 }
                             }

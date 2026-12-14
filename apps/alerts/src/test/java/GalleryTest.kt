@@ -743,6 +743,7 @@ class GalleryTest {
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
         fun listTop() = compose.onNodeWithText("Under alert").fetchSemanticsNode().boundsInRoot.top
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.onAllNodesWithText("whole oblast", substring = true)[0].performClick()
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()

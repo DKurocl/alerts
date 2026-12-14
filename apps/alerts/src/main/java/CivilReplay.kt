@@ -207,7 +207,8 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
             playing = false
         }
     }
-    PageScaffold("Map replay", onBack, modifier, scroll = false) {
+    PageScaffold("Map replay", onBack, modifier, scroll = false,
+        subtitle = if (data != null && position > 0) Instant.ofEpochMilli(position).dayClock() else null) {
         if (data == null || geometry == null) {
             Text(if (failed) "Replay unavailable" else "Loading observations")
             if (failed) ua.olex.family.FamilyButton("Retry", { attempt++ })
@@ -291,7 +292,6 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
             }
         }
         val reading = Instant.ofEpochMilli(position).dayClock()
-        Text(reading, style = MaterialTheme.typography.titleMedium)
         ua.olex.family.FamilySlider("Replay time", reading, value = ((position - data.start).toDouble() / (data.end - data.start)).toFloat().coerceIn(0f, 1f),
             onChange = { playing = false; position = data.start + ((data.end - data.start) * it.toDouble()).toLong() })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
