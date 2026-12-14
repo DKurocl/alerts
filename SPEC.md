@@ -72,7 +72,7 @@ The Reports list distinguishes a source that has never been read from a list wit
 
 In Map details, Open alert source opens the provider of the displayed regional snapshot. When current local detail comes from another provider, Open local alert source links to alerts.in.ua separately. Cached and incomplete regional readings have explicit labels, including when the list is empty. The Alerts tab searches the bundled town names offline. Selecting a result centres its location and selects its containing civil alert area when known. Double tap zooms in around the tap. The country button restores the overview.
 
-The status widget offers a narrow text layout, a compact layout with a status symbol and a full layout. A cached reading has a dedicated check time. A local yellow alert uses amber with the local warning icon and keeps the Quick Settings tile active. A nearby alert uses a radar icon. Full information remains in the accessibility description.
+A separate 1x1 Home alert widget shows a symbol and short status for the home area, opens Now, and distinguishes nearby, yellow, alert, no alert, missing and stale readings. It shares the cached snapshot and update triggers without a periodic refresh. The status widget offers a narrow text layout, a compact layout with a status symbol and a full layout. A cached reading has a dedicated check time. A local yellow alert uses amber with the local warning icon and keeps the Quick Settings tile active. A nearby alert uses a radar icon. Full information remains in the accessibility description.
 
 The launcher offers separate country and home oblast civil map widgets. They draw the saved observation, label its date, time and source, and open Map on tap. Neither requests data or schedules a periodic update.
 
@@ -94,7 +94,7 @@ The scrollable map legend puts labelled swatches first and credits the OCHA boun
 ## 5. System surfaces
 
 - Quick Settings tile: compact alert status and the next scheduled power change or a short power status. Cached readings show the check time first. The accessibility description retains the full wording. The tile reads values from the cache in `onStartListening`.
-- Widget (family style): both sizes lead with the alert state. The compact detail leads with the scheduled switch and clock time, or the last check when stale. The expanded card also gives current power. Updated when the poller sees a
+- Widget (family style): all sizes lead with the alert state. The compact detail leads with the scheduled switch and clock time, or the last check when stale. The expanded card describes scheduled power, with clock times for planned changes. Updated when the poller sees a
   change or the schedule changes; never on a timer of its own.
 
 ## 6. Design

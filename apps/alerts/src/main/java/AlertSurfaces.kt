@@ -25,6 +25,13 @@ internal enum class Tone { CALM, PARTIAL, YELLOW, ALERT, UNKNOWN;
 /** What the tile and the widget say, built from the cache alone so neither ever waits for the network. Times are clock times: a countdown would be wrong a minute later and nothing refreshes them on a timer. */
 internal data class SurfaceContent(val tone: Tone, val state: String, val power: String, val next: String, val checked: String,
     val nextStart: String? = null) {
+    val singleLabel: String get() = when (tone) {
+        Tone.CALM -> "No alert"
+        Tone.PARTIAL -> "Nearby"
+        Tone.YELLOW -> "Yellow"
+        Tone.ALERT -> "Alert"
+        Tone.UNKNOWN -> if (checked.isBlank()) "No data" else "Stale"
+    }
     val widgetTitle: String get() = state.replace("Last known: ", "Last: ")
         .replace("Air alert · Yellow level", "Yellow alert").replace("air alert · Yellow level", "yellow alert")
     val widgetFooter: String get() = checked.ifBlank { next }
@@ -56,19 +63,19 @@ internal object AlertSurfaces {
         if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked)
         val (current, upcoming) = outagesAround(rows, queue, now)
         val power = when (scheduledPowerAt(rows.toDays(), queue, now)) {
-            ScheduledPower.PLANNED_OUTAGE -> current?.let { "Power off until ${it.end.clock()}" } ?: "Power off"
+            ScheduledPower.PLANNED_OUTAGE -> current?.let { "Planned off until ${it.end.clock()}" } ?: "Planned outage"
             ScheduledPower.POSSIBLE_OUTAGE -> "Power may be off"
-            ScheduledPower.NO_SCHEDULED_OUTAGE -> "Power on"
+            ScheduledPower.NO_SCHEDULED_OUTAGE -> "No planned outage now"
             ScheduledPower.UNKNOWN -> "No schedule yet"
         }
         val next = upcoming?.let {
             val tomorrow = it.start.atZone(outageZone).toLocalDate() != now.atZone(outageZone).toLocalDate()
             "Next outage ${it.start.clock()}-${it.end.clock()}" + if (tomorrow) " tomorrow" else ""
-        } ?: if (power == "No schedule yet" || power.startsWith("Power off")) "" else "No outage planned"
+        } ?: ""
         val nextStart = (current?.end ?: upcoming?.start)?.let { change ->
             val day = if (change.atZone(outageZone).toLocalDate() == now.atZone(outageZone).toLocalDate()) "" else
                 " " + change.atZone(outageZone).format(java.time.format.DateTimeFormatter.ofPattern("EEE", java.util.Locale.ENGLISH))
-            val label = if (current == null) "Off" else "On"
+            val label = if (current == null) "Off at" else "Off until"
             "$label ${change.clock()}$day"
         }
         return SurfaceContent(tone, shown, power, next, checked, nextStart)
@@ -86,7 +93,12 @@ internal object AlertSurfaces {
     suspend fun refresh(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, AlertWidget::class.java))
-        if (ids.isNotEmpty()) manager.updateAppWidget(ids, AlertWidget.sized(context, current(context)))
+        val small = manager.getAppWidgetIds(ComponentName(context, SmallAlertWidget::class.java))
+        if (ids.isNotEmpty() || small.isNotEmpty()) {
+            val content = current(context)
+            if (ids.isNotEmpty()) manager.updateAppWidget(ids, AlertWidget.sized(context, content))
+            if (small.isNotEmpty()) manager.updateAppWidget(small, AlertWidget.views(context, content, single = true))
+        }
         TileService.requestListeningState(context, ComponentName(context, AlertTile::class.java))
     }
 }

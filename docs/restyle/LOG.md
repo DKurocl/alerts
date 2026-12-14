@@ -1,5 +1,7 @@
 # Alerts restyle
 
+- 2026-12-14 Home alert 1x1. Separate launcher provider, shared cached reading, status words and symbols, accessible check time, no periodic refresh. Clarify scheduled switches on the larger widgets and tile. Known gaps pending signed emulator and CI gallery.
+
 - 2026-12-14 Power, Classes, Settings and statistics. Pin the power day switch, prioritize upcoming changes, fold elapsed rows, show recorded days and the active comparison mode, and separate historical patterns. Known gaps pending gallery and interaction runs.
 
 - 2026-12-14 Civil map and Now. Rank mixed place matches, keep searched boundaries, label Home, show stale readings first, open the full list from a summary and move replay time to the title. Known gaps pending gallery and emulator review.

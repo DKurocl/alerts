@@ -23,12 +23,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Two layouts, as the launcher asks for them by size: a full card, and one row when the widget is one cell high. The launcher rounds the
  * root (`@android:id/background`) itself; the colours are fixed pairs, never a grey that depends on the wallpaper.
  */
-class AlertWidget : AppWidgetProvider() {
+class SmallAlertWidget : AlertWidget()
+
+open class AlertWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val result = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                withTimeoutOrNull(8_000) { manager.updateAppWidget(ids, sized(context, AlertSurfaces.current(context))) }
+                withTimeoutOrNull(8_000) {
+                    val content = AlertSurfaces.current(context)
+                    val single = this@AlertWidget is SmallAlertWidget
+                    manager.updateAppWidget(ids, if (single) views(context, content, single = true) else sized(context, content))
+                }
             } finally { result.finish() }
         }
     }
@@ -44,8 +50,12 @@ class AlertWidget : AppWidgetProvider() {
                 SizeF(180f, 100f) to views(context, content),
             ))
 
-        fun views(context: Context, content: SurfaceContent, compact: Boolean = false, narrow: Boolean = false): RemoteViews =
-            RemoteViews(context.packageName, if (compact) R.layout.alert_widget_compact else R.layout.alert_widget).apply {
+        fun views(context: Context, content: SurfaceContent, compact: Boolean = false, narrow: Boolean = false, single: Boolean = false): RemoteViews =
+            RemoteViews(context.packageName, when {
+                single -> R.layout.alert_widget_single
+                compact -> R.layout.alert_widget_compact
+                else -> R.layout.alert_widget
+            }).apply {
                 val root = android.R.id.background
                 setInt(root, "setBackgroundResource", when (content.tone) {
                     Tone.ALERT -> R.drawable.widget_alert
@@ -66,6 +76,13 @@ class AlertWidget : AppWidgetProvider() {
                     Tone.UNKNOWN -> R.drawable.ic_widget_unknown
                 })
                 setInt(R.id.widget_icon, "setColorFilter", ink)
+                setOnClickPendingIntent(root, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                if (single) {
+                    setTextColor(R.id.widget_state, ink)
+                    setTextViewText(R.id.widget_state, content.singleLabel)
+                    setContentDescription(root, listOf(content.state, content.checked).filter(String::isNotBlank).joinToString(". "))
+                    return@apply
+                }
                 setColorStateList(R.id.widget_icon, "setBackgroundTintList", ColorStateList.valueOf(Color.argb(0x26, Color.red(ink), Color.green(ink), Color.blue(ink))))
                 val lines = if (compact) listOf(R.id.widget_state, R.id.widget_power) else listOf(R.id.widget_state, R.id.widget_power, R.id.widget_next)
                 for (id in lines) setTextColor(id, ink)
@@ -82,13 +99,12 @@ class AlertWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_power, when {
                     narrow && content.checked.isNotEmpty() -> content.checked.removePrefix("Checked ")
                     compact -> content.compactDetail
-                    content.checked.isNotEmpty() && content.nextStart?.startsWith("Off ") == true && content.next.startsWith("Next outage ") ->
-                        "Next outage ${content.nextStart.removePrefix("Off ")}"
+                    content.checked.isNotEmpty() && content.nextStart?.startsWith("Off at ") == true && content.next.startsWith("Next outage ") ->
+                        "Next outage ${content.nextStart.removePrefix("Off at ")}"
                     else -> content.power
                 })
                 if (!compact) setTextViewText(R.id.widget_next, content.widgetFooter)
                 setContentDescription(root, content.description)
-                setOnClickPendingIntent(root, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }
 
         /**
@@ -98,13 +114,18 @@ class AlertWidget : AppWidgetProvider() {
         fun publishPreview(context: Context) {
             val prefs = context.getSharedPreferences("widget_preview", Context.MODE_PRIVATE)
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(0L)
-            if (prefs.getLong("version", -1L) == version) return
-            val example = SurfaceContent(Tone.CALM, "No alert", "Power on", "Next outage 18:00-20:00", "", "Off 18:00")
+            val example = SurfaceContent(Tone.CALM, "No alert", "No planned outage now", "Next outage 18:00-20:00", "", "Off at 18:00")
             val manager = AppWidgetManager.getInstance(context)
-            val ok = runCatching {
-                manager.setWidgetPreview(ComponentName(context, AlertWidget::class.java), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN or AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD, sized(context, example))
-            }.getOrDefault(false)
-            if (ok) prefs.edit { putLong("version", version) }
+            fun publish(key: String, provider: Class<out AlertWidget>, preview: () -> RemoteViews) {
+                if (prefs.getLong(key, -1L) == version) return
+                val ok = runCatching {
+                    manager.setWidgetPreview(ComponentName(context, provider),
+                        AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN or AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD, preview())
+                }.getOrDefault(false)
+                if (ok) prefs.edit { putLong(key, version) }
+            }
+            publish("version", AlertWidget::class.java) { sized(context, example) }
+            publish("single", SmallAlertWidget::class.java) { views(context, example, single = true) }
         }
     }
 }

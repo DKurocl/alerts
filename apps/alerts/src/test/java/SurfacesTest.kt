@@ -49,6 +49,12 @@ class SurfacesTest {
         val cached = AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now.plusSeconds(3600))
         assertEquals(Tone.UNKNOWN, cached.tone)
         assertEquals("Last: yellow alert", cached.widgetTitle)
+        assertEquals("Stale", cached.singleLabel)
+        assertEquals("Yellow", local.singleLabel)
+        assertEquals("No data", content(null).singleLabel)
+        assertEquals("Nearby", content(AirAlertState.PARTIAL).singleLabel)
+        assertEquals("Alert", content(AirAlertState.ACTIVE).singleLabel)
+        assertEquals("No alert", content(AirAlertState.NO_ALERT_REPORTED).singleLabel)
         assertEquals(cached.checked, cached.widgetFooter)
     }
 
@@ -74,19 +80,19 @@ class SurfacesTest {
 
     @Test fun powerAndTheNextOutageUseClockTimes() {
         val c = content(AirAlertState.NO_ALERT_REPORTED)
-        assertEquals("Power on", c.power); assertEquals("Next outage 14:00-16:00".replace("14:00-16:00", "12:00-14:00"), c.next)
+        assertEquals("No planned outage now", c.power); assertEquals("Next outage 14:00-16:00".replace("14:00-16:00", "12:00-14:00"), c.next)
         val during = content(AirAlertState.NO_ALERT_REPORTED, schedule = rows("10:00-12:30"))
-        assertEquals("Off 12:00", c.compactDetail)
-        assertEquals("On 12:30", during.compactDetail)
-        assertEquals("Power off until 12:30", during.power); assertEquals("", during.next)
+        assertEquals("Off at 12:00", c.compactDetail)
+        assertEquals("Off until 12:30", during.compactDetail)
+        assertEquals("Planned off until 12:30", during.power); assertEquals("", during.next)
         assertEquals("Choose your subqueue", content(AirAlertState.ACTIVE, q = null).power)
         assertEquals("No schedule yet", content(AirAlertState.ACTIVE, schedule = emptyList()).power)
     }
 
     @Test fun theTileSubtitleCarriesStateAndNextOutage() {
-        assertEquals("Off 12:00", content(AirAlertState.NO_ALERT_REPORTED).tileSubtitle)
+        assertEquals("Off at 12:00", content(AirAlertState.NO_ALERT_REPORTED).tileSubtitle)
         assertEquals("No queue", content(AirAlertState.ACTIVE, q = null).tileSubtitle)
-        assertEquals("On 12:30", content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")).tileSubtitle)
+        assertEquals("Off until 12:30", content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")).tileSubtitle)
         assertEquals("Checked 10:00", content(AirAlertState.ACTIVE, checked = now.minusSeconds(3600)).tileSubtitle)
         assertEquals("No schedule", content(AirAlertState.ACTIVE, schedule = emptyList()).tileSubtitle)
         assertTrue(content(AirAlertState.ACTIVE).description.startsWith("Khmelnytskyi oblast. Air alert"))
@@ -116,8 +122,8 @@ class SurfacesTest {
         val cases = mapOf("yellow" to AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now), "calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
             "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
         for ((name, c) in cases) for ((variant, width, height) in listOf(
-            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40))) {
-            val view = AlertWidget.views(context, c, variant.isNotEmpty(), variant == "-narrow").apply(context, FrameLayout(context))
+            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56))) {
+            val view = AlertWidget.views(context, c, variant.isNotEmpty(), variant == "-narrow", single = variant == "-single").apply(context, FrameLayout(context))
             val w = (context.resources.displayMetrics.density * width).toInt()
             val h = (context.resources.displayMetrics.density * height).toInt()
             view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
