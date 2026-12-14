@@ -1,6 +1,8 @@
 package ua.olex.alerts
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -121,7 +123,7 @@ internal fun ScheduleApp(
                 title = "Power",
                 onBack = null,
                 modifier = modifier.swipeSwitch(onNext = if (day == 0) ({ day = 1 }) else null, onPrevious = if (day == 1) ({ day = 0 }) else null),
-                bottomBar = bottomBar,
+                bottomBar = bottomBar, scroll = false,
                 actions = {
                     HeaderAction(Glyph.SHARE, "Share as a picture", { actions.onSharePower(date) })
                     HeaderAction(Glyph.INSIGHTS, "Power statistics", { route = ScheduleRoute.STATS })
@@ -131,13 +133,17 @@ internal fun ScheduleApp(
             ) {
                 ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
                 // Today and tomorrow switch like two views of one page: each side computes its own day, so the leaving one keeps its content.
-                ua.olex.family.ChoiceContent(day) { shown ->
+                val scroll = androidx.compose.runtime.key(day) { rememberScrollState() }
+                ua.olex.family.ChoiceContent(day, Modifier.weight(1f).verticalScroll(scroll)) { shown ->
                     val date = today.plusDays(shown.toLong())
                     val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
                     val midnight = date.atStartOfDay(outageZone).toInstant()
                     val carryOver = state.rows.firstOrNull { it.date == date.minusDays(1) && it.queue == queue }
                         ?.intervals.orEmpty().filter { it.end > midnight }.map { it.copy(start = midnight) }
                     if (queue == null) {
+                        if (shown == 1 && state.rows.none { it.date == date }) {
+                            NoSchedule(state, emptyList(), date, actions.onRefresh)
+                        }
                         NoQueue(enabled = state.settings != null, onAddress = { route = ScheduleRoute.QUEUE }, onList = { listFromAddress = false; route = ScheduleRoute.LIST })
                         AllQueues(state, date, null, actions.onQueue)
                     } else {
@@ -152,7 +158,18 @@ internal fun ScheduleApp(
                             }
                             val intervals = windowsOf(state, date, queue).sortedBy { it.start }
                             PowerHero(date, queue, intervals, state.now, shown == 0, note, scheduleHeading(row.manual, state.source)) { route = ScheduleRoute.QUEUE }
-                            if (intervals.isNotEmpty()) FamilyGroup("Outages", intervals.map { interval -> { p ->
+                            val (past, upcoming) = intervals.partition { it.end <= state.now }
+                            if (upcoming.isNotEmpty()) {
+                                val allPlanned = upcoming.all { it.kind == OutageKind.PLANNED }
+                                FamilyGroup(if (allPlanned) "Planned outages" else "Outages", upcoming.map { interval -> { p ->
+                                    FamilyRow(p, interval.label(date), when {
+                                        allPlanned -> null
+                                        interval.kind == OutageKind.POSSIBLE -> "Possible"
+                                        else -> "Planned"
+                                    })
+                                } })
+                            }
+                            if (past.isNotEmpty()) EarlierToday(date, past.map { interval -> { p ->
                                 FamilyRow(p, interval.label(date), if (interval.kind == OutageKind.POSSIBLE) "Possible" else "Planned")
                             } })
                             PowerFacts(state, date, queue, shown == 0) { day = 1 - day }
@@ -176,9 +193,8 @@ internal fun ScheduleApp(
 private fun NoQueue(enabled: Boolean, onAddress: () -> Unit, onList: () -> Unit) {
     ua.olex.family.HeroCard {
         Text("Choose your subqueue", style = MaterialTheme.typography.headlineSmall)
-        Text("Use your address or select the subqueue on your electricity bill.")
         ua.olex.family.FamilyButton("Find by address", onAddress, kind = ua.olex.family.ButtonKind.PRIMARY, enabled = enabled)
-        ua.olex.family.FamilyButton("Choose", onList, enabled = enabled)
+        ua.olex.family.FamilyButton("Choose from list", onList, enabled = enabled)
     }
 }
 
@@ -191,8 +207,8 @@ private fun NoSchedule(state: ScheduleState, carryOver: List<OutageInterval>, da
         title = when { checking -> "Checking"; unavailable -> "Schedule unavailable"; else -> "Not published yet" },
         line = when {
             checking -> "Looking for the schedule of ${date.format(dayFormat)}."
-            unavailable -> "Khmelnytskoblenergo does not answer. You can enter the times yourself."
-            else -> "There is no schedule for ${date.format(dayFormat)} yet. It appears here when it is published."
+            unavailable -> "Could not reach Khmelnytskoblenergo."
+            else -> "No schedule for ${date.format(dayFormat)} yet."
         },
         action = if (checking) null else "Try again", onAction = onRefresh,
     )

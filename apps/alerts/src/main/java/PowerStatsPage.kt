@@ -125,9 +125,9 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
     Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()
         .semantics(mergeDescendants = true) { contentDescription = "No outage scheduled for $percent percent of the recorded time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Power on by schedule", style = MaterialTheme.typography.titleSmall, color = card.ink)
+            Text("Scheduled power · ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"} recorded", style = MaterialTheme.typography.titleSmall, color = card.ink)
             RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = card.ink, tabular = true)
-            Text("${stats.totalOff.compact().keepTogether()} off over ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"}, ${stats.averageOff.compact().keepTogether()} a day",
+            Text("${stats.totalOff.compact().keepTogether()} off · ${stats.averageOff.compact().keepTogether()} a day",
                 style = MaterialTheme.typography.bodyMedium, color = card.ink)
             stats.rank(queue)?.takeIf { stats.queues.size > 1 }?.let { rank ->
                 Text("Least time off · #$rank of ${stats.queues.size}", style = MaterialTheme.typography.bodyMedium, color = card.ink)

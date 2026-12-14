@@ -57,6 +57,7 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
             } })
         }
         state.outlook?.let {
+            ua.olex.family.GroupTitle("Historical patterns")
             AlertRhythm(it)
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical model", "Accuracy and phone observations", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
         }

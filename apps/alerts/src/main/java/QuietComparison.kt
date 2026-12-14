@@ -31,14 +31,29 @@ internal object QuietComparison {
 }
 
 @Composable
+internal fun rememberQuietComparison(): Boolean {
+    val context = LocalContext.current
+    val prefs = remember(context) { QuietComparison.store(context) }
+    var active by remember(prefs) { mutableStateOf(QuietComparison.enabled(context)) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == "enabled") active = QuietComparison.enabled(context)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        active = QuietComparison.enabled(context)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return active
+}
+
+@Composable
 internal fun QuietComparisonSettings() {
     val context = LocalContext.current
     val prefs = remember(context) { QuietComparison.store(context) }
-    var enabled by remember { mutableStateOf(QuietComparison.enabled(context)) }
+    val enabled = rememberQuietComparison()
     var entries by remember { mutableStateOf(prefs.getString("entries", "[]")) }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-            enabled = QuietComparison.enabled(context)
             entries = prefs.getString("entries", "[]")
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)

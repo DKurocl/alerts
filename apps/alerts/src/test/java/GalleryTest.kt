@@ -855,7 +855,7 @@ class GalleryTest {
                 }
             }
         }
-        compose.onNodeWithText("Choose").performClick()
+        compose.onNodeWithText("Choose from list").performClick()
         compose.onNodeWithText(queue.toString()).performClick()
         // Choosing only marks it; Back closes the pages, as it does on every choice page.
         repeat(3) {

@@ -156,8 +156,14 @@ internal fun PowerHero(
     val colors = powerColors(status.mode)
     ua.olex.family.HeroCard(container = colors.paper) {
         Text(listOfNotNull(date.format(shortDayFormat), heading).joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = colors.ink)
-        Text(status.headline, style = MaterialTheme.typography.headlineMedium, color = colors.ink)
-        val timing = if (today) status.detail?.takeIf { status.countdown != null } else status.countdown
+        val next = today && status.mode == PowerMode.ON && status.detail != null
+        val headline = if (next) status.detail else status.headline
+        Text(headline.orEmpty(), style = MaterialTheme.typography.headlineMedium, color = colors.ink)
+        val timing = when {
+            next -> status.countdown?.replaceFirstChar { it.uppercase() }
+            today -> status.detail
+            else -> status.countdown
+        }
         timing?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
         PowerDayStrip(date, windows, if (today) now else null, paper = colors.paper, ink = colors.ink, accent = colors.accent)
         if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.ink)

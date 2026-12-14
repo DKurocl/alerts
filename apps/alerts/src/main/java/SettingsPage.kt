@@ -90,8 +90,8 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
         ))
         FamilyGroup("Alerts", listOf(
             { p -> SwitchRow(p, "Use alarm volume", "Play alerts in silent mode", settings?.alarmStream == true, enabled = settings != null, onChange = actions.onAlarmStream) },
-            { p -> SwitchRow(p, "All raions", "Sound alerts anywhere in your oblast", settings?.nearbyFull == true, enabled = settings != null, onChange = actions.onNearbyFull) },
-            { p -> SwitchRow(p, "Neighbouring oblasts", "Notify me about nearby alerts", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
+            { p -> SwitchRow(p, "Sound for other raions", "Include the rest of your oblast", settings?.nearbyFull == true, enabled = settings != null, onChange = actions.onNearbyFull) },
+            { p -> SwitchRow(p, "Neighbouring oblasts", "Notify me about alerts across the oblast border", settings?.neighbours == true, enabled = settings != null, onChange = actions.onNeighbours) },
             { p -> FamilyRow(p, "Alerts in Do Not Disturb", "Manage in Android", leading = { EntryIcon(Glyph.NOTIFICATIONS_OFF) }, onClick = actions.onDoNotDisturb) },
             { p -> FamilyRow(p, "Test the alert", "Play a sample notification", leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) },
         ))
@@ -134,7 +134,14 @@ internal fun AboutPage(state: AppState, onBack: () -> Unit) {
     }
 }
 
-private fun modeSummary(state: AppState, mode: PollMode) = when (mode) {
+@Composable
+private fun modeSummary(state: AppState, mode: PollMode): String {
+    val quiet = rememberQuietComparison()
+    val name = modeName(state, mode)
+    return if (quiet && mode != PollMode.OFF) "$name · Silent comparison" else name
+}
+
+private fun modeName(state: AppState, mode: PollMode) = when (mode) {
     PollMode.PUSH -> "Server push"
     PollMode.LIVE -> "Live" + (drainLine(state, mode)?.let { ". $it" }.orEmpty())
     PollMode.SAVER -> "Saver" + (drainLine(state, mode)?.let { ". $it" }.orEmpty())

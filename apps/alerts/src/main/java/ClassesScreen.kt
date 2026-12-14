@@ -1,5 +1,9 @@
 package ua.olex.alerts
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.stateDescription
+import ua.olex.family.familyExpand
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -121,8 +125,8 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
             if (shown == 0) {
                 val upcoming = timetable.upcoming(now, shift, offset)
                 NextClass(timetable, upcoming, now, timetable.week(upcoming?.date ?: today, shift), alert, offset, noteOf)
-            }
-            if (shown == 0) Today(timetable, today, now, shift, offset, noteOf) else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it }, noteOf)
+                Today(timetable, today, now, shift, offset, upcoming, noteOf)
+            } else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it }, noteOf)
         }
     }
 }
@@ -131,11 +135,21 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
 @Composable
 private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week: WeekKind, alert: Boolean, offset: Int, note: (ClassSlot) -> String?) {
     val cs = MaterialTheme.colorScheme
-    val paper = if (week == WeekKind.NUMERATOR) cs.primaryContainer else cs.tertiaryContainer
-    val ink = if (week == WeekKind.NUMERATOR) cs.onPrimaryContainer else cs.onTertiaryContainer
+    val dim = cs.surface.luminance() < 0.3f
+    val paper = when {
+        dim -> cs.surfaceContainerHigh
+        week == WeekKind.NUMERATOR -> cs.primaryContainer
+        else -> cs.tertiaryContainer
+    }
+    val ink = when {
+        dim -> cs.onSurface
+        week == WeekKind.NUMERATOR -> cs.onPrimaryContainer
+        else -> cs.onTertiaryContainer
+    }
     val live = slot != null && now in slot
     val follows = slot?.date?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }?.let { timetable.fridayRepeats(it, offset) }
-    val lede = (if (live) "Now" else "Next") + (follows?.let { ". Friday as ${DayOfWeek.of(it).word()}" } ?: "")
+    val timing = slot?.let { if (live) it.start.atZone(outageZone).format(timeFormat) else it.end.atZone(outageZone).format(timeFormat) }
+    val lede = (if (live) "Since $timing" else "Next · Ends at $timing") + (follows?.let { ". Friday as ${DayOfWeek.of(it).word()}" } ?: "")
     val headline = slot?.lesson?.subject ?: "No more classes this term"
     val words = slot?.let { listOf(it.lesson.kind.label, it.place(), it.lesson.teacher).filter(String::isNotBlank).joinToString(" · ") }
     ua.olex.family.HeroCard(container = paper) {
@@ -178,22 +192,37 @@ private fun slotRows(slots: List<ClassSlot>, now: Instant?, note: (ClassSlot) ->
 }
 
 @Composable
-private fun Today(timetable: Timetable, today: LocalDate, now: Instant, shift: Boolean, offset: Int, note: (ClassSlot) -> String?) {
+private fun Today(timetable: Timetable, today: LocalDate, now: Instant, shift: Boolean, offset: Int, upcoming: ClassSlot?, note: (ClassSlot) -> String?) {
     val todays = timetable.slots(today, shift, offset)
-    val rest = todays.filter { it.end > now }
-    GroupTitle(buildString {
-        append("Today, ").append(today.format(shortDate))
-        if (today.dayOfWeek == DayOfWeek.FRIDAY) timetable.fridayRepeats(today, offset)?.let { append(". Follows ").append(DayOfWeek.of(it).word()) }
-    })
+    val past = todays.filter { it.end <= now }
     if (todays.isEmpty()) FamilyRow(RowPlace.Alone, "No classes today", if (timetable.inTerm(today)) null else "Outside the term")
-    else FamilyGroup(null, slotRows(todays, now, note))
-    if (rest.isEmpty()) {
-        // Nothing left today: show the next day with classes so the answer to "what is tomorrow" is here.
-        val next = (1L..14L).map { today.plusDays(it) }.firstOrNull { timetable.slots(it, shift, offset).isNotEmpty() }
-        if (next != null) {
-            GroupTitle(if (next == today.plusDays(1)) "Tomorrow, ${next.format(shortDate)}" else "${next.dayOfWeek.word()}, ${next.format(shortDate)}")
-            FamilyGroup(null, slotRows(timetable.slots(next, shift, offset), null, note))
+    if (upcoming != null) {
+        val day = upcoming.date
+        val later = timetable.slots(day, shift, offset).filter { it.end > now }.drop(1)
+        if (later.isNotEmpty()) {
+            val label = when (day) {
+                today -> "Later today"
+                today.plusDays(1) -> "Later tomorrow"
+                else -> "Later on ${day.format(shortDate)}"
+            }
+            FamilyGroup(label, slotRows(later, now, note))
         }
+    }
+    if (past.isNotEmpty()) EarlierToday(today, slotRows(past, now, note))
+}
+
+@Composable
+internal fun EarlierToday(date: LocalDate, rows: List<@Composable (RowPlace) -> Unit>) {
+    var open by rememberSaveable(date) { androidx.compose.runtime.mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().familyExpand()) {
+        FamilyGroup(null, buildList {
+            add { place ->
+                FamilyRow(place, "Earlier today", null, modifier = Modifier.semantics {
+                    stateDescription = if (open) "Expanded" else "Collapsed"
+                }, trailing = { Symbol(Glyph.EXPAND_MORE, Modifier.rotate(if (open) 180f else 0f)) }) { open = !open }
+            }
+            if (open) addAll(rows)
+        })
     }
 }
 
