@@ -109,6 +109,7 @@ object TimetableImport {
 
     private fun validated(data: TimetableData): TimetableData {
         if (data.termEnd < data.termStart) throw SourceFormatException("The term ends before it starts.")
+        if (data.fridayCycle.any { it !in 1..5 }) throw SourceFormatException("Friday can repeat only weekdays 1 to 5.")
         if (data.lessons.isEmpty()) throw SourceFormatException("The timetable has no lessons.")
         data.lessons.forEach { lesson ->
             if (lesson.day !in 1..5) throw SourceFormatException("A lesson is on day ${lesson.day}; use 1 to 5.")

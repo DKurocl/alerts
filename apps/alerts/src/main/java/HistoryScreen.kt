@@ -24,12 +24,12 @@ import java.time.Duration
 
 /** The last 30 days: alerts in the oblast (count, total, longest, each one) and the outages that were scheduled for the chosen subqueue. */
 @Composable
-internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val now = state.schedule.now
     PageScaffold("Alert history", onBack = onBack, modifier = modifier) {
         val history = state.history
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
-        if (history == null && state.schedule.settings?.hasToken != true) {
+        if (history == null && state.schedule.settings?.hasToken == false) {
             FamilyGroup(null, listOf { place -> FamilyRow(place, "No alerts recorded yet", "Home alerts will appear here as this phone records them.") })
         } else if (history == null && state.historyStatus in setOf(SourceStatus.UNAVAILABLE, SourceStatus.UNAUTHORIZED, SourceStatus.RATE_LIMITED)) {
             val reason = when (state.historyStatus) {
@@ -37,7 +37,13 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
                 SourceStatus.RATE_LIMITED -> "The provider has paused history requests. Try again later."
                 else -> "Could not reach alerts.in.ua. Check your connection."
             }
-            FamilyRow(ua.olex.family.RowPlace.Alone, "History unavailable", reason)
+            val cs = MaterialTheme.colorScheme
+            ua.olex.family.HeroCard(container = cs.secondaryContainer) {
+                Text("History unavailable", style = MaterialTheme.typography.headlineSmall, color = cs.onSecondaryContainer)
+                Text(reason, style = MaterialTheme.typography.bodyLarge, color = cs.onSecondaryContainer)
+                if (state.historyStatus == SourceStatus.UNAVAILABLE) ua.olex.family.FamilyButton(
+                    "Try again", onRetry, kind = ua.olex.family.ButtonKind.PRIMARY, glyph = Glyph.REFRESH)
+            }
         } else if (history == null) {
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "Getting regional history from alerts.in.ua") })
         } else {
@@ -51,19 +57,25 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
             val visible = periods.filter { minOf(it.finishedAt ?: asOf, asOf) > maxOf(since, it.startedAt) }
             ua.olex.family.GroupTitle(if (official) "Khmelnytskyi oblast" else "Home alert record")
             ua.olex.family.ConnectedChoice(listOf("7 days", "30 days"), if (month) 1 else 0, { month = it == 1 }, Modifier.fillMaxWidth())
-            ua.olex.family.ChoiceContent(if (month) 1 else 0) { shown ->
-                val span = if (shown == 1) 30L else 7L
-                val before = if (shown == 0 && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
-                val credit = if (official) "alerts.in.ua, checked " + history.fetchedAt.checkedAt(now) else {
-                    val first = periods.minOf { it.startedAt }.atZone(ua.olex.alerts.model.outageZone)
-                    "First recorded here · " + first.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))
-                }
-                StatsCard(AlertStats.of(periods, asOf, span), span, before, official, credit)
+            val stats = AlertStats.of(periods, asOf, days)
+            val credit = if (official) "alerts.in.ua · Checked " + history.fetchedAt.checkedAt(now) else
+                "On this phone · Since " + periods.minOf { it.startedAt }.dayClock()
+            if (visible.isNotEmpty()) ua.olex.family.HeroCard {
+                val ink = MaterialTheme.colorScheme.onPrimaryContainer
+                Text("${stats.count} ${if (stats.count == 1) "alert" else "alerts"} in the last $days days",
+                    style = MaterialTheme.typography.titleMedium, color = ink)
+                Text(if (stats.total.isZero) "0 min" else stats.total.words(),
+                    style = MaterialTheme.typography.headlineLarge, color = ink)
+                Text(credit, style = MaterialTheme.typography.bodyMedium, color = ink)
+            } else Text(credit, style = MaterialTheme.typography.bodyMedium)
+            if (state.historyStatus.civilReadFailed && official) {
+                FamilyRow(ua.olex.family.RowPlace.Alone, "Saved history", "Update unavailable · Try again",
+                    leading = { ua.olex.family.EntryIcon(Glyph.REFRESH) }, onClick = onRetry)
             }
             if (visible.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts recorded", "Last $days days")
             else {
                 var limit by androidx.compose.runtime.saveable.rememberSaveable(month) { androidx.compose.runtime.mutableIntStateOf(60) }
-                FamilyGroup("Alerts", visible.sortedByDescending { it.startedAt }.take(limit).map { p -> { place ->
+                FamilyGroup("Recent alerts", visible.sortedByDescending { it.startedAt }.take(limit).map { p -> { place ->
                     val end = minOf(p.finishedAt ?: asOf, asOf)
                     val length = Duration.between(p.startedAt, end)
                     val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, end)
@@ -73,25 +85,35 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
                 } })
                 if (visible.size > limit) ua.olex.family.FamilyButton("Show more · $limit of ${visible.size}", { limit += 60 })
             }
+            if (visible.isNotEmpty()) {
+                var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+                FamilyGroup("Explore", listOf { p ->
+                    FamilyRow(p, "Statistics", "Duration, comparison and time of day",
+                        leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) },
+                        trailing = { ua.olex.family.Symbol(if (expanded) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE) },
+                        onClick = { expanded = !expanded })
+                })
+                if (expanded) {
+                    val before = if (!month && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
+                    StatsCard(stats, days, before, official)
+                    state.outlook?.let { AlertRhythm(it) }
+                }
+            }
         }
         state.outlook?.let {
-            if (history != null) AlertRhythm(it)
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical model", "Accuracy and phone observations", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical patterns", "Separate data and phone observations", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
         }
 
     }
 }
 
 @Composable
-private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, official: Boolean, checked: String) {
+private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, official: Boolean) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(checked, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         fun durationLabel(time: Duration) = if (time.isZero) "0 min" else
             time.words().replace(" min", "\u00a0min").replace(" h", "\u00a0h")
         val share = stats.total.toMillis() * 100.0 / Duration.ofDays(days).toMillis()
         ua.olex.family.StatGrid(listOfNotNull(
-            "Alerts" to stats.count.toString(),
-            "Total time" to durationLabel(stats.total),
             "Longest" to durationLabel(stats.longest),
             if (official) "Time under alert" to (if (share < 10) "%.1f%%" else "%.0f%%").format(java.util.Locale.ENGLISH, share) else null,
         ))

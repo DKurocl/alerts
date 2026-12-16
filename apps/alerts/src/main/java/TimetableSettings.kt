@@ -27,6 +27,13 @@ import ua.olex.family.GroupTitle
 import ua.olex.family.PageScaffold
 import ua.olex.family.RowPlace
 import ua.olex.family.SwitchRow
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import ua.olex.alerts.model.TimetableData
+import ua.olex.alerts.sources.TimetableImport
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -42,6 +49,12 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
     val timetable = state.timetable
     val today = state.schedule.now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
     val imported = settings?.timetableJson != null
+    var confirmReset by rememberSaveable { mutableStateOf(false) }
+    if (confirmReset && imported) ua.olex.family.FamilyDialog("Use the built-in timetable?", { confirmReset = false }, {
+        ua.olex.family.FamilyButton("Replace", { confirmReset = false; actions.onResetTimetable() }, kind = ua.olex.family.ButtonKind.TEXT)
+    }, {
+        ua.olex.family.FamilyButton("Cancel", { confirmReset = false }, kind = ua.olex.family.ButtonKind.TEXT)
+    }) { Text("This removes the imported timetable from this phone. You can import it again from the original file.") }
     PageScaffold("Timetable", onBack) {
         FamilyGroup("Current", listOf(
             { p -> FamilyRow(p, timetable.group.ifEmpty { "Timetable" },
@@ -50,7 +63,7 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
         FamilyGroup("Import a new timetable", buildList<@Composable (RowPlace) -> Unit> {
             add { p -> FamilyRow(p, "From a file", "JSON or the timetable page", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = actions.onPickTimetable) }
             add { p -> FamilyRow(p, "Paste text", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { go(Overlay.IMPORT_TIMETABLE) }) }
-            if (imported) add { p -> FamilyRow(p, "Use the built-in timetable", "Forget the imported one", leading = { EntryIcon(Glyph.REFRESH) }, onClick = actions.onResetTimetable) }
+            if (imported) add { p -> FamilyRow(p, "Use the built-in timetable", "Forget the imported one", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { confirmReset = true }) }
         })
         FamilyGroup("University", listOf(
             { p -> FamilyRow(p, "Grade journal", "isu1.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") }) },
@@ -79,26 +92,72 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
     }
 }
 
+internal const val TIMETABLE_LIMIT = 2_000_000
+
+internal fun reviewTimetable(input: String): Result<TimetableData> = try {
+    require(input.length <= TIMETABLE_LIMIT && input.toByteArray().size <= TIMETABLE_LIMIT) { "Use a timetable up to 2 MB." }
+    Result.success(TimetableImport.parse(input))
+} catch (e: IllegalArgumentException) {
+    Result.failure(e)
+} catch (_: RuntimeException) {
+    Result.failure(IllegalArgumentException("Check the dates and lesson times in the original timetable."))
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ImportTimetableSheet(visible: Boolean, actions: AppActions, onBack: () -> Unit) {
-    ua.olex.family.FamilyEditorSheet(visible, onBack) {
-        var input by rememberSaveable { mutableStateOf("") }
-        var error by rememberSaveable { mutableStateOf<String?>(null) }
-        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-            Text("Paste a timetable", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+internal fun ImportTimetableSheet(visible: Boolean, file: TimetableData?, actions: AppActions, onBack: () -> Unit) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    ua.olex.family.FamilyEditorSheet(visible || file != null, onBack) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides density) {
+            TimetableImportContent(file, actions, onBack)
+        }
+    }
+}
 
+@Composable
+private fun TimetableImportContent(file: TimetableData?, actions: AppActions, onBack: () -> Unit) {
+    // A pasted web page can exceed Android's saved state transaction limit.
+    val draftSaver = remember { androidx.compose.runtime.saveable.Saver<String, String>(
+        save = { it.takeIf { text -> text.length <= 32_000 } }, restore = { it }) }
+    var input by rememberSaveable(stateSaver = draftSaver) { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var preview by remember(file) { mutableStateOf(file) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val candidate = preview
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        .imePadding().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        if (candidate != null) {
+            Text("Review timetable", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+            FamilyGroup(null, listOf(
+                { p -> FamilyRow(p, candidate.group.ifBlank { "Group not specified" },
+                    "${candidate.termStart.format(termDate)} to ${candidate.termEnd.format(termDate)}") },
+                { p -> FamilyRow(p, if (candidate.lessons.size == 1) "1 timetable entry" else "${candidate.lessons.size} timetable entries",
+                    "Importing replaces your current timetable and updates class reminders.") }
+            ))
+            ua.olex.family.FamilyButton("Import timetable", {
+                actions.onImportTimetable(candidate)
+                onBack()
+            }, kind = ua.olex.family.ButtonKind.PRIMARY)
+            if (file == null) ua.olex.family.FamilyButton("Edit text", { preview = null })
+            else ua.olex.family.FamilyButton("Cancel", onBack)
+        } else {
+            Text("Paste a timetable", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
             OutlinedTextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
-                label = { Text("Timetable JSON or page") }, minLines = 8, isError = error != null,
+                label = { Text("Timetable JSON or page") }, minLines = 8, maxLines = 10, isError = error != null, readOnly = busy,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                supportingText = { Text(error ?: "Format: docs/TIMETABLE.md") })
-            ua.olex.family.FamilyButton("Import", {
-                error = actions.onImportTimetable(input)
-                if (error == null) onBack()
-            }, kind = ua.olex.family.ButtonKind.PRIMARY, enabled = input.isNotBlank())
-            ua.olex.family.FamilyButton("Choose a file instead", actions.onPickTimetable)
+                supportingText = { Text(error ?: "Use JSON v1 or the original rozklad.html page. Up to 2 MB.") })
+            ua.olex.family.FamilyButton(if (busy) "Checking" else "Review timetable", {
+                val text = input
+                busy = true
+                scope.launch {
+                    val result = withContext(Dispatchers.Default) { reviewTimetable(text) }
+                    busy = false
+                    result.onSuccess { preview = it }.onFailure { error = it.message ?: "Check the timetable format." }
+                }
+            }, kind = ua.olex.family.ButtonKind.PRIMARY, enabled = !busy && input.isNotBlank())
+            ua.olex.family.FamilyButton("Choose a file instead", actions.onPickTimetable, enabled = !busy)
         }
     }
 }

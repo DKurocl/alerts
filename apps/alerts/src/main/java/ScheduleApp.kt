@@ -120,7 +120,7 @@ internal fun ScheduleApp(
             }
             ScheduleRoute.STATS -> PowerStatsPage(state, back)
             null, ScheduleRoute.SCHEDULE -> PageScaffold(
-                title = "Power",
+                title = "Power", subtitle = date.format(shortDayFormat),
                 onBack = null,
                 modifier = modifier.swipeSwitch(onNext = if (day == 0) ({ day = 1 }) else null, onPrevious = if (day == 1) ({ day = 0 }) else null),
                 bottomBar = bottomBar, scroll = false,
@@ -158,12 +158,13 @@ internal fun ScheduleApp(
                             }
                             val intervals = windowsOf(state, date, queue).sortedBy { it.start }
                             PowerHero(date, queue, intervals, state.now, shown == 0, note, scheduleHeading(row.manual, state.source)) { route = ScheduleRoute.QUEUE }
-                            val (past, upcoming) = intervals.partition { it.end <= state.now }
+                            val focus = if (shown == 0) highlightedOutage(intervals, state.now) else null
+                            val (past, upcoming) = intervals.filterNot { it == focus }.partition { it.end <= state.now }
                             if (upcoming.isNotEmpty()) {
                                 val allPlanned = upcoming.all { it.kind == OutageKind.PLANNED }
-                                FamilyGroup(if (allPlanned) "Planned outages" else "Outages", upcoming.map { interval -> { p ->
+                                FamilyGroup(if (focus != null) "Later today" else if (allPlanned) "Planned outages" else "Outages", upcoming.map { interval -> { p ->
                                     FamilyRow(p, interval.label(date), when {
-                                        allPlanned -> null
+                                        allPlanned && focus == null -> null
                                         interval.kind == OutageKind.POSSIBLE -> "Possible"
                                         else -> "Planned"
                                     })

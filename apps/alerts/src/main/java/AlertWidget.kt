@@ -76,7 +76,10 @@ open class AlertWidget : AppWidgetProvider() {
                     Tone.UNKNOWN -> R.drawable.ic_widget_unknown
                 })
                 setInt(R.id.widget_icon, "setColorFilter", ink)
-                setOnClickPendingIntent(root, PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                setOnClickPendingIntent(root, PendingIntent.getActivity(context, 0,
+                    Intent(context, MainActivity::class.java).putExtra("tab", Tab.NOW.name)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 if (single) {
                     setTextColor(R.id.widget_state, ink)
                     setTextViewText(R.id.widget_state, content.singleLabel)
@@ -99,8 +102,7 @@ open class AlertWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_power, when {
                     narrow && content.checked.isNotEmpty() -> content.checked.removePrefix("Checked ")
                     compact -> content.compactDetail
-                    content.checked.isNotEmpty() && content.nextStart?.startsWith("Off at ") == true && content.next.startsWith("Next outage ") ->
-                        "Next outage ${content.nextStart.removePrefix("Off at ")}"
+                    content.checked.isNotEmpty() && content.nextStart != null -> content.nextStart
                     else -> content.power
                 })
                 if (!compact) setTextViewText(R.id.widget_next, content.widgetFooter)
@@ -114,7 +116,7 @@ open class AlertWidget : AppWidgetProvider() {
         fun publishPreview(context: Context) {
             val prefs = context.getSharedPreferences("widget_preview", Context.MODE_PRIVATE)
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(0L)
-            val example = SurfaceContent(Tone.CALM, "No alert", "No planned outage now", "Next outage 18:00-20:00", "", "Off at 18:00")
+            val example = SurfaceContent(Tone.CALM, "No alert", "No planned outage now", "Next planned 18:00-20:00", "", "Planned 18:00")
             val manager = AppWidgetManager.getInstance(context)
             fun publish(key: String, provider: Class<out AlertWidget>, preview: () -> RemoteViews) {
                 if (prefs.getLong(key, -1L) == version) return

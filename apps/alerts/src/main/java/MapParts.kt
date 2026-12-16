@@ -129,7 +129,7 @@ internal fun ChosenCard(
     val toggle: (() -> Unit)? = if (details != null) ({ open = !open }) else null
     Column(verticalArrangement = Arrangement.spacedBy(ua.olex.family.UiTokens.rowGap)) {
         FamilyRow(place, title, if (expanded) details else summary, highlighted = true, leading = leading,
-            modifier = Modifier.semantics {
+            modifier = Modifier.semantics(mergeDescendants = true) {
                 if (details != null) stateDescription = if (expanded) "Expanded" else "Collapsed"
             },
             trailing = if (details == null) null else ({

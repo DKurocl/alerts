@@ -32,9 +32,8 @@ import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.data.SourceStatus
-import ua.olex.alerts.data.importTimetable
+import ua.olex.alerts.sources.TimetableImport
 import ua.olex.alerts.data.parseTimetable
-import ua.olex.alerts.data.timetableError
 import ua.olex.alerts.model.ManualSchedule
 import ua.olex.alerts.model.QueueId
 import ua.olex.alerts.model.ScheduleFormatException
@@ -46,7 +45,22 @@ import ua.olex.family.splashReveal
 import java.time.Instant
 import java.time.LocalDate
 
+internal fun Intent.alertEntry(today: LocalDate): EntryPoint? {
+    val tab = Tab.entries.firstOrNull { it.name == getStringExtra("tab") } ?: return null
+    // A notice about tomorrow may be opened after midnight.
+    val day = if (tab == Tab.SCHEDULE && getStringExtra("date") == today.plusDays(1).toString()) 1 else 0
+    return EntryPoint(tab, day)
+}
+
 class MainActivity : ComponentActivity() {
+    private var pendingEntry by mutableStateOf<EntryPoint?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingEntry = intent.alertEntry(LocalDate.now(outageZone))
+    }
+
     private val repository by lazy { AlertsRepository.Provider.get(this) }
     private var now by mutableStateOf(Instant.now())
     private var settings by mutableStateOf<AlertSettings?>(null)
@@ -85,26 +99,21 @@ class MainActivity : ComponentActivity() {
     private var refreshJob: Job? = null
     private var mutationJob: Job? = null
 
+    private var timetableFile by mutableStateOf<ua.olex.alerts.model.TimetableData?>(null)
     private val pickTimetable = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
             val bytes = withContext(Dispatchers.IO) {
-                runCatching { contentResolver.openInputStream(uri)?.use { it.readNBytes(2_000_001) } }.getOrNull()
+                runCatching { contentResolver.openInputStream(uri)?.use { it.readNBytes(TIMETABLE_LIMIT + 1) } }.getOrNull()
             }
-            val message = when {
-                bytes == null -> "That file could not be opened."
-                bytes.size > 2_000_000 -> "Choose a timetable file up to 2 MB."
-                else -> saveTimetable(bytes.decodeToString())
+            val result = when {
+                bytes == null -> Result.failure(IllegalArgumentException("That file could not be opened."))
+                bytes.size > TIMETABLE_LIMIT -> Result.failure(IllegalArgumentException("Choose a timetable file up to 2 MB."))
+                else -> withContext(Dispatchers.Default) { reviewTimetable(bytes.decodeToString()) }
             }
-            messages.show(message ?: "Timetable imported")
+            result.onSuccess { timetableFile = it }
+                .onFailure { messages.show(it.message ?: "That timetable could not be read.") }
         }
-    }
-
-    /** Validates first so a bad file never replaces a good timetable; returns the problem in words, or null once saved. */
-    private fun saveTimetable(text: String): String? {
-        val problem = timetableError(text)
-        if (problem == null) change { repository.preferences.importTimetable(text) }
-        return problem
     }
 
     /** Writes [text] to a file and opens the share sheet with it. */
@@ -198,15 +207,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        val pushConfigured = com.google.firebase.FirebaseApp.getApps(this).isNotEmpty()
+        val entry = intent.alertEntry(LocalDate.now(outageZone)) ?: EntryPoint(Tab.NOW)
         setContent {
             FamilyTheme {
                 AlertsApp(
                     messages = messages,
-                    initialTab = intent.getStringExtra("tab")?.let { name -> Tab.entries.firstOrNull { it.name == name } } ?: Tab.NOW,
+                    initialTab = entry.tab, initialDay = entry.day,
+                    pendingEntry = pendingEntry, onEntryHandled = { pendingEntry = null },
                     state = AppState(ScheduleState(now, settings, schedules, source, refreshing, access, pastSchedules,
                         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, now.atZone(outageZone).toLocalDate(), HOME_OBLAST) { oblastNames[it] ?: it }), air, airStatus, history, pastSchedules,
                         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
-                        androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }, OutlookStore.get(this), observed, gridEvents, reports, battery, detail = detail, historyStatus = historyStatus),
+                        androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }, OutlookStore.get(this), observed, gridEvents, reports, battery, detail = detail, historyStatus = historyStatus, timetableFile = timetableFile, pushConfigured = pushConfigured),
                     actions = AppActions(
                         schedule = ScheduleActions(
                             onRefresh = ::refresh,
@@ -239,7 +251,14 @@ class MainActivity : ComponentActivity() {
                         onFridayOffset = { offset -> change { repository.preferences.setFridayOffset(offset) } },
                         onClassReminders = { enabled -> change { repository.preferences.setClassReminders(enabled) } },
                         onPickTimetable = { pickTimetable.launch(arrayOf("application/json", "text/html", "text/plain", "*/*")) },
-                        onImportTimetable = ::saveTimetable,
+                        onDismissTimetable = { timetableFile = null },
+                        onImportTimetable = { reviewed ->
+                            change {
+                                val json = withContext(Dispatchers.Default) { TimetableImport.toJson(reviewed) }
+                                repository.preferences.setTimetable(json)
+                                messages.show("Timetable imported")
+                            }
+                        },
                         onResetTimetable = { change { repository.preferences.setTimetable(null) } },
                         onDoNotDisturb = {
                             val channel = AlertNotifications(this).airChannel(settings?.alarmStream == true)
@@ -301,7 +320,7 @@ class MainActivity : ComponentActivity() {
         val previous = repository.preferences.snapshot().mode
         // Push mode needs the topic before it is chosen; Live only listens to it, so it subscribes after and never waits on it.
         if (mode == PollMode.PUSH && !PushTopic.subscribe(repository)) {
-            android.widget.Toast.makeText(this, "Could not connect to server push. Try again.", android.widget.Toast.LENGTH_LONG).show()
+            messages.show("Could not connect to server push. Try again.")
             return@change
         }
         repository.preferences.setMode(mode)

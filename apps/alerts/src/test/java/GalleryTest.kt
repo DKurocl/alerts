@@ -88,6 +88,83 @@ class GalleryTest {
         compose.runOnIdle { assertEquals(listOf("aa", "bb", "bb"), requests) }
     }
 
+    @Test fun specificEventsOpenTodayAndNotificationCanRedirectAnOpenTab() {
+        val pending = mutableStateOf<EntryPoint?>(null)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = false) {
+                    AlertsApp(app, appActions, initialTab = Tab.SCHEDULE, initialDay = 1,
+                        pendingEntry = pending.value, onEntryHandled = { pending.value = null })
+                }
+            }
+        }
+        fun tab(name: String) = compose.onNode(androidx.compose.ui.test.hasText(name) and androidx.compose.ui.test.isSelectable())
+        compose.onNodeWithText("Tomorrow").assertIsSelected()
+        tab("Now").performClick()
+        tab("Power").performClick()
+        compose.onNodeWithText("Tomorrow").assertIsSelected()
+        tab("Now").performClick()
+        compose.onAllNodesWithText("Planned outage").onFirst().performClick()
+        compose.onNodeWithText("Today").assertIsSelected()
+        compose.runOnIdle { pending.value = EntryPoint(Tab.SCHEDULE, 1) }
+        compose.onNodeWithText("Tomorrow").assertIsSelected()
+        compose.runOnIdle { pending.value = EntryPoint(Tab.CLASSES) }
+        tab("Classes").assertIsSelected()
+        compose.onNodeWithText("Next lecture").assertIsDisplayed()
+    }
+
+    @Test fun rejectedTokenLinksToItsEditorAndBlockedChannelHasNoTestAction() {
+        val blocked = mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme {
+                    key(blocked.value) {
+                        if (blocked.value) AlertsApp(app.copy(schedule = data.copy(access = data.access.copy(airChannelEnabled = false))),
+                            appActions, initialOverlay = Overlay.ALERTS)
+                        else AlertsApp(app.copy(airStatus = SourceStatus.UNAUTHORIZED), appActions)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Check token").performClick()
+        compose.onNodeWithText("alerts.in.ua token").assertIsDisplayed()
+        compose.runOnIdle { blocked.value = true }
+        compose.onNodeWithText("Open channel settings").assertIsDisplayed()
+        compose.onNodeWithText("Test an alert").assertDoesNotExist()
+    }
+
+    @Test fun timetableReviewKeepsTheCurrentDataUntilConfirmation() {
+        val original = app.timetable.data
+        val source = ua.olex.alerts.sources.TimetableImport.toJson(original)
+        assertEquals(original, reviewTimetable(source).getOrThrow())
+        check(reviewTimetable("{invalid").isFailure)
+        check(reviewTimetable("і".repeat(TIMETABLE_LIMIT / 2 + 1)).isFailure)
+        check(reviewTimetable(ua.olex.alerts.sources.TimetableImport.toJson(original.copy(fridayCycle = listOf(9)))).isFailure)
+        var saved = 0
+        compose.setContent {
+            FamilyTheme {
+                ImportTimetableSheet(true, original, appActionsFor(actions, onImport = { assertEquals(original, it); saved++ })) {}
+            }
+        }
+        compose.onNodeWithText("Review timetable").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, saved) }
+        compose.onNodeWithText("Import timetable").performClick()
+        compose.runOnIdle { assertEquals(1, saved) }
+    }
+
+    @Test fun agendaSortsActiveThenFutureEventsAndKeepsUncertainWindowsDistinct() {
+        val events = dayEvents(app)
+        assertEquals(events.map { it.start }.sorted(), events.map { it.start })
+        assertEquals(listOf("Planned outage", "Possible outage", "Planned outage"), events.filter { it.power }.map { it.title })
+        assertEquals(2, events.count { !it.power })
+        val later = app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:45:00Z")))
+        val remaining = dayEvents(later)
+        assertEquals("Planned outage", remaining.first().title)
+        check(remaining.all { it.end > later.schedule.now })
+        check(remaining.first().start <= later.schedule.now)
+        check(remaining.drop(1).all { it.start > later.schedule.now })
+    }
+
     @Test fun restoredSelectionAndReducedMotionUseSettledArtwork() {
         val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
         restoration.setContent {
@@ -202,8 +279,8 @@ class GalleryTest {
     private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published) + others, SourceStatus.AVAILABLE, false, ReminderAccess(true, false), pastWeek,
         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, date, "3") { oblastNames[it] ?: it })
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
-    private fun appActionsFor(schedule: ScheduleActions, openUrl: (String) -> Unit = {}) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
-        onAlarmStream = {}, onNeighbours = {}, onSmartPolling = {}, onNearbyFull = {}, onPowerBack = {}, onRaion = {}, onRefreshThreats = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = { null },
+    private fun appActionsFor(schedule: ScheduleActions, onImport: (ua.olex.alerts.model.TimetableData) -> Unit = {}, openUrl: (String) -> Unit = {}) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
+        onAlarmStream = {}, onNeighbours = {}, onSmartPolling = {}, onNearbyFull = {}, onPowerBack = {}, onRaion = {}, onRefreshThreats = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = onImport, onDismissTimetable = {},
         onResetTimetable = {}, onTestAlert = {}, onDoNotDisturb = {}, onBattery = {}, onOpenUrl = openUrl)
     private val appActions = appActionsFor(actions)
 
@@ -250,18 +327,18 @@ class GalleryTest {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
         val pages = listOf(
-            Page("now-calm", app, "Alerts"),
-            Page("now-alert", alert, "Alerts"),
+            Page("now-calm", app, "Now"),
+            Page("now-alert", alert, "Now"),
             Page("now-red", alert.copy(air = air(AirAlertState.ACTIVE).copy(
-                levels = mapOf(HOME_OBLAST to ua.olex.alerts.model.AirAlertLevel.RED))), "Alerts"),
-            Page("now-rate-limited", app.copy(airStatus = SourceStatus.RATE_LIMITED), "Alerts"),
-            Page("now-raised", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, mapOf("5" to AirAlertState.ACTIVE, "10" to AirAlertState.ACTIVE, "4" to AirAlertState.PARTIAL, "27" to AirAlertState.ACTIVE))), "Alerts"),
-            Page("now-partial", app.copy(air = air(AirAlertState.PARTIAL)), "Alerts"),
-            Page("now-stale", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(3 * 3600)), airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
-            Page("now-unauthorized", app.copy(airStatus = SourceStatus.UNAUTHORIZED), "Alerts"),
-            Page("now-no-token", noToken, "Alerts"),
-            Page("now-offline-empty", noToken.copy(airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
-            Page("now-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Alerts"),
+                levels = mapOf(HOME_OBLAST to ua.olex.alerts.model.AirAlertLevel.RED))), "Now"),
+            Page("now-rate-limited", app.copy(airStatus = SourceStatus.RATE_LIMITED), "Now"),
+            Page("now-raised", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, mapOf("5" to AirAlertState.ACTIVE, "10" to AirAlertState.ACTIVE, "4" to AirAlertState.PARTIAL, "27" to AirAlertState.ACTIVE))), "Now"),
+            Page("now-partial", app.copy(air = air(AirAlertState.PARTIAL)), "Now"),
+            Page("now-stale", app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(3 * 3600)), airStatus = SourceStatus.UNAVAILABLE), "Now"),
+            Page("now-unauthorized", app.copy(airStatus = SourceStatus.UNAUTHORIZED), "Now"),
+            Page("now-no-token", noToken, "Now"),
+            Page("now-offline-empty", noToken.copy(airStatus = SourceStatus.UNAVAILABLE), "Now"),
+            Page("now-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Now"),
             Page("map", alert.copy(reports = ReportSnapshot(threats, now), detail = detail), "Map", tab = Tab.MAP),
             Page("map-incomplete", alert.copy(air = air(AirAlertState.NO_ALERT_REPORTED).copy(
                 states = air(AirAlertState.NO_ALERT_REPORTED).states - HOME_OBLAST)), "Map", tab = Tab.MAP),
@@ -285,6 +362,7 @@ class GalleryTest {
             Page("classes-end", app.copy(schedule = data.copy(now = Instant.parse("2026-12-29T10:00:00Z"))), "Classes", tab = Tab.CLASSES),
             Page("classes-week-view", app, "Classes", tab = Tab.CLASSES, openText = "Week"),
             Page("history", app, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("history-expanded", app, "Statistics", tab = Tab.MAP, overlay = Overlay.HISTORY, openText = "Statistics"),
             Page("history-unavailable", app.copy(history = null, historyStatus = SourceStatus.UNAVAILABLE), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("map-reports-offline", alert.copy(reports = ReportSnapshot(threats, now).unavailable()), "Map", tab = Tab.MAP),
             Page("map-stale", alert.copy(airStatus = SourceStatus.UNAVAILABLE), "Map", tab = Tab.MAP),
@@ -301,10 +379,12 @@ class GalleryTest {
             Page("exact-alarms-denied", app.copy(schedule = data.copy(access = ReminderAccess(true, false))), "Reminders", overlay = Overlay.REMINDERS),
             Page("raion", app, "Your raion", overlay = Overlay.RAION),
             Page("timetable-import", app, "Paste a timetable", overlay = Overlay.IMPORT_TIMETABLE),
+            Page("timetable-review", app.copy(timetableFile = app.timetable.data), "Review timetable", overlay = Overlay.IMPORT_TIMETABLE),
             Page("settings-about", app, "About", overlay = Overlay.ABOUT),
             Page("timetable", app, "Timetable", overlay = Overlay.TIMETABLE),
             Page("token", app, "alerts.in.ua token", overlay = Overlay.TOKEN),
             Page("mode", app, "Monitoring", overlay = Overlay.MODE),
+            Page("mode-no-push", app.copy(pushConfigured = false), "Monitoring", overlay = Overlay.MODE),
             Page("mode-push", app.copy(schedule = data.copy(settings = settings.copy(mode = ua.olex.alerts.data.PollMode.PUSH))), "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
@@ -566,6 +646,8 @@ class GalleryTest {
         } }
         compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Yellow level · 2 of ${zhytomyr.size} raions", substring = true).assertIsDisplayed()
+        // The archived posts and the civil map finish loading independently.
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Archived reports").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Archived reports").assertIsDisplayed()
         compose.onNodeWithText("Jet drone · Ovruch").assertIsDisplayed()
         compose.onAllNodesWithText("Unverified place mention").assertCountEquals(1)
@@ -615,6 +697,48 @@ class GalleryTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun compactPhoneAtDoubleFontKeepsCoreActionsInReach() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val tab = mutableStateOf(Tab.NOW)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true, LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                FamilyTheme(dark = true) { key(tab.value) { AlertsApp(app.copy(air = air(AirAlertState.ACTIVE)), appActions, initialTab = tab.value) } }
+            }
+        }
+        for (page in Tab.entries) {
+            compose.runOnIdle { tab.value = page }
+            val title = when (page) { Tab.SCHEDULE -> "Power"; Tab.CLASSES -> "Class"; Tab.NOW -> "Now"; Tab.MAP -> "Map" }
+            compose.onNode(androidx.compose.ui.test.hasText(title) and androidx.compose.ui.test.isSelectable()).assertIsSelected().assertIsDisplayed()
+            if (page == Tab.MAP) {
+                compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
+                val map = compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true)
+                check(map.fetchSemanticsNode().boundsInRoot.height >= 200 * compose.density.density)
+                compose.onNodeWithContentDescription("Map legend").assertIsDisplayed()
+            }
+            output.resolve("compact-${page.name.lowercase()}-large-font.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+            if (page == Tab.MAP) {
+                compose.onNodeWithContentDescription("Alerts and reports").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithContentDescription("Search places").performClick()
+                compose.onNode(hasSetTextAction()).assertIsDisplayed()
+                compose.onNode(hasSetTextAction()).performTextInput("xyzxx")
+                compose.onNodeWithText("No matching places").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test fun regionalHistoryNeverSuppliesAnUnverifiedDistrictTimer() {
+        assertEquals(null, sinceText(app, AirAlertState.NO_ALERT_REPORTED))
+        assertEquals(null, sinceText(app, AirAlertState.PARTIAL))
+        val alert = app.copy(air = air(AirAlertState.ACTIVE))
+        assertEquals(null, sinceText(alert.copy(airStatus = SourceStatus.UNAVAILABLE), AirAlertState.ACTIVE))
+        val future = alert.air!!.copy(activeRaions = mapOf("$HOME_OBLAST/${ua.olex.alerts.data.DEFAULT_RAION}" to now.plusSeconds(300)))
+        assertEquals(null, sinceText(alert.copy(air = future), AirAlertState.ACTIVE))
+    }
+
     @Test fun selectedRaionHasEqualGapsAndTappingItAgainClosesTheCard() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, mapOf("22" to AirAlertState.ACTIVE)))
@@ -631,8 +755,9 @@ class GalleryTest {
             compose.runOnIdle { variant.intValue = index }
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
             val map = compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true)
+            val touchY = map.fetchSemanticsNode().boundsInRoot.height / 2f
             fun tap(dx: Float = 0f) {
-                map.performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x + dx * width, center.y)) }
+                map.performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x + dx * width, touchY)) }
                 compose.mainClock.advanceTimeBy(1000)
                 compose.waitForIdle()
             }
@@ -658,11 +783,16 @@ class GalleryTest {
                     !androidx.compose.ui.test.hasText(" of ", substring = true))
             card.assertIsDisplayed()
             val chosen = card.fetchSemanticsNode().boundsInRoot
-            assertEquals(expected, chosen.top - picture.bottom, 1f)
+            val resized = map.fetchSemanticsNode().boundsInRoot
+            assertEquals(expected, resized.top - home.bottom, 1f)
+            assertEquals(expected, chosen.top - resized.bottom, 1f)
             if (index != 2) {
                 val under = summary.fetchSemanticsNode().boundsInRoot
                 assertEquals(expected, under.top - chosen.bottom, 1f)
                 assertEquals(home.height, chosen.height, 1f)
+            }
+            output.resolve("map-other-$name.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
             }
             tap(0.30f)
             card.assertDoesNotExist()

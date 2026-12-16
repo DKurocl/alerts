@@ -62,20 +62,23 @@ internal object AlertSurfaces {
         val checked = if (air != null && stale) "Checked ${air.checkedAt.checkedAt(now)}" else ""
         if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked)
         val (current, upcoming) = outagesAround(rows, queue, now)
-        val power = when (scheduledPowerAt(rows.toDays(), queue, now)) {
-            ScheduledPower.PLANNED_OUTAGE -> current?.let { "Planned off until ${it.end.clock()}" } ?: "Planned outage"
-            ScheduledPower.POSSIBLE_OUTAGE -> "Power may be off"
+        val schedule = scheduledPowerAt(rows.toDays(), queue, now)
+        val power = when (schedule) {
+            ScheduledPower.PLANNED_OUTAGE -> current?.let { "Planned outage to ${it.end.clock()}" } ?: "Planned outage"
+            ScheduledPower.POSSIBLE_OUTAGE -> "Possible outage"
             ScheduledPower.NO_SCHEDULED_OUTAGE -> "No planned outage now"
             ScheduledPower.UNKNOWN -> "No schedule yet"
         }
         val next = upcoming?.let {
             val tomorrow = it.start.atZone(outageZone).toLocalDate() != now.atZone(outageZone).toLocalDate()
-            "Next outage ${it.start.clock()}-${it.end.clock()}" + if (tomorrow) " tomorrow" else ""
+            "Next planned ${it.start.clock()}-${it.end.clock()}" + if (tomorrow) " tomorrow" else ""
         } ?: ""
-        val nextStart = (current?.end ?: upcoming?.start)?.let { change ->
+        // A later planned window should never displace a possible outage in progress.
+        val changeAt = if (schedule == ScheduledPower.POSSIBLE_OUTAGE) null else current?.end ?: upcoming?.start
+        val nextStart = changeAt?.let { change ->
             val day = if (change.atZone(outageZone).toLocalDate() == now.atZone(outageZone).toLocalDate()) "" else
                 " " + change.atZone(outageZone).format(java.time.format.DateTimeFormatter.ofPattern("EEE", java.util.Locale.ENGLISH))
-            val label = if (current == null) "Off at" else "Off until"
+            val label = if (current == null) "Planned" else "Plan ends"
             "$label ${change.clock()}$day"
         }
         return SurfaceContent(tone, shown, power, next, checked, nextStart)

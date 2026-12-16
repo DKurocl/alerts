@@ -103,6 +103,9 @@ internal fun scheduleHeading(manual: Boolean, source: ua.olex.alerts.data.Source
 internal fun powerStatus(date: LocalDate, windows: List<OutageInterval>, now: Instant, today: Boolean): PowerStatus {
     val planned = windows.filter { it.kind == OutageKind.PLANNED }.sortedBy { it.start }
     val possible = windows.filter { it.kind == OutageKind.POSSIBLE }
+    if (today && windows.isNotEmpty() && windows.all { it.end <= now }) {
+        return PowerStatus("No more outages listed today", null, null, PowerMode.ON)
+    }
     if (today && planned.none { now in it }) {
         possible.firstOrNull { now in it }?.let {
             return PowerStatus("Possible outage", null, "Listed until ${it.end.clock()}", PowerMode.OTHER)
@@ -151,6 +154,12 @@ internal class MorphShape(private val morph: Morph, private val progress: Float)
     }
 }
 
+/** Prefer a current scheduled interval, then a possible one. Never skip an earlier possible outage. */
+internal fun highlightedOutage(windows: List<OutageInterval>, now: Instant): OutageInterval? =
+    windows.firstOrNull { now in it && it.kind == OutageKind.PLANNED }
+        ?: windows.firstOrNull { now in it }
+        ?: windows.filter { it.start > now }.minWithOrNull(compareBy<OutageInterval> { it.start }.thenBy { it.kind })
+
 /** One reading with the date and source above it and the day strip below. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -158,17 +167,29 @@ internal fun PowerHero(
     date: LocalDate, queue: QueueId, windows: List<OutageInterval>, now: Instant, today: Boolean, note: String?, heading: String?, onQueue: () -> Unit,
 ) {
     val status = powerStatus(date, windows, now, today)
-    val colors = powerColors(status.mode)
+    val focus = if (today) highlightedOutage(windows, now) else null
+    val cs = MaterialTheme.colorScheme
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    val colors = if (focus != null && now in focus && focus.kind == OutageKind.PLANNED) powerColors(PowerMode.OFF)
+        else HeroColors(cs.primaryContainer, cs.onPrimaryContainer, cs.onPrimaryContainer, cs.primaryContainer)
     ua.olex.family.HeroCard(container = colors.paper) {
-        Text(listOfNotNull(date.format(shortDayFormat), heading).joinToString(" · "), style = MaterialTheme.typography.labelLarge, color = colors.ink)
-        val next = today && status.mode == PowerMode.ON && status.detail != null
-        val headline = if (next) status.detail else status.headline
-        Text(headline.orEmpty(), style = MaterialTheme.typography.headlineMedium, color = colors.ink)
-        val timing = when {
-            next -> status.countdown?.replaceFirstChar { it.uppercase() }
-            today -> status.detail
-            else -> status.countdown
+        val label = when {
+            focus == null -> if (today) "Today’s schedule" else "Tomorrow’s schedule"
+            focus.kind == OutageKind.POSSIBLE -> if (now in focus) "Possible outage now" else "Next possible outage"
+            else -> if (now in focus) "Scheduled outage" else "Next planned outage"
         }
+        Text(listOfNotNull(label, heading).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+        val text = focus?.label(date)?.replace("-", " to ") ?: status.headline
+        Text(text, style = when {
+            large -> MaterialTheme.typography.titleLarge
+            focus != null -> MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum")
+            else -> MaterialTheme.typography.headlineMedium
+        }, color = colors.ink)
+        val timing = if (focus != null) {
+            val remaining = if (now in focus) "Ends in ${Duration.between(now, focus.end).compactClock()}"
+                else "In ${Duration.between(now, focus.start).compactClock()}"
+            "$remaining · ${Duration.between(focus.start, focus.end).compactClock()} long"
+        } else status.countdown
         timing?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
         PowerDayStrip(date, windows, if (today) now else null, paper = colors.paper, ink = colors.ink, accent = colors.accent)
         if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
@@ -187,7 +208,9 @@ internal fun PowerDayStrip(date: LocalDate, windows: List<OutageInterval>, now: 
     ) {
         HourCells(date, windows, now, ink, paper, accent,
             scrubbable = interactive, animateIn = false)
-        HourAxis(color = ink)
+        HourAxis(color = ink, date = date)
+        val hours = hoursInDay(date)
+        if (hours != 24) Text("Clock change · $hours hours in this day", style = MaterialTheme.typography.bodyMedium, color = ink)
         if (windows.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             val labels = buildList {
                 if (windows.any { it.kind == OutageKind.PLANNED }) add("Planned" to 1f)
@@ -227,6 +250,7 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
     val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     val haptics = rememberHaptics()
     val start = date.atStartOfDay(outageZone).toInstant()
+    val dayHours = hoursInDay(date)
     val grow = androidx.compose.runtime.remember(date) { androidx.compose.animation.core.Animatable(if (still || !animateIn) 1f else 0f) }
     val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
     LaunchedEffect(date) { if (still || !animateIn) grow.snapTo(1f) else { grow.snapTo(0f); grow.animateTo(1f, spec) } }
@@ -258,8 +282,13 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
         }
     }
     val description = scheduleDescription(date, sorted)
+    val showDetailBelow = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f ||
+        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width < 380 * androidx.compose.ui.platform.LocalDensity.current.density
+    val labelHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        maxOf(24.dp, pillStyle.lineHeight.toDp() + 4.dp)
+    }
     fun move(x: Float, width: Int) {
-        val to = (Math.round((x / width * 24.0).coerceIn(0.0, 23.99) * 12) / 12.0)
+        val to = (Math.round(x.toDouble() / width * dayHours * 12).coerceIn(0, dayHours * 12L - 1) / 12.0)
         val from = scrub
         if (from != to) {
             if (from == null) haptics.tick()
@@ -269,18 +298,18 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
         }
     }
     Canvas(
-        modifier.fillMaxWidth().height(76.dp).semantics { contentDescription = description }
+        modifier.fillMaxWidth().height(52.dp + labelHeight).semantics { contentDescription = description }
             .then(if (!scrubbable) Modifier else Modifier
-                .pointerInput(sorted) { detectTapGestures { move(it.x, size.width) } }
-                .pointerInput(sorted) { detectHorizontalDragGestures(onDragStart = { move(it.x, size.width) }, onHorizontalDrag = { change, _ -> move(change.position.x, size.width) }) }),
+                .pointerInput(date, sorted) { detectTapGestures { move(it.x, size.width) } }
+                .pointerInput(date, sorted) { detectHorizontalDragGestures(onDragStart = { move(it.x, size.width) }, onHorizontalDrag = { change, _ -> move(change.position.x, size.width) }) }),
     ) {
-        val gap = 3.dp.toPx(); val width = (size.width - 23 * gap) / 24f; val top = 32.dp.toPx(); val full = 40.dp.toPx()
+        val gap = 3.dp.toPx(); val width = (size.width - (dayHours - 1) * gap) / dayHours; val top = labelHeight.toPx() + 8.dp.toPx(); val full = 40.dp.toPx()
         val corner = CornerRadius(6.dp.toPx())
-        fun xOf(hours: Double): Float { val hour = hours.toInt().coerceIn(0, 23); return hour * (width + gap) + ((hours - hour).toFloat().coerceIn(0f, 1f)) * width }
-        val currentHours = now?.takeIf { it >= start && it < start.plus(Duration.ofDays(1)) }?.let(::hourOf)
-        for (hour in 0 until 24) {
+        fun xOf(hours: Double): Float { val hour = hours.toInt().coerceIn(0, dayHours - 1); return hour * (width + gap) + ((hours - hour).toFloat().coerceIn(0f, 1f)) * width }
+        val currentHours = now?.takeIf { it >= start && it < start.plus(Duration.ofHours(dayHours.toLong())) }?.let(::hourOf)
+        for (hour in 0 until dayHours) {
             val left = hour * (width + gap)
-            val progress = (grow.value * 1.5f - hour / 24f * 0.5f).coerceIn(0f, 1.12f)
+            val progress = (grow.value * 1.5f - hour.toFloat() / dayHours * 0.5f).coerceIn(0f, 1.12f)
             val height = full * progress
             val y = top + (full - height) / 2
             val over = currentHours != null && currentHours >= hour + 1
@@ -297,17 +326,18 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
         if (marked != null) {
             val x = xOf(marked)
             val cap = androidx.compose.ui.graphics.StrokeCap.Round
-            val from = Offset(x, 26.dp.toPx()); val to = Offset(x, top + full + 6.dp.toPx())
+            val from = Offset(x, labelHeight.toPx() + 2.dp.toPx()); val to = Offset(x, top + full + 6.dp.toPx())
             drawLine(ink.copy(alpha = 0.3f), from, to, 11.dp.toPx(), cap = cap)
             drawLine(paper, from, to, 7.dp.toPx(), cap = cap)
             drawLine(ink, from, to, 3.5.dp.toPx(), cap = cap)
-            val layout = measurer.measure(if (scrub != null) describe(marked) else clock(instantOf(marked)), pillStyle)
-            val pw = layout.size.width + 20.dp.toPx(); val ph = 24.dp.toPx()
+            val layout = measurer.measure(if (scrub != null && !showDetailBelow) describe(marked) else clock(instantOf(marked)), pillStyle)
+            val pw = layout.size.width + 20.dp.toPx(); val ph = labelHeight.toPx()
             val left = (x - pw / 2).coerceIn(0f, (size.width - pw).coerceAtLeast(0f))
             drawRoundRect(ink, Offset(left, 0f), Size(pw, ph), CornerRadius(ph / 2))
             drawText(layout, topLeft = Offset(left + 10.dp.toPx(), (ph - layout.size.height) / 2))
         }
     }
+    if (showDetailBelow) scrub?.let { Text(describe(it), color = ink, style = MaterialTheme.typography.bodyMedium) }
 }
 
 /** WCAG contrast ratio of two colours, 1 to 21. */
@@ -412,9 +442,18 @@ internal fun DayBar(
     }
 }
 
+internal fun hoursInDay(date: LocalDate): Int =
+    Duration.between(date.atStartOfDay(outageZone), date.plusDays(1).atStartOfDay(outageZone)).toHours().toInt()
+
+internal fun timeAxisFraction(date: LocalDate, hour: Int): Float {
+    val midnight = date.atStartOfDay(outageZone)
+    val mark = date.atStartOfDay().plusHours(hour.toLong()).atZone(outageZone)
+    return Duration.between(midnight, mark).toHours().toFloat() / hoursInDay(date)
+}
+
 /** 00 06 12 18 24 under a bar; each label leans into the bar's edges so the first and last never spill out. */
 @Composable
-internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, labels: List<String> = listOf("00", "06", "12", "18", "24")) {
+internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, labels: List<String> = listOf("00", "06", "12", "18", "24"), date: LocalDate? = null) {
     Layout(
         content = { labels.forEach { Text(it, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), color = color) } },
         modifier = modifier.fillMaxWidth(),
@@ -427,7 +466,8 @@ internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialThem
             val compact = placeables.maxOf { it.width } * (steps + 2) > width
             placeables.forEachIndexed { i, p ->
                 if (!compact || i % 2 == 0 || i == steps) {
-                    val centre = width * i / steps
+                    val centre = if (date == null) width * i / steps
+                        else (width * timeAxisFraction(date, labels[i].toInt())).toInt()
                     p.place((centre - p.width / 2).coerceIn(0, width - p.width), 0)
                 }
             }
@@ -436,8 +476,7 @@ internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialThem
 }
 
 /**
- * The other eleven subqueues, kept out of the way: one row to open them, then every subqueue on the same bar as yours. Opens by
- * itself when no subqueue is chosen yet, and then a tap on a row chooses it.
+ * Comparing subqueues is optional. With no saved queue, a tap on a row chooses it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -447,7 +486,7 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
     val cs = MaterialTheme.colorScheme
     val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     val haptics = rememberHaptics()
-    var open by rememberSaveable { mutableStateOf(selected == null) }
+    var open by rememberSaveable { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 180f else 0f, if (still) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "Chevron")
     Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
         Surface(
@@ -456,7 +495,7 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(Modifier.heightIn(min = UiTokens.rowMinHeight).padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (selected == null) "All subqueues" else "Compare with other subqueues", Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
+                Text(if (selected == null) "All subqueues · ${byQueue.values.count { it != null }} of ${byQueue.size} available" else "Compare subqueues", Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
                 Symbol(Glyph.EXPAND_MORE, Modifier.rotate(turn), color = cs.primary)
             }
         }
@@ -488,7 +527,7 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                                 if (mine) BarColors(cs.onPrimaryContainer.copy(alpha = 0.16f), cs.onPrimaryContainer, cs.onPrimaryContainer.copy(alpha = 0.4f), cs.onPrimaryContainer) else BarColors.theme(), bounce = true)
                         }
                     }
-                    Box(Modifier.padding(start = labelWidth + 22.dp, end = 10.dp, top = 4.dp)) { HourAxis() }
+                    Box(Modifier.padding(start = labelWidth + 22.dp, end = 10.dp, top = 4.dp)) { HourAxis(date = date) }
                 }
             }
         }

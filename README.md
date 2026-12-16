@@ -7,13 +7,13 @@ The app keeps preferences and history on the owner's Pixel. It reads public sour
 The screenshots below are test renders with sample data.
 
 <p>
-  <img src="docs/screenshots/now.png" width="190" alt="Now: next hour, grid, class, power">
+  <img src="docs/screenshots/now.png" width="190" alt="Today’s district status and agenda">
   <img src="docs/screenshots/map.png" width="190" alt="Regional alerts and separate public reports">
-  <img src="docs/screenshots/map-zoomed-dark.png" width="190" alt="Selected home raion, dark theme">
-  <img src="docs/screenshots/history.png" width="190" alt="When alerts happen and power by day">
+  <img src="docs/screenshots/map-zoomed-dark.png" width="190" alt="Selected district and home, dark theme">
+  <img src="docs/screenshots/history.png" width="190" alt="Regional summary and recent alerts">
 </p>
 <p>
-  <img src="docs/screenshots/power.png" width="190" alt="Power with the day in numbers">
+  <img src="docs/screenshots/power.png" width="190" alt="Power schedule and upcoming outages">
   <img src="docs/screenshots/classes.png" width="190" alt="Classes">
   <img src="docs/screenshots/outlook.png" width="190" alt="How the outlook works and how well">
   <img src="docs/screenshots/reports.png" width="190" alt="Unverified reports in Map details">
@@ -21,15 +21,17 @@ The screenshots below are test renders with sample data.
 
 ## What it does
 
+- **Now.** The home district comes first. Current and upcoming classes and power windows share one agenda. Tapping a specific event opens the current day even if you were previously viewing the week or tomorrow. The time of a district alert comes from a fresh district record.
+
 - **Alerts to the raion.** All 126 raions on a map you can zoom, coloured by the live state. An alert in your raion is the full alert; one in another raion of the oblast is a quiet notice. An unknown or unreachable source is shown as a problem, never as calm.
-- **Map and reports.** Tap an area to see its status, then tap it again to clear the selection. Open Map details for the regional list and the Reports switch. Optional reports show places mentioned in public posts. The map and replay keep them separate from civil alerts. The Android client ignores unverified report pushes. Only civil and schedule refresh requests can start a source check.
+- **Map and reports.** Tap an area to see its status, then tap it again to clear the selection. Tap the regional summary for Map details or use Search. More options opens history, replay and sharing. The Reports switch lives in Map details. Optional reports show places mentioned in public posts. The map and replay keep them separate from civil alerts. The Android client ignores unverified report pushes. Only civil and schedule refresh requests can start a source check.
 - **Outlook.** Whether the next hour looks quieter or busier than usual, and how long an alert in progress usually lasts. A small model trained on the official history and checked on days it never saw; its numbers, and its weak points, are in [docs/MODEL.md](docs/MODEL.md). It learns on the phone from what the phone observes.
 - **Grid.** What Ukrenergo reports: schedules announced for tomorrow with how many queues, emergency outages or cuts naming the oblast, and a note after attacks, since schedules change in the hours that follow.
-- **Power.** Your subqueue first: whether the power is on, when the next outage is, the day as one bar and the times under it; three tiles (hours without power, the longest time with it, the busiest hour); the other eleven subqueues one tap away on the same bar. The subqueue is found from your address, the way the operator's own page does it, or picked from the list; a building with several subqueues asks which one is yours. Shared pictures follow the phone's Material 3 colours; reminders 30 and 10 minutes before an outage, a charge reminder, and a notice when a schedule is published or changes.
-- **Classes.** The group timetable for today and for the whole week, numerator and denominator weeks, rotating Fridays, a reminder 10 minutes before, and an import for the next semester.
+- **Power.** The first card shows a current or upcoming interval, its duration and the selected subqueue. Planned and possible outages are labelled separately. The strip follows the local day, including clock changes. Address lookup, manual editing, subqueue comparison and statistics are available here. A schedule describes the operator's plan and cannot confirm mains power.
+- **Classes.** Today and Week cover the group timetable, alternating weeks and rotating Fridays. The next class shows its time range, room and any overlap with your subqueue. Review the group, term and number of entries before importing a file or pasted timetable.
 - **Share as a picture.** The map, the schedule or the timetable drawn to a picture, opened in the share sheet without replacing the clipboard.
-- **History.** When alerts happen by weekday and hour, hours without power per day, and the 30 days of alerts with an alerts.in.ua token.
-- **Notifications and surfaces.** Alert start and all clear, optionally on the alarm stream; an Android 16 Live Update while an alert is on; a notice when data is out of date; a widget and a Quick Settings tile.
+- **History.** Browse recent alerts, then expand Statistics for duration and comparisons. Regional history uses an alerts.in.ua token. Local records cover only what the phone has observed.
+- **Notifications and surfaces.** Air alert notices, optional alarm audio, Android Live Updates, widgets and a Quick Settings tile. Tapping a schedule notification opens its date if available. Class reminders open Classes. A blocked channel links to Android settings. Server push requires a Firebase-enabled build.
 
 ## Known limits
 

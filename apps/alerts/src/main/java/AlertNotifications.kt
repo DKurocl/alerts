@@ -23,8 +23,16 @@ import java.util.Locale
 
 internal class AlertNotifications(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
-    private val opensApp = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun destination(tab: Tab, date: java.time.LocalDate? = null): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            // Intent extras are ignored for PendingIntent identity. Keep both schedule dates independently tappable.
+            action = "${context.packageName}.OPEN.${tab.name}." + (date?.toString() ?: "")
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("tab", tab.name)
+            if (date != null) putExtra("date", date.toString())
+        }
+        return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
 
     fun live(): Notification {
         manager.createNotificationChannel(NotificationChannel(LIVE_CHANNEL, "Live monitoring", NotificationManager.IMPORTANCE_LOW))
@@ -64,6 +72,7 @@ internal class AlertNotifications(private val context: Context) {
         manager.createNotificationChannel(NotificationChannel(NEARBY_CHANNEL, "Alerts nearby", NotificationManager.IMPORTANCE_DEFAULT))
         val names = raions.joinToString(", ") { it.raionShort() }.ifEmpty { "another raion" }
         notifyIfAllowed(NEARBY_RAION_ID, notification(NEARBY_CHANNEL, "Air alert nearby", "$names. No alert reported in your raion.")
+            .setContentIntent(destination(Tab.MAP))
             .setOnlyAlertOnce(updateOnly).setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(2 * 60 * 60 * 1000L).build())
     }
 
@@ -132,6 +141,7 @@ internal class AlertNotifications(private val context: Context) {
         val text = "Subqueue $queue: " + (windows.joinToString(", ").ifEmpty { "no outages planned" })
         val over = date.plusDays(1).atStartOfDay(outageZone).toInstant()
         notifyIfAllowed(SCHEDULE_ID + if (date == today) 0 else 1, notification(SCHEDULE_CHANNEL, title, text)
+            .setContentIntent(destination(Tab.SCHEDULE, date))
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setTimeoutAfter(java.time.Duration.between(java.time.Instant.now(), over).toMillis().coerceAtLeast(60_000)).build())
     }
@@ -142,6 +152,7 @@ internal class AlertNotifications(private val context: Context) {
         for (uid in uids) {
             val name = oblastNames[uid] ?: continue
             notifyIfAllowed(NEIGHBOUR_ID + (uid.toIntOrNull() ?: 0), notification(NEIGHBOUR_CHANNEL, "Air alert in $name oblast", "Neighbouring Khmelnytskyi oblast. Not yet reported here.")
+            .setContentIntent(destination(Tab.MAP))
                 .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(2 * 60 * 60 * 1000L).build())
         }
     }
@@ -155,18 +166,20 @@ internal class AlertNotifications(private val context: Context) {
         val channel = "outage_reminders"
         manager.createNotificationChannel(NotificationChannel(channel, "Outage reminders", NotificationManager.IMPORTANCE_HIGH))
         val time = timeFormat.format(reminder.outageStart.atZone(outageZone))
-        val title = when (reminder.kind) {
-            ReminderKind.CHARGE -> "Charge now"
-            ReminderKind.THIRTY_MINUTES -> "Outage in 30 minutes"
-            ReminderKind.TEN_MINUTES -> "Outage in 10 minutes"
+        // Delivery may be delayed. A fixed clock time remains correct while the system counts down.
+        val title = if (reminder.kind == ReminderKind.CHARGE) "Charge now" else "Planned outage at $time"
+        val detail = when {
+            reminder.kind == ReminderKind.CHARGE -> "Planned outage at $time" + (battery?.let { " · Battery $it%" } ?: "")
+            battery != null -> "Battery $battery%"
+            else -> "Outage schedule"
         }
-        val detail = if (battery == null) "Scheduled outage at $time" else "Outage at $time, battery $battery%."
         val left = java.time.Duration.between(now, reminder.outageStart)
         if (left.isNegative || left.isZero) return
         // The notice that the last outage has ended is old news once the next one is on its way; earlier versions kept one notice per kind.
         manager.cancel(POWER_BACK_ID)
         for (kind in 1..2) manager.cancel(OUTAGE_ID + kind)
         notifyIfAllowed(OUTAGE_ID, notification(channel, title, detail)
+            .setContentIntent(destination(Tab.SCHEDULE, reminder.outageStart.atZone(outageZone).toLocalDate()))
             .setWhen(reminder.outageStart.toEpochMilli()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
             .setTimeoutAfter(left.toMillis()).setCategory(Notification.CATEGORY_REMINDER)
             .addExtras(android.os.Bundle().apply { putLong(EXTRA_OUTAGE_START, reminder.outageStart.toEpochMilli()) }).build())
@@ -185,7 +198,7 @@ internal class AlertNotifications(private val context: Context) {
      */
     fun powerOff(start: java.time.Instant, end: java.time.Instant, now: java.time.Instant = java.time.Instant.now()) {
         val channel = "power_off"
-        manager.createNotificationChannel(NotificationChannel(channel, "While power is off", NotificationManager.IMPORTANCE_LOW))
+        manager.createNotificationChannel(NotificationChannel(channel, "Scheduled outages", NotificationManager.IMPORTANCE_LOW))
         val left = java.time.Duration.between(now, end)
         if (left.isNegative || left.isZero) return
         val total = java.time.Duration.between(start, end).toMinutes().toInt().coerceAtLeast(1)
@@ -193,7 +206,7 @@ internal class AlertNotifications(private val context: Context) {
         val builder = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_status_alert).setContentTitle("Scheduled outage")
             .setContentText("Scheduled to end at ${timeFormat.format(end.atZone(outageZone))}")
-            .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(opensApp).setCategory(Notification.CATEGORY_STATUS)
+            .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(destination(Tab.SCHEDULE)).setCategory(Notification.CATEGORY_STATUS)
             .setWhen(end.toEpochMilli()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
             .setTimeoutAfter(left.toMillis())
         if (android.os.Build.VERSION.SDK_INT >= 36) {
@@ -210,14 +223,16 @@ internal class AlertNotifications(private val context: Context) {
     fun powerBack(end: java.time.Instant) {
         val channel = "power_back"
         manager.createNotificationChannel(NotificationChannel(channel, "Power back", NotificationManager.IMPORTANCE_DEFAULT))
-        notifyIfAllowed(POWER_BACK_ID, notification(channel, "Power should be back", "The planned outage ended at ${timeFormat.format(end.atZone(outageZone))}.")
+        notifyIfAllowed(POWER_BACK_ID, notification(channel, "Scheduled outage ended", "Planned until ${timeFormat.format(end.atZone(outageZone))}. Power may return later.")
+            .setContentIntent(destination(Tab.SCHEDULE))
             .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(60 * 60 * 1000L).build())
     }
 
     /** A notice about the grid from Ukrenergo, on a channel of its own so it can be silenced without touching alerts. */
     fun grid(channel: String, id: Int, title: String, text: String) {
         manager.createNotificationChannel(NotificationChannel(channel, if (channel == "grid_schedules") "Grid schedules" else "Grid emergencies", NotificationManager.IMPORTANCE_DEFAULT))
-        notifyIfAllowed(id, notification(channel, title, text).setStyle(Notification.BigTextStyle().bigText(text)).setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(12 * 60 * 60 * 1000L).build())
+        notifyIfAllowed(id, notification(channel, title, text)
+            .setContentIntent(destination(Tab.SCHEDULE)).setStyle(Notification.BigTextStyle().bigText(text)).setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(12 * 60 * 60 * 1000L).build())
     }
 
     /** Ten minutes before a class: what, where, and whether an air alert is on right now. */
@@ -228,6 +243,7 @@ internal class AlertNotifications(private val context: Context) {
         val where = if (lesson.room.isEmpty()) "room not announced" else "room ${lesson.room}"
         val text = "${lesson.kind.label}, $where, ${lesson.teacher}" + if (alert) ". Air alert in the oblast now" else ""
         notifyIfAllowed(CLASS_ID, notification(CLASS_CHANNEL, "$time ${lesson.subject}", text)
+            .setContentIntent(destination(Tab.CLASSES))
             .setStyle(Notification.BigTextStyle().bigText(text)).setCategory(Notification.CATEGORY_REMINDER)
             .setTimeoutAfter(java.time.Duration.between(java.time.Instant.now(), slot.end).toMillis().coerceAtLeast(60_000)).build())
     }
@@ -235,7 +251,7 @@ internal class AlertNotifications(private val context: Context) {
     private fun notification(channel: String, title: String, text: String): Notification.Builder =
         Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_status_alert)
-            .setContentTitle(title).setContentText(text).setContentIntent(opensApp).setAutoCancel(true)
+            .setContentTitle(title).setContentText(text).setContentIntent(destination(Tab.NOW)).setAutoCancel(true)
 
     private fun notifyIfAllowed(id: Int, notice: Notification) {
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
@@ -248,7 +264,7 @@ internal class AlertNotifications(private val context: Context) {
                 val title = notice.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
                 val detail = notice.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
                 val now = System.currentTimeMillis()
-                val quiet = notification(channel.id, title, detail).setWhen(now).setShowWhen(true)
+                val quiet = notification(channel.id, title, detail).setContentIntent(notice.contentIntent).setWhen(now).setShowWhen(true)
                     .setGroup("quiet_civil").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
                     .setTimeoutAfter(24 * 60 * 60 * 1000L).build()
                 manager.cancel(id)

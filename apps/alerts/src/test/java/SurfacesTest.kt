@@ -90,19 +90,27 @@ class SurfacesTest {
 
     @Test fun powerAndTheNextOutageUseClockTimes() {
         val c = content(AirAlertState.NO_ALERT_REPORTED)
-        assertEquals("No planned outage now", c.power); assertEquals("Next outage 14:00-16:00".replace("14:00-16:00", "12:00-14:00"), c.next)
+        assertEquals("No planned outage now", c.power); assertEquals("Next planned 12:00-14:00", c.next)
         val during = content(AirAlertState.NO_ALERT_REPORTED, schedule = rows("10:00-12:30"))
-        assertEquals("Off at 12:00", c.compactDetail)
-        assertEquals("Off until 12:30", during.compactDetail)
-        assertEquals("Planned off until 12:30", during.power); assertEquals("", during.next)
+        assertEquals("Planned 12:00", c.compactDetail)
+        assertEquals("Plan ends 12:30", during.compactDetail)
+        assertEquals("Planned outage to 12:30", during.power); assertEquals("", during.next)
         assertEquals("Choose your subqueue", content(AirAlertState.ACTIVE, q = null).power)
         assertEquals("No schedule yet", content(AirAlertState.ACTIVE, schedule = emptyList()).power)
     }
 
+    @Test fun possibleOutageNowComesBeforeTheNextPlannedTimeOnASmallWidget() {
+        val later = rows("12:00-14:00")
+        val possible = rows("10:00-11:30").single().intervals.single().copy(kind = ua.olex.alerts.model.OutageKind.POSSIBLE)
+        val reading = content(AirAlertState.NO_ALERT_REPORTED, schedule = later.map { it.copy(intervals = it.intervals + possible) })
+        assertEquals("Possible outage", reading.compactDetail)
+        assertEquals("Next planned 12:00-14:00", reading.next)
+    }
+
     @Test fun theTileSubtitleCarriesStateAndNextOutage() {
-        assertEquals("Off at 12:00", content(AirAlertState.NO_ALERT_REPORTED).tileSubtitle)
+        assertEquals("Planned 12:00", content(AirAlertState.NO_ALERT_REPORTED).tileSubtitle)
         assertEquals("No queue", content(AirAlertState.ACTIVE, q = null).tileSubtitle)
-        assertEquals("Off until 12:30", content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")).tileSubtitle)
+        assertEquals("Plan ends 12:30", content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")).tileSubtitle)
         assertEquals("Checked 10:00", content(AirAlertState.ACTIVE, checked = now.minusSeconds(3600)).tileSubtitle)
         assertEquals("No schedule", content(AirAlertState.ACTIVE, schedule = emptyList()).tileSubtitle)
         assertTrue(content(AirAlertState.ACTIVE).description.startsWith("Khmelnytskyi oblast. Air alert"))

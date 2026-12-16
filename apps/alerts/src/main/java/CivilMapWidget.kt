@@ -79,6 +79,7 @@ open class CivilMapWidget : AppWidgetProvider() {
                 look(air.states[HOME_OBLAST] ?: AirAlertState.UNKNOWN).headline else
                 "${air.states.values.count { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }} oblasts reporting an alert")
             val intent = Intent(context, MainActivity::class.java).putExtra("tab", Tab.MAP.name)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, 210, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             return views

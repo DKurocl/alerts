@@ -39,6 +39,8 @@ internal data class AppState(
     /** What the owner's alerts.in.ua token adds: hromada alerts, ground alerts, the threats behind each alert. Null without a token. */
     val detail: ua.olex.alerts.model.AlertDetail? = null,
     val historyStatus: SourceStatus = SourceStatus.CHECKING,
+    val timetableFile: ua.olex.alerts.model.TimetableData? = null,
+    val pushConfigured: Boolean = true,
 )
 
 internal class AppActions(
@@ -63,8 +65,8 @@ internal class AppActions(
     val onClassReminders: (Boolean) -> Unit,
     /** Opens the system file picker for a timetable file. */
     val onPickTimetable: () -> Unit,
-    /** Returns a message when the text is not a usable timetable, null once it is saved. */
-    val onImportTimetable: (String) -> String?,
+    val onImportTimetable: (ua.olex.alerts.model.TimetableData) -> Unit,
+    val onDismissTimetable: () -> Unit,
     val onResetTimetable: () -> Unit,
     val onTestAlert: () -> Unit,
     /** Opens the alert channel's settings, where Do Not Disturb can be overridden. */
@@ -76,13 +78,20 @@ internal class AppActions(
 internal enum class Tab { NOW, MAP, SCHEDULE, CLASSES }
 internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK, HISTORY, JOURNAL }
 
+internal data class EntryPoint(val tab: Tab, val day: Int = 0)
+
 /** The main destinations and their detail pages. */
 @Composable
-internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, messages: ua.olex.family.Messages = androidx.compose.runtime.remember { ua.olex.family.Messages() }, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null, initialDay: Int = 0) {
+internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, messages: ua.olex.family.Messages = androidx.compose.runtime.remember { ua.olex.family.Messages() }, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null, initialDay: Int = 0,
+    pendingEntry: EntryPoint? = null, onEntryHandled: () -> Unit = {},
+) {
     var savedTab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
     val tab = savedTab.takeIf { it in Tab.entries.indices } ?: Tab.MAP.ordinal
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
-    val items = androidx.compose.runtime.remember { listOf(NavItem("Now", "notifications", replayOnTap = true), NavItem("Map", "radar", replayOnTap = true), NavItem("Power", "emoji_objects", replayOnTap = true), NavItem("Classes", "school", replayOnTap = true)) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val shortLabels = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width <
+        density.density * density.fontScale * 184f
+    val items = androidx.compose.runtime.remember(shortLabels) { listOf(NavItem("Now", "notifications", replayOnTap = true), NavItem("Map", "radar", replayOnTap = true), NavItem("Power", "emoji_objects", replayOnTap = true), NavItem(if (shortLabels) "Class" else "Classes", "school", replayOnTap = true)) }
     androidx.activity.compose.BackHandler(enabled = overlay == null && tab != Tab.NOW.ordinal) { savedTab = Tab.NOW.ordinal }
     val palette = androidx.compose.material3.MaterialTheme.colorScheme
     val navigationPalette = androidx.compose.runtime.remember(palette) { palette.copy(surfaceContainer = palette.surfaceContainerHigh) }
@@ -91,7 +100,25 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
             FamilyNavBar(items, tab, { savedTab = it })
         }
     }
-    var homeMapVisit by rememberSaveable { mutableIntStateOf(0) }
+    // Tab taps restore the previous visit. A specific event opens a fresh visit to just that destination.
+    val tabs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var visits by rememberSaveable { mutableStateOf(IntArray(Tab.entries.size)) }
+    var powerDay by rememberSaveable { mutableIntStateOf(initialDay) }
+    fun tabKey(index: Int) = Tab.entries[index].name + visits[index]
+    fun visit(destination: Tab, day: Int = 0) {
+        val index = destination.ordinal
+        tabs.removeState(tabKey(index))
+        visits = visits.copyOf().also { it[index]++ }
+        if (destination == Tab.SCHEDULE) powerDay = day
+        overlay = null
+        savedTab = index
+    }
+    androidx.compose.runtime.LaunchedEffect(pendingEntry) {
+        if (pendingEntry != null) {
+            visit(pendingEntry.tab, pendingEntry.day)
+            onEntryHandled()
+        }
+    }
     var timetableFromRoot by rememberSaveable { mutableStateOf(false) }
     fun open(destination: Overlay) {
         if (destination == Overlay.TIMETABLE) timetableFromRoot = overlay == null
@@ -122,7 +149,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 Overlay.TIMETABLE -> TimetablePage(state, actions, ::open, back)
                 Overlay.IMPORT_TIMETABLE -> Unit
                 Overlay.JOURNAL -> JournalPage(back) { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") }
-                Overlay.HISTORY -> HistoryScreen(state, back, { open(Overlay.OUTLOOK) })
+                Overlay.HISTORY -> HistoryScreen(state, back, { open(Overlay.OUTLOOK) }, actions.onRefreshAir)
                 Overlay.OUTLOOK -> OutlookPage(state, back)
                 Overlay.RAION -> androidx.compose.runtime.key("raion") {
                     val raions = HOME_RAIONS
@@ -139,20 +166,17 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                         "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]) }
                 }
                 null -> {
-                    val tabs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                         androidx.compose.foundation.layout.Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {
-                            tabs.SaveableStateProvider(Tab.entries[tab].name) {
+                            tabs.SaveableStateProvider(tabKey(tab)) {
                                 val none: @Composable () -> Unit = {}
                                 when (Tab.entries[tab]) {
                                     Tab.NOW -> NowScreen(state, actions, none, { open(Overlay.SETTINGS) },
-                                        { savedTab = Tab.SCHEDULE.ordinal }, { savedTab = Tab.CLASSES.ordinal },
-                                        onMap = { homeMapVisit++; savedTab = Tab.MAP.ordinal })
+                                        { visit(Tab.SCHEDULE) }, { visit(Tab.CLASSES) }, onMap = { visit(Tab.MAP) },
+                                        onManageToken = { open(Overlay.TOKEN) })
                                     Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) }, { open(Overlay.JOURNAL) })
-                                    Tab.MAP -> androidx.compose.runtime.key(homeMapVisit) {
-                                        MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
-                                    }
-                                    Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = initialDay)
+                                    Tab.MAP -> MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
+                                    Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = powerDay)
                                 }
                             }
                         }
@@ -163,6 +187,9 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         }
         ua.olex.family.MessageHost(messages, (if (overlay == null) 64.dp else 0.dp) + 8.dp,
             Modifier.fillMaxSize().navigationBarsPadding())
-        ImportTimetableSheet(overlay == Overlay.IMPORT_TIMETABLE, actions, back)
+        ImportTimetableSheet(overlay == Overlay.IMPORT_TIMETABLE, state.timetableFile, actions) {
+            actions.onDismissTimetable()
+            if (overlay == Overlay.IMPORT_TIMETABLE) back()
+        }
     }
 }

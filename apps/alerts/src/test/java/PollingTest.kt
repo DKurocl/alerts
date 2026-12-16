@@ -53,6 +53,22 @@ class PollingTest {
         assertEquals(null, shadowOf(context).nextStoppedService)
     }
 
+    @Test fun scheduleNoticesKeepSeparateDatesAndRollForwardAtMidnight() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val notices = AlertNotifications(context)
+        val today = java.time.LocalDate.of(2026, 11, 30)
+        val tomorrow = today.plusDays(1)
+        for (date in listOf(today, tomorrow)) {
+            notices.schedule(date, today, ua.olex.alerts.model.ScheduleChange.PUBLISHED, "1.2", emptyList())
+        }
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        fun intent(id: Int) = shadowOf(manager.activeNotifications.single { it.id == id }.notification.contentIntent).savedIntent
+        assertEquals(EntryPoint(Tab.SCHEDULE), intent(820).alertEntry(today))
+        assertEquals(EntryPoint(Tab.SCHEDULE, 1), intent(821).alertEntry(today))
+        assertEquals(EntryPoint(Tab.SCHEDULE), intent(821).alertEntry(tomorrow))
+        assertEquals(null, android.content.Intent().putExtra("tab", "missing").alertEntry(today))
+    }
+
     @Test fun recoveredAlertDoesNotInventAStartTimeAndTestLeavesItInPlace() {
         shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val notifications = AlertNotifications(context)
@@ -82,7 +98,7 @@ class PollingTest {
         val shown = manager.activeNotifications.filter { it.notification.channelId == "outage_reminders" }
         assertEquals(1, shown.size)
         val notice = shown.single().notification
-        assertEquals("Outage in 10 minutes", notice.extras.getString(android.app.Notification.EXTRA_TITLE))
+        assertEquals("Planned outage at 14:00", notice.extras.getString(android.app.Notification.EXTRA_TITLE))
         // Gone by itself at the start, and counting down to it meanwhile.
         assertEquals(600_000L, notice.timeoutAfter)
         assertTrue(notice.extras.getBoolean(android.app.Notification.EXTRA_SHOW_CHRONOMETER))
