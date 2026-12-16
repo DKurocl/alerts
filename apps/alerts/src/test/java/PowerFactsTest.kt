@@ -21,6 +21,18 @@ class PowerFactsTest {
         assertEquals(at("20:00"), best.to)
     }
 
+    @Test fun possibleOutagesSplitAGapWithoutBeingCountedAsPlanned() {
+        val all = planned("12:00-14:00; 19:00-22:00") +
+            ManualSchedule.parseRanges(date, "17:00-18:00", OutageKind.POSSIBLE)
+        val best = longestWithPower(date, all, at("11:00"))!!
+        assertEquals(at("14:00"), best.from)
+        assertEquals(at("17:00"), best.to)
+        assertEquals(5L, daySummary(date, all).off.toHours())
+        assertEquals("Possible outage", powerStatus(date, all, at("17:30"), true).headline)
+        assertEquals("Scheduled outage", powerStatus(date, all, at("19:00"), true).headline)
+        assertEquals("Outage schedule. Planned 12:00 to 14:00, 19:00 to 22:00. Possible 17:00 to 18:00.", scheduleDescription(date, all))
+    }
+
     @Test fun countsFromNowForToday() {
         val best = longestWithPower(date, planned("08:00-12:00; 14:00-15:00"), at("12:30"))!!
         assertEquals(at("15:00"), best.from)

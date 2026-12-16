@@ -50,7 +50,7 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
             val since = asOf.minus(Duration.ofDays(days))
             val visible = periods.filter { minOf(it.finishedAt ?: asOf, asOf) > maxOf(since, it.startedAt) }
             ua.olex.family.GroupTitle(if (official) "Khmelnytskyi oblast" else "Home alert record")
-            ua.olex.family.ConnectedChoice(listOf("Week", "Month"), if (month) 1 else 0, { month = it == 1 }, Modifier.fillMaxWidth())
+            ua.olex.family.ConnectedChoice(listOf("7 days", "30 days"), if (month) 1 else 0, { month = it == 1 }, Modifier.fillMaxWidth())
             ua.olex.family.ChoiceContent(if (month) 1 else 0) { shown ->
                 val span = if (shown == 1) 30L else 7L
                 val before = if (shown == 0 && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
@@ -61,17 +61,21 @@ internal fun HistoryScreen(state: AppState, onBack: () -> Unit, onOutlook: () ->
                 StatsCard(AlertStats.of(periods, asOf, span), span, before, official, credit)
             }
             if (visible.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts recorded", "Last $days days")
-            else FamilyGroup("Alerts", visible.sortedByDescending { it.startedAt }.take(60).map { p -> { place ->
-                val end = minOf(p.finishedAt ?: asOf, asOf)
-                val length = Duration.between(p.startedAt, end)
-                val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, end)
-                FamilyRow(place, p.startedAt.dayClock(),
-                    listOfNotNull(if (p.finishedAt != end) "Active at ${asOf.checkedAt(now)} · ${length.words()}" else "${length.words()}, until ${end.clock()}",
-                        inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"))
-            } })
+            else {
+                var limit by androidx.compose.runtime.saveable.rememberSaveable(month) { androidx.compose.runtime.mutableIntStateOf(60) }
+                FamilyGroup("Alerts", visible.sortedByDescending { it.startedAt }.take(limit).map { p -> { place ->
+                    val end = minOf(p.finishedAt ?: asOf, asOf)
+                    val length = Duration.between(p.startedAt, end)
+                    val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, end)
+                    FamilyRow(place, p.startedAt.dayClock(),
+                        listOfNotNull(if (p.finishedAt != end) "Active at ${asOf.checkedAt(now)} · ${length.words()}" else "${length.words()}, until ${end.clock()}",
+                            inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"))
+                } })
+                if (visible.size > limit) ua.olex.family.FamilyButton("Show more · $limit of ${visible.size}", { limit += 60 })
+            }
         }
         state.outlook?.let {
-            AlertRhythm(it)
+            if (history != null) AlertRhythm(it)
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical model", "Accuracy and phone observations", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
         }
 
@@ -93,8 +97,8 @@ private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, offici
         ))
         before?.let { b ->
             val change = stats.count - b.count
-            Text("Previous week · ${b.count} ${if (b.count == 1) "alert" else "alerts"} · ${if (b.count == 0) "0 min" else b.total.words()}. " +
-                when { change > 0 -> "$change more this week."; change < 0 -> "${-change} fewer this week."; else -> "Unchanged." },
+            Text("Previous 7 days · ${b.count} ${if (b.count == 1) "alert" else "alerts"} · ${if (b.count == 0) "0 min" else b.total.words()}. " +
+                when { change > 0 -> "$change more in the last 7 days."; change < 0 -> "${-change} fewer in the last 7 days."; else -> "Unchanged." },
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!official) Text("Add a token in Settings for 30 days of regional history.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

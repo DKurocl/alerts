@@ -103,19 +103,24 @@ internal fun scheduleHeading(manual: Boolean, source: ua.olex.alerts.data.Source
 internal fun powerStatus(date: LocalDate, windows: List<OutageInterval>, now: Instant, today: Boolean): PowerStatus {
     val planned = windows.filter { it.kind == OutageKind.PLANNED }.sortedBy { it.start }
     val possible = windows.filter { it.kind == OutageKind.POSSIBLE }
+    if (today && planned.none { now in it }) {
+        possible.firstOrNull { now in it }?.let {
+            return PowerStatus("Possible outage", null, "Listed until ${it.end.clock()}", PowerMode.OTHER)
+        }
+    }
     if (planned.isEmpty()) {
         return if (possible.isEmpty()) PowerStatus("No planned outages", null, null, if (today) PowerMode.ON else PowerMode.OTHER)
         else PowerStatus("Outages are possible", null, null, if (today) PowerMode.ON else PowerMode.OTHER)
     }
     if (!today) {
         val off = daySummary(date, planned).off
-        return PowerStatus(off.compact(), "without power", null, PowerMode.OTHER)
+        return PowerStatus(off.compact(), "of planned outages", null, PowerMode.OTHER)
     }
     val current = planned.firstOrNull { now >= it.start && now < it.end }
     val next = planned.firstOrNull { it.start > now }
     return when {
-        current != null -> PowerStatus("Scheduled outage", "back in " + Duration.between(now, current.end).compactClock(), "Ends at ${current.end.clock()}", PowerMode.OFF)
-        next != null -> PowerStatus("No scheduled outage now", "off in " + Duration.between(now, next.start).compactClock(), "Next outage at ${next.start.clock()}", PowerMode.ON)
+        current != null -> PowerStatus("Scheduled outage", "ends in " + Duration.between(now, current.end).compactClock(), "Ends at ${current.end.clock()}", PowerMode.OFF)
+        next != null -> PowerStatus("No scheduled outage now", "planned in " + Duration.between(now, next.start).compactClock(), "Next planned outage at ${next.start.clock()}", PowerMode.ON)
         else -> PowerStatus("No more planned outages today", null, null, PowerMode.ON)
     }
 }
@@ -198,6 +203,19 @@ internal fun PowerDayStrip(date: LocalDate, windows: List<OutageInterval>, now: 
     }
 }
 
+internal fun scheduleDescription(date: LocalDate, windows: List<OutageInterval>): String {
+    val rows = mergeOutages(windows)
+    fun times(kind: OutageKind) = rows.filter { it.kind == kind }
+        .joinToString(", ") { it.label(date).replace("-", " to ") }
+    val planned = times(OutageKind.PLANNED)
+    val possible = times(OutageKind.POSSIBLE)
+    return buildString {
+        append("Outage schedule. ")
+        append(if (planned.isEmpty()) "No planned outages." else "Planned $planned.")
+        if (possible.isNotEmpty()) append(" Possible $possible.")
+    }
+}
+
 /**
  * The day as 24 cells, one per hour, filled from the bottom by how much of that hour is out: a half hour fills half the cell. The strong tone
  * is a planned outage, a lighter one a possible outage, hours already over fade. Now is a line at its minute with the time on a pill over it.
@@ -223,20 +241,23 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
     fun covered(list: List<OutageInterval>, hour: Int) = list.sumOf { (minOf(hourOf(it.end), hour + 1.0) - maxOf(hourOf(it.start), hour.toDouble())).coerceAtLeast(0.0) }.toFloat()
     fun instantOf(hours: Double): Instant = start.plusMillis((hours * 3_600_000).toLong())
     fun clock(instant: Instant): String = instant.atZone(outageZone).format(timeFormat).let { if (it == "00:00" && instant > start) "24:00" else it }
-    fun insideAt(hours: Double): OutageInterval? = instantOf(hours).let { at -> sorted.firstOrNull { at >= it.start && at < it.end } }
+    fun insideAt(hours: Double): OutageInterval? = instantOf(hours).let { at ->
+        planned.firstOrNull { at in it } ?: possible.firstOrNull { at in it }
+    }
     /** What the power is doing at [hours] and until when, in one short line. */
     fun describe(hours: Double): String {
         val at = instantOf(hours)
         val inside = insideAt(hours)
-        val upcoming = planned.firstOrNull { it.start > at }
+        val upcoming = sorted.firstOrNull { it.start > at }
         return clock(at) + "  " + when {
-            inside?.kind == OutageKind.PLANNED -> "off until " + clock(inside.end)
-            inside?.kind == OutageKind.POSSIBLE -> "maybe off until " + clock(inside.end)
-            upcoming != null -> "on until " + clock(upcoming.start)
-            else -> "on until the end of the day"
+            inside?.kind == OutageKind.PLANNED -> "planned to " + clock(inside.end)
+            inside?.kind == OutageKind.POSSIBLE -> "possible to " + clock(inside.end)
+            upcoming?.kind == OutageKind.POSSIBLE -> "possible at " + clock(upcoming.start)
+            upcoming != null -> "planned at " + clock(upcoming.start)
+            else -> "no more listed"
         }
     }
-    val description = "Power by hour. " + (if (planned.isEmpty()) "No outages planned." else "No power " + planned.joinToString(", ") { it.label(date) } + ".")
+    val description = scheduleDescription(date, sorted)
     fun move(x: Float, width: Int) {
         val to = (Math.round((x / width * 24.0).coerceIn(0.0, 23.99) * 12) / 12.0)
         val from = scrub

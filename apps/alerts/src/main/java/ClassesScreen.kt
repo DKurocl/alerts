@@ -148,18 +148,33 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week
     }
     val live = slot != null && now in slot
     val follows = slot?.date?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }?.let { timetable.fridayRepeats(it, offset) }
-    val timing = slot?.let { if (live) it.start.atZone(outageZone).format(timeFormat) else it.end.atZone(outageZone).format(timeFormat) }
-    val lede = (if (live) "Since $timing" else "Next · Ends at $timing") + (follows?.let { ". Friday as ${DayOfWeek.of(it).word()}" } ?: "")
+    val lede = (if (live) "In progress" else "Next class") + (follows?.let { ". Friday as ${DayOfWeek.of(it).word()}" } ?: "")
     val today = now.atZone(outageZone).toLocalDate()
     val headline = slot?.lesson?.subject ?: when {
         today < timetable.termStart -> "Term starts ${timetable.termStart.format(shortDate)}"
         today.plusDays(20) < timetable.termEnd -> "No classes in the next three weeks"
         else -> "No more classes this term"
     }
-    val words = slot?.let { listOf(it.lesson.kind.label, it.place(), it.lesson.teacher).filter(String::isNotBlank).joinToString(" · ") }
+    val words = slot?.let { listOf(it.lesson.kind.label, it.lesson.teacher).filter(String::isNotBlank).joinToString(" · ") }
     ua.olex.family.HeroCard(container = paper) {
         if (slot != null) Text("$lede · ${week.word()} week", style = MaterialTheme.typography.labelLarge, color = ink)
-        if (slot != null) Text(classWhen(slot, now), style = MaterialTheme.typography.titleLarge, color = ink)
+        if (slot != null) {
+            val range = "${slot.start.clock()} to ${slot.end.clock()}"
+            val day = when (slot.date) {
+                today -> ""
+                today.plusDays(1) -> "Tomorrow · "
+                else -> "${slot.date.format(shortDayFormat)} · "
+            }
+            Text(day + range, style = MaterialTheme.typography.headlineSmall, color = ink)
+            val room = slot.place().replaceFirstChar { it.uppercase() }
+            val timing = when {
+                live -> "${Duration.between(now, slot.end).toMinutes().coerceAtLeast(1)} min left"
+                slot.date == today && Duration.between(now, slot.start) < Duration.ofMinutes(90) ->
+                    "In ${Duration.between(now, slot.start).toMinutes().coerceAtLeast(1)} min"
+                else -> null
+            }
+            Text(listOfNotNull(room, timing).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = ink)
+        }
         Text(headline, style = MaterialTheme.typography.titleMedium, color = ink)
         if (slot != null) {
             Text(words.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = ink)

@@ -71,6 +71,16 @@ class SurfacesTest {
         assertEquals("No data yet", content(null).state); assertEquals(Tone.UNKNOWN, content(AirAlertState.UNKNOWN).tone)
     }
 
+    @Test fun failedReadMasksEvenRecentCalmUntilRecovery() {
+        val calm = air(AirAlertState.NO_ALERT_REPORTED)
+        val failed = AlertSurfaces.content(calm, PollMode.LIVE, queue, emptyList(), now, readFailed = true)
+        assertEquals(Tone.UNKNOWN, failed.tone)
+        assertEquals("Stale", failed.singleLabel)
+        assertEquals("Last: no alert", failed.widgetTitle)
+        assertEquals(failed.checked, failed.tileSubtitle)
+        assertEquals(Tone.CALM, AlertSurfaces.content(calm, PollMode.LIVE, queue, emptyList(), now).tone)
+    }
+
     @Test fun anOldAnswerSaysWhenItWasChecked() {
         assertEquals("", content(AirAlertState.NO_ALERT_REPORTED).checked)
         assertEquals("Checked 10:00", content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(3600)).checked)

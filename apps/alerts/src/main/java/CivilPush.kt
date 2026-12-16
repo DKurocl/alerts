@@ -22,6 +22,17 @@ import java.util.concurrent.TimeUnit
 
 internal const val CIVIL_TOPIC = "alerts-civil-khmelnytskyi-v1"
 
+internal enum class PushRefresh { CIVIL, OUTAGE }
+
+internal fun refreshFromPush(topic: String?, kind: String?): PushRefresh? {
+    if (topic != "/topics/$CIVIL_TOPIC") return null
+    return when (kind) {
+        "civil_refresh" -> PushRefresh.CIVIL
+        "outage_refresh" -> PushRefresh.OUTAGE
+        else -> null
+    }
+}
+
 class CivilPush : FirebaseMessagingService() {
     override fun onNewToken(token: String) = runBlocking {
         val repository = AlertsRepository.Provider.get(this@CivilPush)
@@ -31,10 +42,9 @@ class CivilPush : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        if (message.from != "/topics/$CIVIL_TOPIC") return
-        // A target the relay sees near home: told at once, no refresh needed.
-        if (message.data["kind"] == "target_near") { AlertNotifications(this).targetNear(message.data); return }
-        if (message.data["kind"] == "outage_refresh") {
+        // Only request a fresh source read. A public post must never become a notification.
+        val refresh = refreshFromPush(message.from, message.data["kind"]) ?: return
+        if (refresh == PushRefresh.OUTAGE) {
             // The relay saw the outage schedule or Ukrenergo's findings change: read them now, not at the next periodic check.
             val work = OneTimeWorkRequestBuilder<OutagePushWorker>()
                 .setInputData(androidx.work.Data.Builder().putString("what", message.data["what"].orEmpty()).build())
@@ -44,7 +54,6 @@ class CivilPush : FirebaseMessagingService() {
             WorkManager.getInstance(this).enqueueUniqueWork("outage-push-refresh", ExistingWorkPolicy.REPLACE, work)
             return
         }
-        if (message.data["kind"] != "civil_refresh") return
         // The newest push wins: each one reads the sources afresh, so an older check still running has nothing left to add.
         val detected = message.data["detected"]?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
         val work = OneTimeWorkRequestBuilder<CivilPushWorker>()

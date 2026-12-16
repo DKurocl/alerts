@@ -91,7 +91,14 @@ internal object AlertPolling {
 
     /** [force]: a push from the relay says the alert changed, so check now even if the last check was moments ago. */
     suspend fun refreshAir(context: Context, repository: AlertsRepository, force: Boolean = false): Boolean? {
-        val (previous, current) = repository.refreshAir(force) ?: return null
+        val wasUnavailable = repository.alertStatus.value.civilReadFailed
+        val result = repository.refreshAir(force)
+        if (result == null) {
+            // A failed read makes even a recent cache uncertain. A coalesced read changes nothing.
+            if (!wasUnavailable && repository.alertStatus.value.civilReadFailed) AlertSurfaces.refresh(context)
+            return null
+        }
+        val (previous, current) = result
         val prefs = repository.preferences.snapshot()
         val value = current.home(prefs.raion, prefs.nearbyFull)
         val recentBaseline = previous?.isFresh(current.checkedAt, prefs.mode) == true
@@ -109,7 +116,7 @@ internal object AlertPolling {
             val started = NEIGHBOURS.filter { uid -> earlier != null && earlier[uid].isAlert() == false && current.states[uid].isAlert() == true }
             if (started.isNotEmpty() && value.isAlert() != true) AlertNotifications(context).neighbours(started)
         }
-        if (!recentBaseline || prior != value) AlertSurfaces.refresh(context)
+        if (wasUnavailable || !recentBaseline || prior != value || previous?.isYellowAtHome(prefs.raion) != current.isYellowAtHome(prefs.raion)) AlertSurfaces.refresh(context)
         if (previous?.copy(checkedAt = current.checkedAt) != current) CivilMapWidget.update(context)
         learn(context, repository, current, prefs.raion, value)
         // A relay change may precede the phone's public feed. Report whether it was visible on this read.

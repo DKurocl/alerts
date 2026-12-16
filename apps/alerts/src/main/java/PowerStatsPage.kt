@@ -77,13 +77,13 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
     }
     val first = remember(rows, queue) { rows.filter { it.queue == queue && it.date <= today }.minOfOrNull { it.date } }
     PageScaffold("Statistics", onBack) {
-        ConnectedChoice(listOf("Week", "Month", "All"), period, { period = it }, Modifier.fillMaxWidth())
+        ConnectedChoice(listOf("7 days", "30 days", "All"), period, { period = it }, Modifier.fillMaxWidth())
         if (stats == null || queue == null) {
             EmptyState(Glyph.INSIGHTS, "Nothing saved yet", "Statistics appear after the first saved schedule.")
             return@PageScaffold
         }
         PowerShareCard(stats, queue)
-        GroupTitle("Hours off per day")
+        GroupTitle(if (stats.days.size > 31) "Planned hours off · Last 31 recorded days" else "Planned hours off per day")
         BarsCard(
             values = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 },
             highlight = stats.days.takeLast(31).indexOfFirst { it.date == today },
@@ -123,9 +123,9 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
     val percent = Math.round(stats.powerShare * 100).toInt().coerceIn(0, 100)
     val card = powerColors(PowerMode.ON)
     Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()
-        .semantics(mergeDescendants = true) { contentDescription = "No outage scheduled for $percent percent of the recorded time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
+        .semantics(mergeDescendants = true) { contentDescription = "No planned outage for $percent percent of the recorded time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Scheduled power · ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"} recorded", style = MaterialTheme.typography.titleSmall, color = card.ink)
+            Text("No planned outage · ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"} recorded", style = MaterialTheme.typography.titleSmall, color = card.ink)
             RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = card.ink, tabular = true)
             Text("${stats.totalOff.compact().keepTogether()} off · ${stats.averageOff.compact().keepTogether()} a day",
                 style = MaterialTheme.typography.bodyMedium, color = card.ink)
@@ -138,7 +138,7 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
 
 private fun records(stats: PowerStats): List<@Composable (ua.olex.family.RowPlace) -> Unit> = buildList {
     stats.longestOutage?.let { day -> add { p -> FamilyRow(p, day.longestOff.compact(), "Longest outage, ${day.date.format(shortDay)}", leading = { EntryIcon(Glyph.BOLT) }) } }
-    stats.longestPower?.takeIf { !it.bestOn.isZero }?.let { day -> add { p -> FamilyRow(p, day.bestOn.compact(), "Longest with power, ${day.date.format(shortDay)}", leading = { EntryIcon(Glyph.CHECK_CIRCLE) }) } }
+    stats.longestPower?.takeIf { !it.bestOn.isZero }?.let { day -> add { p -> FamilyRow(p, day.bestOn.compact(), "Longest gap in planned outages, ${day.date.format(shortDay)}", leading = { EntryIcon(Glyph.CHECK_CIRCLE) }) } }
     stats.worstDay?.let { day -> add { p -> FamilyRow(p, day.off.compact(), "Most off in a day, ${day.date.format(shortDay)}", leading = { EntryIcon(Glyph.WARNING) }) } }
     stats.calmestDay?.takeIf { it.off < (stats.worstDay?.off ?: Duration.ZERO) }?.let { day ->
         add { p -> FamilyRow(p, if (day.off.isZero) "No outages" else day.off.compact(), "Calmest day, ${day.date.format(shortDay)}", leading = { EntryIcon(Glyph.SPA) }) }

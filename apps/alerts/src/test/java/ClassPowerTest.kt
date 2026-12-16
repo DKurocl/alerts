@@ -26,14 +26,14 @@ class ClassPowerTest {
         assertNull(slot.powerNote(emptyList()))
     }
 
-    @Test fun namesTheHoursOfTheClassThatLosePower() {
-        assertEquals("No power 11:10 to 12:00", slot.powerNote(windows("10:00-12:00")))
-        assertEquals("No power 11:30 to 12:30", slot.powerNote(windows("11:30-14:00")))
-        assertEquals("No power 11:30 to 11:45", slot.powerNote(windows("11:30-11:45")))
+    @Test fun namesTheHoursOverlappingThePlan() {
+        assertEquals("Planned outage 11:10 to 12:00", slot.powerNote(windows("10:00-12:00")))
+        assertEquals("Planned outage 11:30 to 12:30", slot.powerNote(windows("11:30-14:00")))
+        assertEquals("Planned outage 11:30 to 11:45", slot.powerNote(windows("11:30-11:45")))
     }
 
     @Test fun saysWholeClassWhenTheOutageCoversIt() {
-        assertEquals("No power for the whole class", slot.powerNote(windows("10:00-13:00")))
+        assertEquals("Planned outage throughout class", slot.powerNote(windows("10:00-13:00")))
     }
 
     @Test fun ignoresPossibleOutages() {

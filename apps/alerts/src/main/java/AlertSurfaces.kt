@@ -45,7 +45,7 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
 }
 
 internal object AlertSurfaces {
-    fun content(air: AirSnapshot?, mode: PollMode, queue: QueueId?, rows: List<QueueSchedule>, now: Instant, raion: String = ua.olex.alerts.data.DEFAULT_RAION, nearbyFull: Boolean = false): SurfaceContent {
+    fun content(air: AirSnapshot?, mode: PollMode, queue: QueueId?, rows: List<QueueSchedule>, now: Instant, raion: String = ua.olex.alerts.data.DEFAULT_RAION, nearbyFull: Boolean = false, readFailed: Boolean = false): SurfaceContent {
         val value = air?.home(raion, nearbyFull)
         val (fresh, state) = when {
             air == null -> Tone.UNKNOWN to "No data yet"
@@ -55,7 +55,7 @@ internal object AlertSurfaces {
             else -> Tone.UNKNOWN to "Unknown"
         }
         // An answer older than its mode's validity must not look current: the grey of "unknown", as in the app.
-        val stale = air != null && !air.isFresh(now, mode)
+        val stale = air != null && (readFailed || !air.isFresh(now, mode))
         val tone = if (stale) Tone.UNKNOWN else fresh
         // An old answer says so in its own words, as in the app: "Last known", never a plain "No alert" that looks current.
         val shown = if (stale) "Last known: " + state.replaceFirstChar { it.lowercase() } else state
@@ -86,7 +86,7 @@ internal object AlertSurfaces {
         val settings = repository.preferences.snapshot()
         val now = Instant.now()
         val rows = repository.scheduleNow(now.atZone(outageZone).toLocalDate())
-        return content(repository.currentAir.first(), settings.mode, settings.queue, rows, now, settings.raion, settings.nearbyFull)
+        return content(repository.currentAir.first(), settings.mode, settings.queue, rows, now, settings.raion, settings.nearbyFull, repository.alertStatus.value.civilReadFailed)
     }
 
     /** Called when the poller sees a change or a schedule changes: redraws the widgets and asks the tile to read again. */

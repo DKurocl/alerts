@@ -423,7 +423,7 @@ class GalleryTest {
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(halves, appActions, initialTab = Tab.SCHEDULE) } } }
         listOf(0.60f to "scrub-off", 0.36f to "scrub-on").forEach { (at, name) ->
             compose.onNode(androidx.compose.ui.test.SemanticsMatcher("day cells") { node ->
-                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.any { it.startsWith("Power by hour") } == true
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.any { it.startsWith("Outage schedule.") } == true
             }).performTouchInput { click(androidx.compose.ui.geometry.Offset(width * at, height * 0.6f)) }
             compose.waitForIdle()
             output.resolve("schedule-$name-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -631,29 +631,40 @@ class GalleryTest {
             compose.runOnIdle { variant.intValue = index }
             compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
             val map = compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true)
-            fun tap() {
-                map.performTouchInput { click(center) }
+            fun tap(dx: Float = 0f) {
+                map.performTouchInput { click(androidx.compose.ui.geometry.Offset(center.x + dx * width, center.y)) }
                 compose.mainClock.advanceTimeBy(1000)
                 compose.waitForIdle()
             }
             tap()
-            val card = compose.onNodeWithText("Khmelnytskyi raion")
-            card.assertIsDisplayed()
+            val marked = compose.onNodeWithContentDescription("Home selected.", substring = true)
+            marked.assertIsDisplayed()
+            compose.onNodeWithText("Khmelnytskyi raion").assertDoesNotExist()
             val home = compose.onNodeWithText("Home · Khmelnytskyi raion").fetchSemanticsNode().boundsInRoot
             val picture = map.fetchSemanticsNode().boundsInRoot
-            val chosen = card.fetchSemanticsNode().boundsInRoot
             val expected = 8 * compose.density.density
             assertEquals(expected, picture.top - home.bottom, 1f)
-            assertEquals(expected, chosen.top - picture.bottom, 1f)
-            if (index != 2) {
-                val under = compose.onNodeWithText("Under alert").fetchSemanticsNode().boundsInRoot
-                assertEquals(expected, under.top - chosen.bottom, 1f)
-                assertEquals(home.height, chosen.height, 1f)
-            }
+            val summary = compose.onNodeWithText("Under alert")
+            assertEquals(expected, summary.fetchSemanticsNode().boundsInRoot.top - picture.bottom, 1f)
             output.resolve("map-raion-$name.png").outputStream().use {
                 check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
             }
             tap()
+            marked.assertDoesNotExist()
+            // Pick a different district and check all neighbouring gaps, then dismiss it.
+            tap(0.30f)
+            val card = compose.onNode(androidx.compose.ui.test.hasText(" raion", substring = true) and
+                    !androidx.compose.ui.test.hasText("Home · ", substring = true) and
+                    !androidx.compose.ui.test.hasText(" of ", substring = true))
+            card.assertIsDisplayed()
+            val chosen = card.fetchSemanticsNode().boundsInRoot
+            assertEquals(expected, chosen.top - picture.bottom, 1f)
+            if (index != 2) {
+                val under = summary.fetchSemanticsNode().boundsInRoot
+                assertEquals(expected, under.top - chosen.bottom, 1f)
+                assertEquals(home.height, chosen.height, 1f)
+            }
+            tap(0.30f)
             card.assertDoesNotExist()
         }
     }

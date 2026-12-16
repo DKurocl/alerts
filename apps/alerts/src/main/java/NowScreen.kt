@@ -66,7 +66,7 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
     val age = air?.let { Duration.between(it.checkedAt, now) }
     val stale = air != null && !air.isFresh(now, mode ?: PollMode.PUSH)
     return when {
-        status == SourceStatus.NO_TOKEN -> "Add a backup token in Settings for alert history."
+        status == SourceStatus.NO_TOKEN && air == null -> "Regional data is not available yet. No token required."
         status == SourceStatus.UNAUTHORIZED -> "Check your alerts.in.ua token in Settings."
         status == SourceStatus.RATE_LIMITED -> "Updates paused by alerts.in.ua."
         age != null && age < Duration.ofMinutes(-2) -> "Update time is in the future. Check the device clock."
@@ -119,12 +119,12 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             // twice ("Air alert status" over "Air alert" did).
             if (stale) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Symbol(Glyph.HISTORY, size = 24.dp, color = ink)
-                Text("Last known", style = MaterialTheme.typography.titleLarge, color = ink)
+                Text("Current status unknown", style = MaterialTheme.typography.titleLarge, color = ink)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The symbol in the tone's accent: red triangle, amber radar, green tick, so the state shows in colour and shape before the words.
                 if (!stale) Symbol(look.glyph, size = 32.dp, color = tone?.accent ?: ink)
-                Text(look.headline, style = if (stale) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, color = ink)
+                Text(if (stale) "Last known · ${look.headline}" else look.headline, style = if (stale) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium, color = ink)
             }
             if (look.detail.isNotBlank() && value != null && value != AirAlertState.UNKNOWN) Text(look.detail, style = MaterialTheme.typography.bodyLarge, color = ink)
             val since = sinceText(state, value)?.takeUnless { stale }
@@ -205,6 +205,7 @@ private fun PowerBlock(shape: Shape, state: AppState, onSchedule: () -> Unit) {
     val upcoming = outagesAround(state.schedule.rows, queue, now).second
     val off = status.mode == PowerMode.OFF
     val line = when {
+        status.mode == PowerMode.OTHER -> status.detail.orEmpty()
         off -> listOfNotNull(status.countdown, windows.firstOrNull { it.kind == OutageKind.PLANNED && now >= it.start && now < it.end }?.let { "at ${it.end.clock()}" }).joinToString(", ")
         status.countdown != null -> status.countdown.replaceFirstChar { it.uppercase() } + (upcoming?.let { " · ${it.start.clock()} to ${it.end.clock()}" }.orEmpty())
         upcoming != null -> "Next outage ${if (upcoming.start.atZone(ua.olex.alerts.model.outageZone).toLocalDate() == today) "today" else "tomorrow"}, ${upcoming.start.clock()} to ${upcoming.end.clock()}"
@@ -242,10 +243,10 @@ private fun nextEvent(state: AppState): EventLine? {
     val first = rest.firstOrNull()
     if (first == null) {
         val slot = state.timetable.upcoming(now, settings.weekShift, settings.fridayOffset) ?: return null
-        return EventLine(slot.lesson.subject, "${classWhen(slot, now)}. ${kindRoom(slot)}")
+        return EventLine("${classWhen(slot, now)} · ${kindRoom(slot)}", slot.lesson.subject)
     }
     val time = if (now >= first.start) "Now, until ${first.end.clock()}" else "${first.start.clock()} to ${first.end.clock()}"
     // Line one says when and what; line two what the power does during it and how many more follow.
     val second = listOfNotNull(powerNoteFor(state.schedule, queue, first), if (rest.size > 1) "${rest.size - 1} more today" else null).joinToString(" · ")
-    return EventLine(first.lesson.subject, "$time · ${kindRoom(first)}" + if (second.isEmpty()) "" else "\n$second", now >= first.start)
+    return EventLine("$time · ${kindRoom(first)}", first.lesson.subject + if (second.isEmpty()) "" else "\n$second", now >= first.start)
 }

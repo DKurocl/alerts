@@ -1,6 +1,7 @@
 package ua.olex.alerts
 
 import ua.olex.alerts.data.AirSnapshot
+import ua.olex.alerts.data.SourceStatus
 import ua.olex.alerts.model.AirAlertState
 
 /**
@@ -57,10 +58,11 @@ internal fun homeHeadline(air: AirSnapshot, raion: String): String {
 internal fun AirSnapshot.isYellowAtHome(raion: String) =
     levelOf("$HOME_OBLAST/$raion") == ua.olex.alerts.model.AirAlertLevel.YELLOW
 
+internal val SourceStatus.civilReadFailed: Boolean
+    get() = this == SourceStatus.UNAVAILABLE || this == SourceStatus.UNAUTHORIZED || this == SourceStatus.RATE_LIMITED
+
 internal val AppState.hasCachedAir: Boolean
-    get() = air != null && (airStatus == ua.olex.alerts.data.SourceStatus.UNAVAILABLE ||
-        airStatus == ua.olex.alerts.data.SourceStatus.UNAUTHORIZED ||
-        airStatus == ua.olex.alerts.data.SourceStatus.RATE_LIMITED ||
+    get() = air != null && (airStatus.civilReadFailed ||
         !air.isFresh(schedule.now, schedule.settings?.mode ?: ua.olex.alerts.data.PollMode.PUSH))
 
 /** When the owner's raion went under alert, if the feed said so. */

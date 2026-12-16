@@ -73,7 +73,7 @@ internal class ScheduleActions(
     val onExact: () -> Unit,
     val onBackgroundRefresh: (Boolean) -> Unit,
     val onOfficialQueue: () -> Unit,
-    /** Draws the card, copies it to the clipboard and opens the share sheet. */
+    /** Draws the card and opens the share sheet. */
     val onShareImage: (ShareCard) -> Unit,
     val onOpenUrl: (String) -> Unit = {},
     /** Saves [text] as a file called [name] and opens the share sheet with it. */
@@ -212,7 +212,10 @@ private fun NoSchedule(state: ScheduleState, carryOver: List<OutageInterval>, da
         },
         action = if (checking) null else "Try again", onAction = onRefresh,
     )
-    if (carryOver.isNotEmpty()) DayTimeline(date, carryOver, state.now)
+    if (carryOver.isNotEmpty()) {
+        ua.olex.family.GroupTitle("From the schedule for ${date.minusDays(1).format(shortDayFormat)}")
+        DayTimeline(date, carryOver, state.now)
+    }
 }
 
 /** Each subqueue's outages on [date], with what runs over midnight from the day before; null where nothing is published. */

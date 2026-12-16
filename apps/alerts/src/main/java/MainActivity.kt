@@ -3,7 +3,6 @@ package ua.olex.alerts
 import android.Manifest
 import android.app.AlarmManager
 import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.core.content.FileProvider
@@ -126,7 +125,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Draws the card, puts it on the clipboard, and opens the share sheet with it. */
+    /** Grant temporary access through the share intent. Cancelling preserves the clipboard. */
     private fun shareImage(card: ShareCard) {
         lifecycleScope.launch {
             val file = withContext(Dispatchers.Default) {
@@ -138,7 +137,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.share", file)
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(contentResolver, "Alerts", uri))
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)

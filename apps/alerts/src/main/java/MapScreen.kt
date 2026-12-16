@@ -514,7 +514,9 @@ private fun MapCard(
         else -> look(chosenState).headline
     }
     val canMakeHome = chosenRaion in HOME_RAIONS && selected.substringBefore('/') == HOME_OBLAST && selected != homeKey
-    val showChosen = community != null || town != null || chosenTitle.isNotEmpty()
+    // The home banner already gives the district and its status. Preserve place matches and extra details.
+    val homeOnly = selected == homeKey && community == null && town == null
+    val showChosen = !homeOnly && (community != null || town != null || chosenTitle.isNotEmpty())
     val placeTitle = community?.let { it.name + " hromada" } ?: town?.name ?: chosenTitle
     val placeLine = when {
         community != null -> "Boundary only · See raion alerts"
@@ -532,7 +534,7 @@ private fun MapCard(
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     // A choice on the map brings its card into view at the top of the list.
     LaunchedEffect(selected, selectedTown, selectedCommunity) {
-        if (showChosen) {
+        if (showChosen || homeOnly) {
             if (still) listState.scrollToItem(0) else listState.animateScrollToItem(0)
         }
     }
@@ -555,7 +557,7 @@ private fun MapCard(
                         opened = true
                     }
                 }
-                    .semantics { contentDescription = "Map of Ukraine by raion. $summary" }
+                    .semantics { contentDescription = "Map of Ukraine by raion. " + (if (homeOnly) "Home selected. " else "") + summary }
                     .pointerInput(map) {
                         detectTransformGestures { centroid, pan, zoom, _ ->
                             request = null
@@ -763,8 +765,11 @@ private fun MapCard(
                     }, action = makeHome)
                 }
             }
+            if (homeOnly && extra.isNotEmpty()) item(key = "home-details") {
+                FamilyRow(RowPlace.Alone, if (airKnown) "Home details" else "Last known home details", extra)
+            }
             if (sideHeader != null) item(key = "home") {
-                Box(Modifier.padding(top = if (showChosen) cardGap else 0.dp)) { sideHeader() }
+                Box(Modifier.padding(top = if (showChosen || (homeOnly && extra.isNotEmpty())) cardGap else 0.dp)) { sideHeader() }
             }
             item(key = "under") {
                 val count = if (under.size == 1) "1 region" else "${under.size} regions"
@@ -773,7 +778,7 @@ private fun MapCard(
                     !air.hasFullCoverage -> "$count · Incomplete data"
                     else -> "$count · View details"
                 },
-                    modifier = Modifier.padding(top = if (showChosen || sideHeader != null) cardGap else 0.dp),
+                    modifier = Modifier.padding(top = if (showChosen || (homeOnly && extra.isNotEmpty()) || sideHeader != null) cardGap else 0.dp),
                     leading = { ua.olex.family.EntryIcon(Glyph.VIEW_LIST) }) { openList() }
             }
             item(key = "reports") { ua.olex.family.GroupTitle(if (reports.isEmpty()) "Reports" else "Unverified reports") }
