@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
     private var access by mutableStateOf(ReminderAccess())
     private var air by mutableStateOf<ua.olex.alerts.data.AirSnapshot?>(null)
     private var airStatus by mutableStateOf(SourceStatus.CHECKING)
+    private var historyStatus by mutableStateOf(SourceStatus.CHECKING)
     private var history by mutableStateOf<ua.olex.alerts.data.AlertHistory?>(null)
     private var tokenHistory: ua.olex.alerts.data.AlertHistory? = null
     private var ownHistory = ua.olex.alerts.model.OwnHistory()
@@ -68,11 +69,7 @@ class MainActivity : ComponentActivity() {
     private var pastSchedules by mutableStateOf(emptyList<QueueSchedule>())
     private var observed by mutableStateOf(ua.olex.alerts.model.ObservedLog())
     private var gridEvents by mutableStateOf(emptyList<ua.olex.alerts.model.GridEvent>())
-    private var threats by mutableStateOf(emptyList<ua.olex.alerts.model.Threat>())
-    private var threatsReadAt by mutableStateOf<java.time.Instant?>(null)
-    private var threatChannels by mutableStateOf<Pair<Int, Int>?>(null)
-    private var relayDown by mutableStateOf(false)
-    private var standDowns by mutableStateOf(emptyList<ua.olex.alerts.model.StandDown>())
+    private var reports by mutableStateOf(ua.olex.alerts.data.ReportSnapshot())
     private var detail by mutableStateOf<ua.olex.alerts.model.AlertDetail?>(null)
     private var battery by mutableStateOf(ua.olex.alerts.model.BatteryLog())
     private val gazetteer by lazy { Places.get(this) }
@@ -92,10 +89,14 @@ class MainActivity : ComponentActivity() {
     private val pickTimetable = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         lifecycleScope.launch {
-            val text = withContext(Dispatchers.IO) {
-                runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().take(2_000_000).toByteArray().decodeToString() } }.getOrNull()
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching { contentResolver.openInputStream(uri)?.use { it.readNBytes(2_000_001) } }.getOrNull()
             }
-            val message = if (text == null) "That file could not be opened." else saveTimetable(text)
+            val message = when {
+                bytes == null -> "That file could not be opened."
+                bytes.size > 2_000_000 -> "Choose a timetable file up to 2 MB."
+                else -> saveTimetable(bytes.decodeToString())
+            }
             messages.show(message ?: "Timetable imported")
         }
     }
@@ -172,17 +173,13 @@ class MainActivity : ComponentActivity() {
                 launch { repository.currentAir.collect { air = it } }
                 launch { repository.alertStatus.collect { airStatus = it } }
                 launch { repository.grid.collect { gridEvents = it } }
-                launch { repository.threats.collect { threats = it } }
-                launch { repository.threatsReadAt.collect { threatsReadAt = it } }
-                launch { repository.threatChannels.collect { threatChannels = it } }
-                launch { repository.relayDown.collect { relayDown = it } }
-                launch { repository.standDowns.collect { standDowns = it } }
+                launch { repository.reports.collect { reports = it } }
                 launch { repository.detail.collect { detail = it } }
                 launch { repository.noteFlow(BatteryStore.KEY).collect { battery = BatteryStore.decode(it) } }
                 launch { repository.noteFlow(ObservedStore.KEY).collect { observed = ObservedStore.decode(it) } }
+                launch { repository.historyStatus.collect { historyStatus = it } }
                 launch { repository.history(AlertPolling.KH_MELNYTSKA_UID).collect { tokenHistory = it; pickHistory() } }
                 launch { repository.noteFlow(AlertPolling.OWN_HISTORY).collect { ownHistory = ua.olex.alerts.model.OwnHistory.decode(it); pickHistory() } }
-                launch { repository.scheduleHistory(LocalDate.now(outageZone)).collect { pastSchedules = it } }
                 launch {
                     var observedDay: LocalDate? = null
                     var subscription: Job? = null
@@ -192,7 +189,10 @@ class MainActivity : ComponentActivity() {
                         if (day != observedDay) {
                             observedDay = day
                             subscription?.cancel()
-                            subscription = launch { repository.schedules(day).collect { schedules = it } }
+                            subscription = launch {
+                                launch { repository.schedules(day).collect { schedules = it } }
+                                launch { repository.scheduleHistory(day).collect { pastSchedules = it } }
+                            }
                             refresh()
                         }
                         delay(60_000L - Math.floorMod(now.toEpochMilli(), 60_000L))
@@ -208,8 +208,7 @@ class MainActivity : ComponentActivity() {
                     state = AppState(ScheduleState(now, settings, schedules, source, refreshing, access, pastSchedules,
                         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, now.atZone(outageZone).toLocalDate(), HOME_OBLAST) { oblastNames[it] ?: it }), air, airStatus, history, pastSchedules,
                         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
-                        androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }, OutlookStore.get(this), observed, gridEvents, threats, threatsReadAt, battery,
-                        detail = detail, standDowns = standDowns, threatChannels = threatChannels, relayDown = relayDown),
+                        androidx.compose.runtime.remember(settings?.timetableJson) { parseTimetable(settings?.timetableJson) }, OutlookStore.get(this), observed, gridEvents, reports, battery, detail = detail, historyStatus = historyStatus),
                     actions = AppActions(
                         schedule = ScheduleActions(
                             onRefresh = ::refresh,
@@ -232,7 +231,7 @@ class MainActivity : ComponentActivity() {
                         onMode = ::selectMonitoringMode,
                         onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                         onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
-                        onRefreshThreats = { lifecycleScope.launch { repository.refreshThreats(gazetteer) } },
+                        onRefreshThreats = { withContext(Dispatchers.Default) { repository.refreshThreats(gazetteer) } },
                         onRaion = { name -> change { repository.preferences.setRaion(name) } },
                         onNearbyFull = { enabled -> change { repository.preferences.setNearbyFull(enabled) } },
                         onPowerBack = { enabled -> change { repository.preferences.setPowerBack(enabled) } },

@@ -5,8 +5,9 @@
     android:background="@drawable/widget_unknown"
     android:gravity="center"
     android:orientation="vertical"
-    android:paddingHorizontal="3dp"
-    android:paddingVertical="3dp">
+    android:paddingHorizontal="7dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="8dp">
     <ImageView
         android:id="@+id/widget_icon"
         android:layout_width="match_parent"

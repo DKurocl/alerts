@@ -34,18 +34,11 @@ internal data class AppState(
     val outlook: ua.olex.alerts.model.OutlookModel? = null,
     val observed: ua.olex.alerts.model.ObservedLog = ua.olex.alerts.model.ObservedLog(),
     val gridEvents: List<ua.olex.alerts.model.GridEvent> = emptyList(),
-    val threats: List<ua.olex.alerts.model.Threat> = emptyList(),
-    /** When the Air Force channel was last read; null before the first read. */
-    val threatsReadAt: java.time.Instant? = null,
+    val reports: ua.olex.alerts.data.ReportSnapshot = ua.olex.alerts.data.ReportSnapshot(),
     val battery: ua.olex.alerts.model.BatteryLog = ua.olex.alerts.model.BatteryLog(),
     /** What the owner's alerts.in.ua token adds: hromada alerts, ground alerts, the threats behind each alert. Null without a token. */
     val detail: ua.olex.alerts.model.AlertDetail? = null,
-    /** The Air Force channel's stand-downs, which clear older reports of their kind. */
-    val standDowns: List<ua.olex.alerts.model.StandDown> = emptyList(),
-    /** The relay's monitoring channels behind [threats]: how many it reads and how many answered lately; null for the Air Force channel alone. */
-    val threatChannels: Pair<Int, Int>? = null,
-    /** The relay did not answer with fresh targets: the map shows the Air Force channel alone. */
-    val relayDown: Boolean = false,
+    val historyStatus: SourceStatus = SourceStatus.CHECKING,
 )
 
 internal class AppActions(
@@ -62,7 +55,7 @@ internal class AppActions(
     val onNearbyFull: (Boolean) -> Unit,
     val onPowerBack: (Boolean) -> Unit,
     /** Reads the Air Force channel for the map (called while the map is open). */
-    val onRefreshThreats: () -> Unit,
+    val onRefreshThreats: suspend () -> Unit,
     /** The raion of the home oblast the owner is in. */
     val onRaion: (String) -> Unit,
     val onWeekShift: (Boolean) -> Unit,

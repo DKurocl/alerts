@@ -35,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import ua.olex.alerts.data.AirSnapshot
+import ua.olex.alerts.data.ReportSnapshot
 import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.model.AirAlertState
@@ -261,7 +262,7 @@ class GalleryTest {
             Page("now-no-token", noToken, "Alerts"),
             Page("now-offline-empty", noToken.copy(airStatus = SourceStatus.UNAVAILABLE), "Alerts"),
             Page("now-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Alerts"),
-            Page("map", alert.copy(threats = threats, detail = detail), "Map", tab = Tab.MAP),
+            Page("map", alert.copy(reports = ReportSnapshot(threats, now), detail = detail), "Map", tab = Tab.MAP),
             Page("map-incomplete", alert.copy(air = air(AirAlertState.NO_ALERT_REPORTED).copy(
                 states = air(AirAlertState.NO_ALERT_REPORTED).states - HOME_OBLAST)), "Map", tab = Tab.MAP),
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
@@ -276,7 +277,7 @@ class GalleryTest {
                 intervals = ManualSchedule.parseRanges(date, "23:00-01:00", OutageKind.PLANNED))))),
                 "Power", tab = Tab.SCHEDULE, day = 1),
             Page("schedule-calm", app.copy(schedule = data.copy(rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals = emptyList()) else it })), "Power", tab = Tab.SCHEDULE),
-            Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings!!.copy(queue = null))), "Power", tab = Tab.SCHEDULE),
+            Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings.copy(queue = null))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, rows = emptyList())), "Power", tab = Tab.SCHEDULE),
             Page("classes", app, "Classes", tab = Tab.CLASSES),
             Page("grade-journal", app, "Grade journal", tab = Tab.CLASSES, overlay = Overlay.JOURNAL),
@@ -284,6 +285,10 @@ class GalleryTest {
             Page("classes-end", app.copy(schedule = data.copy(now = Instant.parse("2026-12-29T10:00:00Z"))), "Classes", tab = Tab.CLASSES),
             Page("classes-week-view", app, "Classes", tab = Tab.CLASSES, openText = "Week"),
             Page("history", app, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("history-unavailable", app.copy(history = null, historyStatus = SourceStatus.UNAVAILABLE), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("map-reports-offline", alert.copy(reports = ReportSnapshot(threats, now).unavailable()), "Map", tab = Tab.MAP),
+            Page("map-stale", alert.copy(airStatus = SourceStatus.UNAVAILABLE), "Map", tab = Tab.MAP),
+            Page("schedule-incomplete", app.copy(schedule = data.copy(settings = settings.copy(queue = null), rows = listOf(published))), "Power", tab = Tab.SCHEDULE),
             Page("history-loading", app.copy(history = null), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("history-no-token", noToken, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("settings", app, "Settings", overlay = Overlay.SETTINGS),
@@ -552,13 +557,19 @@ class GalleryTest {
         val frame = ReplayFrame(45000, 61000, data, districts)
         compose.setContent { FamilyTheme(dark = dark) {
             CivilReplay(geometry, {}, source = { ReplayDay(1000, 61000, listOf(earlier, frame)) },
-                targetSource = { ReplayTargets(listOf(50_000L to listOf(ReplayTarget(ua.olex.alerts.model.ThreatType.JET_DRONE, 51.0, 28.3, 3, "HIGH", 250, "Овруч")))) })
+                showReports = true, reportSource = {
+                    replayReports(org.json.JSONObject("""{"version":1,"frames":[[50000,[
+                        ["JET_DRONE",0,0,3,"HIGH",0,"Овруч"],["JET_DRONE",0,0,1,"MEDIUM",0,"Овруч"],
+                        ["AIRCRAFT",0,0,1,"HIGH",0,"Овруч"],["JET_DRONE",0,0,1,"LOW",0,"Other"]
+                    ]]]}"""))
+                })
         } }
         compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Yellow level · 2 of ${zhytomyr.size} raions", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Archived reports").assertIsDisplayed()
-        // An archived report names its kind and place; the count it was given is a guess, as several reports can be one event.
-        compose.onNodeWithText("Jet drone near Ovruch").assertIsDisplayed()
+        compose.onNodeWithText("Jet drone · Ovruch").assertIsDisplayed()
+        compose.onAllNodesWithText("Unverified place mention").assertCountEquals(1)
+        compose.onNodeWithText("confidence", substring = true).assertDoesNotExist()
         val path = File("build/reports/ui-previews").apply { mkdirs() }
         File(path, "map-replay-${if (dark) "dark" else "light"}.png").outputStream().use {
             check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -583,6 +594,85 @@ class GalleryTest {
         assertEquals(true, complete.complete())
         regions.put(HOME_OBLAST, org.json.JSONArray(listOf("UNKNOWN")))
         assertEquals(false, complete.complete())
+    }
+
+    @Test
+    @Config(qualifiers = "w915dp-h412dp-land-xhdpi")
+    fun landscapeKeepsTheMapAndHomeStatusSideBySide() {
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true, LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                FamilyTheme(dark = true) { AlertsApp(app, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
+        val map = compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true).fetchSemanticsNode().boundsInRoot
+        val home = compose.onNodeWithText("Home · Khmelnytskyi raion").fetchSemanticsNode().boundsInRoot
+        assertEquals(8 * compose.density.density, home.left - map.right, 1f)
+        check(map.height >= 120 * compose.density.density)
+        val folder = File("build/reports/ui-previews").apply { mkdirs() }
+        folder.resolve("map-landscape-large-font.png").outputStream().use {
+            check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+
+    @Test fun selectedRaionHasEqualGapsAndTappingItAgainClosesTheCard() {
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, mapOf("22" to AirAlertState.ACTIVE)))
+        val variant = mutableIntStateOf(0)
+        compose.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalInline provides true, LocalDensity provides Density(density, if (variant.intValue == 2) 2f else 1f)) {
+                FamilyTheme(dark = variant.intValue == 1) {
+                    key(variant.intValue) { AlertsApp(state, appActions, initialTab = Tab.MAP) }
+                }
+            }
+        }
+        for ((index, name) in listOf("light", "dark", "large-font").withIndex()) {
+            compose.runOnIdle { variant.intValue = index }
+            compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
+            val map = compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true)
+            fun tap() {
+                map.performTouchInput { click(center) }
+                compose.mainClock.advanceTimeBy(1000)
+                compose.waitForIdle()
+            }
+            tap()
+            val card = compose.onNodeWithText("Khmelnytskyi raion")
+            card.assertIsDisplayed()
+            val home = compose.onNodeWithText("Home · Khmelnytskyi raion").fetchSemanticsNode().boundsInRoot
+            val picture = map.fetchSemanticsNode().boundsInRoot
+            val chosen = card.fetchSemanticsNode().boundsInRoot
+            val expected = 8 * compose.density.density
+            assertEquals(expected, picture.top - home.bottom, 1f)
+            assertEquals(expected, chosen.top - picture.bottom, 1f)
+            if (index != 2) {
+                val under = compose.onNodeWithText("Under alert").fetchSemanticsNode().boundsInRoot
+                assertEquals(expected, under.top - chosen.bottom, 1f)
+                assertEquals(home.height, chosen.height, 1f)
+            }
+            output.resolve("map-raion-$name.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+            tap()
+            card.assertDoesNotExist()
+        }
+    }
+
+    @Test fun aFailedReportRefreshClearsTheSelectionAndDoesNotClaimTheFallbackAnswered() {
+        val fresh = ReportSnapshot(threats + threats, now, 6 to 4)
+        val state = mutableStateOf(app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE)), reports = fresh))
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state.value, appActions, initialTab = Tab.MAP) } }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
+        compose.onNodeWithText("Reports").performClick()
+        compose.onNodeWithText("Ballistic missile", substring = true).performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { state.value = state.value.copy(reports = fresh.unavailable()) }
+        compose.onNodeWithText("Reports unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Ballistic missile", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Air Force channel", substring = true).assertDoesNotExist()
     }
 
     @Test fun staleOrRateLimitedReadingsNeverUseALiveTone() {
@@ -681,7 +771,7 @@ class GalleryTest {
 
     @Test fun zoomsTheMapToTheHomeOblast() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats, detail = detail)
+        val alert = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), reports = ReportSnapshot(threats, now), detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
@@ -708,7 +798,7 @@ class GalleryTest {
     @Test
     fun allClearRemovesTheTargetsItCoveredAndKeepsTheChannelClock() {
         // The owner's case: a drone reported 31 minutes ago over an oblast whose alert has since ended. It is not a target any more.
-        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), threats = threats, threatsReadAt = now)
+        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), reports = ReportSnapshot(threats, now))
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Alerts checked", substring = true).assertIsDisplayed()
@@ -716,21 +806,21 @@ class GalleryTest {
         compose.onNodeWithText("Reports").performClick()
         compose.onNodeWithText("Air Force channel read", substring = true).assertIsDisplayed()
         compose.onNodeWithText("31 min ago", substring = true).assertDoesNotExist()
-        // Only reports younger than the grace of three minutes stay, faint and marked as not confirmed by an alert yet.
-        compose.onAllNodesWithText("Not confirmed yet", substring = true).assertCountEquals(2)
+        compose.onNodeWithText("No reports to display").assertIsDisplayed()
     }
 
     @Test
-    fun targetsUnderAnAlertSayHowSureTheyAre() {
+    fun aCivilAlertDoesNotVerifyAPost() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats, threatsReadAt = now, detail = detail)
+        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), reports = ReportSnapshot(threats, now), detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.onNodeWithText("Reports").performClick()
         compose.waitForIdle()
-        // Four targets under alerts, confirmed by alerts.in.ua's causes; the stale Cherkasy drone is gone.
-        compose.onAllNodesWithText("Confirmed", substring = true).assertCountEquals(4)
+        compose.onNodeWithText("Confirmed", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Positions are unverified", substring = true).assertIsDisplayed()
+        compose.onAllNodesWithText("ago · Air Force channel", substring = true).assertCountEquals(4)
         compose.onNodeWithText("31 min ago", substring = true).assertDoesNotExist()
         output.resolve("map-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
@@ -739,7 +829,7 @@ class GalleryTest {
     fun theChosenCardKeepsOneHeightForAnAreaAndATarget() {
         // The owner saw the list under the map jump as the card above it took one line for a raion and four for a long report.
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats, threatsReadAt = now, detail = detail)
+        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), reports = ReportSnapshot(threats, now), detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
         fun listTop() = compose.onNodeWithText("Under alert").fetchSemanticsNode().boundsInRoot.top
@@ -752,7 +842,7 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.onNodeWithText("Reports").performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Confirmed", substring = true)[0].performClick()
+        compose.onAllNodesWithText("ago · Air Force channel", substring = true)[0].performClick()
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
         output.resolve("map-chosen-target-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -775,7 +865,7 @@ class GalleryTest {
             relay("3", ua.olex.alerts.model.ThreatType.DRONE, "Чугуївська", 36.69, 49.84, 300, 2, listOf("kharkov_media"), ua.olex.alerts.model.Confidence.LIKELY),
         )
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "25" to AirAlertState.ACTIVE)), threats = relayThreats, threatsReadAt = now, threatChannels = 87 to 81)
+        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "25" to AirAlertState.ACTIVE)), reports = ReportSnapshot(relayThreats, now, 87 to 81))
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
@@ -787,31 +877,31 @@ class GalleryTest {
         compose.waitForIdle()
         compose.onNodeWithText("81 of 87 monitoring channels", substring = true).assertIsDisplayed()
         compose.onNodeWithText("×", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("5 sources, high", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("5 channels", substring = true).assertIsDisplayed()
         output.resolve("map-relay-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test
-    fun rendersEveryThreatSilhouette() {
-        val output = File("build/reports/ui-previews").apply { mkdirs() }
+    fun replayHonoursHiddenReports() {
+        val map = ua.olex.alerts.model.UkraineMap.parse(File("src/main/assets/map.txt").readText())
+        val geometry = MapGeometry(map, emptyList())
+        val requested = java.util.concurrent.atomic.AtomicBoolean(false)
         compose.setContent {
             FamilyTheme {
-                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp)) {
-                    listOf(0f, 135f).forEach { heading ->
-                        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                            ua.olex.alerts.model.ThreatType.entries.forEach { ThreatGlyph(it, 52.dp, heading, androidx.compose.ui.graphics.Color.White) }
-                        }
-                    }
-                }
+                CivilReplay(geometry, {}, source = { ReplayDay(1, 61_000, emptyList()) },
+                    showReports = false, reportSource = { requested.set(true); ReplayReports(emptyList()) })
             }
         }
-        output.resolve("threat-icons.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No observation at this time").assertIsDisplayed()
+        compose.onNodeWithText("Archived reports").assertDoesNotExist()
+        assertEquals(false, requested.get())
     }
 
     @Test
     fun rendersTheMapInTheDarkTheme() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), threats = threats, detail = detail)
+        val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), reports = ReportSnapshot(threats, now), detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme(dark = true) { AlertsApp(alert, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
         output.resolve("map-dark-0.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }

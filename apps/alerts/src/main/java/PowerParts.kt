@@ -428,13 +428,13 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
     val haptics = rememberHaptics()
     var open by rememberSaveable { mutableStateOf(selected == null) }
     val turn by animateFloatAsState(if (open) 180f else 0f, if (still) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "Chevron")
-    Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
         Surface(
             onClick = { haptics.tick(); open = !open }, color = Surfaces.card, contentColor = cs.primary,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = if (open) 4.dp else 28.dp, bottomEnd = if (open) 4.dp else 28.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.heightIn(min = UiTokens.rowMinHeight).padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (selected == null) "All subqueues" else "Compare with other subqueues", Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
                 Symbol(Glyph.EXPAND_MORE, Modifier.rotate(turn), color = cs.primary)
             }
@@ -461,7 +461,9 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                         ) {
                             Text(queue.toString(), style = MaterialTheme.typography.titleSmall, color = if (mine) cs.onPrimaryContainer else cs.onSurface,
                                 maxLines = 1, softWrap = false, modifier = Modifier.width(labelWidth))
-                            DayBar(date, windows.orEmpty(), null, 16.dp, Modifier.weight(1f),
+                            if (windows == null) Text("Not published", Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall, color = if (mine) cs.onPrimaryContainer else cs.onSurfaceVariant)
+                            else DayBar(date, windows, null, 16.dp, Modifier.weight(1f),
                                 if (mine) BarColors(cs.onPrimaryContainer.copy(alpha = 0.16f), cs.onPrimaryContainer, cs.onPrimaryContainer.copy(alpha = 0.4f), cs.onPrimaryContainer) else BarColors.theme(), bounce = true)
                         }
                     }

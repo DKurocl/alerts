@@ -103,7 +103,7 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
     PageScaffold("Classes", onBack = null, modifier = modifier.swipeSwitch(onNext = if (view == 0) ({ view = 1 }) else null, onPrevious = if (view == 1) ({ view = 0 }) else null), bottomBar = bottomBar, actions = {
         HeaderAction(Glyph.SHARE, "Share as a picture", {
             actions.schedule.onShareImage(if (view == 0) classesCard(timetable, listOf(today), shift, offset, "Classes today")
-                else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, "Classes this week"))
+                else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, if (weekIndex == 0) "Classes this week" else "Weekly timetable"))
         })
         HeaderAction(Glyph.EDIT, "Timetable settings", onTimetable)
     }) {
@@ -150,7 +150,12 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, week
     val follows = slot?.date?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }?.let { timetable.fridayRepeats(it, offset) }
     val timing = slot?.let { if (live) it.start.atZone(outageZone).format(timeFormat) else it.end.atZone(outageZone).format(timeFormat) }
     val lede = (if (live) "Since $timing" else "Next · Ends at $timing") + (follows?.let { ". Friday as ${DayOfWeek.of(it).word()}" } ?: "")
-    val headline = slot?.lesson?.subject ?: "No more classes this term"
+    val today = now.atZone(outageZone).toLocalDate()
+    val headline = slot?.lesson?.subject ?: when {
+        today < timetable.termStart -> "Term starts ${timetable.termStart.format(shortDate)}"
+        today.plusDays(20) < timetable.termEnd -> "No classes in the next three weeks"
+        else -> "No more classes this term"
+    }
     val words = slot?.let { listOf(it.lesson.kind.label, it.place(), it.lesson.teacher).filter(String::isNotBlank).joinToString(" · ") }
     ua.olex.family.HeroCard(container = paper) {
         if (slot != null) Text("$lede · ${week.word()} week", style = MaterialTheme.typography.labelLarge, color = ink)
@@ -179,7 +184,7 @@ private fun slotRows(slots: List<ClassSlot>, now: Instant?, note: (ClassSlot) ->
         // A big system font leaves no room for a time column beside the subject: the times lead the details instead.
         val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
         val times = timeFormat.format(slot.start.atZone(outageZone)) + " to " + timeFormat.format(slot.end.atZone(outageZone))
-        FamilyRow(place, slot.lesson.subject, listOfNotNull(times.takeIf { large }, "${slot.lesson.kind.label}, ${slot.place()}, ${slot.lesson.teacher}".trimEnd(',', ' '), noPower).joinToString("\n"),
+        FamilyRow(place, slot.lesson.subject, listOfNotNull(times.takeIf { large }, listOf(slot.lesson.kind.label, slot.place(), slot.lesson.teacher).filter(String::isNotBlank).joinToString(" · "), noPower).joinToString("\n"),
             enabled = now == null || slot.end > now, highlighted = now != null && now in slot,
             leading = if (large) null else ({
                 // The times never wrap: the column grows with the system font instead.

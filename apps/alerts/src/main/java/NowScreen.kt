@@ -64,11 +64,12 @@ internal fun outagesAround(rows: List<QueueSchedule>, queue: QueueId?, now: Inst
 /** Why the alert state cannot be trusted right now, in words; null when it is current. */
 internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, mode: PollMode?): String? {
     val age = air?.let { Duration.between(it.checkedAt, now) }
-    val stale = air != null && mode != null && !air.isFresh(now, mode)
+    val stale = air != null && !air.isFresh(now, mode ?: PollMode.PUSH)
     return when {
         status == SourceStatus.NO_TOKEN -> "Add a backup token in Settings for alert history."
         status == SourceStatus.UNAUTHORIZED -> "Check your alerts.in.ua token in Settings."
         status == SourceStatus.RATE_LIMITED -> "Updates paused by alerts.in.ua."
+        age != null && age < Duration.ofMinutes(-2) -> "Update time is in the future. Check the device clock."
         status == SourceStatus.UNAVAILABLE && age != null -> "Source unavailable. Checked ${age.words()} ago."
         status == SourceStatus.UNAVAILABLE -> "Source unavailable. Pull down to retry."
         stale && age != null -> "Last update ${age.words()} ago"
@@ -76,13 +77,26 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
     }
 }
 
+/** Refresh the visible civil status on either tab. The repository coalesces resume and background calls. */
+@Composable
+internal fun RefreshCivilAlerts(refresh: () -> Unit) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val current by androidx.compose.runtime.rememberUpdatedState(refresh)
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                current()
+                kotlinx.coroutines.delay(30_000)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier, onMap: () -> Unit) {
     val settings = state.schedule.settings
     val now = state.schedule.now
-    // While the screen is open the answer is kept current without a tap; the source is about 2 KB and answers "not modified".
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { while (true) { actions.onRefreshAir(); kotlinx.coroutines.delay(30_000) } } }
+    RefreshCivilAlerts(actions.onRefreshAir)
     val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val dateFormat = if (largeText) "MMM\u00a0d" else "EEE, MMM\u00a0d"
     val subtitle = (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " · " +
@@ -141,7 +155,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
 private fun causeText(state: AppState, value: AirAlertState?): String? {
     if (value != AirAlertState.ACTIVE && value != AirAlertState.PARTIAL) return null
     val detail = state.detail ?: return null
-    if (Duration.between(detail.checkedAt, state.schedule.now) > Duration.ofMinutes(5)) return null
+    if (Duration.between(detail.checkedAt, state.schedule.now) !in Duration.ofMinutes(-2)..Duration.ofMinutes(5)) return null
     val raion = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     val causes = detail.causesOf("$HOME_OBLAST/$raion") - ua.olex.alerts.model.AlertCause.UNKNOWN
     if (causes.isEmpty()) return null
