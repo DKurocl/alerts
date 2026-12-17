@@ -156,7 +156,8 @@ internal fun PowerHero(
     val focus = if (today) highlightedOutage(windows, now) else null
     val cs = MaterialTheme.colorScheme
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-    val colors = if (focus != null && now in focus && focus.kind == OutageKind.PLANNED) powerColors(PowerMode.OFF)
+    val inPlannedOutage = focus != null && now in focus && focus.kind == OutageKind.PLANNED
+    val colors = if (inPlannedOutage) powerColors(PowerMode.OFF)
         else HeroColors(cs.primaryContainer, cs.onPrimaryContainer, cs.onPrimaryContainer, cs.primaryContainer)
     ua.olex.family.HeroCard(container = colors.paper) {
         val label = when {
@@ -171,7 +172,8 @@ internal fun PowerHero(
         val change: @Composable () -> Unit = {
             ua.olex.family.FamilyButton("Subqueue $queue", onQueue,
                 Modifier.semantics { contentDescription = "Subqueue $queue. Change" },
-                kind = ua.olex.family.ButtonKind.OUTLINED, glyph = Glyph.BOLT)
+                kind = if (inPlannedOutage) ua.olex.family.ButtonKind.TONAL else ua.olex.family.ButtonKind.OUTLINED,
+                glyph = Glyph.BOLT)
         }
         if (stacked) Text(label, style = type.titleMedium, color = colors.ink)
         else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
