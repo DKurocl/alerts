@@ -46,6 +46,7 @@ android {
 dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.genai.prompt)
     constraints { implementation(libs.fragment) }
     implementation(libs.play.coroutines)
     implementation(project(":family"))

@@ -426,6 +426,15 @@ class GalleryTest {
             air = air(AirAlertState.NO_ALERT_REPORTED, checked = overlap.minusSeconds(30)))
         val pages = listOf(
             Page("now-calm", app, "Now"),
+            Page("brief", app, "Now", openText = "Daily brief"),
+            Page("brief-revised", app.copy(schedule = data.copy(current = Load.Ready(listOf(published.copy(
+                revision = ua.olex.alerts.data.ScheduleRevision(now.minusSeconds(180), listOf(published.intervals.first().copy(
+                    start = published.intervals.first().start.minusSeconds(3600))) + published.intervals.drop(1))))))),
+                "Now", openText = "Daily brief"),
+            Page("brief-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE)), "Now", openText = "Daily brief"),
+            Page("brief-ask", app, "Ask Alerts", overlay = Overlay.ASK),
+            Page("brief-answer", app, "Ask Alerts", overlay = Overlay.ASK, openText = "When can I charge?"),
+            Page("brief-ai", app, "On-device AI", overlay = Overlay.NANO),
             Page("now-overlap", during, "Now"),
             Page("classes-live", during, "Classes", tab = Tab.CLASSES),
             Page("schedule-possible", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T15:15:00Z"))), "Power", tab = Tab.SCHEDULE),
@@ -518,6 +527,14 @@ class GalleryTest {
         pages.forEachIndexed { pageIndex, page ->
             variants.forEachIndexed { variantIndex, variant ->
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
+                if (page.tab == Tab.NOW && page.overlay == null) {
+                    // Let the new page enter composition before advancing its first sweep.
+                    compose.waitForIdle()
+                    compose.mainClock.advanceTimeBy(1400)
+                    if (page.state.schedule.current != Load.Loading) {
+                        compose.onNodeWithContentDescription("Preparing daily brief", useUnmergedTree = true).assertDoesNotExist()
+                    }
+                }
                 page.openAction?.let { compose.onNodeWithContentDescription(it).performClick() }
                 page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
                 if (page.name == "schedule-compare") {
@@ -842,6 +859,188 @@ class GalleryTest {
                 compose.onNodeWithText("No matching places").assertIsDisplayed()
             }
         }
+    }
+
+    @Test fun briefDoesNotAnimateWithReducedMotionAndKeepsTheStatusAvailable() {
+        val state = mutableStateOf(app)
+        compose.setContent {
+            FamilyTheme {
+                CompositionLocalProvider(ua.olex.family.LocalAnimationsDisabled provides true) { AlertsApp(state.value, appActions) }
+            }
+        }
+        compose.onNodeWithText("No alert reported").assertIsDisplayed()
+        compose.onNodeWithText("The first break to charge", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Preparing daily brief", useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle { state.value = app.copy(schedule = data.copy(current = Load.Loading)) }
+        compose.onNodeWithContentDescription("Preparing daily brief", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("No alert reported").assertIsDisplayed()
+    }
+
+    @Test fun briefComesBackImmediatelyButRecomputesTimesFromTheCurrentPlan() {
+        val state = mutableStateOf(app)
+        compose.setContent { FamilyTheme { AlertsApp(state.value, appActions) } }
+        compose.mainClock.advanceTimeBy(1400)
+        compose.onNodeWithText("The first break to charge", substring = true).assertIsDisplayed()
+        fun tab(label: String) = compose.onNode(androidx.compose.ui.test.hasText(label) and androidx.compose.ui.test.isSelectable())
+        tab("Classes").performClick()
+        compose.runOnIdle {
+            val revised = published.copy(intervals = listOf(published.intervals.first().copy(end = published.intervals.first().end.plusSeconds(3600))))
+            state.value = app.copy(schedule = data.copy(current = Load.Ready(listOf(revised))))
+        }
+        tab("Now").performClick()
+        compose.onNodeWithContentDescription("Preparing daily brief", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("15:00 to midnight", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun briefAutomaticPickUsesOnlyAvailableTopicsOnceAndSkipsHiddenPages() {
+        val visible = mutableStateOf(false)
+        val time = mutableStateOf(now)
+        var requests = 0
+        val model = object : NanoEngine {
+            override suspend fun status(context: android.content.Context, download: Boolean) = NanoStatus.READY
+            override suspend fun choose(context: android.content.Context, prompt: String, choices: Collection<BriefTopic>): BriefTopic {
+                check(!prompt.contains("1-210") && !prompt.contains("11:10") && !prompt.contains("Khmelnytskyi"))
+                check(BriefTopic.OVERLAP in choices)
+                requests++
+                return BriefTopic.OVERLAP
+            }
+        }
+        compose.setContent {
+            val state = app.copy(schedule = data.copy(now = time.value, settings = settings.copy(nanoEnabled = true)))
+            FamilyTheme { DailyBriefCard(state, visible.value, {}, {}, {}, {}, {}, model) }
+        }
+        compose.runOnIdle { assertEquals(0, requests); visible.value = true }
+        compose.waitForIdle()
+        assertEquals(1, requests)
+        compose.mainClock.advanceTimeBy(1400)
+        compose.waitForIdle()
+        compose.onNodeWithText("That includes 30 min", substring = true).assertIsDisplayed()
+        compose.runOnIdle { time.value = now.plusSeconds(60); visible.value = false }
+        compose.runOnIdle { visible.value = true }
+        compose.waitForIdle()
+        assertEquals(1, requests)
+    }
+
+    @Test @Config(qualifiers = "w448dp-h1000dp-xhdpi")
+    fun briefSweepInLight() = captureBrief(false)
+    @Test @Config(qualifiers = "w448dp-h1000dp-xhdpi")
+    fun briefSweepInDark() = captureBrief(true)
+
+    private fun captureBrief(dark: Boolean) {
+        val folder = File("build/reports/brief-film/" + if (dark) "dark" else "light").apply { mkdirs() }
+        compose.mainClock.autoAdvance = false
+        compose.setContent { FamilyTheme(dark = dark) { AlertsApp(app, appActions) } }
+        compose.mainClock.advanceTimeByFrame()
+        val loading = compose.onNodeWithContentDescription("Preparing daily brief", useUnmergedTree = true)
+        val geometry = loading.fetchSemanticsNode().boundsInRoot
+        folder.resolve("bounds.txt").writeText(listOf(geometry.left, geometry.top, geometry.width, geometry.height).joinToString(" "))
+        val first = compose.mainClock.currentTime
+        repeat(80) { index ->
+            if (index == 48) {
+                val node = compose.onNodeWithText("Daily brief").fetchSemanticsNode()
+                val open = node.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action
+                compose.runOnUiThread { check(open?.invoke() == true) }
+            }
+            if (index == 20) loading.assertIsDisplayed()
+            if (index == 40) {
+                loading.assertDoesNotExist()
+                compose.onNodeWithText("The first break to charge", substring = true).assertIsDisplayed()
+            }
+            val time = compose.mainClock.currentTime - first
+            val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+            folder.resolve("$time.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            compose.mainClock.advanceTimeBy(32L)
+        }
+        compose.onNodeWithText("Ask Alerts").assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasText("Now") and androidx.compose.ui.test.isSelectable()).assertIsSelected()
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test fun briefRequiresOptInAndExplicitDownload() {
+        var checks = 0
+        var downloads = 0
+        val enabled = mutableStateOf(false)
+        val model = object : NanoEngine {
+            override suspend fun status(context: android.content.Context, download: Boolean): NanoStatus {
+                checks++
+                if (download) downloads++
+                return if (download) NanoStatus.READY else NanoStatus.DOWNLOADABLE
+            }
+            override suspend fun choose(context: android.content.Context, prompt: String, choices: Collection<BriefTopic>) =
+                error("Settings should never run inference")
+        }
+        compose.setContent { FamilyTheme { NanoPage(enabled.value, appActions, {}, true, model) } }
+        compose.waitForIdle()
+        assertEquals(0, checks)
+        compose.runOnIdle { enabled.value = true }
+        compose.onNodeWithText("Download model").performScrollTo().assertIsDisplayed()
+        assertEquals(0, downloads)
+        compose.onNodeWithText("Download model").performClick()
+        compose.onNodeWithText("Ready on this device").assertIsDisplayed()
+        assertEquals(1, downloads)
+        compose.runOnIdle { enabled.value = false }
+        compose.onNodeWithText("Ready on this device").assertDoesNotExist()
+    }
+
+    @Test fun briefDiscardsLateModelResultsAndHandlesUnavailability() {
+        val deferred = kotlinx.coroutines.CompletableDeferred<BriefTopic>()
+        val visible = mutableStateOf(true)
+        var requests = 0
+        val model = object : NanoEngine {
+            override suspend fun status(context: android.content.Context, download: Boolean) = NanoStatus.UNAVAILABLE
+            override suspend fun choose(context: android.content.Context, prompt: String, choices: Collection<BriefTopic>): BriefTopic? {
+                requests++
+                return if (requests == 1) deferred.await() else null
+            }
+        }
+        val enabled = app.copy(schedule = data.copy(settings = settings.copy(nanoEnabled = true)))
+        compose.setContent { FamilyTheme { AskPage(enabled, {}, visible.value, model) } }
+        compose.onNode(hasSetTextAction()).performTextInput("When can I juice up?")
+        compose.onNodeWithText("Ask").performClick()
+        compose.onNodeWithText("Checking").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextReplacement("When can I charge?")
+        compose.onNodeWithText("Ask").performClick()
+        compose.runOnIdle { deferred.complete(BriefTopic.CLASSES) }
+        compose.onNodeWithText("Today · Time to charge").assertIsDisplayed()
+        assertEquals(1, requests)
+        compose.onNode(hasSetTextAction()).performTextReplacement("When can I juice up?")
+        compose.runOnIdle { visible.value = false }
+        compose.onNodeWithText("Ask").performClick()
+        compose.waitForIdle()
+        assertEquals(1, requests)
+        compose.runOnIdle { visible.value = true }
+        compose.onNodeWithText("Try a question", substring = true).assertIsDisplayed()
+        assertEquals(2, requests)
+    }
+
+    @Test fun briefUsesLiveSchedulesAndAcceptsAQuestionWithoutAI() {
+        val state = mutableStateOf(app)
+        compose.setContent { FamilyTheme { AlertsApp(state.value, appActions) } }
+        compose.onNodeWithText("Daily brief").performClick()
+        compose.onNodeWithText("Ask Alerts").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("When can I charge?")
+        compose.onNodeWithText("Ask").performClick()
+        compose.onNodeWithText("14:20 to 17:00", substring = true).assertIsDisplayed()
+        compose.runOnIdle { state.value = app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE)) }
+        compose.onNodeWithText("14:20 to 17:00", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Power updates are unavailable", substring = true).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Am I safe?")
+        compose.onNodeWithText("Ask").performClick()
+        compose.onNodeWithText("Check Now", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun briefAtDoubleFontKeepsAskAndAnswersReachable() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                FamilyTheme { AlertsApp(app, appActions) }
+            }
+        }
+        compose.onNodeWithText("Daily brief").performScrollTo().performClick()
+        compose.onNodeWithText("Ask Alerts").performScrollTo().performClick()
+        compose.onNodeWithText("What changed?").performScrollTo().performClick()
+        compose.onNodeWithText("Today · What changed").assertIsDisplayed()
     }
 
     @Test fun regionalHistoryNeverSuppliesAnUnverifiedDistrictTimer() {

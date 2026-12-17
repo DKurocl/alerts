@@ -37,8 +37,16 @@ internal class ClassAlarms(private val context: Context) {
         val slot = parseTimetable(settings.timetableJson).upcoming(now, settings.weekShift, settings.fridayOffset)
         // Only the class this alarm was set for, and only while it has not started yet (a late alarm stays quiet).
         if (settings.classReminders && slot != null && slot.start == start && now < start) {
-            val air = repository.currentAir.first()?.home(settings.raion, settings.nearbyFull)
-            AlertNotifications(context).classSoon(slot, air == AirAlertState.ACTIVE)
+            val air = repository.currentAir.first()?.takeIf { it.isFresh(now, settings.mode) }
+                ?.home(settings.raion, settings.nearbyFull)
+            // A failed optional lookup must never swallow the original class reminder.
+            val overlap = try {
+                if (settings.queue == null) null else classConflict(slot, settings.queue, repository.scheduleNow(slot.date), now)
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                null
+            }
+            AlertNotifications(context).classSoon(slot, air == AirAlertState.ACTIVE, overlap)
         }
         reschedule(maxOf(now, start))
     }

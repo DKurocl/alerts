@@ -14,6 +14,7 @@ if __name__ == "__main__":
     kit = Path(".agents/skills/pixel-apk/scripts")
     review = Path("scripts/kit-film")
     reports = Path("family/build/reports")
+    check(Path("scripts/check_brief_film.py"))
     check(review / "check_interruptions.py", reports)
     for base in (reports, reports / "light"):
         films = base / "film"

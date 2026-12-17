@@ -74,7 +74,7 @@ private fun dayBlock(timetable: Timetable, date: LocalDate, shift: Boolean, offs
     val slots = timetable.slots(date, shift, offset)
     val follows = if (date.dayOfWeek == DayOfWeek.FRIDAY) timetable.fridayRepeats(date, offset)?.let { "Follows ${DayOfWeek.of(it).word()}" } else null
     return ShareCard.Classes.Day("$label, ${date.format(shortDate)}", follows ?: if (slots.isEmpty()) "No classes" else null,
-        slots.map { ShareCard.Classes.Row(timeFormat.format(it.start.atZone(outageZone)), it.lesson.subject, it.lesson.kind.label) })
+        slots.map { ShareCard.Classes.Row(timeFormat.format(it.start.atZone(outageZone)), it.lesson.displaySubject, it.lesson.kind.label) })
 }
 
 internal fun classesCard(timetable: Timetable, dates: List<LocalDate>, shift: Boolean, offset: Int, title: String): ShareCard.Classes {
@@ -154,7 +154,7 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
     val kind = slot?.lesson?.kind?.label?.lowercase(Locale.ENGLISH)
     val lede = if (live) "In progress · ${slot.lesson.kind.label}" else "Next $kind"
     val today = now.atZone(outageZone).toLocalDate()
-    val headline = slot?.lesson?.subject ?: when {
+    val headline = slot?.lesson?.displaySubject ?: when {
         today < timetable.termStart -> "Term starts ${timetable.termStart.format(shortDate)}"
         today.plusDays(20) < timetable.termEnd -> "No classes in the next three weeks"
         else -> "No more classes this term"
@@ -189,7 +189,7 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
         }
         Text(headline, style = if (large) type.titleMedium else type.titleLarge, color = ink)
         val room = slot.place().replaceFirstChar { it.uppercase() }
-        val teacher = slot.lesson.teacher.takeIf { it.isNotBlank() }
+        val teacher = slot.lesson.displayTeacher.takeIf { it.isNotBlank() }
         Text(listOfNotNull(room, teacher).joinToString(" · "), style = type.titleMedium, color = ink)
         val extra = listOfNotNull(
             if (large || slot.date != today) timetable.week(slot.date, shift).word() + " week" else null,
@@ -210,7 +210,7 @@ private fun slotRows(slots: List<ClassSlot>, now: Instant?, note: (ClassSlot) ->
         // A big system font leaves no room for a time column beside the subject: the times lead the details instead.
         val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
         val times = timeFormat.format(slot.start.atZone(outageZone)) + " to " + timeFormat.format(slot.end.atZone(outageZone))
-        FamilyRow(place, if (large) times else slot.lesson.subject, listOfNotNull(slot.lesson.subject.takeIf { large }, listOf(slot.lesson.kind.label, slot.place(), slot.lesson.teacher).filter(String::isNotBlank).joinToString(" · "), noPower).joinToString("\n"),
+        FamilyRow(place, if (large) times else slot.lesson.displaySubject, listOfNotNull(slot.lesson.displaySubject.takeIf { large }, listOf(slot.lesson.kind.label, slot.place(), slot.lesson.displayTeacher).filter(String::isNotBlank).joinToString(" · "), noPower).joinToString("\n"),
             enabled = now == null || slot.end > now, highlighted = now != null && now in slot,
             leading = if (large) null else ({
                 // The times never wrap: the column grows with the system font instead.

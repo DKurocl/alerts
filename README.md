@@ -19,9 +19,20 @@ The screenshots below are test renders with sample data.
   <img src="docs/screenshots/reports.png" width="190" alt="Unverified reports in Map details">
 </p>
 
+<p>
+  <img src="docs/screenshots/brief.png" width="190" alt="Daily brief with two class overlaps and a revised schedule">
+  <img src="docs/screenshots/ask.png" width="190" alt="Ask Alerts and sample questions">
+  <img src="docs/screenshots/answer.png" width="190" alt="A charging window calculated from the timetable and outage plan">
+  <img src="docs/screenshots/nano.png" width="190" alt="Optional on-device AI controls">
+</p>
+
 ## What it does
 
 - **Now.** The home district comes first. Current and upcoming classes and power windows share one agenda. Active events appear together. Otherwise the first events starting at the same time share the top spot. Tapping a specific event opens the current day even if you were previously viewing the week or tomorrow. The time of a district alert comes from a fresh district record.
+
+- **Daily brief.** Now shows a short summary under the district status automatically. Tap it to expand the details in place. See the remaining overlap between each class and planned outages for your subqueue, the first break of at least 30 minutes clear of classes and listed outages, changes to published times, tomorrow and the last seven complete calendar days. The app compares two weeks only with 14 published days. These are plans. Actual power at an address can differ.
+- **Ask Alerts.** Expand Daily brief, tap Ask Alerts and choose a suggestion or type in English. Try “Where’s my next class?”, “When can I charge tomorrow?” or “What changed?” Answers update when the underlying data changes. Common questions work offline with current data. An unavailable or old power schedule limits what can be answered.
+- **Optional on-device AI.** In Settings or Daily brief, open On-device AI. For this private adult owner's use only. Off by default. Android checks availability on the device. A model download requires a separate tap. Gemini Nano can choose a supporting sentence for the automatic brief or classify an unfamiliar question. The app accepts only an allowed topic and supplies all text, times and totals itself. AI never controls air alerts, notifications or settings.
 
 - **Alerts to the raion.** All 126 raions on a map you can zoom, coloured by the live state. An alert in your raion is the full alert; one in another raion of the oblast is a quiet notice. An unknown or unreachable source is shown as a problem, never as calm.
 - **Map and reports.** Tap an area to see its status, then tap it again to clear the selection. Open Map details from the region count on the map or from the summary below it. Use Search to find a place. More options opens history, replay and sharing. The Reports switch lives in Map details. Optional reports show places mentioned in public posts. The map and replay keep them separate from civil alerts. The Android client ignores unverified report pushes. Only civil and schedule refresh requests can start a source check.
@@ -53,6 +64,18 @@ The screenshots below are test renders with sample data.
 | History for the outlook | [Vadimkin's dataset](https://github.com/Vadimkin/ukrainian-air-raid-sirens-dataset) | used at build time only |
 
 Parser tests use recorded responses in [testdata](testdata). They can catch regressions in supported formats. They cannot establish that a live service still uses those formats or that a publication is accurate. See [docs/SOURCES.md](docs/SOURCES.md).
+
+## Summary motion
+
+A new local day or subqueue gets one second of blue and lilac motion while the first brief is prepared. The district status and agenda remain usable. The sweep may continue during the initial storage read. Open the card to skip the reveal. Returning to the same Now tab reuses the selected topic and recalculates the text from current data. Power saver and reduced motion skip the sweep. A model taking longer than the reveal does not hold up the standard summary.
+
+See [calibration and verification](docs/DAILY-BRIEF.md) for the measurements. GalleryTest captures 80 frames per theme in `apps/alerts/build/reports/brief-film`. Run `python3 scripts/check_brief_film.py` to verify the two bands, period and phase offset.
+
+## On-device processing
+
+The app does not save a question history. ML Kit runs only after the owner opts in. The brief supplies topic names and a time-of-day category. For an unfamiliar English question Ask Alerts may give its text to the on-device model. The app does not attach the user's location, tokens, grades, contacts or alert history. Google processes usage and performance metrics. See the [ML Kit GenAI terms](https://developers.google.com/ml-kit/genai-terms), [supported devices and limitations](https://developers.google.com/ml-kit/genai) and [Prompt API setup](https://developers.google.com/ml-kit/genai/prompt/android/get-started).
+
+The built-in timetable uses English course titles and transliterated instructor names. Imported entries retain their original spelling. Existing calendar event identifiers are preserved.
 
 ## Battery
 

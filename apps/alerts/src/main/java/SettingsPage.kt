@@ -54,6 +54,8 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
             { p -> FamilyRow(p, "Classes", state.timetable.group.ifEmpty { "Built in timetable" }, leading = { AccentDisc(Glyph.SCHEDULE, Accent.DISPLAY) }, onClick = { go(Overlay.TIMETABLE) }) },
         ))
         FamilyGroup("App", listOf(
+            { p -> FamilyRow(p, "On-device AI", if (settings?.nanoEnabled == true) "Enabled for Daily brief" else "Off",
+                leading = { AccentDisc(Glyph.AUTO_AWESOME, Accent.DISPLAY) }, onClick = { go(Overlay.NANO) }) },
             { p -> FamilyRow(p, "About", "Version " + state.versionName, leading = { AccentDisc(Glyph.INFO, Accent.SYSTEM) }, onClick = { go(Overlay.ABOUT) }) },
         ))
     }

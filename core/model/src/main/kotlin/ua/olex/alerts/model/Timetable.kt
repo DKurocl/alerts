@@ -11,7 +11,10 @@ enum class WeekKind { EVERY, NUMERATOR, DENOMINATOR }
 
 enum class ClassKind(val label: String) { LECTURE("Lecture"), LAB("Lab"), PRACTICE("Practice") }
 
-data class Lesson(val day: Int, val pair: Int, val weeks: WeekKind, val kind: ClassKind, val subject: String, val room: String, val teacher: String)
+data class Lesson(val day: Int, val pair: Int, val weeks: WeekKind, val kind: ClassKind, val subject: String, val room: String, val teacher: String) {
+    val displaySubject get() = if (BUILT_IN_LESSONS.any { it === this }) englishSubjects[subject] ?: subject else subject
+    val displayTeacher get() = if (BUILT_IN_LESSONS.any { it === this }) englishTeachers[teacher] ?: teacher else teacher
+}
 
 data class ClassSlot(val date: LocalDate, val lesson: Lesson, val start: Instant, val end: Instant) {
     operator fun contains(time: Instant) = time >= start && time < end
@@ -105,6 +108,23 @@ private const val NEURAL = "Штучні нейронні мережі"
 private const val CYBER = "Компʼютерні та кіберфізичні системи"
 private const val SYSTEMS = "Системне програмування та Інтернет речей"
 private const val PHILOSOPHY = "Філософія"
+
+// Keep the original strings stable for existing calendar UIDs and imports.
+private val englishSubjects = mapOf(
+    NETWORKS to "Computer Networks, System Administration and Cybersecurity",
+    NEURAL to "Artificial Neural Networks",
+    CYBER to "Computer and Cyber-Physical Systems",
+    SYSTEMS to "Systems Programming and the Internet of Things",
+    PHILOSOPHY to "Philosophy",
+    "Англійська за професійним спрямуванням" to "English for Professional Purposes",
+)
+
+private val englishTeachers = mapOf(
+    "Пасічник О.С." to "Pasichnyk O. S.", "Регіда П.Г." to "Rehida P. H.",
+    "Атаманюк О.В." to "Atamaniuk O. V.", "Бохонько О.О." to "Bokhonko O. O.",
+    "Алексейко В.О." to "Alekseiko V. O.", "Марценков О.І." to "Martsenkov O. I.",
+    "Нічепорук А.О." to "Nicheporuk A. O.", "Гапченко О.В." to "Hapchenko O. V.",
+)
 
 private val BUILT_IN_LESSONS = listOf(
     Lesson(1, 2, WeekKind.EVERY, ClassKind.PRACTICE, "Англійська за професійним спрямуванням", "4-333", "Пасічник О.С."),

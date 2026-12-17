@@ -164,7 +164,7 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
 
 /** A search field as Material 3 draws it: a pill in the card tone, a search symbol, no outline and no underline. Address and map search share it. */
 @Composable
-internal fun PillField(value: String, onValue: (String) -> Unit, label: String, ime: ImeAction, modifier: Modifier = Modifier) {
+internal fun PillField(value: String, onValue: (String) -> Unit, label: String, ime: ImeAction, modifier: Modifier = Modifier, onSearch: (() -> Unit)? = null) {
     TextField(
         value, onValue, modifier.fillMaxWidth(), placeholder = { Text(label) }, singleLine = true,
         leadingIcon = { Symbol(Glyph.SEARCH, color = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -174,6 +174,8 @@ internal fun PillField(value: String, onValue: (String) -> Unit, label: String, 
             }
         }),
         shape = RoundedCornerShape(50), keyboardOptions = KeyboardOptions(imeAction = ime),
+        keyboardActions = if (onSearch == null) androidx.compose.foundation.text.KeyboardActions.Default
+            else androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Surfaces.card, unfocusedContainerColor = Surfaces.card,
             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,

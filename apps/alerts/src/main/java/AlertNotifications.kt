@@ -236,13 +236,14 @@ internal class AlertNotifications(private val context: Context) {
     }
 
     /** Ten minutes before a class: what, where, and whether an air alert is on right now. */
-    fun classSoon(slot: ua.olex.alerts.model.ClassSlot, alert: Boolean) {
+    fun classSoon(slot: ua.olex.alerts.model.ClassSlot, alert: Boolean, overlap: String? = null) {
         manager.createNotificationChannel(NotificationChannel(CLASS_CHANNEL, "Classes", NotificationManager.IMPORTANCE_DEFAULT))
         val lesson = slot.lesson
         val time = timeFormat.format(slot.start.atZone(outageZone))
         val where = if (lesson.room.isEmpty()) "room not announced" else "room ${lesson.room}"
-        val text = "${lesson.kind.label}, $where, ${lesson.teacher}" + if (alert) ". Air alert in the oblast now" else ""
-        notifyIfAllowed(CLASS_ID, notification(CLASS_CHANNEL, "$time ${lesson.subject}", text)
+        val text = "${lesson.kind.label}, $where, ${lesson.displayTeacher}" +
+            (if (alert) ". Air alert in the oblast now" else "") + overlap?.let { "\n$it" }.orEmpty()
+        notifyIfAllowed(CLASS_ID, notification(CLASS_CHANNEL, "$time ${lesson.displaySubject}", text)
             .setContentIntent(destination(Tab.CLASSES))
             .setStyle(Notification.BigTextStyle().bigText(text)).setCategory(Notification.CATEGORY_REMINDER)
             .setTimeoutAfter(java.time.Duration.between(java.time.Instant.now(), slot.end).toMillis().coerceAtLeast(60_000)).build())

@@ -37,6 +37,20 @@ internal interface AlertsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveSchedule(records: List<ScheduleRow>)
 
+    // Reuse two slots per queue. A repeated download must preserve the last real edit.
+    @androidx.room.Transaction
+    suspend fun savePublication(today: String, tomorrow: String, records: List<ScheduleRow>) {
+        val previous = schedule(today, tomorrow).filterNot { it.manual }.associateBy { it.date to it.queue }
+        for (row in records) {
+            if (row.date != today && row.date != tomorrow) continue
+            revisionRow(previous[row.date to row.queue], row)?.let { saveAir(it) }
+        }
+        saveSchedule(records)
+    }
+
+    @Query("SELECT * FROM AirRow WHERE `key` LIKE 'note:revision:%'")
+    fun observeRevisions(): Flow<List<AirRow>>
+
     @Query("DELETE FROM ScheduleRow WHERE date = :date AND queue = :queue AND manual = 1")
     suspend fun deleteManual(date: String, queue: String)
 

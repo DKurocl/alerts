@@ -28,6 +28,9 @@ import ua.olex.alerts.sources.GridParser
 import ua.olex.alerts.sources.KlymenkoSource
 import ua.olex.alerts.sources.TelegramChannel
 import ua.olex.alerts.sources.ThreatParser
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import ua.olex.alerts.model.mergeOutages
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -40,7 +43,11 @@ data class QueueSchedule(
     val intervals: List<OutageInterval>,
     val fetchedAt: Instant,
     val manual: Boolean,
+    val revision: ScheduleRevision? = null,
 )
+
+/** Last different publication this phone saw. A null before means first seen here. */
+data class ScheduleRevision(val at: Instant, val before: List<OutageInterval>?)
 
 /**
  * One reading of the alert map. [activeRaions] holds the raions under alert with their start where the feed gives it; null when this
@@ -86,7 +93,8 @@ class AlertsRepository private constructor(private val context: Context) {
     val historyStatus = MutableStateFlow(SourceStatus.CHECKING)
 
     fun schedules(today: LocalDate): Flow<List<QueueSchedule>> =
-        dao.observeSchedule(today.minusDays(1).toString(), today.plusDays(1).toString()).map(::selectSchedules)
+        dao.observeSchedule(today.minusDays(1).toString(), today.plusDays(1).toString())
+            .combine(dao.observeRevisions().distinctUntilChanged(), ::withRevisions)
 
     /** Every stored schedule of the last 30 days up to today, for the History page. */
     fun scheduleHistory(today: LocalDate): Flow<List<QueueSchedule>> =
@@ -110,7 +118,7 @@ class AlertsRepository private constructor(private val context: Context) {
             android.util.Log.i("AlertsPoll", "schedule request")
             val days = withContext(Dispatchers.IO) { outages.schedule(today) }
             val now = Instant.now().toEpochMilli()
-            dao.saveSchedule(days.flatMap { day ->
+            dao.savePublication(today.toString(), today.plusDays(1).toString(), days.flatMap { day ->
                 day.queues.map { (queue, intervals) ->
                     ScheduleRow(day.date.toString(), queue.toString(), false, encodeIntervals(intervals), now)
                 }
@@ -428,6 +436,32 @@ class AlertsRepository private constructor(private val context: Context) {
         fun get(context: Context): AlertsRepository = instance ?: synchronized(this) {
             instance ?: AlertsRepository(context.applicationContext).also { instance = it }
         }
+    }
+}
+
+internal fun revisionRow(old: ScheduleRow?, row: ScheduleRow): AirRow? {
+    val date = LocalDate.parse(row.date)
+    val before = old?.let { mergeOutages(decodeIntervals(it.intervals)) }
+    val after = mergeOutages(decodeIntervals(row.intervals))
+    if (before == after) return null
+    val payload = JSONArray().put(row.date).put(row.queue).put(encodeIntervals(after))
+    if (before != null) payload.put(encodeIntervals(before))
+    return AirRow("note:revision:${date.toEpochDay() % 2}:${row.queue}", payload.toString(), row.fetchedAt, null)
+}
+
+internal fun withRevisions(rows: List<ScheduleRow>, notes: List<AirRow>): List<QueueSchedule> {
+    val byKey = notes.associateBy { it.key }
+    return selectSchedules(rows).map { row ->
+        if (row.manual) return@map row
+        val note = byKey["note:revision:${row.date.toEpochDay() % 2}:${row.queue}"] ?: return@map row
+        // The two Room flows may emit in either order. Never pair different publications.
+        val revision = runCatching {
+            val data = JSONArray(note.payload)
+            if (data.getString(0) != row.date.toString() || data.getString(1) != row.queue.toString() ||
+                decodeIntervals(data.getString(2)) != mergeOutages(row.intervals) || note.fetchedAt > row.fetchedAt.toEpochMilli()) null
+            else ScheduleRevision(Instant.ofEpochMilli(note.fetchedAt), if (data.length() < 4) null else decodeIntervals(data.getString(3)))
+        }.getOrNull()
+        row.copy(revision = revision)
     }
 }
 

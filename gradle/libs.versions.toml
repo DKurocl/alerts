@@ -21,6 +21,7 @@ compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 [libraries]
+genai-prompt = { module = "com.google.mlkit:genai-prompt", version = "1.0.0" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version = "35.2.0" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 fragment = { module = "androidx.fragment:fragment", version = "1.8.9" }

@@ -23,14 +23,14 @@ internal object ClassCalendar {
     private fun event(slot: ClassSlot): List<String> {
         val lesson = slot.lesson
         val place = if (lesson.room.isEmpty()) "" else "room ${lesson.room}"
-        val details = listOf(lesson.kind.label, place, lesson.teacher).filter { it.isNotBlank() }.joinToString(", ")
+        val details = listOf(lesson.kind.label, place, lesson.displayTeacher).filter { it.isNotBlank() }.joinToString(", ")
         return listOf(
             "BEGIN:VEVENT",
             "UID:${slot.date}-${lesson.pair}-${(lesson.subject + lesson.weeks).hashCode().toUInt()}@alerts.olex",
             "DTSTAMP:${stamp.format(slot.start)}",
             "DTSTART:${stamp.format(slot.start)}",
             "DTEND:${stamp.format(slot.end)}",
-            "SUMMARY:${escape(lesson.subject)}",
+            "SUMMARY:${escape(lesson.displaySubject)}",
             "LOCATION:${escape(lesson.room)}",
             "DESCRIPTION:${escape(details)}",
             "END:VEVENT",

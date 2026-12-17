@@ -79,7 +79,8 @@ internal fun RefreshCivilAlerts(refresh: () -> Unit) {
 }
 
 @Composable
-internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier, onMap: () -> Unit, onManageToken: () -> Unit) {
+internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier, onMap: () -> Unit, onManageToken: () -> Unit, onAsk: () -> Unit, onNano: () -> Unit,
+    onTomorrow: () -> Unit, visible: Boolean) {
     val settings = state.schedule.settings
     val now = state.schedule.now
     RefreshCivilAlerts(actions.onRefreshAir)
@@ -154,6 +155,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 }
             }
         }
+        DailyBriefCard(state, visible, onAsk, onNano, onSchedule, onTomorrow, onClasses)
         val events = dayEvents(state)
         val stacked = largeText || small
         // All currently running events, or all those starting together, share first place.
@@ -190,7 +192,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         }
         if (events.none { !it.power } && settings != null) {
             state.timetable.upcoming(now, settings.weekShift, settings.fridayOffset)?.let { slot ->
-                FamilyRow(ua.olex.family.RowPlace.Alone, classWhen(slot, now), slot.lesson.subject,
+                FamilyRow(ua.olex.family.RowPlace.Alone, classWhen(slot, now), slot.lesson.displaySubject,
                     leading = { EntryIcon(Glyph.MENU_BOOK) }, onClick = onClasses)
             }
         }
@@ -238,7 +240,7 @@ internal fun dayEvents(state: AppState): List<DayEvent> {
     val events = lessons.map { slot ->
         val lesson = slot.lesson
         val room = lesson.room.takeIf { it.isNotBlank() }?.let { "Room $it" } ?: "Room not announced"
-        DayEvent(slot.start, slot.end, "${lesson.kind.label} · $room", lesson.subject, false)
+        DayEvent(slot.start, slot.end, "${lesson.kind.label} · $room", lesson.displaySubject, false)
     }.toMutableList()
     settings.queue?.let { queue ->
         val start = date.atStartOfDay(outageZone).toInstant()

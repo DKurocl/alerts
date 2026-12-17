@@ -71,10 +71,11 @@ internal class AppActions(
     val onDoNotDisturb: () -> Unit,
     val onBattery: () -> Unit,
     val onOpenUrl: (String) -> Unit,
+    val onNano: (Boolean) -> Unit = {},
 )
 
 internal enum class Tab { NOW, MAP, SCHEDULE, CLASSES }
-internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK, HISTORY, JOURNAL }
+internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK, HISTORY, JOURNAL, ASK, NANO }
 
 internal data class EntryPoint(val tab: Tab, val day: Int = 0)
 
@@ -118,11 +119,14 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         }
     }
     var timetableFromRoot by rememberSaveable { mutableStateOf(false) }
+    var nanoFromSettings by rememberSaveable { mutableStateOf(false) }
     fun open(destination: Overlay) {
+        if (destination == Overlay.NANO) nanoFromSettings = overlay == Overlay.SETTINGS
         if (destination == Overlay.TIMETABLE) timetableFromRoot = overlay == null
         overlay = destination
     }
     fun parent(page: Overlay?): Overlay? = when (page) {
+        Overlay.NANO -> if (nanoFromSettings) Overlay.SETTINGS else null
         Overlay.QUEUE_LIST -> Overlay.QUEUE
         Overlay.QUEUE, Overlay.RAION -> Overlay.REGION
         Overlay.TOKEN, Overlay.MODE -> Overlay.ALERTS
@@ -139,6 +143,8 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
         ua.olex.family.PageHost(presented, ::parent, ::depth, back) { shown ->
             when (shown) {
+                Overlay.ASK -> AskPage(state, back, shown == overlay)
+                Overlay.NANO -> NanoPage(state.schedule.settings?.nanoEnabled == true, actions, back, shown == overlay)
                 Overlay.SETTINGS -> SettingsPage(state, actions, ::open, { overlay = null })
                 Overlay.REGION -> RegionPage(state, ::open, back)
                 Overlay.ALERTS -> AlertsSettingsPage(state, actions, ::open, back)
@@ -173,7 +179,9 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                                 when (Tab.entries[tab]) {
                                     Tab.NOW -> NowScreen(state, actions, none, { open(Overlay.SETTINGS) },
                                         { visit(Tab.SCHEDULE) }, { visit(Tab.CLASSES) }, onMap = { visit(Tab.MAP) },
-                                        onManageToken = { open(Overlay.TOKEN) })
+                                        onManageToken = { open(Overlay.TOKEN) }, onAsk = { open(Overlay.ASK) },
+                                        onNano = { open(Overlay.NANO) }, onTomorrow = { visit(Tab.SCHEDULE, 1) },
+                                        visible = overlay == null)
                                     Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) }, { open(Overlay.JOURNAL) })
                                     Tab.MAP -> MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
                                     Tab.SCHEDULE -> LocalPage(state.schedule.current, "Power", "Reading saved schedules", messages) {

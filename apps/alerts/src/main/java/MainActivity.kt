@@ -270,6 +270,13 @@ class MainActivity : ComponentActivity() {
                             onRefreshThreats = { withContext(Dispatchers.Default) { repository.refreshThreats(gazetteer) } },
                             onRaion = { name -> change { repository.preferences.setRaion(name) } },
                             onNearbyFull = { enabled -> change { repository.preferences.setNearbyFull(enabled) } },
+                            onNano = { enabled ->
+                                lifecycleScope.launch {
+                                    withStorage("Couldn’t save the on-device AI setting.") {
+                                        repository.preferences.setNanoEnabled(enabled)
+                                    }
+                                }
+                            },
                             onPowerBack = { enabled -> change { repository.preferences.setPowerBack(enabled) } },
                             onSmartPolling = { enabled -> change { repository.preferences.setSmartPolling(enabled) } },
                             onNeighbours = { enabled -> change { repository.preferences.setNeighbours(enabled) } },
