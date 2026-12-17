@@ -59,3 +59,13 @@ fun Symbol(
         drawContext.canvas.nativeCanvas.drawText(glyph.text, this.size.width / 2, (this.size.height + em) / 2, paint)
     }
 }
+
+/** A static category pictogram from a domain-specific vector resource. */
+@Composable
+fun Symbol(@androidx.annotation.DrawableRes drawable: Int, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    androidx.compose.material3.Icon(
+        painter = androidx.compose.ui.res.painterResource(drawable),
+        contentDescription = null,
+        modifier = modifier.size(size),
+    )
+}

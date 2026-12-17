@@ -1,11 +1,7 @@
 package ua.olex.alerts
 
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
+import ua.olex.family.Symbol
 import ua.olex.alerts.model.AlertCause
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
@@ -22,8 +18,8 @@ internal fun CivilWarningTypes(causes: Set<AlertCause>, districtSpecific: Boolea
                 AlertCause.BOMBS -> R.drawable.civil_warning_bombs
                 else -> null
             }
-            FamilyRow(place, cause.label, null, leading = silhouette?.let { resource ->
-                { Icon(painterResource(resource), contentDescription = null, modifier = Modifier.size(24.dp)) }
-            })
+            FamilyRow(place, cause.label, null, leading = if (silhouette == null) null else ({
+                Symbol(drawable = silhouette)
+            }))
         } })
 }
