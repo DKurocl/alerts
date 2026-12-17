@@ -99,8 +99,12 @@ open class TransitionFilmTest {
                     }
                     "switch" -> PixelSwitch(active, onCheckedChange = { active = it })
                     "fab" -> FamilyFab("Create entry", Glyph.ADD, fab, {})
-                    "expand" -> Box(Modifier.familyExpand().background(Surfaces.card)
-                        .size(140.dp, if (active) 112.dp else 40.dp))
+                    "expand" -> Column {
+                        Box(Modifier.background(Surfaces.card).size(140.dp, 40.dp))
+                        FamilyDisclosure(active) {
+                            Box(Modifier.background(Surfaces.card).size(140.dp, 72.dp))
+                        }
+                    }
                 }
             }
         }

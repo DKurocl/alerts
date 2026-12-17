@@ -1,6 +1,6 @@
 package ua.olex.alerts
 
-import ua.olex.family.familyExpand
+import ua.olex.family.FamilyDisclosure
 import ua.olex.family.FamilyRow
 import ua.olex.family.RowPlace
 import androidx.compose.ui.semantics.stateDescription
@@ -504,14 +504,14 @@ internal fun AllQueues(
     // A restored scroll position belongs to the user. Reveal rows only after an explicit tap.
     var reveal by remember { mutableStateOf(false) }
     val preview = remember { BringIntoViewRequester() }
-    Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
         val available = byQueue.values.count { it != null }
         FamilyRow(RowPlace(true, !open && options.isEmpty()), if (selected == null) "All subqueues" else "Compare subqueues",
             if (available < byQueue.size || selected == null) "$available of ${byQueue.size} available" else null,
             modifier = Modifier.semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
             trailing = { Symbol(if (open) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE, color = cs.primary) },
             onClick = { open = !open; reveal = open })
-        if (open) {
+        FamilyDisclosure(open) {
             if (reveal) LaunchedEffect(preview) {
                 try { preview.bringIntoView() } finally { reveal = false }
             }

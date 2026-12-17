@@ -101,6 +101,13 @@ internal fun Modifier.summaryReflow(details: Transition<Boolean>, animate: Boole
     }
 }
 
+/** Keep the actual rows composed until closing finishes, including a reversal mid-gesture. */
+@Composable
+fun FamilyDisclosure(open: Boolean, content: @Composable () -> Unit) {
+    val transition = androidx.compose.animation.core.updateTransition(open, label = "Disclosure")
+    transition.SummaryDetails(content = content)
+}
+
 /** Use the same bounded curve in both directions. Keep the rows during exit. */
 @Composable
 internal fun Transition<Boolean>.SummaryDetails(animate: Boolean = true, content: @Composable () -> Unit) {

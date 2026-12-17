@@ -3,7 +3,7 @@ package ua.olex.alerts
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.stateDescription
-import ua.olex.family.familyExpand
+import ua.olex.family.FamilyDisclosure
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -197,14 +197,15 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
         val expand = if (extra.isBlank()) Modifier else Modifier.clickable(
             onClickLabel = if (open) "Hide class details" else "Show class details"
         ) { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
-        Column(Modifier.fillMaxWidth().then(expand).familyExpand()) {
+        Column(Modifier.fillMaxWidth().then(expand)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(room, Modifier.weight(1f), style = type.titleMedium, color = cs.primary)
                 if (extra.isNotBlank()) Symbol(if (open) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE)
             }
             Text(headline, Modifier.padding(top = 4.dp), style = type.bodyLarge, color = ink)
-            if (open && extra.isNotBlank()) Text(extra, Modifier.padding(top = 8.dp),
-                style = type.bodyMedium, color = cs.onSurfaceVariant)
+            FamilyDisclosure(open && extra.isNotBlank()) {
+                Text(extra, Modifier.padding(top = 8.dp), style = type.bodyMedium, color = cs.onSurfaceVariant)
+            }
         }
         note(slot)?.let {
             androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = cs.outlineVariant)
@@ -256,15 +257,16 @@ private fun Today(timetable: Timetable, today: LocalDate, now: Instant, shift: B
 @Composable
 internal fun EarlierToday(date: LocalDate, rows: List<@Composable (RowPlace) -> Unit>) {
     var open by rememberSaveable(date) { androidx.compose.runtime.mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().familyExpand()) {
-        FamilyGroup(null, buildList {
-            add { place ->
-                FamilyRow(place, "Earlier today", null, modifier = Modifier.semantics {
-                    stateDescription = if (open) "Expanded" else "Collapsed"
-                }, trailing = { Symbol(Glyph.EXPAND_MORE, Modifier.rotate(if (open) 180f else 0f)) }) { open = !open }
+    Column(Modifier.fillMaxWidth()) {
+        FamilyRow(RowPlace(true, !open), "Earlier today", null, modifier = Modifier.semantics {
+            stateDescription = if (open) "Expanded" else "Collapsed"
+        }, trailing = { Symbol(Glyph.EXPAND_MORE, Modifier.rotate(if (open) 180f else 0f)) }) { open = !open }
+        FamilyDisclosure(open) {
+            val gap = ua.olex.family.UiTokens.rowGap
+            Column(Modifier.padding(top = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                rows.forEachIndexed { index, row -> row(RowPlace(false, index == rows.lastIndex)) }
             }
-            if (open) addAll(rows)
-        })
+        }
     }
 }
 

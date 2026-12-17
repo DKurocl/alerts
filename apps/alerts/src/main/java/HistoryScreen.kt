@@ -20,7 +20,7 @@ import ua.olex.alerts.model.AlertStats
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.mergeOutages
 import ua.olex.family.EmptyState
-import ua.olex.family.familyExpand
+import ua.olex.family.FamilyDisclosure
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import ua.olex.family.FamilyGroup
@@ -96,7 +96,7 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
                 var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                 var reveal by remember { mutableStateOf(false) }
                 val firstStats = remember { BringIntoViewRequester() }
-                Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FamilyGroup("Explore", listOf { p ->
                         FamilyRow(p, "Statistics", "Duration, comparison and time of day",
                             modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
@@ -104,13 +104,15 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
                             trailing = { ua.olex.family.Symbol(if (expanded) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE) },
                             onClick = { expanded = !expanded; reveal = expanded })
                     })
-                    if (expanded) {
-                        val before = if (!month && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
-                        StatsCard(stats, days, before, official, firstStats)
-                        if (reveal) LaunchedEffect(firstStats) {
-                            try { firstStats.bringIntoView() } finally { reveal = false }
+                    FamilyDisclosure(expanded) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val before = if (!month && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
+                            StatsCard(stats, days, before, official, firstStats)
+                            if (reveal) LaunchedEffect(firstStats) {
+                                try { firstStats.bringIntoView() } finally { reveal = false }
+                            }
+                            state.outlook?.let { AlertRhythm(it) }
                         }
-                        state.outlook?.let { AlertRhythm(it) }
                     }
                 }
             }
