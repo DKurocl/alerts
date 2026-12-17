@@ -10,12 +10,16 @@ on:
         description: "Publish after inspecting the gallery for this exact commit"
         type: boolean
         default: false
+      measure_battery:
+        description: "Run a separate 30-minute measurement per mode (non-publishing runs only)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: alerts-build-${{ github.ref }}
+  group: alerts-${{ inputs.measure_battery && !inputs.publish && 'measurement' || 'build' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -145,7 +149,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [sign, profile, theme, battery]
+    needs: [sign, profile, theme]
     if: github.repository == 'DKurocl/alerts' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-24.04
     permissions:
@@ -260,8 +264,8 @@ jobs:
             benchmark/build/outputs/connected_android_test_additional_output/
 
   battery:
-    # M6: Live and Saver measured for MINUTES each on an emulator. Started by hand (workflow_dispatch): it takes an hour.
-    if: github.event_name == 'workflow_dispatch' || (github.repository == 'DKurocl/pixel-apk' && github.ref == 'refs/heads/ci/alerts-restyle-v72')
+    # Long measurements are opt-in and never run as part of publishing.
+    if: (github.event_name == 'workflow_dispatch' && inputs.measure_battery && !inputs.publish) || (github.repository == 'DKurocl/pixel-apk' && github.ref == 'refs/heads/ci/alerts-restyle-v72')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
