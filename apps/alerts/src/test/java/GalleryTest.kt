@@ -1373,6 +1373,19 @@ class GalleryTest {
         output.resolve("map-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
+    @Test fun historyOpensFromMapMenuAndBackRestoresMapActions() {
+        compose.setContent { FamilyTheme { AlertsApp(app, appActions, initialTab = Tab.MAP) } }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Alert history").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("Alert history").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("Alert history").assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").assertIsDisplayed()
+    }
+
     @Test
     fun theChosenCardKeepsOneHeightForAnAreaAndATarget() {
         // The owner saw the list under the map jump as the card above it took one line for a raion and four for a long report.

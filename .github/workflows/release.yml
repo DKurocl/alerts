@@ -219,8 +219,7 @@ jobs:
           path: emulator-evidence/
 
   profile:
-    # Baseline profile and cold start on an emulator.
-    needs: verify
+    # Independent emulator build. Release still requires profile, theme and the verified signed APK.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 40

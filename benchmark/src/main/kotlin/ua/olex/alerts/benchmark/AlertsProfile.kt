@@ -50,7 +50,8 @@ class AlertsProfile {
                 if (name == "Map") {
                     device.openAlertHistory()
                     device.pressBack()
-                    check(device.wait(Until.hasObject(By.desc("Alert history")), 8_000))
+                    check(device.wait(Until.hasObject(By.desc("More options")), 8_000)) { "Back did not return to Map" }
+                    device.waitForIdle()
                 }
                 device.pressBack()
                 nowShown()
@@ -70,18 +71,32 @@ private fun UiDevice.clickWhenSettings() {
 }
 
 private fun UiDevice.openAlertHistory() {
+    // The history item and the destination have the same text. Require Back on
+    // the destination so a still-open popup cannot be mistaken for the page.
+    val history = By.text("Alert history")
+    val more = By.desc("More options")
+    val back = By.desc("Back")
     repeat(3) {
-        val action = wait(Until.findObject(By.desc("Alert history")), 5_000)
-        if (action != null) {
-            try {
-                var target: androidx.test.uiautomator.UiObject2 = action
+        waitForIdle()
+        try {
+            if (!hasObject(history)) {
+                val menu = wait(Until.findObject(more), 5_000) ?: return@repeat
+                menu.click()
+            }
+            if (!hasObject(back)) {
+                val item = wait(Until.findObject(history), 5_000) ?: return@repeat
+                waitForIdle()
+                var target: androidx.test.uiautomator.UiObject2 = item
                 while (!target.isClickable) target = target.parent ?: break
                 target.click()
-            } catch (_: StaleObjectException) { }
+            }
+            if (wait(Until.hasObject(back), 5_000)) {
+                waitForIdle()
+                if (hasObject(history) && !hasObject(more)) return
+            }
+        } catch (_: StaleObjectException) {
+            // A data refresh may have replaced the item. Resolve fresh nodes.
         }
-        if (wait(Until.hasObject(By.text("Alert history")), 5_000)) return
     }
-    val hierarchy = java.io.ByteArrayOutputStream()
-    dumpWindowHierarchy(hierarchy)
-    error("Alert history did not open. Foreground: $currentPackageName. Hierarchy: ${hierarchy.toString("UTF-8").take(12000)}")
+    error("Alert history did not open. Foreground: $currentPackageName. On screen: ${onScreen()}")
 }
