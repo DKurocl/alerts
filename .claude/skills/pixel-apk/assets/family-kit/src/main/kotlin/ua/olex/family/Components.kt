@@ -398,7 +398,17 @@ fun PageScaffold(
                 val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
                 androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = pulled, onRefresh = { haptics.tick(); pulled = true; onRefresh() }, state = state,
                     modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
-                    indicator = { androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = pulled, modifier = Modifier.align(Alignment.TopCenter)) },
+                    indicator = {
+                        // The eight dp above the first card stay clear of critical status text.
+                        val strip = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                            .padding(horizontal = UiTokens.pageGutter, vertical = 2.dp)
+                        if (pulled) {
+                            androidx.compose.material3.LinearProgressIndicator(modifier = strip)
+                        } else if (state.distanceFraction > 0f) {
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { state.distanceFraction.coerceIn(0f, 1f) }, modifier = strip)
+                        }
+                    },
                 ) {
                     page(Modifier.fillMaxSize())
                 }

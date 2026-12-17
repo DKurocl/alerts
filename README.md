@@ -2,13 +2,12 @@
 
 A private Android app for one person in Khmelnytskyi: air raid alerts down to the raion, the power outage schedule, what Ukrenergo says about the grid, and the university timetable, on one screen.
 
-The app keeps preferences and history on the owner's Pixel. It reads public sources and can use the owner's alerts.in.ua token. A relay supplies map replay, optional channel reports and push updates for configured builds.
+The app keeps preferences and history on the owner's Pixel. It reads public sources and can use the owner's alerts.in.ua token. A relay supplies civil alert replay and push updates for configured builds.
 
 The screenshots below are test renders with sample data.
 
 <p>
   <img src="docs/screenshots/now.png" width="190" alt="Today’s district status and agenda">
-  <img src="docs/screenshots/map.png" width="190" alt="Regional alerts and separate public reports">
   <img src="docs/screenshots/map-zoomed-dark.png" width="190" alt="Selected district and home, dark theme">
   <img src="docs/screenshots/history.png" width="190" alt="Regional summary and recent alerts">
 </p>
@@ -16,7 +15,6 @@ The screenshots below are test renders with sample data.
   <img src="docs/screenshots/power.png" width="190" alt="Power schedule and upcoming outages">
   <img src="docs/screenshots/classes.png" width="190" alt="Classes">
   <img src="docs/screenshots/outlook.png" width="190" alt="How the outlook works and how well">
-  <img src="docs/screenshots/reports.png" width="190" alt="Unverified reports in Map details">
 </p>
 
 <p>
@@ -35,7 +33,7 @@ The screenshots below are test renders with sample data.
 - **Optional on-device AI.** In Settings or Daily brief, open On-device AI. For this private adult owner's use only. Off by default. Android checks availability on the device. A model download requires a separate tap. Gemini Nano can choose a supporting sentence for the automatic brief or classify an unfamiliar question. The app accepts only an allowed topic and supplies all text, times and totals itself. AI never controls air alerts, notifications or settings.
 
 - **Alerts to the raion.** All 126 raions on a map you can zoom, coloured by the live state. An alert in your raion is the full alert; one in another raion of the oblast is a quiet notice. An unknown or unreachable source is shown as a problem, never as calm.
-- **Civil alert map.** Tap a district to read its current status. When the provider names a warning type, the selection shows its label and pictogram. District and oblast notices are labelled separately. Map details includes place search, alert sources and place labels. More options opens history, civil replay and image sharing.
+- **Civil alert map.** Tap a district to read its current status. The map shows silhouettes for drone, ballistic missile, cruise missile and guided bomb warnings. The list below gives the names. Map details includes place search, alert sources and place labels. More options opens history, civil replay and image sharing.
 - **Outlook.** Whether the next hour looks quieter or busier than usual, and how long an alert in progress usually lasts. A small model trained on the official history and checked on days it never saw; its numbers, and its weak points, are in [docs/MODEL.md](docs/MODEL.md). It learns on the phone from what the phone observes.
 - **Grid.** What Ukrenergo reports: schedules announced for tomorrow with how many queues, emergency outages or cuts naming the oblast, and a note after attacks, since schedules change in the hours that follow.
 - **Power.** The first card shows a current or upcoming interval, its duration and the selected subqueue. Planned and possible outages are labelled separately. Time to charge accounts for classes as well as outages. The strip follows the local day, including clock changes. Address lookup, manual editing, subqueue comparison and statistics are available here. A schedule describes the operator's plan and cannot confirm mains power. The subqueue chart compares only dates shared by the available schedules. The individual summary uses every recorded day in the selected period. If the selected period has no records, Show all reveals older schedules when available.
@@ -46,7 +44,7 @@ The screenshots below are test renders with sample data.
 
 ## Known limits
 
-- **A place mention cannot confirm a flight.** A post can refer to an entire region or a destination. The map uses information pins only for specific place mentions. Aircraft reports are hidden nationwide, including in replay. Matching titles are grouped, so separate posts can appear as one row. Rows, channel totals and pins cannot establish how many objects exist. Follow official emergency instructions.
+- **Warning types describe an area.** Select a raion to see any categories supplied by alerts.in.ua with your token. When only an oblast summary is available, it can include another district. The badge names the scope. It gives no position, direction or object count. Follow official emergency instructions.
 - **The outlook is a guide.** Ranked well on unseen days, but its percentages drifted: the busiest bins promised 25% to 40% and about 10% happened. Only two bands are shown. See [docs/MODEL.md](docs/MODEL.md).
 - **Public sources can change or go away.** Check the timestamp and coverage before relying on a reading. An update failure or an incomplete response can leave the status unknown. Archived snapshots have gaps.
 - **Test renders have limits.** The gallery covers light and dark themes, enlarged text and selected landscape cases. Actual notification delivery, battery use and launcher behaviour still require device checks.
