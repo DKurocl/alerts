@@ -15,6 +15,9 @@ import ua.olex.alerts.model.AlertStats
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.mergeOutages
 import ua.olex.family.EmptyState
+import ua.olex.family.familyExpand
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
@@ -86,16 +89,19 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
             }
             if (visible.isNotEmpty()) {
                 var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-                FamilyGroup("Explore", listOf { p ->
-                    FamilyRow(p, "Statistics", "Duration, comparison and time of day",
-                        leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) },
-                        trailing = { ua.olex.family.Symbol(if (expanded) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE) },
-                        onClick = { expanded = !expanded })
-                })
-                if (expanded) {
-                    val before = if (!month && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
-                    StatsCard(stats, days, before, official)
-                    state.outlook?.let { AlertRhythm(it) }
+                Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FamilyGroup("Explore", listOf { p ->
+                        FamilyRow(p, "Statistics", "Duration, comparison and time of day",
+                            modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+                            leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) },
+                            trailing = { ua.olex.family.Symbol(if (expanded) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE) },
+                            onClick = { expanded = !expanded })
+                    })
+                    if (expanded) {
+                        val before = if (!month && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
+                        StatsCard(stats, days, before, official)
+                        state.outlook?.let { AlertRhythm(it) }
+                    }
                 }
             }
         }

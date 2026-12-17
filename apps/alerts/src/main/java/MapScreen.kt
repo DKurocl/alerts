@@ -202,7 +202,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.reports, showReports, {
                 showReports = !showReports
                 targetPreferences.edit { putBoolean("targets", showReports) }
-            }, actions.onRaion, showDetails, { detailsOpen = it }, if (shortPage) Modifier else Modifier.weight(1f), searchVisit, { searchVisit = 0 },
+            }, showDetails, { detailsOpen = it }, if (shortPage) Modifier else Modifier.weight(1f), searchVisit, { searchVisit = 0 },
                 onOpenSource = actions.onOpenUrl, airKnown = !stale, detail = detail, sideHeader = if (wide) homeStatus else null) { selected = it }
         }
     }
@@ -233,7 +233,7 @@ internal fun MapLegendContent(colours: MapColors) {
 @Composable
 private fun MapCard(
     g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String,
-    feed: ReportSnapshot, showReports: Boolean, onToggleReports: () -> Unit, onMakeHome: (String) -> Unit,
+    feed: ReportSnapshot, showReports: Boolean, onToggleReports: () -> Unit,
     menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier, searchVisit: Int, onSearchHandled: () -> Unit,
     onOpenSource: (String) -> Unit, airKnown: Boolean, detail: ua.olex.alerts.model.AlertDetail?,
     sideHeader: (@Composable () -> Unit)?, updateSelection: (String) -> Unit,
@@ -550,7 +550,6 @@ private fun MapCard(
             (chosenSince?.let { " " + civilDuration(it, if (airKnown) now else air.checkedAt) } ?: "")
         else -> look(chosenState).headline
     }
-    val canMakeHome = chosenRaion in HOME_RAIONS && selected.substringBefore('/') == HOME_OBLAST && selected != homeKey
     // The home banner already gives the district and its status. Preserve place matches and extra details.
     val homeOnly = selected == homeKey && community == null && town == null
     val showChosen = !homeOnly && (community != null || town != null || chosenTitle.isNotEmpty())
@@ -566,10 +565,6 @@ private fun MapCard(
         val oblast = if ('/' in selected && parentRegion == null) regionName(selected.substringBefore('/')) else null
         listOfNotNull(oblast, extra.takeIf { it.isNotEmpty() }).joinToString(". ").takeIf { it.isNotEmpty() }?.let { "$placeLine\n$it" }
     } else null
-    val makeHome: (@Composable () -> Unit)? = if (canMakeHome && chosenRaion != null) ({
-        FamilyRow(RowPlace(false, true), "Set as home raion", null, highlighted = true,
-            leading = { ua.olex.family.EntryIcon(Glyph.LOCATION_ON) }) { onMakeHome(chosenRaion) }
-    }) else null
     val listState = rememberScrollState()
     val selectionView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     // A choice on the map brings its card into view at the top of the list.
@@ -833,7 +828,7 @@ private fun MapCard(
                             else if (community != null || selected.isEmpty()) ua.olex.family.Symbol(Glyph.LOCATION_ON)
                             else LevelDot(if (active) colours.levelOf(air, dotKey) else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.land,
                                 if (active) colours.edgeOf(air, dotKey) else colours.oblastLine)
-                        }, action = makeHome)
+                        })
                     }
                 }
             }

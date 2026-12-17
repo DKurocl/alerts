@@ -27,7 +27,7 @@ internal sealed interface ShareCard {
         override val slug = "map"
         class Shape(val xs: IntArray, val ys: IntArray, val state: ua.olex.alerts.model.AirAlertState, val raion: Boolean, val level: ua.olex.alerts.model.AirAlertLevel?)
         /** One colour the picture uses and what it means: drawn under the map, so the picture reads without the app. */
-        class Key(val label: String, val level: ua.olex.alerts.model.AirAlertLevel?, val partial: Boolean = false, val unknown: Boolean = false)
+        class Key(val label: String, val level: ua.olex.alerts.model.AirAlertLevel?, val partial: Boolean = false, val unknown: Boolean = false, val calm: Boolean = false)
     }
 
     class Power(val date: String, val rows: List<Row>, val checked: String?) : ShareCard {
@@ -133,7 +133,7 @@ private class ChatImage(private val palette: SharePalette) {
             for (row in day.rows) {
                 line()
                 y += 18
-                val time = label(row.time, 44f, accent, 550)
+                val time = label(row.time, 44f, accent, 550, maxWidth = 166)
                 val column = pad + 182
                 val subject = label(row.subject, 47f, ink, 500, column)
                 val detail = label(row.detail, 36f, muted, 400, column, y + subject + 5)
@@ -209,9 +209,9 @@ private class ChatImage(private val palette: SharePalette) {
         for (key in keys) {
             val itemWidth = swatch + 14 + widthOf(key.label, size, 450)
             if (x > pad && x + itemWidth > width - pad) { x = pad.toFloat(); top += rowHeight }
-            val base = if (key.unknown) colors.unknown else colors.alertFill(key.level)
+            val base = when { key.calm -> colors.land; key.unknown -> colors.unknown; else -> colors.alertFill(key.level) }
             fill.color = (if (key.partial) androidx.compose.ui.graphics.lerp(colors.land, base, 0.55f) else base).toArgb()
-            edge.color = (if (key.unknown) colors.unknown else edgeOf(colors, key.level)).toArgb()
+            edge.color = (if (key.calm || key.unknown) scheme.outline else edgeOf(colors, key.level)).toArgb()
             val sy = top + (lineHeight - swatch) / 2
             canvas?.drawRoundRect(x, sy, x + swatch, sy + swatch, 9f, 9f, fill)
             canvas?.drawRoundRect(x, sy, x + swatch, sy + swatch, 9f, 9f, edge)

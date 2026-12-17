@@ -443,12 +443,12 @@ val LocalBackHost = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 val LocalPageEnter = androidx.compose.runtime.staticCompositionLocalOf<PageEnter?> { null }
 
-/** A top bar action: its own tonal circle, 48 dp, that rounds toward a square while pressed. */
+/** A top bar action: a 40 dp tonal circle in a 48 dp touch target, that rounds toward a square while pressed. */
 @Composable
 fun HeaderAction(glyph: Glyph, description: String, onClick: () -> Unit, filled: Boolean = false) {
     val haptics = rememberHaptics()
     FilledTonalIconButton(onClick = { haptics.tick(); onClick() }, shapes = IconButtonDefaults.shapes(),
-        modifier = Modifier.size(48.dp).semantics { contentDescription = description }) { Symbol(glyph, filled = filled) }
+        modifier = Modifier.minimumInteractiveComponentSize().size(40.dp).semantics { contentDescription = description }) { Symbol(glyph, filled = filled) }
 }
 
 /** A number whose digits roll when they change, each on its own, on the fast spatial spring. */

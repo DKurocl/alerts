@@ -121,21 +121,18 @@ internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Col
 @Composable
 internal fun ChosenCard(
     title: String, summary: String, details: String?, leading: @Composable () -> Unit,
-    action: (@Composable () -> Unit)? = null,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val expanded = open && details != null
-    val place = RowPlace(true, action == null)
     val toggle: (() -> Unit)? = if (details != null) ({ open = !open }) else null
     Column(verticalArrangement = Arrangement.spacedBy(ua.olex.family.UiTokens.rowGap)) {
-        FamilyRow(place, title, if (expanded) details else summary, highlighted = true, leading = leading,
+        FamilyRow(RowPlace.Alone, title, if (expanded) details else summary, highlighted = true, leading = leading,
             modifier = Modifier.semantics(mergeDescendants = true) {
                 if (details != null) stateDescription = if (expanded) "Expanded" else "Collapsed"
             },
             trailing = if (details == null) null else ({
                 ua.olex.family.Symbol(if (expanded) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE)
             }), onClick = toggle)
-        action?.invoke()
     }
 }
 
@@ -197,8 +194,9 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa
         if (red.isNotEmpty()) add(ShareCard.Map.Key(if (red.all { it.level == ua.olex.alerts.model.AirAlertLevel.RED }) "Red level" else "Red level or level unspecified", ua.olex.alerts.model.AirAlertLevel.RED))
         if (shown.any { it.level == ua.olex.alerts.model.AirAlertLevel.YELLOW }) add(ShareCard.Map.Key("Yellow level", ua.olex.alerts.model.AirAlertLevel.YELLOW))
         if (shown.any { it.state == AirAlertState.PARTIAL }) add(ShareCard.Map.Key("Part of an oblast", null, partial = true))
+        if (fills.any { it.state == AirAlertState.NO_ALERT_REPORTED }) add(ShareCard.Map.Key("No alert reported", null, calm = true))
         if (fills.any { it.state == AirAlertState.UNKNOWN }) add(ShareCard.Map.Key("No data", null, unknown = true))
     }
-    return ShareCard.Map("Air alerts in Ukraine", "$summary  ·  $age $checked\n$provider",
+    return ShareCard.Map("Air alerts in Ukraine", "$summary\n$age $checked (Kyiv time) · $provider",
         map.width, map.height, fills, legend)
 }
