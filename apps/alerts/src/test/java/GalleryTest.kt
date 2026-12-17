@@ -555,6 +555,9 @@ class GalleryTest {
                     compose.onNodeWithText("1.1", useUnmergedTree = true).assertIsDisplayed()
                     compose.onNodeWithText("1.2", useUnmergedTree = true).assertIsDisplayed()
                 }
+                if (page.name == "history-expanded") {
+                    compose.onNodeWithText("Longest", useUnmergedTree = true).assertIsDisplayed()
+                }
                 if (page.tab == Tab.MAP && page.overlay == null && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = if (page.overlay == Overlay.IMPORT_TIMETABLE) {
@@ -754,6 +757,9 @@ class GalleryTest {
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(app, appActions) } } }
         compose.waitForIdle()
         val firstEvent = compose.onNodeWithText("Up next in 10 min")
+        val settings = compose.onNodeWithContentDescription("Settings").fetchSemanticsNode().boundsInRoot
+        assertEquals(48f * compose.density.density, settings.width, 1f)
+        assertEquals(settings.width, settings.height, 1f)
         val startY = firstEvent.fetchSemanticsNode().boundsInRoot.top
         compose.mainClock.autoAdvance = false
         compose.onRoot().performTouchInput { down(androidx.compose.ui.geometry.Offset(centerX, 400f)); moveBy(androidx.compose.ui.geometry.Offset(0f, 150f)); moveBy(androidx.compose.ui.geometry.Offset(0f, 150f)); moveBy(androidx.compose.ui.geometry.Offset(0f, 150f)) }

@@ -539,12 +539,14 @@ private fun MapCard(
         detail?.causesOf(selected).orEmpty() - ua.olex.alerts.model.AlertCause.UNKNOWN
     } else emptySet()
     val showWarningTypes = community == null && town == null && causesHere.isNotEmpty()
+    val separateWarnings = showWarningTypes && selected == homeKey
     val districtSpecific = detail?.raionCauses?.containsKey(selected) == true
-    var badgeSize by remember(causesHere, showWarningTypes, reports.isEmpty()) { mutableStateOf(IntSize.Zero) }
+    var badgeSize by remember(showWarningTypes) { mutableStateOf(IntSize.Zero) }
     val hromadasHere = detail?.hromadas?.filter { it.raionKey == selected || (('/' !in selected) && it.raionKey.substringBefore('/') == selected) }.orEmpty()
     val groundHere = detail?.groundKinds?.get(selected).orEmpty()
     val extra = listOfNotNull(
-        causesHere.takeIf { !showWarningTypes && it.isNotEmpty() }?.joinToString(", ", prefix = "For ") { it.label.lowercase() },
+        causesHere.takeIf { !separateWarnings && it.isNotEmpty() }?.joinToString(", ",
+            prefix = if (districtSpecific) "Raion warnings: " else "Oblast warnings: ") { it.label.lowercase() },
         groundHere.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.label },
         hromadasHere.takeIf { it.isNotEmpty() }?.let { list -> list.take(2).joinToString(", ") { h -> hromadaName(h.name) + " (" + h.kinds.joinToString("/") { it.label.lowercase() } + ")" } + if (list.size > 2) " and ${list.size - 2} more" else "" },
     ).joinToString(". ")
@@ -742,7 +744,8 @@ private fun MapCard(
                         taken += Rect(0f, 0f, badgeSize.width + 16 * density, badgeSize.height + 16 * density)
                     }
                     // At large text sizes, neighbouring towns can otherwise cover the selected district.
-                    val protectedArea = if (showWarningTypes && fontScale > 1.3f) g.bounds(selected) else null
+                    val protectedArea = if (fontScale > 1.3f && tierShown > 0)
+                        g.bounds(selected.ifEmpty { homeKey }) else null
                     for (point in reportPins.values) {
                         val tip = point * total + o
                         val r = 14 * density
@@ -810,8 +813,9 @@ private fun MapCard(
                 if (showWarningTypes) {
                     CivilWarningBadge(causesHere, districtSpecific,
                         Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it })
-                } else if (reports.isNotEmpty()) {
-                    ReportShortcut(reports, Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it }) {
+                } else {
+                    ReportShortcut(reports, if (showReports) emptyReports else null,
+                        Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it }) {
                         tab = 1
                         focusSearch = false
                         setMenuOpen(true)
@@ -861,7 +865,7 @@ private fun MapCard(
             if (homeOnly && extra.isNotEmpty()) androidx.compose.runtime.key("home-details") {
                 FamilyRow(RowPlace.Alone, if (airKnown) "Home details" else "Last known home details", extra)
             }
-            if (showWarningTypes) {
+            if (separateWarnings) {
                 CivilWarningTypes(causesHere, districtSpecific)
             }
             if (sideHeader != null) androidx.compose.runtime.key("home") {

@@ -3,9 +3,14 @@ package ua.olex.alerts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -88,18 +93,23 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
                 if (visible.size > limit) ua.olex.family.FamilyButton("Show more · $limit of ${visible.size}", { limit += 60 })
             }
             if (visible.isNotEmpty()) {
-                var expanded by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+                var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                var reveal by remember { mutableStateOf(false) }
+                val firstStats = remember { BringIntoViewRequester() }
                 Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FamilyGroup("Explore", listOf { p ->
                         FamilyRow(p, "Statistics", "Duration, comparison and time of day",
                             modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
                             leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) },
                             trailing = { ua.olex.family.Symbol(if (expanded) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE) },
-                            onClick = { expanded = !expanded })
+                            onClick = { expanded = !expanded; reveal = expanded })
                     })
                     if (expanded) {
                         val before = if (!month && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
-                        StatsCard(stats, days, before, official)
+                        StatsCard(stats, days, before, official, Modifier.bringIntoViewRequester(firstStats))
+                        if (reveal) LaunchedEffect(firstStats) {
+                            try { firstStats.bringIntoView() } finally { reveal = false }
+                        }
                         state.outlook?.let { AlertRhythm(it) }
                     }
                 }
@@ -113,7 +123,7 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
 }
 
 @Composable
-private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, official: Boolean) {
+private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, official: Boolean, firstRow: Modifier) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         fun durationLabel(time: Duration) = if (time.isZero) "0 min" else
             time.words().replace(" min", "\u00a0min").replace(" h", "\u00a0h")
@@ -121,7 +131,7 @@ private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, offici
         ua.olex.family.StatGrid(listOfNotNull(
             "Longest" to durationLabel(stats.longest),
             if (official) "Time under alert" to (if (share < 10) "%.1f%%" else "%.0f%%").format(java.util.Locale.ENGLISH, share) else null,
-        ))
+        ), modifier = firstRow)
         before?.let { b ->
             val change = stats.count - b.count
             Text("Previous 7 days · ${b.count} ${if (b.count == 1) "alert" else "alerts"} · ${if (b.count == 0) "0 min" else b.total.words()}. " +

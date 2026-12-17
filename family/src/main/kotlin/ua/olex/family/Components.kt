@@ -374,13 +374,14 @@ fun PageScaffold(
             alpha = (p * 1.6f).coerceIn(0f, 1f)
             if (enter == PageEnter.FORWARD) translationX = (1f - p) * shift * (if (rtl) -1f else 1f)
         }) {
-            FamilyTopBar(title, onBack, Modifier.statusBarsPadding(), actions, overflow, subtitle)
             val page: @Composable (Modifier) -> Unit = { m ->
                 Column(m.let { if (fab != null) it.fabScroll(fab) else it }.let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
                     .padding(horizontal = UiTokens.pageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
             }
-            if (onRefresh == null) page(Modifier.weight(1f))
-            else {
+            if (onRefresh == null) {
+                FamilyTopBar(title, onBack, Modifier.statusBarsPadding(), actions, overflow, subtitle)
+                page(Modifier.weight(1f))
+            } else {
                 // The indicator shows only for a pull, never for the app's own background checks, and stays at least a moment,
                 // so a check that answers at once still reads as done rather than as a flicker.
                 var pulled by remember { mutableStateOf(false) }
@@ -397,13 +398,25 @@ fun PageScaffold(
                 }
                 val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
                 androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = pulled, onRefresh = { haptics.tick(); pulled = true; onRefresh() }, state = state,
-                    modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
+                    modifier = Modifier.weight(1f).fillMaxWidth().statusBarsPadding().clipToBounds(),
                     indicator = {
+                        // Reserve the centre of the toolbar for the circular indicator on regular screens.
+                        // Keep the normal Material threshold for the gesture and limit the visual travel.
+                        val fitsHeader = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f
                         androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
-                            state = state, isRefreshing = pulled, modifier = Modifier.align(Alignment.TopCenter))
+                            state = state, isRefreshing = pulled, modifier = Modifier.align(Alignment.TopCenter).offset {
+                                val distance = androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.PositionalThreshold.toPx()
+                                val fraction = state.distanceFraction
+                                val visual = if (fitsHeader) 52.dp.toPx() * fraction.coerceAtMost(1f)
+                                    else 64.dp.toPx() + distance * fraction
+                                androidx.compose.ui.unit.IntOffset(0, (visual - distance * fraction).toInt())
+                            })
                     },
                 ) {
-                    page(Modifier.fillMaxSize())
+                    Column(Modifier.fillMaxSize()) {
+                        FamilyTopBar(title, onBack, Modifier, actions, overflow, subtitle)
+                        page(Modifier.weight(1f))
+                    }
                 }
             }
         }

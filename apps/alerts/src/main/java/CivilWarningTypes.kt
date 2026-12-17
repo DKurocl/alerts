@@ -36,15 +36,15 @@ internal fun ReportSymbol(type: ThreatType) {
 
 /** A shortcut to the source list. Each symbol stands for a category, never an object count. */
 @Composable
-internal fun ReportShortcut(reports: List<MapReport>, modifier: Modifier, open: () -> Unit) {
+internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, modifier: Modifier, open: () -> Unit) {
     val types = reports.map { it.mark.threat.type }.distinct().sortedBy { it.ordinal }
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     Surface(onClick = open, modifier = modifier.semantics {
-        contentDescription = types.joinToString(", ", prefix = "Public reports: ") { it.label }
+        contentDescription = if (types.isEmpty()) emptyState ?: "Reports off" else types.joinToString(", ", prefix = "Public reports: ") { it.label }
     }, shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Reports", style = MaterialTheme.typography.labelLarge)
+            Text(if (emptyState == null) "Reports off" else "Reports", style = MaterialTheme.typography.labelLarge)
             types.take(if (large) 2 else 3).forEach { ReportSymbol(it) }
             Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
         }
