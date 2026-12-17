@@ -5,6 +5,8 @@ import ua.olex.family.FamilyRow
 import ua.olex.family.RowPlace
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.LaunchedEffect
@@ -494,21 +496,27 @@ internal fun AllQueues(
     }
     val cs = MaterialTheme.colorScheme
     var open by rememberSaveable { mutableStateOf(false) }
+    // A restored scroll position belongs to the user. Reveal rows only after an explicit tap.
+    var reveal by remember { mutableStateOf(false) }
+    val preview = remember { BringIntoViewRequester() }
     Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
         val available = byQueue.values.count { it != null }
         FamilyRow(RowPlace(true, !open && options.isEmpty()), if (selected == null) "All subqueues" else "Compare subqueues",
             if (available < byQueue.size || selected == null) "$available of ${byQueue.size} available" else null,
             modifier = Modifier.semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
             trailing = { Symbol(if (open) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE, color = cs.primary) },
-            onClick = { open = !open })
+            onClick = { open = !open; reveal = open })
         if (open) {
+            if (reveal) LaunchedEffect(preview) {
+                try { preview.bringIntoView() } finally { reveal = false }
+            }
             val corner = if (options.isEmpty()) UiTokens.rowOuterCorner else UiTokens.innerCorner
             Surface(color = Surfaces.card, shape = RoundedCornerShape(topStart = UiTokens.innerCorner,
                 topEnd = UiTokens.innerCorner, bottomStart = corner, bottomEnd = corner), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     // The queue's number keeps its room when the system font is big.
                     val labelWidth = 28.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
-                    byQueue.forEach { (queue, windows) ->
+                    byQueue.entries.forEachIndexed { index, (queue, windows) ->
                         val mine = queue == selected
                         val words = when {
                             windows == null -> "not published"
@@ -517,6 +525,7 @@ internal fun AllQueues(
                         }
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .let { if (index == 1) it.bringIntoViewRequester(preview) else it }
                                 .let { if (onPick != null) it.clickable(onClickLabel = "Use subqueue $queue") { onPick(queue) } else it }
                                 .background(if (mine) cs.primaryContainer else Color.Transparent, RoundedCornerShape(22.dp))
                                 .padding(horizontal = 10.dp)
