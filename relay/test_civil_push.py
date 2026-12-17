@@ -54,3 +54,49 @@ class CivilRefresh(unittest.TestCase):
             check()
             self.assertEqual(3, session.post.call_count)
             self.assertEqual("5", cursor.read_text())
+
+
+class IndependentRetries(unittest.TestCase):
+    def setUp(self):
+        self.loop = civil_push.PushLoop(Mock(), Mock())
+        for name in ("send_latest", "send_outages", "send_targets", "write_health"):
+            mocked = patch.object(civil_push, name)
+            setattr(self, name, mocked.start())
+            self.addCleanup(mocked.stop)
+        self.send_outages.return_value = 1000
+
+    @patch.object(civil_push.time, "monotonic")
+    def test_optional_failure_does_not_block_civil_or_outage_checks(self, clock):
+        self.send_targets.side_effect = [KeyError("untrusted input"), None]
+        for t in [100, 102, 104]:
+            clock.return_value = t
+            self.loop.tick()
+        self.assertEqual(2, self.send_targets.call_count)
+        self.assertEqual(3, self.send_latest.call_count)
+        self.assertEqual(3, self.send_outages.call_count)
+        self.assertEqual(3, self.write_health.call_count)
+        self.assertEqual({}, self.loop.retries)
+
+    def test_failed_outage_check_is_not_advertised(self):
+        self.send_outages.side_effect = OSError()
+        self.loop.tick()
+        self.assertIsNone(self.write_health.call_args.args[2])
+        self.send_latest.assert_called_once()
+
+    @patch.object(civil_push.time, "monotonic")
+    def test_heartbeat_waits_for_civil_recovery(self, clock):
+        self.send_latest.side_effect = [OSError(), None]
+        for t in [100, 102]:
+            clock.return_value = t
+            self.loop.tick()
+            self.write_health.assert_not_called()
+        clock.return_value = 104
+        self.loop.tick()
+        self.write_health.assert_called_once()
+        self.assertEqual(1000, self.write_health.call_args.args[2])
+        self.assertEqual(3, self.send_outages.call_count)
+
+    def test_unchanged_records_skip_disk_writes(self):
+        record = Mock()
+        civil_push.save_changed(record, {"same": "value"}, {"same": "value"})
+        record.with_suffix.assert_not_called()

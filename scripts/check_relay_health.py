@@ -12,6 +12,10 @@ HOST = "92.5.67.232"
 MIB = 1024 * 1024
 
 
+class CheckFailure(Exception):
+    """Messages in this class are safe to display in CI."""
+
+
 def read(path, limit):
     ctx = ssl.create_default_context(cafile=str(CERT))
     conn = http.client.HTTPSConnection(HOST, timeout=12, context=ctx)
@@ -20,18 +24,18 @@ def read(path, limit):
         conn.request("GET", "/civil/" + path, headers={"Cache-Control": "no-cache"})
         response = conn.getresponse()
         if response.status != 200:
-            raise ValueError(f"HTTP {response.status}")
+            raise CheckFailure(f"HTTP {response.status}")
         data = response.read(limit + 1)
         if len(data) > limit:
-            raise ValueError("oversize response")
+            raise CheckFailure("oversize response")
         if path.endswith(".gz"):
             with gzip.GzipFile(fileobj=io.BytesIO(data)) as archive:
                 data = archive.read(limit + 1)
             if len(data) > limit:
-                raise ValueError("oversize archive")
+                raise CheckFailure("oversize archive")
         doc = json.loads(data)
         if not isinstance(doc, dict) or doc.get("version") != 1:
-            raise ValueError("unexpected schema version")
+            raise CheckFailure("unexpected schema version")
         print(path, "TLS verified, HTTP 200,", round(1000 * (time.monotonic() - start)), "ms")
         return doc
     finally:
@@ -39,12 +43,12 @@ def read(path, limit):
 
 
 def check_time(label, stamp, budget):
-    if not isinstance(stamp, int) or stamp <= 0:
-        raise ValueError("missing timestamp")
+    if type(stamp) is not int or stamp <= 0:
+        raise CheckFailure("missing timestamp")
     age = time.time() - stamp / 1000
     print(label, "age", round(age, 1), "s")
     if abs(age) > budget:
-        raise ValueError("outside freshness window")
+        raise CheckFailure("outside freshness window")
 
 
 def inspect(path, doc):
@@ -56,16 +60,17 @@ def inspect(path, doc):
         check_time("outage check", doc.get("outages"), 900)
     elif path == "targets.json":
         check_time("report feed", doc["generated"], 120)
-        if not isinstance(doc["targets"], list) or not 0 < doc["answering"] <= doc["channels"]:
-            raise ValueError("report feed incomplete")
+        if (not isinstance(doc["targets"], list) or type(doc["answering"]) is not int
+                or type(doc["channels"]) is not int or not 0 < doc["answering"] <= doc["channels"]):
+            raise CheckFailure("report feed incomplete")
         print("responding sources", int(doc["answering"]), "of", int(doc["channels"]))
     else:
         rows = doc["frames"]
         if not isinstance(rows, list) or not rows:
-            raise ValueError("empty archive")
+            raise CheckFailure("empty archive")
         if path == "day.json.gz":
             if not 0 < doc["end"] - doc["start"] <= 86_400_000 or len(rows[-1]) < 4:
-                raise ValueError("invalid replay bounds")
+                raise CheckFailure("invalid replay bounds")
             check_time("civil replay", doc["end"], 600)
         else:
             check_time("report archive", rows[-1][0], 600)
@@ -79,7 +84,7 @@ if __name__ == "__main__":
             inspect(filename, read(filename, cap))
         except Exception as exc:
             # Unexpected response contents must not get into public workflow logs.
-            reason = str(exc) if type(exc) is ValueError and filename not in str(exc) else type(exc).__name__
+            reason = str(exc) if isinstance(exc, CheckFailure) else type(exc).__name__
             print(filename, "check failed", reason[:100])
             failures += 1
     raise SystemExit(bool(failures))

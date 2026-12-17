@@ -31,3 +31,11 @@ The Deploy relay workflow (manual) installs a green Regional relay build of main
 ## Outage watch (2026-12-11)
 
 The targets service also runs `OutageWatch` on a thread of its own: every five minutes it reads the outage schedule and Ukrenergo's channel and writes `/var/www/alerts-replay/outages.json` (fingerprints and when each last changed; no schedule or post text). `civil_push.py` sends `outage_refresh` (high priority, six hours on FCM, collapsed) when a fingerprint changes; what was told is in `/var/lib/alerts-push/outages-told.json`, and the first reading after a fresh install is only remembered. `health.json` carries the watch's last round as `outages`, so the phone stops leaving the schedule to the relay when the watch stops.
+
+## Client health and failure isolation
+
+Run `python3 scripts/check_relay_health.py` from a network that can reach the relay directly, or run **Relay client health** in Actions. This read-only diagnostic checks the Android trust anchor, capped downloads, archive bounds and timestamps. It prints timing and source counts only. A passing check cannot confirm FCM receipt, source accuracy or the state of the VM. Use the separate **Deploy relay** workflow in **check** mode to inspect services.
+
+The push loop now retries each operation separately. It only refreshes the civil heartbeat after a successful civil check. When the schedule check fails, it omits the outage timestamp until recovery. The Android client can then fall back to its own schedule checks. Unchanged records skip disk writes. Each HTTP send is still synchronous and can hold up the next iteration until it returns or times out.
+
+Run `cd relay && python3 -m unittest discover -v` to exercise failure, recovery and cursor handling without contacting a device. An Android release does not deploy the server scripts.
