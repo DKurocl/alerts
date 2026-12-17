@@ -170,10 +170,13 @@ internal fun PowerHero(
             380 * androidx.compose.ui.platform.LocalDensity.current.density
         val stacked = large || narrow || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
         val change: @Composable () -> Unit = {
-            ua.olex.family.FamilyButton("Subqueue $queue", onQueue,
-                Modifier.semantics { contentDescription = "Subqueue $queue. Change" },
-                kind = if (inPlannedOutage) ua.olex.family.ButtonKind.TONAL else ua.olex.family.ButtonKind.OUTLINED,
-                glyph = Glyph.BOLT)
+            // Invert the primary pair only on a primary-coloured outage card.
+            val scheme = if (colors.paper == cs.primary) cs.copy(primary = cs.onPrimary, onPrimary = cs.primary) else cs
+            MaterialTheme(colorScheme = scheme) {
+                ua.olex.family.FamilyButton("Subqueue $queue", onQueue,
+                    Modifier.semantics { contentDescription = "Subqueue $queue. Change" },
+                    kind = ua.olex.family.ButtonKind.PRIMARY, glyph = Glyph.BOLT)
+            }
         }
         if (stacked) Text(label, style = type.titleMedium, color = colors.ink)
         else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

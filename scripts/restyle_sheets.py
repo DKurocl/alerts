@@ -1,4 +1,4 @@
-"""Pair v72 and current screenshots, including the civil replacement for the old map layer."""
+"""Pair v72 and current screenshots from the same fixtures and theme."""
 from pathlib import Path
 import argparse
 from PIL import Image, ImageDraw
@@ -15,12 +15,7 @@ def compare(before, after, output):
         pictures = []
         for theme in ("light", "dark"):
             for folder, label in ((before, "v72"), (after, "Restyle")):
-                # Only the retired layer has a successor. Unrelated missing renders must still fail.
-                replacement = {"map-menu-targets": "map-civil-warning", "map-reports-offline": "map-stale"}
-                screen = replacement.get(stem, stem) if folder == after else stem
-                if screen != stem:
-                    label = screen.replace("-", " ").capitalize()
-                with Image.open(folder / f"{screen}-{theme}.png") as source:
+                with Image.open(folder / f"{stem}-{theme}.png") as source:
                     thumb = source.convert("RGB")
                     thumb.thumbnail((340, 770), Image.Resampling.LANCZOS)
                     pictures.append((f"{label} / {theme}", thumb))

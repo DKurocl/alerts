@@ -12,11 +12,44 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import ua.olex.family.Symbol
 import ua.olex.alerts.model.AlertCause
+import ua.olex.alerts.model.ThreatType
 import ua.olex.family.RowPlace
 import ua.olex.family.FamilyRow
+
+@Composable
+internal fun ReportSymbol(type: ThreatType) {
+    val drawable = when (type) {
+        ThreatType.DRONE -> R.drawable.civil_warning_drones
+        ThreatType.JET_DRONE -> R.drawable.civil_warning_jet
+        ThreatType.RECON -> R.drawable.civil_warning_quad
+        ThreatType.BALLISTIC -> R.drawable.civil_warning_ballistic
+        ThreatType.MISSILE -> R.drawable.civil_warning_cruise
+        ThreatType.BOMB -> R.drawable.civil_warning_bombs
+        ThreatType.AIRCRAFT -> return
+    }
+    Symbol(drawable = drawable, size = 22.dp)
+}
+
+/** A shortcut to the source list. Each symbol stands for a category, never an object count. */
+@Composable
+internal fun ReportShortcut(reports: List<MapReport>, modifier: Modifier, open: () -> Unit) {
+    val types = reports.map { it.mark.threat.type }.distinct().sortedBy { it.ordinal }
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    Surface(onClick = open, modifier = modifier.semantics {
+        contentDescription = types.joinToString(", ", prefix = "Public reports: ") { it.label }
+    }, shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Reports", style = MaterialTheme.typography.labelLarge)
+            types.take(if (large) 2 else 3).forEach { ReportSymbol(it) }
+            Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
+        }
+    }
+}
 
 private val AlertCause.silhouette: Int?
     get() = when (this) {

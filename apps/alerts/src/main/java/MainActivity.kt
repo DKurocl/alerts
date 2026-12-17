@@ -91,8 +91,10 @@ class MainActivity : ComponentActivity() {
     private val history = LocalRead<ua.olex.alerts.data.AlertHistory?>("Could not read saved alert history.")
     private val observed = LocalRead<ua.olex.alerts.model.ObservedLog>("Could not read saved observations.")
     private val gridEvents = LocalRead<List<ua.olex.alerts.model.GridEvent>>("Could not read grid updates.")
+    private var reports by mutableStateOf(ua.olex.alerts.data.ReportSnapshot())
     private val detail = LocalRead<ua.olex.alerts.model.AlertDetail?>("Could not read alert details.")
     private val battery = LocalRead<ua.olex.alerts.model.BatteryLog>("Could not read the battery log.")
+    private val gazetteer by lazy { Places.get(this) }
 
     /** The operator's address form, called off the main thread; a failure reaches the page as an exception it shows in words. */
     private val operatorAddress = object : AddressLookup {
@@ -187,6 +189,7 @@ class MainActivity : ComponentActivity() {
                 launch { air.observe(repository.currentAir, messages, notifyFailure = true) }
                 launch { repository.alertStatus.collect { airStatus = it } }
                 launch { gridEvents.observe(repository.grid, messages) }
+                launch { repository.reports.collect { reports = it } }
                 launch { detail.observe(repository.detail, messages, notifyFailure = true) }
                 launch { battery.observe(repository.noteFlow(BatteryStore.KEY).map(BatteryStore::decode), messages, notifyFailure = true) }
                 launch { observed.observe(repository.noteFlow(ObservedStore.KEY).map(ObservedStore::decode), messages, notifyFailure = true) }
@@ -238,7 +241,7 @@ class MainActivity : ComponentActivity() {
                             gridEvents.state as? ua.olex.family.Load.Failed),
                             air.value, if (air.interrupted) SourceStatus.UNAVAILABLE else airStatus, history.state, version,
                             androidx.compose.runtime.remember(settings.timetableJson) { parseTimetable(settings.timetableJson) },
-                            OutlookStore.get(this), observed.value ?: ua.olex.alerts.model.ObservedLog(),
+                            OutlookStore.get(this), observed.value ?: ua.olex.alerts.model.ObservedLog(), reports,
                             battery.value ?: ua.olex.alerts.model.BatteryLog(), detail = detail.value,
                             historyStatus = if (history.interrupted) SourceStatus.UNAVAILABLE else historyStatus,
                             timetableFile = timetableFile, pushConfigured = pushConfigured),
@@ -264,6 +267,7 @@ class MainActivity : ComponentActivity() {
                             onMode = ::selectMonitoringMode,
                             onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                             onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
+                            onRefreshThreats = { withContext(Dispatchers.Default) { repository.refreshThreats(gazetteer) } },
                             onRaion = { name -> change { repository.preferences.setRaion(name) } },
                             onNearbyFull = { enabled -> change { repository.preferences.setNearbyFull(enabled) } },
                             onShowBrief = { show ->

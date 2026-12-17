@@ -101,7 +101,7 @@ internal fun Modifier.summaryReflow(details: Transition<Boolean>, animate: Boole
     }
 }
 
-/** Only a deliberate expansion or collapse gets a small spring. Keep the rows during exit. */
+/** Use the same bounded curve in both directions. Keep the rows during exit. */
 @Composable
 internal fun Transition<Boolean>.SummaryDetails(animate: Boolean = true, content: @Composable () -> Unit) {
     // Switching a running visibility transition to snap can leave a clipped frame.
@@ -109,7 +109,7 @@ internal fun Transition<Boolean>.SummaryDetails(animate: Boolean = true, content
         if (targetState) content()
         return
     }
-    val motion = FamilyMotion.summarySpring<IntSize>()
+    val motion = FamilyMotion.expansion<IntSize>()
     AnimatedVisibility(visible = { it },
         enter = expandVertically(motion, expandFrom = Alignment.Top) +
             fadeIn(tween(FamilyMotion.detailsIn)),

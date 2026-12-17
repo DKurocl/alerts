@@ -79,7 +79,8 @@ fun FamilyTheme(round: Float = 0f, motion: MotionScheme = MotionScheme.expressiv
     }
     val typography = androidx.compose.runtime.remember(round) { familyTypography(round) }
     MaterialExpressiveTheme(colorScheme = colors, motionScheme = motion, typography = typography) {
-        CompositionLocalProvider(LocalFamilyDark provides dark, LocalPowerSave provides rememberPowerSave(),
+        CompositionLocalProvider(androidx.compose.foundation.LocalOverscrollFactory provides null,
+            LocalFamilyDark provides dark, LocalPowerSave provides rememberPowerSave(),
             LocalAnimationsDisabled provides rememberAnimationsDisabled(), content = content)
     }
 }

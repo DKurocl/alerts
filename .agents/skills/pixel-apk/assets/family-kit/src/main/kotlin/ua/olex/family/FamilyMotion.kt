@@ -17,7 +17,7 @@ internal object FamilyMotion {
     // motion: MM-15 choice none
     const val detailsOut = 90
     // motion: MM-15 choice none
-    fun <T> summarySpring() = spring<T>(dampingRatio = .8f, stiffness = 550f)
+    fun <T> expansion() = androidx.compose.animation.core.tween<T>(summaryTravel, easing = summaryCurve)
 
     // motion: MM-16 fit motion-sources.md#46
     const val menuOpen = 204
