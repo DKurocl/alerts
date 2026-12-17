@@ -1,28 +1,24 @@
 package ua.olex.alerts
 
+import ua.olex.family.FamilySearchField
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import ua.olex.family.Surfaces
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -123,7 +119,7 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
         if (townId != null) Step("Street", street, { street = it; streetId = null; house = ""; houseChosen = null },
             streetId?.let { street }, options) { label, id -> street = label; streetId = id }
         if (streetId != null && houseChosen == null) {
-            PillField(house, { house = it }, "House number", ImeAction.Done)
+            FamilySearchField(house, { house = it }, "House number", ImeAction.Done)
             val shown = result?.houses.orEmpty().filter { it.startsWith(house.trim(), ignoreCase = true) }.take(24)
             if (shown.isEmpty() && result?.houses?.isNotEmpty() == true) {
                 Text("No matching house number", style = MaterialTheme.typography.bodyMedium)
@@ -162,27 +158,6 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
     }
 }
 
-/** A search field as Material 3 draws it: a pill in the card tone, a search symbol, no outline and no underline. Address and map search share it. */
-@Composable
-internal fun PillField(value: String, onValue: (String) -> Unit, label: String, ime: ImeAction, modifier: Modifier = Modifier, onSearch: (() -> Unit)? = null) {
-    TextField(
-        value, onValue, modifier.fillMaxWidth(), placeholder = { Text(label) }, singleLine = true,
-        leadingIcon = { Symbol(Glyph.SEARCH, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-        trailingIcon = if (value.isEmpty()) null else ({
-            IconButton(onClick = { onValue("") }, modifier = Modifier.semantics { contentDescription = "Clear search" }) {
-                Symbol(Glyph.CLOSE)
-            }
-        }),
-        shape = RoundedCornerShape(50), keyboardOptions = KeyboardOptions(imeAction = ime),
-        keyboardActions = if (onSearch == null) androidx.compose.foundation.text.KeyboardActions.Default
-            else androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Surfaces.card, unfocusedContainerColor = Surfaces.card,
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
-        ),
-    )
-}
-
 /** One step of the address: a field with matches under it, or, once chosen, the answer as a row that can be taken back. */
 @Composable
 private fun Step(label: String, query: String, onQuery: (String) -> Unit, chosen: String?, matches: List<Pair<String, String>>, onChoose: (String, String) -> Unit) {
@@ -192,6 +167,6 @@ private fun Step(label: String, query: String, onQuery: (String) -> Unit, chosen
         })
         return
     }
-    PillField(query, onQuery, label, ImeAction.Search)
+    FamilySearchField(query, onQuery, label, ImeAction.Search)
     FamilyGroup(null, matches.take(8).map { (text, id) -> { p: RowPlace -> FamilyRow(p, text, null, onClick = { onChoose(text, id) }) } })
 }

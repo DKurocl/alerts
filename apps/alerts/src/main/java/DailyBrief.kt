@@ -86,7 +86,7 @@ internal class BriefDay(state: AppState, val tomorrow: Boolean = false) {
         schedule.source == SourceStatus.CHECKING -> "Checking the published schedule."
         schedule.source != SourceStatus.AVAILABLE -> "Power updates are unavailable. Check the saved schedule."
         row == null -> if (tomorrow) "Tomorrow’s power schedule isn’t available yet." else "No power schedule for today yet."
-        !row.isRecent(now) -> "The saved power schedule needs a refresh."
+        !row.isRecent(now) || carry?.isRecent(now) == false -> "The saved power schedule needs a refresh."
         else -> null
     }
     private val classSummary = when {
@@ -183,12 +183,19 @@ internal class BriefDay(state: AppState, val tomorrow: Boolean = false) {
         val start = if (from == floor) from else floor.plusSeconds(60)
         chargingGap(start, until, active, slots)
     }
+    val afterClass: String? get() = gap?.takeIf { free ->
+        canPlan && slots.any { it.end == free.from } && active.isNotEmpty()
+    }?.let { "Free after class · ${it.from.clock()} to ${it.to.atEnd(date)}" }
     val charge: String get() {
         warning?.let { return it }
         if (schedule.gridFailure != null) return "Grid updates are unavailable. Check Power before planning."
         val free = gap ?: return "No 30 min gap between classes and listed outages."
-        val label = if (inTerm) "No classes or outages listed" else "No outages listed"
-        return "${free.from.clock()} to ${free.to.atEnd(date)} · ${free.length.words()}. $label in this window."
+        val reason = when {
+            slots.any { it.end == free.from } -> "Your class ends at ${free.from.clock()}. No outages listed during this break."
+            inTerm -> "No classes or outages listed in this window."
+            else -> "No outages listed in this window."
+        }
+        return "${free.from.clock()} to ${free.to.atEnd(date)} · ${free.length.words()}. $reason"
     }
 
     val lessons: String get() {

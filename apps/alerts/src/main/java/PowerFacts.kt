@@ -46,7 +46,7 @@ internal fun longestWithPower(date: LocalDate, windows: List<OutageInterval>, af
 internal fun PowerGap(date: LocalDate, intervals: List<OutageInterval>, now: Instant?) {
     val gap = longestWithPower(date, intervals, now) ?: return
     val end = if (gap.to == date.plusDays(1).atStartOfDay(outageZone).toInstant()) "24:00" else gap.to.clock()
-    val label = if (now == null) "Longest gap" else "Longest remaining gap"
+    val label = if (now == null) "Longest gap in the outage plan" else "Longest gap left in the outage plan"
     Text("$label · ${gap.from.clock()} to $end (${gap.length.hm()})",
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

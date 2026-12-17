@@ -203,3 +203,9 @@ The scaffold activity handles uiMode so Compose recomputes the palette in place.
 
 Selecting a bottom destination swaps its root content immediately. Independently animate its navigation glyph and pill, and present a delayed list through the normal loading state.
 Use PageHost for a deeper page and for predictive Back. Follow the app counts and exceptions in references/google-median.md. For the Clock-style alarm recipe, FamilySwipeDelete(bothDirections = true) supports either edge.
+
+## Shared launcher and on-device UI
+
+Register a unique mark in apps.json. Use the family_icons.py vector generator for adaptive and themed layers, and Symbol with Glyph inside the app. Follow references/icons.md in the portable skill.
+For an optional brief use FamilyBrief, rememberBriefTopic, NanoSettingsRow and NanoSettingsPage. Use FamilyAskPage for questions and FamilySearchField for search. Follow references/nano.md. All copy and data come from the app. The kit owns the reveal, expansion, controls and optional ML Kit client.
+Run check_family.py and check_design.py with the release flag on the design check. Change the shared implementation in pixel-apk first and sync each consumer. Keep the same behaviour across Codex and Claude.

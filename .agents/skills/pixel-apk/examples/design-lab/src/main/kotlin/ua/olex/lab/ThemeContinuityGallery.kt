@@ -24,7 +24,7 @@ internal fun ThemeContinuityGallery() {
         Column(Modifier.systemBarsPadding().padding(horizontal = 16.dp)) {
             Text("Theme continuity", style = MaterialTheme.typography.headlineMedium)
             LazyColumn(Modifier.weight(1f), state = scroll) {
-                items(80) { index -> FamilyRow(RowPlace.Alone, "Entry ${index + 1}", null) }
+                items(80, key = { it }, contentType = { "entry" }) { index -> FamilyRow(RowPlace.Alone, "Entry ${index + 1}", null) }
             }
             FamilyButton("Edit item", { open = true })
         }

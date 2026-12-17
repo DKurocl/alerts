@@ -167,6 +167,20 @@ class GalleryTest {
         check(remaining.drop(1).all { it.start > later.schedule.now })
     }
 
+    @Test fun briefYieldsToAnAlertAndCanBeHiddenWithoutHidingTheAgenda() {
+        val state = mutableStateOf(app)
+        compose.setContent { FamilyTheme { AlertsApp(state.value, appActions) } }
+        compose.mainClock.advanceTimeBy(1400)
+        fun top(title: String) = compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top
+        check(top("Daily brief") < top("Up next in 10 min"))
+        compose.runOnIdle { state.value = app.copy(air = air(AirAlertState.ACTIVE)) }
+        check(top("Daily brief") > top("Up next in 10 min"))
+        compose.onNodeWithContentDescription("Preparing daily brief", useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle { state.value = app.copy(schedule = data.copy(settings = settings.copy(showBrief = false))) }
+        compose.onNodeWithText("Daily brief").assertDoesNotExist()
+        compose.onNodeWithText("Up next in 10 min").assertIsDisplayed()
+    }
+
     @Test fun nextAndLaterEventsAlignAndReadAsTimeRanges() {
         compose.setContent { FamilyTheme { AlertsApp(app, appActions) } }
         fun left(title: String) = compose.onNodeWithText(title, useUnmergedTree = true)
@@ -1380,6 +1394,7 @@ class GalleryTest {
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
         output.resolve("map-chosen-target-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        compose.onNodeWithText("Unverified position", substring = true).assertIsDisplayed()
         assertEquals(underArea, listTop(), 0.5f)
     }
 

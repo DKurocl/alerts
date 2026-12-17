@@ -2,9 +2,6 @@
 
 package ua.olex.lab
 
-import androidx.compose.animation.core.updateTransition
-import ua.olex.family.SummaryDetails
-import ua.olex.family.summaryReflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -150,19 +147,12 @@ fun controlTopics(): List<Topic> {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { androidx.compose.material3.LinearProgressIndicator(progress = { 0.6f }, modifier = Modifier.fillMaxWidth()); androidx.compose.material3.CircularProgressIndicator() }
             },
             Variant("Wavy circular") { _ -> androidx.compose.material3.CircularWavyProgressIndicator(progress = { 0.7f }) },
-            Variant("Summary loading") { _ ->
-                var ready by remember { mutableStateOf(false) }
-                var expanded by remember { mutableStateOf(false) }
-                val details = updateTransition(expanded, label = "Summary details")
-                Column {
-                    Column(Modifier.fillMaxWidth().summaryReflow(details)) {
-                        if (ready) Text("You have a break between classes this afternoon. Your next class begins at 14:00.")
-                        else ua.olex.family.SummaryLines("Preparing summary")
-                        details.SummaryDetails { Text("Break from 12:30 to 14:00") }
-                    }
-                    TextButton(onClick = {
-                        if (!ready) ready = true else expanded = !expanded
-                    }) { Text(if (!ready) "Show summary" else if (expanded) "Collapse" else "Expand") }
+            Variant("On-device brief") { _ ->
+                var options by remember { mutableStateOf(false) }
+                ua.olex.family.FamilyBrief("Daily brief", "Two classes today. Your next break starts at 14:20.",
+                    "demo", pending = false, visible = true, source = "Sample timetable", modelPicked = false,
+                    onNano = { options = !options }) {
+                    Text(if (options) "Demo only. On-device AI is off." else "Next class at 15:00.")
                 }
             },
             Variant("Skeleton rows (static)") { _ ->

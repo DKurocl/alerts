@@ -72,6 +72,7 @@ internal class AppActions(
     val onBattery: () -> Unit,
     val onOpenUrl: (String) -> Unit,
     val onNano: (Boolean) -> Unit = {},
+    val onShowBrief: (Boolean) -> Unit = {},
 )
 
 internal enum class Tab { NOW, MAP, SCHEDULE, CLASSES }
@@ -185,7 +186,8 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                                     Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) }, { open(Overlay.JOURNAL) })
                                     Tab.MAP -> MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
                                     Tab.SCHEDULE -> LocalPage(state.schedule.current, "Power", "Reading saved schedules", messages) {
-                                        ScheduleApp(state.schedule, actions.schedule, initialDay = powerDay, messages = messages)
+                                        ScheduleApp(state.schedule, actions.schedule, initialDay = powerDay, messages = messages,
+                                            dayBrief = { tomorrow -> BriefDay(state, tomorrow) })
                                     }
                                 }
                             }

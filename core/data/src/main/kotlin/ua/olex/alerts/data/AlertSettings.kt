@@ -49,6 +49,7 @@ data class AlertSettings(
     /** A notice when a planned outage should end. */
     val powerBack: Boolean = true,
     val nanoEnabled: Boolean = false,
+    val showBrief: Boolean = true,
 )
 
 private val Context.alertPreferences by preferencesDataStore("alerts_settings")
@@ -72,6 +73,7 @@ class AlertPreferences internal constructor(context: Context) {
     suspend fun setClassReminders(enabled: Boolean) { store.edit { it[CLASS_REMINDERS] = enabled } }
     suspend fun setNearbyFull(enabled: Boolean) { store.edit { it[NEARBY_FULL] = enabled } }
     suspend fun setPowerBack(enabled: Boolean) { store.edit { it[POWER_BACK] = enabled } }
+    suspend fun setShowBrief(show: Boolean) { store.edit { it[SHOW_BRIEF] = show } }
     suspend fun setNanoEnabled(enabled: Boolean) { store.edit { it[NANO] = enabled } }
     suspend fun setSmartPolling(enabled: Boolean) { store.edit { it[SMART] = enabled } }
     suspend fun setRaion(name: String) { store.edit { it[RAION] = name } }
@@ -99,7 +101,7 @@ class AlertPreferences internal constructor(context: Context) {
         return AlertSettings(
             mode, values[QUEUE]?.let(QueueId::parse), hasToken, values[CHARGE] ?: 50,
             values[ALARM_STREAM] ?: false, values[NEIGHBOURS] ?: false,
-            values[WEEK_SHIFT] ?: false, values[FRIDAY_OFFSET] ?: 0, values[CLASS_REMINDERS] ?: true, values[TIMETABLE], values[RAION] ?: DEFAULT_RAION, values[SMART] ?: true, values[NEARBY_FULL] ?: false, values[POWER_BACK] ?: true, values[NANO] ?: false,
+            values[WEEK_SHIFT] ?: false, values[FRIDAY_OFFSET] ?: 0, values[CLASS_REMINDERS] ?: true, values[TIMETABLE], values[RAION] ?: DEFAULT_RAION, values[SMART] ?: true, values[NEARBY_FULL] ?: false, values[POWER_BACK] ?: true, values[NANO] ?: false, values[SHOW_BRIEF] ?: true,
         )
     }
 
@@ -117,6 +119,7 @@ class AlertPreferences internal constructor(context: Context) {
         val RAION = stringPreferencesKey("raion")
         val SMART = booleanPreferencesKey("smart_polling")
         val NEARBY_FULL = booleanPreferencesKey("nearby_full")
+        val SHOW_BRIEF = booleanPreferencesKey("show_brief")
         val NANO = booleanPreferencesKey("brief_nano")
         val POWER_BACK = booleanPreferencesKey("power_back")
     }

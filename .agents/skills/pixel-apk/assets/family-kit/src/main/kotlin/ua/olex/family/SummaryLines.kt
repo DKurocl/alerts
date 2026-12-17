@@ -2,13 +2,11 @@ package ua.olex.family
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -42,20 +40,15 @@ import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-const val SUMMARY_PASS_MS = 1000
-
-// Fit to both Weather reveals after the first frame. See docs/DAILY-BRIEF.md.
-private val summaryCurve = CubicBezierEasing(.31f, 0f, .59f, 1f)
-
 /**
  * A pending summary only. Weather capture at 13.2 to 14.8 s shows one full-width period per second.
  * Both lines share a wavelength. The shorter one begins a third of a period ahead.
  */
 @Composable
-fun SummaryLines(label: String, modifier: Modifier = Modifier, animate: Boolean = true) {
+internal fun SummaryLines(label: String, modifier: Modifier = Modifier, animate: Boolean = true) {
     val phase = if (animate && !decorationOff) {
         rememberInfiniteTransition(label = "Summary").animateFloat(0f, 1f,
-            infiniteRepeatable(tween(SUMMARY_PASS_MS, easing = LinearEasing)), label = "Summary sweep")
+            infiniteRepeatable(tween(FamilyMotion.summaryPass, easing = LinearEasing)), label = "Summary sweep")
     } else null
     val blue = if (LocalFamilyDark.current) Color(0xFF435E84) else Color(0xFFA4C7F3)
     val violet = if (LocalFamilyDark.current) Color(0xFF73669A) else Color(0xFFD2C8FB)
@@ -84,7 +77,7 @@ fun SummaryLines(label: String, modifier: Modifier = Modifier, animate: Boolean 
  * The first measurement (including a restored page) never animates from zero.
  */
 @Composable
-fun Modifier.summaryReflow(details: Transition<Boolean>, animate: Boolean = true): Modifier {
+internal fun Modifier.summaryReflow(details: Transition<Boolean>, animate: Boolean = true): Modifier {
     if (!animate || decorationOff || details.currentState || details.targetState) return this
     val scope = rememberCoroutineScope()
     // Keep the next heading visible even if a large font adds several extra lines.
@@ -102,7 +95,7 @@ fun Modifier.summaryReflow(details: Transition<Boolean>, animate: Boolean = true
             if (reserved.value < 0f) reserved.snapTo(height)
             else {
                 if (reserved.value < height - travel) reserved.snapTo(height - travel)
-                reserved.animateTo(height, tween(250, easing = summaryCurve))
+                reserved.animateTo(height, tween(FamilyMotion.summaryTravel, easing = FamilyMotion.summaryCurve))
             }
         }
     }
@@ -110,17 +103,17 @@ fun Modifier.summaryReflow(details: Transition<Boolean>, animate: Boolean = true
 
 /** Only a deliberate expansion or collapse gets a small spring. Keep the rows during exit. */
 @Composable
-fun Transition<Boolean>.SummaryDetails(animate: Boolean = true, content: @Composable () -> Unit) {
+internal fun Transition<Boolean>.SummaryDetails(animate: Boolean = true, content: @Composable () -> Unit) {
     // Switching a running visibility transition to snap can leave a clipped frame.
     if (!animate || decorationOff) {
         if (targetState) content()
         return
     }
-    val motion = spring<IntSize>(dampingRatio = .8f, stiffness = 550f)
+    val motion = FamilyMotion.summarySpring<IntSize>()
     AnimatedVisibility(visible = { it },
         enter = expandVertically(motion, expandFrom = Alignment.Top) +
-            fadeIn(tween(140)),
+            fadeIn(tween(FamilyMotion.detailsIn)),
         exit = shrinkVertically(motion, shrinkTowards = Alignment.Top) +
-            fadeOut(tween(90))
+            fadeOut(tween(FamilyMotion.detailsOut))
     ) { content() }
 }

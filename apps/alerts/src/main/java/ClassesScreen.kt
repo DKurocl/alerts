@@ -1,6 +1,7 @@
 package ua.olex.alerts
 
 import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.stateDescription
 import ua.olex.family.familyExpand
 import androidx.compose.foundation.layout.Arrangement
@@ -187,14 +188,24 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
             LinearWavyProgressIndicator(progress = { done.coerceIn(0f, 1f) }, color = cs.primary,
                 waveSpeed = 0.dp, modifier = Modifier.fillMaxWidth())
         }
-        Text(headline, style = if (large) type.titleMedium else type.titleLarge, color = ink)
         val room = slot.place().replaceFirstChar { it.uppercase() }
         val teacher = slot.lesson.displayTeacher.takeIf { it.isNotBlank() }
-        Text(listOfNotNull(room, teacher).joinToString(" · "), style = type.titleMedium, color = ink)
-        val extra = listOfNotNull(
+        val extra = listOfNotNull(teacher,
             if (large || slot.date != today) timetable.week(slot.date, shift).word() + " week" else null,
             follows?.let { "Friday as ${DayOfWeek.of(it).word()}" }).joinToString(" · ")
-        if (extra.isNotEmpty()) Text(extra, style = type.bodyMedium, color = cs.onSurfaceVariant)
+        var open by rememberSaveable(slot.start, slot.lesson.displaySubject) { androidx.compose.runtime.mutableStateOf(false) }
+        val expand = if (extra.isBlank()) Modifier else Modifier.clickable(
+            onClickLabel = if (open) "Hide class details" else "Show class details"
+        ) { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+        Column(Modifier.fillMaxWidth().then(expand).familyExpand()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(room, Modifier.weight(1f), style = type.titleMedium, color = cs.primary)
+                if (extra.isNotBlank()) Symbol(if (open) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE)
+            }
+            Text(headline, Modifier.padding(top = 4.dp), style = type.bodyLarge, color = ink)
+            if (open && extra.isNotBlank()) Text(extra, Modifier.padding(top = 8.dp),
+                style = type.bodyMedium, color = cs.onSurfaceVariant)
+        }
         note(slot)?.let {
             androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = cs.outlineVariant)
             Text(it, style = type.bodyMedium, color = cs.onSurfaceVariant)

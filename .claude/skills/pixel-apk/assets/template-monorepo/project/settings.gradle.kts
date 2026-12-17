@@ -18,3 +18,5 @@ file("apps").listFiles()?.filter { it.resolve("build.gradle.kts").isFile }?.sort
     include(":apps:" + it.name)
 }
 
+
+if (providers.gradleProperty("measureApp").isPresent) include(":benchmark", ":performance-gallery")

@@ -147,6 +147,14 @@ fun controlTopics(): List<Topic> {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { androidx.compose.material3.LinearProgressIndicator(progress = { 0.6f }, modifier = Modifier.fillMaxWidth()); androidx.compose.material3.CircularProgressIndicator() }
             },
             Variant("Wavy circular") { _ -> androidx.compose.material3.CircularWavyProgressIndicator(progress = { 0.7f }) },
+            Variant("On-device brief") { _ ->
+                var options by remember { mutableStateOf(false) }
+                ua.olex.family.FamilyBrief("Daily brief", "Two classes today. Your next break starts at 14:20.",
+                    "demo", pending = false, visible = true, source = "Sample timetable", modelPicked = false,
+                    onNano = { options = !options }) {
+                    Text(if (options) "Demo only. On-device AI is off." else "Next class at 15:00.")
+                }
+            },
             Variant("Skeleton rows (static)") { _ ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { repeat(3) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(48.dp).let { m -> m }.background12(Surfaces.control)); Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.width(160.dp).height(14.dp).background12(Surfaces.control)); Box(Modifier.width(100.dp).height(12.dp).background12(Surfaces.control)) } } } }

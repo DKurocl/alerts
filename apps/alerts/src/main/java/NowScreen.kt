@@ -117,7 +117,12 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         busy = state.schedule.refreshing || checking) {
         // The live text and its safety colour must change on the same frame.
         val surface = tone?.paper ?: cs.secondaryContainer
-        key(surface) {
+        val calm = known && live == AirAlertState.NO_ALERT_REPORTED
+        if (calm) {
+            val credit = if (local.hasApiCredit) " · alerts.in.ua" else ""
+            HomeStatus(status, "${raion.raionShort()} raion · Checked ${local.checkedAt.checkedAt(now)}$credit",
+                symbol, surface, ink, tone?.accent ?: ink, onMap)
+        } else key(surface) {
             HeroCard(modifier = Modifier.clip(RoundedCornerShape(28.dp))
                 .clickable(onClickLabel = "Show home on the map", onClick = onMap),
                 container = surface) {
@@ -155,7 +160,6 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 }
             }
         }
-        DailyBriefCard(state, visible, onAsk, onNano, onSchedule, onTomorrow, onClasses)
         val events = dayEvents(state)
         val stacked = largeText || small
         // All currently running events, or all those starting together, share first place.
@@ -166,10 +170,19 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val timeWidth = if (stacked) 0.dp else with(LocalDensity.current) {
             measured.measure("00:00", clockStyle, maxLines = 1).size.width.toDp()
         }
-        if (focus.isNotEmpty()) {
-            val first = focus.first()
-            val title = if (first.start <= now) "In progress" else "Up next in ${Duration.between(now, first.start).compactClock()}"
-            EventGroup(title, focus, timeWidth, onClasses, onSchedule, prominent = true)
+        // Keep the live agenda visible above the optional brief during an alert, a failed
+        // reading or an ongoing event. Stable keys preserve an open brief when priorities change.
+        val briefFirst = calm && focus.none { it.start <= now }
+        for (brief in listOf(briefFirst, !briefFirst)) key(brief) {
+            if (brief) {
+                if (settings?.showBrief != false) {
+                    DailyBriefCard(state, visible, onAsk, onNano, onSchedule, onTomorrow, onClasses)
+                }
+            } else if (focus.isNotEmpty()) {
+                val first = focus.first()
+                val title = if (first.start <= now) "In progress" else "Up next in ${Duration.between(now, first.start).compactClock()}"
+                EventGroup(title, focus, timeWidth, onClasses, onSchedule, prominent = true)
+            }
         }
         val later = events.drop(focus.size)
         if (later.isNotEmpty()) EventGroup("Later today", later, timeWidth, onClasses, onSchedule)

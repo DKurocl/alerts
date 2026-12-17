@@ -20,3 +20,8 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+composeCompiler {
+    reportsDestination.set(layout.buildDirectory.dir("reports/compose"))
+    metricsDestination.set(layout.buildDirectory.dir("reports/compose"))
+}

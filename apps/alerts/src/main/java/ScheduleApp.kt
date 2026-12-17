@@ -96,6 +96,7 @@ internal fun ScheduleApp(
     actions: ScheduleActions,
     modifier: Modifier = Modifier,
     initialRoute: ScheduleRoute = ScheduleRoute.SCHEDULE,
+    dayBrief: ((Boolean) -> BriefDay)? = null,
     initialDay: Int = 0,
     messages: Messages = androidx.compose.runtime.remember { Messages() },
     bottomBar: @Composable () -> Unit = {},
@@ -163,10 +164,18 @@ internal fun ScheduleApp(
                             val note = when {
                                 row.manual -> "Saved $updated"
                                 state.source == SourceStatus.UNAVAILABLE -> "Source unavailable, checked $updated"
+                                !row.isRecent(state.now) -> "Saved plan · Check for changes"
                                 else -> null
                             }
                             val intervals = windowsOf(state, date, queue).sortedBy { it.start }
                             PowerHero(date, queue, intervals, state.now, shown == 0, note, scheduleHeading(row.manual, state.source)) { route = ScheduleRoute.QUEUE }
+                            val brief = dayBrief?.invoke(shown == 1)
+                            if (brief != null && (brief.changed || brief.afterClass != null)) {
+                                FamilyGroup(null, buildList {
+                                    if (brief.changed) add { p -> FamilyRow(p, "What changed", brief.changeAnswer) }
+                                    brief.afterClass?.let { window -> add { p -> FamilyRow(p, "Time to charge", window) } }
+                                })
+                            }
                             val focus = if (shown == 0) highlightedOutage(intervals, state.now) else null
                             val (past, upcoming) = intervals.filterNot { it == focus }.partition { it.end <= state.now }
                             if (upcoming.isNotEmpty()) {

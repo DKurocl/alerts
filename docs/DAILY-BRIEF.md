@@ -1,6 +1,10 @@
 # Daily brief
 
-The brief lives below the home civil status. Its heading stays in place when the lines give way to text. The whole summary is the expansion target. Details, charging and a question shortcut remain in the Now scroll. Ask Alerts and On-device AI use the existing page host and Back path.
+The brief lives on Now. The district status always comes first. The agenda takes priority during an alert, a failed reading or an event in progress. The Daily brief switch under Settings and Now controls visibility independently of model consent. Its heading stays in place when the lines give way to text. The whole summary is the expansion target. Details, charging and a question shortcut remain in the Now scroll. Ask Alerts and On-device AI use the existing page host and Back path.
+
+## Shared controls
+
+The family module owns FamilyBrief, FamilyAskPage, NanoSettingsPage, NanoSettingsRow and the prompt selection lifecycle. Alerts owns the eligible topics, local answers, alert exclusions and navigation. The optional FamilyNanoClient matches the pixel-apk adapter. Run the bundled scripts/check_family.py and scripts/check_design.py against this checkout before release.
 
 ## Calibration
 

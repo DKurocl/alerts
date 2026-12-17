@@ -530,3 +530,7 @@ Measured from settings-open.txt using two independent shifted reference images a
 ## 48. Clock Bedtime Z
 
 Measured on clip 065209: the last disappearance times of the small Z were 734.05, 735.12, 727.50 and 745.06 ms after the filled bed appeared. Inferred duration: 744 ms for the gesture envelope. Computed capture correction: one 16 ms Compose frame (first tween sample after selection). The corrected generated film first shows the mark at 192 ms and loses it at 736 ms. Use the calibrated film clock for this correction; the phone itself uses variable PTS. [Numeric Z measurements](https://github.com/DKurocl/pixel-apk/blob/51e244d/docs/restyle/kit-screens/dec7-motion/bedtime.csv) and [matching-time comparison](https://github.com/DKurocl/pixel-apk/blob/51e244d/tests/phone_measure/compare_dec7_motion.py).
+
+## 47. Inline brief
+
+The owner's two Weather reveals at 14.917 s and 18.667 s show a rightward colour crest at one width per second. Widths 480 and 288 px share a wavelength and differ by a third of a period. The next clock moves 33 px with no reversal in about 250 ms. The curve is a fit to sampled frames. The 1 s minimum, tap spring and detail fade are kit choices. Actual inference can be slower. The reference contains no tap on the chevron.

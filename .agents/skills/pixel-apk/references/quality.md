@@ -46,3 +46,15 @@ adb shell dumpsys power
 
 [аналіз] Discover actual tasks first. Missing task is an unimplemented gate. Initial scaffold deliberately blocks release until visual/device/profile checks are wired. Never remove that guard to make CI green.
 
+
+## Background and real battery cost
+
+On a disposable emulator run scripts/idle_cost.py PACKAGE apps/SLUG/SPEC.md OUT after installing the measured APK. The inferred idle test window is ten minutes. Review both dumps as well as attributed changes. Each permitted record requires its specific type and a narrowly matching regular expression on a SPEC line: Idle allowance: job | pattern. Endpoint samples cannot exclude a short socket or transient lock between them.
+
+Once per release on the owner's Pixel, choose the normal notification mode, fixed start/end time, network, display usage and charge range. At the start run adb shell dumpsys batterystats --reset, unplug and use the app for the same full day. At the end save adb shell dumpsys batterystats --charged and adb shell dumpsys batterystats PACKAGE. Match the UID to the package, retain its attributed consumption with units and duration and record Android build and app version. Only this physical-day reading counts as battery evidence. If Android omits the UID estimate, report unavailable.
+
+## Physical Pixel smoothness (phone only)
+
+Open the release app at its longest scrollable list with Smooth Display enabled. Keep the normal display policy. Save package, screen size, chosen swipe coordinates and destination tab coordinates. Run adb shell dumpsys gfxinfo PACKAGE reset, start a Perfetto System Trace with Graphics, SurfaceFlinger FrameTimeline and display mode changes enabled, then replay adb shell input swipe X Y_BOTTOM X Y_TOP 350 followed by adb shell input tap TAB_X TAB_Y. Repeat the same sequence and collect adb shell dumpsys gfxinfo PACKAGE framestats into a UTF-8 text file immediately after each short run. Run python scripts/phone_frames.py FILE. Inspect the display refresh-rate track over each motion interval in Perfetto. The inferred acceptance rule is at most 1% of eligible frames longer than 8.3 ms and no transition to 60 Hz during the motion. Averages or a final display-mode snapshot cannot establish the second condition. When the mode track is unavailable report that portion unverified.
+
+The performance gate builds the last successful main revision and the candidate, then measures main, candidate, candidate, main on one emulator with the candidate journey harness. Each suite clears app data before timing. Compare pooled CPU frame P95 and median cold startup per journey; the inferred regression limit remains 15%. The artifact includes the reference SHA, raw AndroidX samples and comparison.json.

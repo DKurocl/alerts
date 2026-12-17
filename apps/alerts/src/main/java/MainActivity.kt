@@ -270,6 +270,13 @@ class MainActivity : ComponentActivity() {
                             onRefreshThreats = { withContext(Dispatchers.Default) { repository.refreshThreats(gazetteer) } },
                             onRaion = { name -> change { repository.preferences.setRaion(name) } },
                             onNearbyFull = { enabled -> change { repository.preferences.setNearbyFull(enabled) } },
+                            onShowBrief = { show ->
+                                lifecycleScope.launch {
+                                    withStorage("Couldn’t save your Now layout.") {
+                                        repository.preferences.setShowBrief(show)
+                                    }
+                                }
+                            },
                             onNano = { enabled ->
                                 lifecycleScope.launch {
                                     withStorage("Couldn’t save the on-device AI setting.") {

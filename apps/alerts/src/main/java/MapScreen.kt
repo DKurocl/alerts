@@ -1,5 +1,7 @@
 package ua.olex.alerts
 
+import ua.olex.family.FamilySearchField
+
 import androidx.core.content.edit
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Column
@@ -266,7 +268,7 @@ private fun MapCard(
     var scale by rememberSaveable { mutableFloatStateOf(1f) }
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val mapPreferences = remember(appContext) { appContext.getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE) }
-    var cityLabels by remember { mutableStateOf(mapPreferences.getBoolean("cities", false)) }
+    var cityLabels by remember { mutableStateOf(mapPreferences.getBoolean("cities", true)) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var offset by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver(
         save = { listOf(it.x, it.y) }, restore = { Offset(it[0], it[1]) }
@@ -455,7 +457,7 @@ private fun MapCard(
             ua.olex.family.ConnectedChoice(listOf("Alerts", "Reports"), tab, { tab = it }, Modifier.padding(bottom = 8.dp))
             if (tab == 0) {
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                PillField(search, { search = it }, "Find a town or hromada", androidx.compose.ui.text.input.ImeAction.Search,
+                FamilySearchField(search, { search = it }, "Find a town or hromada", androidx.compose.ui.text.input.ImeAction.Search,
                     Modifier.focusRequester(focus).padding(bottom = 8.dp))
                 LaunchedEffect(focus) {
                     if (focusSearch) focus.requestFocus()
@@ -542,7 +544,7 @@ private fun MapCard(
         hromadasHere.takeIf { it.isNotEmpty() }?.let { list -> list.take(2).joinToString(", ") { h -> hromadaName(h.name) + " (" + h.kinds.joinToString("/") { it.label.lowercase() } + ")" } + if (list.size > 2) " and ${list.size - 2} more" else "" },
     ).joinToString(". ")
     val chosenLine = when {
-        chosenReport != null -> chosenReport.byline(now)
+        chosenReport != null -> "Unverified position · " + shortAge(chosenReport.mark.threat.at, now)
         '/' !in selected && selected in under -> oblastLine(selected).summary.replaceFirstChar { it.uppercase() }
         chosenState == AirAlertState.ACTIVE -> levelWord(air.levelOf(selected)) +
             (chosenSince?.let { " " + civilDuration(it, if (airKnown) now else air.checkedAt) } ?: "")
@@ -729,8 +731,7 @@ private fun MapCard(
                     // A name never sits on another or under the controls, and each has a halo so it reads on any fill.
                     val tierShown = if (scale >= 9f) 3 else if (scale >= 6f) 2 else if (scale >= 1.5f) 1 else 0
                     val taken = arrayListOf(
-                        Rect(0f, size.height - 64 * density, 176 * density, size.height),
-                        Rect(size.width - 62 * density, size.height - 62 * density, size.width, size.height),
+                        Rect(0f, size.height - 64 * density, size.width, size.height),
                     )
                     g.centres[homeKey]?.let { c -> val r = 10 * density; val hp = Offset(c.x * total + o.x, c.y * total + o.y); taken += Rect(hp.x - r, hp.y - r, hp.x + r, hp.y + r) }
                     for (point in reportPins.values) {
@@ -738,8 +739,7 @@ private fun MapCard(
                         val r = 14 * density
                         taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r)
                     }
-                    // The whole country: oblasts by name, small and quiet (towns take over once zoomed). Off by default, like the towns: the owner
-                    // wants a clean map of shapes and alerts; the oblast is named in the card when tapped.
+                    // Label the overview sparingly. Towns replace region names when zoomed in.
                     if (cityLabels && tierShown == 0) for ((uid, name) in oblastNames) {
                         if (uid == "31" || uid == "30") continue
                         val c = g.centres[uid] ?: continue

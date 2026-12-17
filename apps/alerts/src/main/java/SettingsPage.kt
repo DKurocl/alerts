@@ -53,9 +53,12 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
             { p -> FamilyRow(p, "Region", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, subqueue " + (settings?.queue?.toString() ?: "not chosen"), leading = { AccentDisc(Glyph.LOCATION_ON, Accent.CONNECTION) }, onClick = { go(Overlay.REGION) }) },
             { p -> FamilyRow(p, "Classes", state.timetable.group.ifEmpty { "Built in timetable" }, leading = { AccentDisc(Glyph.SCHEDULE, Accent.DISPLAY) }, onClick = { go(Overlay.TIMETABLE) }) },
         ))
+        FamilyGroup("Now", listOf(
+            { p -> SwitchRow(p, "Daily brief", "Show a summary of your schedule on Now", settings?.showBrief != false,
+                enabled = settings != null, onChange = actions.onShowBrief) },
+        ))
         FamilyGroup("App", listOf(
-            { p -> FamilyRow(p, "On-device AI", if (settings?.nanoEnabled == true) "Enabled for Daily brief" else "Off",
-                leading = { AccentDisc(Glyph.AUTO_AWESOME, Accent.DISPLAY) }, onClick = { go(Overlay.NANO) }) },
+            { p -> ua.olex.family.NanoSettingsRow(p, settings?.nanoEnabled == true) { go(Overlay.NANO) } },
             { p -> FamilyRow(p, "About", "Version " + state.versionName, leading = { AccentDisc(Glyph.INFO, Accent.SYSTEM) }, onClick = { go(Overlay.ABOUT) }) },
         ))
     }

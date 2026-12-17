@@ -6,6 +6,19 @@ import androidx.compose.ui.unit.dp
 
 /** Clock section 8 and Settings section 6 of references/google-motion.md. Times are milliseconds. */
 internal object FamilyMotion {
+    // motion: MM-15 fit motion-sources.md#47
+    const val summaryPass = 1000
+    // motion: MM-15 fit motion-sources.md#47
+    const val summaryTravel = 250
+    // motion: MM-15 fit motion-sources.md#47
+    val summaryCurve = CubicBezierEasing(.31f, 0f, .59f, 1f)
+    // motion: MM-15 choice none
+    const val detailsIn = 140
+    // motion: MM-15 choice none
+    const val detailsOut = 90
+    // motion: MM-15 choice none
+    fun <T> summarySpring() = spring<T>(dampingRatio = .8f, stiffness = 550f)
+
     // motion: MM-16 fit motion-sources.md#46
     const val menuOpen = 204
     // motion: MM-16 choice none

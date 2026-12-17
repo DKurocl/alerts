@@ -3,6 +3,7 @@ package ua.olex.alerts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,16 +101,18 @@ internal fun shortAge(at: Instant, now: Instant): String = if (at > now) at.chec
  * elsewhere in the oblast, green when calm, neutral when the reading is old or unknown. The symbol differs too, and the text.
  */
 @Composable
-internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, mark: Color) {
+internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, mark: Color, onMap: (() -> Unit)? = null) {
     // The symbol, status and colours change in the same frame, including when live data expires.
     Surface(color = paper, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-        Row(Modifier.heightIn(min = ua.olex.family.UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
+        val click = if (onMap == null) Modifier else Modifier.clickable(onClickLabel = "Show home on the map", onClick = onMap)
+        Row(click.heightIn(min = ua.olex.family.UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             ua.olex.family.Symbol(glyph, color = mark)
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium), color = ink)
                 Text(summary, style = MaterialTheme.typography.bodyMedium, color = ink)
             }
+            if (onMap != null) ua.olex.family.Symbol(Glyph.CHEVRON_RIGHT, color = ink)
         }
     }
 }

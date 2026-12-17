@@ -2,7 +2,7 @@
 
 Source: a screen recording of Google Clock and Google Play Store on the owner's Pixel 10 Pro XL, 4 Dec 2026, 1344 x 2992, 120 Hz,
 variable frame rate (use each frame's PTS, never frame index / 120). Density 3.0, derived from the nav indicator being 32 dp = 96 px.
-Frames: [references/google-motion/](google-motion/). The video itself is not kept in the repo.
+The tables below publish measurements from the source recordings.
 
 Everything below says how it was known: **measured** (pixels per frame), **read by eye** (from frames 8 to 17 ms apart, about 15 degrees),
 or **not measured**. Do not tighten a number past its row.
@@ -73,18 +73,18 @@ Which app to copy: Settings, Clock and Messages are on the newest style. Contact
 and its pages jump as content loads). Recorder is old (a flat settings list without blocks, plain fades). Calculator and Camera are
 special cases. Where they disagree, copy Settings, then Clock.
 
-| Element | What Google does | Image |
-|---|---|---|
-| Tab change | Clock: the page is cut in one frame; the content may fill in about 30 ms later. Contacts (old): fade out about 120 ms, fade in about 200 ms. Copy Clock. | tab-fade-contacts-old.jpg |
-| Haptic on a tab | Not visible in video; the owner feels none in Google's apps. Give none. | |
-| Open a deeper page (Settings) | Measured on seven opens: both pages move horizontally, with a 96 dp separation in the mixed frames. See [the two-layer measurements](pixel-measurements.md#2-settings-navigation). | page-open-settings.jpg |
-| Predictive Back (Settings) | At full hold the scale was .851 on either edge of this Pixel. The centre moved +25.32 dp from the left edge and -0.10 dp from the right. After release the previous page continues to settle for roughly 450 ms. [Phone measurements](pixel-measurements.md#2-settings-navigation) | predictive-back-settings.jpg |
-| Expand in place (Clock alarm) | The alarm card and its bottom editor show two distinct corner outlines as the editor rises. [Phone measurements](pixel-measurements.md#3-launch-press-and-controls) | expand-in-place-clock.jpg |
-| Menu (overflow) | Grows from the anchor's corner down and toward the start, items fade in as it opens, about 150 ms. | menu-from-anchor.jpg |
-| Dialog | Scrim and dialog fade in with a small scale, about 120 ms. | |
-| Snackbar | Fades in about 70 ms; the FAB lifts above it on a spring in about 100 ms. | |
-| Press (Calculator key, rows) | Ripple from the touch point with the platform sparkle in about 60 ms; lighter while held; fades about 300 ms after release. The key keeps its shape. | |
-| Extended FAB (Messages) | Scroll down: "Start chat" drops its label to a round button; scroll up: the label returns. | |
+| Element | What Google does |
+|---|---|
+| Tab change | Clock: the page is cut in one frame; the content may fill in about 30 ms later. Contacts (old): fade out about 120 ms, fade in about 200 ms. Copy Clock. |
+| Haptic on a tab | Not visible in video; the owner feels none in Google's apps. Give none. |
+| Open a deeper page (Settings) | Measured on seven opens: both pages move horizontally, with a 96 dp separation in the mixed frames. See [the two-layer measurements](pixel-measurements.md#2-settings-navigation). |
+| Predictive Back (Settings) | At full hold the scale was .851 on either edge of this Pixel. The centre moved +25.32 dp from the left edge and -0.10 dp from the right. After release the previous page continues to settle for roughly 450 ms. [Phone measurements](pixel-measurements.md#2-settings-navigation) |
+| Expand in place (Clock alarm) | The alarm card and its bottom editor show two distinct corner outlines as the editor rises. [Phone measurements](pixel-measurements.md#3-launch-press-and-controls) |
+| Menu (overflow) | Grows from the anchor's corner down and toward the start, items fade in as it opens, about 150 ms. |
+| Dialog | Scrim and dialog fade in with a small scale, about 120 ms. |
+| Snackbar | Fades in about 70 ms; the FAB lifts above it on a spring in about 100 ms. |
+| Press (Calculator key, rows) | Ripple from the touch point with the platform sparkle in about 60 ms; lighter while held; fades about 300 ms after release. The key keeps its shape. |
+| Extended FAB (Messages) | Scroll down: "Start chat" drops its label to a round button; scroll up: the label returns. |
 
 Layout read from stills (newest apps):
 
@@ -101,7 +101,6 @@ takes about 300 ms.
 
 ## 7. Bar icons, second recording (Clock and Contacts, measured every frame)
 
-Image: google-motion/nav-icons-clock-contacts.jpg (rows: stopwatch, hourglass, bed, Contacts person; numbers are ms from the tap).
 Look at the icon at full size (crop about 100 px around it) and every frame: at 40 px a one pixel move per frame is invisible, which is
 how the globe's turn was first missed.
 
@@ -126,7 +125,6 @@ one turn back. Icons without a move of their own (home, search and others) only 
 Four tab changes in Clock (Alarms to World clock, to Timers, to Stopwatch, to Bedtime) were cut out of the recording at full
 resolution and measured per frame: pill width on three rows (4 px from its top, its middle, 5 px from its bottom), pill colour
 inside it, label and icon colour, label size. All four agree within one frame. Time 0 is the frame in which the ink changes.
-Frames: google-motion/bar-tab-frames-clock.jpg (Timers to Stopwatch, numbers are ms).
 
 Geometry (3 px per dp, measured on a still frame, from the bar's top edge):
 
@@ -158,5 +156,3 @@ How to check a bar against this (do it for every bar change):
 1. Render the bar at density 3 (`qualifiers = "w448dp-...-xxhdpi"`) with Clock's five labels and compare a still frame with the
    recording crop row by row: pill top and bottom, label cap top and baseline, every label's width. Within 1 to 4 px is the bar.
 2. Consecutive captures with autoAdvance disabled add zero virtual time. The default advanceTimeBy rounds upward to whole 16 ms frames. Read the before image, advance by frame and capture again. [Measured calibration CSV in the Scaffold artifact](https://github.com/DKurocl/pixel-apk/actions/runs/47666664065).
-3. Images: google-motion/bar-icons-outlined-vs-rounded.jpg (Clock's icons are Outlined), google-motion/bar-label-fit.jpg (Clock's
-   labels above, the kit's fitted label below).
