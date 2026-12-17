@@ -1,12 +1,16 @@
 package ua.olex.alerts
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import ua.olex.alerts.model.OutageInterval
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.mergeOutages
 import ua.olex.alerts.model.outageZone
 import ua.olex.family.EntryIcon
-import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import java.time.Duration
@@ -37,16 +41,26 @@ internal fun longestWithPower(date: LocalDate, windows: List<OutageInterval>, af
     return gaps.filter { it.length >= minimum }.maxByOrNull { it.length }
 }
 
-/** What to plan around, under the hero: the longest gap between listed outages, and a way to the other day's total. */
+/** Keep the usable gap with the time ranges. It is supporting copy, not an action. */
 @Composable
-internal fun PowerFacts(state: ScheduleState, date: LocalDate, queue: ua.olex.alerts.model.QueueId, today: Boolean, onOtherDay: () -> Unit) {
-    val windows = windowsOf(state, date, queue)
-    val best = longestWithPower(date, windows, if (today) state.now else null)
+internal fun PowerGap(date: LocalDate, intervals: List<OutageInterval>, now: Instant?) {
+    val gap = longestWithPower(date, intervals, now) ?: return
+    val end = if (gap.to == date.plusDays(1).atStartOfDay(outageZone).toInstant()) "24:00" else gap.to.clock()
+    val label = if (now == null) "Longest gap" else "Longest remaining gap"
+    Text("$label · ${gap.from.clock()} to $end (${gap.length.hm()})",
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+internal fun otherDayRow(
+    state: ScheduleState, date: LocalDate, queue: ua.olex.alerts.model.QueueId, today: Boolean, onOtherDay: () -> Unit,
+): (@Composable (ua.olex.family.RowPlace) -> Unit)? {
     val otherDate = if (today) date.plusDays(1) else date.minusDays(1)
     val other = state.rows.firstOrNull { it.date == otherDate && it.queue == queue }?.let { daySummary(otherDate, windowsOf(state, otherDate, queue)) }
-    val rows = listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
-        best?.let { w -> { p -> FamilyRow(p, if (today) "Longest remaining gap" else "Longest gap", "${w.from.clock()} to ${w.to.clock()} · ${w.length.hm()}\nNo planned or possible outage listed") } },
-        other?.let { s -> { p -> FamilyRow(p, if (today) "Tomorrow" else "Today", if (s.off.isZero) "No outages planned" else "${s.off.hm()} planned in ${s.outages} ${if (s.outages == 1) "outage" else "outages"}", leading = { EntryIcon(Glyph.SCHEDULE) }, onClick = onOtherDay) } },
-    )
-    if (rows.isNotEmpty()) FamilyGroup(null, rows)
+    return other?.let { s -> { place ->
+        val summary = if (s.off.isZero) "No outages planned"
+            else "${s.off.hm()} planned in ${s.outages} ${if (s.outages == 1) "outage" else "outages"}"
+        FamilyRow(place, if (today) "Tomorrow" else "Today", summary,
+            leading = { EntryIcon(Glyph.SCHEDULE) }, onClick = onOtherDay)
+    } }
 }

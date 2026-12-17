@@ -167,6 +167,32 @@ class GalleryTest {
         check(remaining.drop(1).all { it.start > later.schedule.now })
     }
 
+    @Test fun nextAndLaterEventsAlignAndReadAsTimeRanges() {
+        compose.setContent { FamilyTheme { AlertsApp(app, appActions) } }
+        fun left(title: String) = compose.onNodeWithText(title, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        assertEquals(left("Lecture · Room 1-210"), left("Practice · Room 1-116"), 1f)
+        compose.onNodeWithContentDescription("11:10 to 12:30").assertIsDisplayed()
+        compose.onNodeWithText("Up next in 10 min").assertIsDisplayed()
+        compose.onNodeWithContentDescription("12:00 to 14:00").performClick()
+        compose.onNodeWithText("Next planned outage").assertIsDisplayed()
+        compose.onNodeWithContentDescription("12:00 to 14:00").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Subqueue 1.2. Change").performClick()
+        compose.onNodeWithText("Subqueue").assertIsDisplayed()
+    }
+
+    @Test fun foregroundIncludesEveryActiveEventAndEveryTiedStart() {
+        val events = dayEvents(app)
+        assertEquals(events.take(1), foregroundEvents(events, now))
+        val noon = events[1].start
+        val atNoon = dayEvents(app.copy(schedule = data.copy(now = noon)))
+        val active = foregroundEvents(atNoon, noon)
+        assertEquals(listOf(false, true), active.map { it.power })
+        val tied = listOf(events[0].copy(start = noon), events[1])
+        assertEquals(tied, foregroundEvents(tied + events.drop(2), now))
+        assertEquals(emptyList<DayEvent>(), foregroundEvents(emptyList(), now))
+    }
+
     @Test fun restoredSelectionAndReducedMotionUseSettledArtwork() {
         val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
         restoration.setContent {
@@ -357,6 +383,14 @@ class GalleryTest {
         compose.onNodeWithText("No alerts recorded yet").assertIsDisplayed()
     }
 
+    @Test fun unmatchedSubqueueSchedulesExplainTheMissingComparison() {
+        val saved = others.first().copy(date = date.minusDays(1), intervals = emptyList())
+        val state = data.copy(current = Load.Ready(listOf(published)), archive = Load.Ready(listOf(saved)))
+        compose.setContent { FamilyTheme { PowerStatsPage(state) {} } }
+        compose.onNodeWithText("Subqueue 1.2 · 1 recorded day").assertIsDisplayed()
+        compose.onNodeWithText("No dates in common.", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun oldSchedulesStayReachableOutsideTheDefaultRange() {
         val history = listOf(published.copy(date = date.minusDays(45), intervals = emptyList()))
         val state = data.copy(archive = Load.Ready(history), current = Load.Ready(emptyList()))
@@ -387,8 +421,14 @@ class GalleryTest {
     fun rendersEveryScreenAndKeyStates() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val alert = app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)))
+        val overlap = Instant.parse("2026-11-30T10:10:00Z")
+        val during = app.copy(schedule = data.copy(now = overlap),
+            air = air(AirAlertState.NO_ALERT_REPORTED, checked = overlap.minusSeconds(30)))
         val pages = listOf(
             Page("now-calm", app, "Now"),
+            Page("now-overlap", during, "Now"),
+            Page("classes-live", during, "Classes", tab = Tab.CLASSES),
+            Page("schedule-possible", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T15:15:00Z"))), "Power", tab = Tab.SCHEDULE),
             Page("now-alert", alert, "Now"),
             Page("now-red", alert.copy(air = air(AirAlertState.ACTIVE).copy(
                 levels = mapOf(HOME_OBLAST to ua.olex.alerts.model.AirAlertLevel.RED))), "Now"),
@@ -843,8 +883,18 @@ class GalleryTest {
             val picture = map.fetchSemanticsNode().boundsInRoot
             val expected = 8 * compose.density.density
             assertEquals(expected, picture.top - home.bottom, 1f)
-            val summary = compose.onNodeWithText("Under alert")
-            assertEquals(expected, summary.fetchSemanticsNode().boundsInRoot.top - picture.bottom, 1f)
+            val summary = compose.onNodeWithContentDescription("Alerts and reports")
+            val control = summary.fetchSemanticsNode().boundsInRoot
+            if (index == 2) {
+                assertEquals(expected, control.top - picture.bottom, 1f)
+            } else {
+                val left = compose.onNodeWithContentDescription("Show all of Ukraine").fetchSemanticsNode().boundsInRoot
+                val right = compose.onNodeWithContentDescription("Map legend").fetchSemanticsNode().boundsInRoot
+                check(control.left >= left.right && control.right <= right.left)
+                check(control.top > picture.top && control.bottom < picture.bottom)
+                assertEquals(left.center.y, control.center.y, 1f)
+                check(picture.height >= 640 * compose.density.density)
+            }
             output.resolve("map-raion-$name.png").outputStream().use {
                 check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
             }
@@ -862,7 +912,8 @@ class GalleryTest {
             assertEquals(expected, chosen.top - resized.bottom, 1f)
             if (index != 2) {
                 val under = summary.fetchSemanticsNode().boundsInRoot
-                assertEquals(expected, under.top - chosen.bottom, 1f)
+                check(under.bottom <= resized.bottom)
+                assertEquals(picture.height - chosen.height - expected, resized.height, 1f)
                 assertEquals(home.height, chosen.height, 1f)
             }
             output.resolve("map-other-$name.png").outputStream().use {
@@ -1047,7 +1098,7 @@ class GalleryTest {
         val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), reports = ReportSnapshot(threats, now), detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
-        fun listTop() = compose.onNodeWithText("Under alert").fetchSemanticsNode().boundsInRoot.top
+        fun listTop() = compose.onNodeWithContentDescription("Alerts and reports").fetchSemanticsNode().boundsInRoot.top
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.onAllNodesWithText("whole oblast", substring = true)[0].performClick()
         compose.mainClock.advanceTimeBy(1500)

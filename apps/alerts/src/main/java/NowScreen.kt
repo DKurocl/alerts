@@ -8,10 +8,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import ua.olex.family.Load
 import ua.olex.family.FamilyRow
 import androidx.compose.ui.unit.dp
@@ -111,48 +114,63 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) },
         onRefresh = { actions.onRefreshAir(); actions.schedule.onRefresh() },
         busy = state.schedule.refreshing || checking) {
-        HeroCard(modifier = Modifier.clip(RoundedCornerShape(28.dp))
-            .clickable(onClickLabel = "Show home on the map", onClick = onMap),
-            container = tone?.paper ?: cs.secondaryContainer) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!small || !largeText) Symbol(symbol, size = 24.dp, color = tone?.accent ?: ink)
-                Text("${raion.raionShort()} raion", Modifier.weight(1f), style = if (small && largeText) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium, color = ink)
-                Symbol(Glyph.CHEVRON_RIGHT, color = ink)
-            }
-            Text(status, style = if (largeText) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, color = ink)
-            if (known) {
-                val area = when {
-                    uncertainDistrict -> "District unknown"
-                    live == AirAlertState.PARTIAL -> local.homeRaions().joinToString(", ") { it.raionShort() }.takeIf { it.isNotBlank() }
-                    local.states[HOME_OBLAST] == AirAlertState.ACTIVE -> "Whole oblast"
-                    else -> null
+        // The live text and its safety colour must change on the same frame.
+        val surface = tone?.paper ?: cs.secondaryContainer
+        key(surface) {
+            HeroCard(modifier = Modifier.clip(RoundedCornerShape(28.dp))
+                .clickable(onClickLabel = "Show home on the map", onClick = onMap),
+                container = surface) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!small || !largeText) Symbol(symbol, size = 24.dp, color = tone?.accent ?: ink)
+                    Text("${raion.raionShort()} raion", Modifier.weight(1f), style = if (small && largeText) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium, color = ink)
+                    Symbol(Glyph.CHEVRON_RIGHT, color = ink)
                 }
-                val level = if (live == AirAlertState.ACTIVE && local.isYellowAtHome(raion) == true) "Yellow level" else null
-                val detail = listOfNotNull(area, level, sinceText(state, live)).joinToString(" · ")
-                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = ink)
-                causeText(state, live)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
-            } else if (stale && live != null && live != AirAlertState.UNKNOWN) {
-                Text("Last known · $current · ${local.checkedAt.checkedAt(now)}", style = MaterialTheme.typography.bodyLarge, color = ink)
-            }
-            if (known) {
-                val source = if (local.hasApiCredit) " · alerts.in.ua" else ""
-                Text("Checked " + local.checkedAt.checkedAt(now) + source, style = MaterialTheme.typography.bodyMedium, color = ink)
-            }
-            if (!known) {
-                airProblem(state.airStatus, local, now, settings?.mode)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
-                when (state.airStatus) {
-                    SourceStatus.UNAUTHORIZED -> FamilyButton("Check token", onManageToken, glyph = Glyph.SETTINGS)
-                    SourceStatus.CHECKING, SourceStatus.RATE_LIMITED -> Unit
-                    else -> FamilyButton("Try again", actions.onRefreshAir, glyph = Glyph.REFRESH)
+                Text(status, style = if (largeText) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, color = ink)
+                if (known) {
+                    val area = when {
+                        uncertainDistrict -> "District unknown"
+                        live == AirAlertState.PARTIAL -> local.homeRaions().joinToString(", ") { it.raionShort() }.takeIf { it.isNotBlank() }
+                        local.states[HOME_OBLAST] == AirAlertState.ACTIVE -> "Whole oblast"
+                        else -> null
+                    }
+                    val level = if (live == AirAlertState.ACTIVE && local.isYellowAtHome(raion) == true) "Yellow level" else null
+                    val detail = listOfNotNull(area, level, sinceText(state, live)).joinToString(" · ")
+                    if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = ink)
+                    causeText(state, live)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
+                } else if (stale && live != null && live != AirAlertState.UNKNOWN) {
+                    Text("Last known · $current · ${local.checkedAt.checkedAt(now)}", style = MaterialTheme.typography.bodyLarge, color = ink)
+                }
+                if (known) {
+                    val source = if (local.hasApiCredit) " · alerts.in.ua" else ""
+                    Text("Checked " + local.checkedAt.checkedAt(now) + source, style = MaterialTheme.typography.bodyMedium, color = ink)
+                }
+                if (!known) {
+                    airProblem(state.airStatus, local, now, settings?.mode)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
+                    when (state.airStatus) {
+                        SourceStatus.UNAUTHORIZED -> FamilyButton("Check token", onManageToken, glyph = Glyph.SETTINGS)
+                        SourceStatus.CHECKING, SourceStatus.RATE_LIMITED -> Unit
+                        else -> FamilyButton("Try again", actions.onRefreshAir, glyph = Glyph.REFRESH)
+                    }
                 }
             }
         }
         val events = dayEvents(state)
-        val active = events.takeWhile { it.start <= now }
-        val next = events.drop(active.size)
-        val stacked = largeText || androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width < 360 * LocalDensity.current.density
-        if (active.isNotEmpty()) EventGroup("In progress", active, stacked, onClasses, onSchedule)
-        if (next.isNotEmpty()) EventGroup("Coming up", next, stacked, onClasses, onSchedule)
+        val stacked = largeText || small
+        // All currently running events, or all those starting together, share first place.
+        val focus = foregroundEvents(events, now)
+        // Tabular figures make every clock the same width. Measure at the user's actual font scale.
+        val clockStyle = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum")
+        val measured = androidx.compose.ui.text.rememberTextMeasurer()
+        val timeWidth = if (stacked) 0.dp else with(LocalDensity.current) {
+            measured.measure("00:00", clockStyle, maxLines = 1).size.width.toDp()
+        }
+        if (focus.isNotEmpty()) {
+            val first = focus.first()
+            val title = if (first.start <= now) "In progress" else "Up next in ${Duration.between(now, first.start).compactClock()}"
+            EventGroup(title, focus, timeWidth, onClasses, onSchedule, prominent = true)
+        }
+        val later = events.drop(focus.size)
+        if (later.isNotEmpty()) EventGroup("Later today", later, timeWidth, onClasses, onSchedule)
         val queue = settings?.queue
         val schedule = state.schedule
         val published = queue != null && schedule.rows.any { it.queue == queue && it.date == date }
@@ -244,20 +262,34 @@ internal fun dayEvents(state: AppState): List<DayEvent> {
     return events.sortedWith(compareBy<DayEvent> { it.start > now }.thenBy { it.start }.thenBy { it.power })
 }
 
+/** The input is in agenda order, with ended items already removed. */
+internal fun foregroundEvents(events: List<DayEvent>, now: Instant): List<DayEvent> {
+    val first = events.firstOrNull() ?: return emptyList()
+    return events.takeWhile { it.start <= maxOf(now, first.start) }
+}
+
 @Composable
-private fun EventGroup(title: String, events: List<DayEvent>, stacked: Boolean, onClasses: () -> Unit, onSchedule: () -> Unit) {
+private fun EventGroup(
+    title: String, events: List<DayEvent>, timeWidth: androidx.compose.ui.unit.Dp, onClasses: () -> Unit, onSchedule: () -> Unit,
+    prominent: Boolean = false,
+) {
     FamilyGroup(title, events.map { event -> { place ->
         val from = event.start.clock()
-        val nextDay = event.end.atZone(outageZone).toLocalDate() > event.start.atZone(outageZone).toLocalDate()
-        val end = event.end.clock() + if (nextDay) " tomorrow" else ""
-        val heading = if (stacked) "$from · ${event.title}" else event.title
-        val detail = "${event.detail}\nUntil $end"
-        FamilyRow(place, heading, detail,
-            leading = if (stacked) null else ({
-                Text(from, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+        val tomorrow = event.end.atZone(outageZone).toLocalDate() > event.start.atZone(outageZone).toLocalDate()
+        val end = event.end.clock()
+        val inline = timeWidth == 0.dp || tomorrow
+        val times = "$from to $end" + if (tomorrow) " tomorrow" else ""
+        FamilyRow(place, event.title, if (inline) "$times\n${event.detail}" else event.detail,
+            leading = if (inline) null else ({
+                val scheme = MaterialTheme.colorScheme
+                val type = MaterialTheme.typography
+                Column(Modifier.width(timeWidth).clearAndSetSemantics { contentDescription = times }) {
+                    Text(from, style = (if (prominent) type.headlineMedium else type.titleMedium).copy(fontFeatureSettings = "tnum"),
+                        color = if (prominent) scheme.primary else scheme.onSurface)
+                    Text(end, style = type.bodyMedium.copy(fontFeatureSettings = "tnum"), color = scheme.onSurfaceVariant)
+                }
             }),
-            trailing = if (stacked) null else ({ EntryIcon(Glyph.CHEVRON_RIGHT) }),
+            trailing = if (inline || !prominent) null else ({ EntryIcon(Glyph.CHEVRON_RIGHT) }),
             onClick = if (event.power) onSchedule else onClasses)
     } })
 }

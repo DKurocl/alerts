@@ -106,8 +106,10 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
         } })
         GroupTitle("Average hours off by weekday")
         WeekdayCard(stats.weekdayHours)
-        GroupTitle("Daily hours off by subqueue")
-        QueuesCard(stats, queue)
+        if (stats.queues.size != 1) {
+            GroupTitle("Planned hours off by subqueue")
+            QueuesCard(stats, queue)
+        }
         Text(
             "Khmelnytskoblenergo schedules saved on this phone" + (first?.let { " since ${it.format(shortDate)}" } ?: "") +
                 ". Actual outages may differ.",
@@ -120,19 +122,17 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
-    val cs = MaterialTheme.colorScheme
     val percent = Math.round(stats.powerShare * 100).toInt().coerceIn(0, 100)
     val card = powerColors(PowerMode.ON)
-    Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()
-        .semantics(mergeDescendants = true) { contentDescription = "No planned outage for $percent percent of the recorded time, ${stats.totalOff.compact()} off over ${stats.days.size} days" }) {
+    val days = if (stats.days.size == 1) "1 recorded day" else "${stats.days.size} recorded days"
+    Surface(color = card.paper, contentColor = card.ink, shape = RoundedCornerShape(UiTokens.outerCorner),
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("No planned outage · ${stats.days.size} ${if (stats.days.size == 1) "day" else "days"} recorded", style = MaterialTheme.typography.titleSmall, color = card.ink)
+            Text("Time without planned outages", style = MaterialTheme.typography.titleMedium, color = card.ink)
             RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = card.ink, tabular = true)
-            Text("${stats.totalOff.compact().keepTogether()} off · ${stats.averageOff.compact().keepTogether()} a day",
+            Text("Subqueue $queue · $days", style = MaterialTheme.typography.titleSmall, color = card.ink)
+            Text("Planned outages · ${stats.totalOff.compact().keepTogether()} total · ${stats.averageOff.compact().keepTogether()}/day",
                 style = MaterialTheme.typography.bodyMedium, color = card.ink)
-            stats.rank(queue)?.takeIf { stats.queues.size > 1 }?.let { rank ->
-                Text("Least time off · #$rank of ${stats.queues.size}", style = MaterialTheme.typography.bodyMedium, color = card.ink)
-            }
         }
     }
 }
@@ -153,7 +153,7 @@ private fun CardColumn(content: @Composable () -> Unit) {
     }
 }
 
-/** A row of bars that grow in on the theme's spatial spring, one per value, [highlight] in the strong colour. */
+/** One bar per recorded day. Highlight today when it belongs to the selected period. */
 @Composable
 private fun BarsCard(values: List<Double>, highlight: Int, height: Dp, unit: String, from: String, to: String, description: String, average: Double? = null) {
     val cs = MaterialTheme.colorScheme
@@ -243,6 +243,17 @@ private fun QueuesCard(stats: PowerStats, mine: QueueId) {
     val cs = MaterialTheme.colorScheme
     val peak = (stats.queues.maxOfOrNull { it.hoursPerDay } ?: 0.0).coerceAtLeast(1.0)
     CardColumn {
+        if (stats.comparisonDays == 0) {
+            Text("No dates in common. Each subqueue needs a schedule for the same day.",
+                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            return@CardColumn
+        }
+        val dates = if (stats.comparisonDays == 1) "1 shared day" else "${stats.comparisonDays} shared days"
+        Text("Daily average · $dates", style = MaterialTheme.typography.titleSmall)
+        stats.rank(mine)?.let { rank ->
+            Text("Subqueue $mine ranks $rank of ${stats.queues.size} for fewest planned hours off.",
+                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        }
         stats.queues.forEach { item ->
             val yours = item.queue == mine
             Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).semantics(mergeDescendants = true) {

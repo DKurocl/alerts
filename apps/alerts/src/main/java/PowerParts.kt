@@ -4,6 +4,7 @@ import ua.olex.family.familyExpand
 import ua.olex.family.FamilyRow
 import ua.olex.family.RowPlace
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.size
@@ -163,23 +164,55 @@ internal fun PowerHero(
             focus.kind == OutageKind.POSSIBLE -> if (now in focus) "Possible outage now" else "Next possible outage"
             else -> if (now in focus) "Scheduled outage" else "Next planned outage"
         }
-        Text(listOfNotNull(label, heading).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = colors.ink)
-        val text = focus?.label(date)?.replace("-", " to ") ?: status.headline
-        Text(text, style = when {
-            large -> MaterialTheme.typography.titleLarge
-            focus != null -> MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum")
-            else -> MaterialTheme.typography.headlineMedium
-        }, color = colors.ink)
-        val timing = if (focus != null) {
-            val remaining = if (now in focus) "Ends in ${Duration.between(now, focus.end).compactClock()}"
-                else "In ${Duration.between(now, focus.start).compactClock()}"
-            "$remaining · ${Duration.between(focus.start, focus.end).compactClock()} long"
-        } else status.countdown
-        timing?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.ink) }
+        val type = MaterialTheme.typography
+        val narrow = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width <
+            380 * androidx.compose.ui.platform.LocalDensity.current.density
+        val stacked = large || narrow || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+        val change: @Composable () -> Unit = {
+            ua.olex.family.FamilyButton("Subqueue $queue", onQueue,
+                Modifier.semantics { contentDescription = "Subqueue $queue. Change" },
+                kind = ua.olex.family.ButtonKind.OUTLINED, glyph = Glyph.BOLT)
+        }
+        if (stacked) Text(label, style = type.titleMedium, color = colors.ink)
+        else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(label, Modifier.weight(1f), style = type.titleMedium, color = colors.ink)
+            change()
+        }
+        if (heading != null) Text(heading, style = type.labelLarge, color = colors.ink)
+        if (focus == null) {
+            Text(status.headline, style = if (large) type.titleLarge else type.headlineMedium, color = colors.ink)
+            status.countdown?.let { Text(it, style = type.bodyLarge, color = colors.ink) }
+        } else {
+            val active = now in focus
+            val untilChange = Duration.between(now, if (active) focus.end else focus.start).compactClock()
+            val remaining = when {
+                active -> "Window ends in $untilChange"
+                focus.kind == OutageKind.POSSIBLE -> "Window opens in $untilChange"
+                else -> "Starts in $untilChange"
+            }
+            val range = focus.label(date)
+            val tomorrow = focus.end.atZone(outageZone).toLocalDate() > date && !range.endsWith("24:00")
+            val start = range.substringBefore("-")
+            val end = range.substringAfter("-")
+            if (stacked) {
+                Text("$start to $end", style = type.titleLarge.copy(fontFeatureSettings = "tnum"), color = colors.ink)
+            } else {
+                Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$start to $end" },
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    val clock = type.displaySmall.copy(fontFeatureSettings = "tnum")
+                    Text(start, style = clock, color = colors.ink)
+                    Symbol(Glyph.ARROW_FORWARD, color = colors.ink)
+                    Text(end, style = clock, color = colors.ink)
+                }
+            }
+            val nextDay = if (tomorrow) "Ends tomorrow" else null
+            val length = Duration.between(focus.start, focus.end).compactClock()
+            Text(listOfNotNull(remaining, "$length long", nextDay).joinToString(" · "), style = type.bodyLarge, color = colors.ink)
+        }
         PowerDayStrip(date, windows, if (today) now else null, paper = colors.paper, ink = colors.ink, accent = colors.accent)
         if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
-        ua.olex.family.FamilyButton("Subqueue $queue", onQueue,
-            Modifier.semantics { contentDescription = "Subqueue $queue. Change" }, glyph = Glyph.BOLT)
+        if (stacked) change()
     }
 }
 
@@ -452,9 +485,15 @@ internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialThem
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?, onPick: ((QueueId) -> Unit)?) {
+internal fun AllQueues(
+    state: ScheduleState, date: LocalDate, selected: QueueId?, onPick: ((QueueId) -> Unit)?,
+    options: List<@Composable (RowPlace) -> Unit> = emptyList(),
+) {
     val byQueue = queueDay(state, date)
-    if (byQueue.values.all { it == null }) return
+    if (byQueue.values.all { it == null }) {
+        if (options.isNotEmpty()) ua.olex.family.FamilyGroup(null, options)
+        return
+    }
     val cs = MaterialTheme.colorScheme
     var open by rememberSaveable { mutableStateOf(false) }
     // A restored scroll position belongs to the user. Reveal rows only after an explicit tap.
@@ -462,7 +501,7 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
     val preview = remember { BringIntoViewRequester() }
     Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
         val available = byQueue.values.count { it != null }
-        FamilyRow(RowPlace(true, !open), if (selected == null) "All subqueues" else "Compare subqueues",
+        FamilyRow(RowPlace(true, !open && options.isEmpty()), if (selected == null) "All subqueues" else "Compare subqueues",
             if (available < byQueue.size || selected == null) "$available of ${byQueue.size} available" else null,
             modifier = Modifier.semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
             trailing = { Symbol(if (open) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE, color = cs.primary) },
@@ -471,7 +510,9 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
             if (reveal) LaunchedEffect(preview) {
                 try { preview.bringIntoView() } finally { reveal = false }
             }
-            Surface(color = Surfaces.card, shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 28.dp, bottomEnd = 28.dp), modifier = Modifier.fillMaxWidth()) {
+            val corner = if (options.isEmpty()) UiTokens.rowOuterCorner else UiTokens.innerCorner
+            Surface(color = Surfaces.card, shape = RoundedCornerShape(topStart = UiTokens.innerCorner,
+                topEnd = UiTokens.innerCorner, bottomStart = corner, bottomEnd = corner), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     // The queue's number keeps its room when the system font is big.
                     val labelWidth = 28.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
@@ -503,6 +544,7 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                 }
             }
         }
+        options.forEachIndexed { index, item -> item(RowPlace(false, index == options.lastIndex)) }
     }
 }
 

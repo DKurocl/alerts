@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -581,6 +582,13 @@ private fun MapCard(
     }, {}) {
         MapLegendContent(colours)
     }
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val count = if (under.size == 1) "1 region" else "${under.size} regions"
+    // Keep qualifications in a full reading. Only a fresh, complete result fits in the map controls.
+    val onMap = sideHeader == null && airKnown && air.hasFullCoverage &&
+        window.width >= 380 * density && window.height >= 700 * density && LocalDensity.current.fontScale <= 1.15f
+    val reportFailure = showReports && feed.failed && airKnown
+    val hasReading = showChosen || (homeOnly && extra.isNotEmpty()) || !onMap || reportFailure
     val picture: @Composable (Modifier) -> Unit = { pane ->
         Surface(color = colours.water, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = pane) {
             Box(Modifier.fillMaxSize()) {
@@ -794,6 +802,16 @@ private fun MapCard(
                         request = { if (scale > 1.5f) animateTo(1f, clamp(Offset.Zero, 1f)) else homeView().let { (s, off) -> animateTo(s, off) } }
                     }
                 }
+                if (onMap) {
+                    val label = if (under.isEmpty()) "No alerts reported" else "$count under alert"
+                    ua.olex.family.FamilyButton(label, { openList() },
+                        Modifier.align(Alignment.BottomCenter).padding(start = 68.dp, end = 68.dp, bottom = 10.dp)
+                            .semantics {
+                                contentDescription = "Alerts and reports"
+                                stateDescription = label
+                            },
+                        glyph = Glyph.VIEW_LIST)
+                }
                 // The legend (and the OCHA boundary credit) on its own in the other bottom corner, over the Sea of Azov at the overview.
                 MapButton(Glyph.INFO, "Map legend", Modifier.align(Alignment.BottomEnd).padding(12.dp)) { legend = true }
             }
@@ -825,8 +843,7 @@ private fun MapCard(
             if (sideHeader != null) androidx.compose.runtime.key("home") {
                 Box(Modifier.padding(top = if (showChosen || (homeOnly && extra.isNotEmpty())) cardGap else 0.dp)) { sideHeader() }
             }
-            androidx.compose.runtime.key("under") {
-                val count = if (under.size == 1) "1 region" else "${under.size} regions"
+            if (!onMap) androidx.compose.runtime.key("under") {
                 FamilyRow(RowPlace.Alone, alertHeading, when {
                     under.isNotEmpty() && air.hasFullCoverage && LocalDensity.current.fontScale > 1.3f -> count
                     under.isEmpty() -> emptyAlerts
@@ -838,7 +855,7 @@ private fun MapCard(
                     trailing = { ua.olex.family.EntryIcon(Glyph.CHEVRON_RIGHT) },
                     leading = { ua.olex.family.EntryIcon(Glyph.VIEW_LIST) }) { openList() }
             }
-            if (showReports && feed.failed && airKnown) androidx.compose.runtime.key("report-failure") {
+            if (reportFailure) androidx.compose.runtime.key("report-failure") {
                 Text(emptyReports, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             }
@@ -861,7 +878,7 @@ private fun MapCard(
             val maxSheet = maxHeight * if (LocalDensity.current.fontScale > 1.3f) 0.56f else 0.46f
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
                 picture(Modifier.weight(1f).fillMaxWidth())
-                readings(Modifier.fillMaxWidth().heightIn(max = maxSheet), true)
+                if (hasReading) readings(Modifier.fillMaxWidth().heightIn(max = maxSheet), true)
             }
         }
     }

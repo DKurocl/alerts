@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -145,8 +146,8 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
 @Composable
 private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shift: Boolean, offset: Int, note: (ClassSlot) -> String?) {
     val cs = MaterialTheme.colorScheme
-    val paper = cs.primaryContainer
-    val ink = cs.onPrimaryContainer
+    val paper = ua.olex.family.Surfaces.card
+    val ink = cs.onSurface
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val live = slot != null && now in slot
     val follows = slot?.date?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }?.let { timetable.fridayRepeats(it, offset) }
@@ -159,37 +160,44 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
         else -> "No more classes this term"
     }
     ua.olex.family.HeroCard(container = paper) {
-        if (slot != null) Text(lede, style = MaterialTheme.typography.titleMedium, color = ink)
-        if (slot != null) {
-            val range = "${slot.start.clock()} to ${slot.end.clock()}"
-            val day = when (slot.date) {
-                today -> ""
-                today.plusDays(1) -> "Tomorrow · "
-                else -> "${slot.date.format(shortDayFormat)} · "
-            }
-            if (day.isNotEmpty()) Text(day.removeSuffix(" · "), style = MaterialTheme.typography.bodyLarge, color = ink)
-            Text(range, style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge, color = ink)
-            val room = slot.place().replaceFirstChar { it.uppercase() }
-            val timing = when {
-                live -> "${Duration.between(now, slot.end).toMinutes().coerceAtLeast(1)} min left"
-                slot.date == today && Duration.between(now, slot.start) < Duration.ofMinutes(90) ->
-                    "In ${Duration.between(now, slot.start).toMinutes().coerceAtLeast(1)} min"
-                else -> null
-            }
-            Text(listOfNotNull(room, timing).joinToString(" · "), style = MaterialTheme.typography.titleMedium, color = ink)
+        if (slot == null) {
+            Text(headline, style = MaterialTheme.typography.titleLarge, color = ink)
+            return@HeroCard
         }
-        Text(headline, style = if (slot == null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge, color = ink)
-        if (slot != null) {
-            val extra = listOfNotNull(slot.lesson.teacher.takeIf { it.isNotBlank() },
-                if (large || slot.date != today) timetable.week(slot.date, shift).word() + " week" else null,
-                follows?.let { "Friday as ${DayOfWeek.of(it).word()}" }).joinToString(" · ")
-            if (extra.isNotEmpty()) Text(extra, style = MaterialTheme.typography.bodyMedium, color = ink)
-            if (live) {
-                val done = Duration.between(slot.start, now).toMillis().toFloat() / Duration.between(slot.start, slot.end).toMillis()
-                LinearWavyProgressIndicator(progress = { done.coerceIn(0f, 1f) }, color = ink,
-                    modifier = Modifier.fillMaxWidth())
-            }
-            note(slot)?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = ink) }
+        val timing = when {
+            live -> "${Duration.between(now, slot.end).compactClock()} left"
+            slot.date == today && Duration.between(now, slot.start) < Duration.ofMinutes(90) ->
+                "In ${Duration.between(now, slot.start).compactClock()}"
+            slot.date == today -> null
+            slot.date == today.plusDays(1) -> "Tomorrow"
+            else -> slot.date.format(shortDayFormat)
+        }
+        val type = MaterialTheme.typography
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(lede, Modifier.padding(end = 12.dp), style = type.titleMedium, color = cs.primary)
+            if (timing != null) Text(timing, style = type.titleMedium, color = cs.primary)
+        }
+        Text("${slot.start.clock()} to ${slot.end.clock()}",
+            style = (if (large) type.titleLarge else type.headlineLarge).copy(fontFeatureSettings = "tnum"), color = ink)
+        if (live) {
+            val done = Duration.between(slot.start, now).toMillis().toFloat() / Duration.between(slot.start, slot.end).toMillis()
+            LinearWavyProgressIndicator(progress = { done.coerceIn(0f, 1f) }, color = cs.primary,
+                waveSpeed = 0.dp, modifier = Modifier.fillMaxWidth())
+        }
+        Text(headline, style = if (large) type.titleMedium else type.titleLarge, color = ink)
+        val room = slot.place().replaceFirstChar { it.uppercase() }
+        val teacher = slot.lesson.teacher.takeIf { it.isNotBlank() }
+        Text(listOfNotNull(room, teacher).joinToString(" · "), style = type.titleMedium, color = ink)
+        val extra = listOfNotNull(
+            if (large || slot.date != today) timetable.week(slot.date, shift).word() + " week" else null,
+            follows?.let { "Friday as ${DayOfWeek.of(it).word()}" }).joinToString(" · ")
+        if (extra.isNotEmpty()) Text(extra, style = type.bodyMedium, color = cs.onSurfaceVariant)
+        note(slot)?.let {
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = cs.outlineVariant)
+            Text(it, style = type.bodyMedium, color = cs.onSurfaceVariant)
         }
     }
 }

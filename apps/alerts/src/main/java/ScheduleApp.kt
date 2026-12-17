@@ -172,24 +172,32 @@ internal fun ScheduleApp(
                             if (upcoming.isNotEmpty()) {
                                 val allPlanned = upcoming.all { it.kind == OutageKind.PLANNED }
                                 FamilyGroup(if (focus != null) "Later today" else if (allPlanned) "Planned outages" else "Outages", upcoming.map { interval -> { p ->
-                                    FamilyRow(p, interval.label(date), when {
+                                    val kind = when {
                                         allPlanned && focus == null -> null
                                         interval.kind == OutageKind.POSSIBLE -> "Possible"
                                         else -> "Planned"
-                                    })
+                                    }
+                                    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                                    val span = interval.label(date).replace("-", " to ")
+                                    FamilyRow(p, span, kind.takeIf { large },
+                                        trailing = if (large || kind == null) null else ({
+                                            Text(kind, style = MaterialTheme.typography.labelLarge,
+                                                color = if (interval.kind == OutageKind.POSSIBLE) MaterialTheme.colorScheme.onSurfaceVariant
+                                                    else MaterialTheme.colorScheme.primary)
+                                        }))
                                 } })
                             }
+                            if (upcoming.isNotEmpty() || focus != null) PowerGap(date, intervals, state.now.takeIf { shown == 0 })
                             if (past.isNotEmpty()) EarlierToday(date, past.map { interval -> { p ->
                                 FamilyRow(p, interval.label(date), if (interval.kind == OutageKind.POSSIBLE) "Possible" else "Planned")
                             } })
-                            PowerFacts(state, date, queue, shown == 0) { day = 1 - day }
                         }
                         state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
                         state.gridFailure?.let { GridReadProblem(it) }
-                        AllQueues(state, date, queue, null)
-                        FamilyGroup(null, listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
+                        AllQueues(state, date, queue, null, options = listOfNotNull<@Composable (RowPlace) -> Unit>(
                             { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
                             if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
+                            if (row != null) otherDayRow(state, date, queue, shown == 0) { day = 1 - day } else null,
                         ))
                     }
                 }

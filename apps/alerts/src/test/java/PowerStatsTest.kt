@@ -75,6 +75,27 @@ class PowerStatsTest {
         assertEquals(1.0, stats.hourShare[12], 1e-9)
     }
 
+    @Test fun subqueueRankingUsesOnlySharedDatesEvenWhenAveragesWouldReverse() {
+        val rows = listOf(row(today, mine, "08:00-09:00"), row(today, other, "08:00-10:00"),
+            row(today.minusDays(1), mine, "00:00-15:00"))
+        val stats = powerStats(rows, mine, null, today)!!
+        assertEquals(2, stats.days.size)
+        assertEquals(1, stats.comparisonDays)
+        assertEquals(Duration.ofHours(16), stats.totalOff)
+        assertEquals(1, stats.rank(mine))
+        assertEquals(2, stats.rank(other))
+        assertEquals(1.0, stats.queues.first { it.queue == mine }.hoursPerDay, 0.0)
+    }
+
+    @Test fun disjointDaysCannotBeRanked() {
+        val rows = listOf(row(today, mine, "08:00-09:00"), row(today.minusDays(1), other, "08:00-10:00"))
+        val stats = powerStats(rows, mine, null, today)!!
+        assertEquals(0, stats.comparisonDays)
+        assertNull(stats.rank(mine))
+        assertTrue(stats.queues.isEmpty())
+        assertEquals(Duration.ofHours(1), stats.totalOff)
+    }
+
     @Test fun ranksTheSubqueuesAndFindsTheHourOffMostOften() {
         val rows = listOf(row(today, mine, "08:00-12:00"), row(today, other, "08:00-10:00"), row(today.minusDays(1), mine, "09:00-11:00"))
         val stats = powerStats(rows, mine, null, today)!!

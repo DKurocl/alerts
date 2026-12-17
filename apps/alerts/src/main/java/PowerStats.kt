@@ -25,6 +25,8 @@ internal class PowerStats(
     val hourShare: DoubleArray,
     val weekdayHours: DoubleArray,
     val queues: List<QueueHours>,
+    /** Subqueue averages and ranks use only these common dates. The owner's summary uses all saved days. */
+    val comparisonDays: Int,
 ) {
     val totalOff: Duration = days.fold(Duration.ZERO) { sum, day -> sum + day.off }
     val averageOff: Duration get() = if (days.isEmpty()) Duration.ZERO else totalOff.dividedBy(days.size.toLong())
@@ -89,10 +91,14 @@ internal fun powerStats(rows: List<QueueSchedule>, queue: QueueId, from: LocalDa
     val weekdayHours = DoubleArray(7) { index ->
         days.filter { it.date.dayOfWeek.value - 1 == index }.map { it.off.toMinutes() / 60.0 }.let { if (it.isEmpty()) Double.NaN else it.average() }
     }
-    val queues = QueueId.all.mapNotNull { q ->
-        val hours = latest.keys.filter { it.second == q && it.first <= through && (from == null || it.first >= from) }
-            .map { daySummary(it.first, planned(it.first, q).orEmpty()).off.toMinutes() / 60.0 }
-        if (hours.isEmpty()) null else QueueHours(q, hours.average())
+    // Unequal coverage can reverse the ranking. A missing publication never counts as a zero-hour day.
+    val participants = QueueId.all.filter { q -> latest.keys.any { (date, id) ->
+        id == q && date <= through && (from == null || date >= from)
+    } }
+    val shared = dates.filter { date -> participants.all { q -> (date to q) in latest } }
+    val queues = if (shared.isEmpty()) emptyList() else participants.map { q ->
+        val minutes = shared.sumOf { date -> daySummary(date, checkNotNull(planned(date, q))).off.toMinutes() }
+        QueueHours(q, minutes.toDouble() / (60 * shared.size))
     }
-    return PowerStats(days, hourShare, weekdayHours, queues)
+    return PowerStats(days, hourShare, weekdayHours, queues, shared.size)
 }
