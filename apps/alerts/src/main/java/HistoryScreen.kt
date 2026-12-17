@@ -106,7 +106,7 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
                     })
                     if (expanded) {
                         val before = if (!month && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
-                        StatsCard(stats, days, before, official, Modifier.bringIntoViewRequester(firstStats))
+                        StatsCard(stats, days, before, official, firstStats)
                         if (reveal) LaunchedEffect(firstStats) {
                             try { firstStats.bringIntoView() } finally { reveal = false }
                         }
@@ -123,7 +123,7 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
 }
 
 @Composable
-private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, official: Boolean, firstRow: Modifier) {
+private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, official: Boolean, firstStats: BringIntoViewRequester) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         fun durationLabel(time: Duration) = if (time.isZero) "0 min" else
             time.words().replace(" min", "\u00a0min").replace(" h", "\u00a0h")
@@ -131,7 +131,7 @@ private fun StatsCard(stats: AlertStats, days: Long, before: AlertStats?, offici
         ua.olex.family.StatGrid(listOfNotNull(
             "Longest" to durationLabel(stats.longest),
             if (official) "Time under alert" to (if (share < 10) "%.1f%%" else "%.0f%%").format(java.util.Locale.ENGLISH, share) else null,
-        ), modifier = firstRow)
+        ), modifier = Modifier.bringIntoViewRequester(firstStats))
         before?.let { b ->
             val change = stats.count - b.count
             Text("Previous 7 days · ${b.count} ${if (b.count == 1) "alert" else "alerts"} · ${if (b.count == 0) "0 min" else b.total.words()}. " +
