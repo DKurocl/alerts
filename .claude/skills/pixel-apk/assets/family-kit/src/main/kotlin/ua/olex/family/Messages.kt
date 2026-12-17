@@ -62,7 +62,7 @@ fun MessageHost(messages: Messages, above: Dp = 0.dp, modifier: Modifier = Modif
 /** Animate a bounded content resize and retarget the current size on another toggle. */
 @Composable
 fun Modifier.familyExpand(): Modifier = animateContentSize(
-    if (decorationOff) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
+    if (decorationOff) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
 
 /** Use as the scaffold's bottom bar so the FAB and content move above a visible message. */
 @Composable
