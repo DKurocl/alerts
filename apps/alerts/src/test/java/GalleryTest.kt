@@ -1203,9 +1203,8 @@ class GalleryTest {
         compose.mainClock.advanceTimeBy(1000)
         compose.waitForIdle()
         compose.onNodeWithText("Warnings in this raion").assertIsDisplayed()
-        compose.onNodeWithText("Attack drones").assertIsDisplayed()
-        compose.onNodeWithText("Guided bombs").assertIsDisplayed()
-        compose.onNodeWithText("Cruise missiles").assertDoesNotExist()
+        compose.onNodeWithText("Attack drones · Guided bombs").assertIsDisplayed()
+        compose.onNodeWithText("Cruise missiles", substring = true).assertDoesNotExist()
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val allTypes = local.copy(raionCauses = mapOf(key to setOf(ua.olex.alerts.model.AlertCause.DRONES,
             ua.olex.alerts.model.AlertCause.BALLISTIC, ua.olex.alerts.model.AlertCause.CRUISE, ua.olex.alerts.model.AlertCause.BOMBS)))
@@ -1232,7 +1231,7 @@ class GalleryTest {
         compose.onNodeWithText("Warnings in this oblast").assertIsDisplayed()
         compose.onNodeWithText("Cruise missiles").assertIsDisplayed()
         compose.runOnIdle { state.value = state.value.copy(detail = local.copy(checkedAt = now.minusSeconds(3600))) }
-        compose.onNodeWithText("Attack drones").assertDoesNotExist()
+        compose.onNodeWithText("Attack drones", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Cruise missiles").assertDoesNotExist()
         compose.onNodeWithContentDescription(" warnings: ", substring = true).assertDoesNotExist()
         compose.runOnIdle { state.value = state.value.copy(detail = local, air = air(AirAlertState.NO_ALERT_REPORTED)) }

@@ -501,9 +501,13 @@ private fun MapCard(
                     if (opened && previous != measured && previousBase > 0f) {
                         val focus = (Offset(previous.width / 2f, previous.height / 2f) - previousOffset) / (previousBase * scale)
                         if (previous.width == measured.width && scale > 1f) {
-                            // Keep the map still under the finger when a result opens at the bottom.
+                            // Keep ordinary taps anchored. A warning sheet can otherwise hide its district.
                             scale = (scale * previousBase / base()).coerceIn(1f, 9f)
-                            offset = clamp(previousOffset, scale)
+                            val selectedCentre = if (showWarningTypes) g.centres[selected] else null
+                            val origin = selectedCentre?.let {
+                                Offset(measured.width / 2f, measured.height / 2f) - it * (base() * scale)
+                            } ?: previousOffset
+                            offset = clamp(origin, scale)
                         } else {
                             offset = clamp(Offset(measured.width / 2f, measured.height / 2f) - focus * (base() * scale), scale)
                         }

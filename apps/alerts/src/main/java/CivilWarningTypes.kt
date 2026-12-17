@@ -15,7 +15,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import ua.olex.family.Symbol
 import ua.olex.alerts.model.AlertCause
-import ua.olex.family.FamilyGroup
+import ua.olex.family.RowPlace
 import ua.olex.family.FamilyRow
 
 private val AlertCause.silhouette: Int?
@@ -30,28 +30,23 @@ private val AlertCause.silhouette: Int?
 /** The badge belongs to the selection, with no implied point location on the map. */
 @Composable
 internal fun CivilWarningBadge(causes: Set<AlertCause>, districtSpecific: Boolean, modifier: Modifier) {
-    val icons = causes.sortedBy { it.ordinal }.filter { it.silhouette != null }
+    val icons = causes.sortedBy { it.ordinal }.mapNotNull { cause -> cause.silhouette?.let { cause.label to it } }
     if (icons.isEmpty()) return
     val scope = if (districtSpecific) "Raion" else "Oblast"
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp,
         modifier = modifier.clearAndSetSemantics {
-            contentDescription = icons.joinToString(", ", prefix = "$scope warnings: ") { it.label }
+            contentDescription = icons.joinToString(", ", prefix = "$scope warnings: ") { it.first }
         }) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(scope, style = MaterialTheme.typography.labelLarge)
-            icons.forEach { Symbol(drawable = requireNotNull(it.silhouette)) }
+            icons.forEach { (_, drawable) -> Symbol(drawable = drawable) }
         }
     }
 }
 
 @Composable
 internal fun CivilWarningTypes(causes: Set<AlertCause>, districtSpecific: Boolean) {
-    FamilyGroup(if (districtSpecific) "Warnings in this raion" else "Warnings in this oblast",
-        causes.sortedBy { it.ordinal }.map { cause -> { place ->
-            val silhouette = cause.silhouette
-            FamilyRow(place, cause.label, null, leading = if (silhouette == null) null else ({
-                Symbol(drawable = silhouette)
-            }))
-        } })
+    FamilyRow(RowPlace.Alone, if (districtSpecific) "Warnings in this raion" else "Warnings in this oblast",
+        causes.sortedBy { it.ordinal }.joinToString(" · ") { it.label })
 }
