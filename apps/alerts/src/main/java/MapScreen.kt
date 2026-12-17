@@ -632,6 +632,8 @@ private fun MapCard(
                     if (badgeSize != IntSize.Zero) {
                         taken += Rect(0f, 0f, badgeSize.width + 16 * density, badgeSize.height + 16 * density)
                     }
+                    // At large text sizes, neighbouring towns can otherwise cover the selected district.
+                    val protectedArea = if (showWarningTypes && fontScale > 1.3f) g.bounds(selected) else null
                     g.centres[homeKey]?.let { c -> val r = 10 * density; val hp = Offset(c.x * total + o.x, c.y * total + o.y); taken += Rect(hp.x - r, hp.y - r, hp.x + r, hp.y + r) }
                     // Label the overview sparingly. Towns replace region names when zoomed in.
                     if (cityLabels && tierShown == 0) for ((uid, name) in oblastNames) {
@@ -665,7 +667,9 @@ private fun MapCard(
                         // To the right of the dot, or to the left when the name would run off the map.
                         val right = Rect(p.x + dot + 2, p.y - fill.size.height / 2f - 2, p.x + dot + 2 + fill.size.width + 6, p.y + fill.size.height / 2f + 2)
                         val left = Rect(p.x - dot - 2 - fill.size.width - 6, right.top, p.x - dot - 2, right.bottom)
-                        val rect = listOf(right, left).firstOrNull { it.left >= 4 && it.right <= size.width - 4 && it.top >= 4 && it.bottom <= size.height - 4 && taken.none { t -> t.overlaps(it) } } ?: continue
+                        val avoid = protectedArea?.takeUnless { it.contains(Offset(town.x, town.y)) }
+                            ?.let { Rect(it.topLeft * total + o, it.bottomRight * total + o) }
+                        val rect = listOf(right, left).firstOrNull { it.left >= 4 && it.right <= size.width - 4 && it.top >= 4 && it.bottom <= size.height - 4 && avoid?.overlaps(it) != true && taken.none { t -> t.overlaps(it) } } ?: continue
                         taken += rect
                         drawCircle(colours.halo, dot + 1.5.dp.toPx(), p); drawCircle(colours.ink, dot, p)
                         // A halo from the same text shifted a pixel and a half every way: reliable on every renderer, unlike stroked text.
