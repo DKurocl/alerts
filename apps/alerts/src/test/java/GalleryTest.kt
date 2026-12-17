@@ -1190,25 +1190,55 @@ class GalleryTest {
             ua.olex.alerts.model.AlertCause.DRONES, ua.olex.alerts.model.AlertCause.BOMBS)),
             causes = mapOf("3" to setOf(ua.olex.alerts.model.AlertCause.CRUISE)))
         val state = mutableStateOf(app.copy(air = air(AirAlertState.ACTIVE), detail = local))
-        compose.setContent { CompositionLocalProvider(LocalInline provides true) {
-            FamilyTheme { AlertsApp(state.value, appActions, initialTab = Tab.MAP) }
-        } }
+        val variant = mutableIntStateOf(0)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true,
+                LocalDensity provides Density(LocalDensity.current.density, if (variant.intValue == 2) 2f else 1f)) {
+                FamilyTheme(dark = variant.intValue == 1) { AlertsApp(state.value, appActions, initialTab = Tab.MAP) }
+            }
+        }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true).performTouchInput { click(center) }
+        val map = compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true)
+        map.performTouchInput { click(center) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
         compose.onNodeWithText("Warnings in this raion").assertIsDisplayed()
         compose.onNodeWithText("Attack drones").assertIsDisplayed()
         compose.onNodeWithText("Guided bombs").assertIsDisplayed()
         compose.onNodeWithText("Cruise missiles").assertDoesNotExist()
         val output = File("build/reports/ui-previews").apply { mkdirs() }
-        output.resolve("map-civil-warning-types.png").outputStream().use {
-            check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        val allTypes = local.copy(raionCauses = mapOf(key to setOf(ua.olex.alerts.model.AlertCause.DRONES,
+            ua.olex.alerts.model.AlertCause.BALLISTIC, ua.olex.alerts.model.AlertCause.CRUISE, ua.olex.alerts.model.AlertCause.BOMBS)))
+        for ((i, name) in listOf("light", "dark", "large-font").withIndex()) {
+            compose.runOnIdle {
+                variant.intValue = i
+                state.value = state.value.copy(detail = if (i == 0) local else allTypes)
+            }
+            val badge = compose.onNodeWithContentDescription("Raion warnings: ", substring = true)
+            badge.assertIsDisplayed()
+            val bounds = badge.fetchSemanticsNode().boundsInRoot
+            val frame = map.fetchSemanticsNode().boundsInRoot
+            check(bounds.top > frame.top && bounds.left > frame.left && bounds.right < frame.right)
+            check(bounds.bottom < compose.onNodeWithContentDescription("Map legend").fetchSemanticsNode().boundsInRoot.top)
+            output.resolve("map-civil-warning-$name.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
         }
-        compose.runOnIdle { state.value = state.value.copy(detail = local.copy(raionCauses = emptyMap())) }
+        compose.runOnIdle {
+            variant.intValue = 0
+            state.value = state.value.copy(detail = local.copy(raionCauses = emptyMap()))
+        }
+        compose.onNodeWithContentDescription("Oblast warnings: Cruise missiles").assertIsDisplayed()
         compose.onNodeWithText("Warnings in this oblast").assertIsDisplayed()
         compose.onNodeWithText("Cruise missiles").assertIsDisplayed()
         compose.runOnIdle { state.value = state.value.copy(detail = local.copy(checkedAt = now.minusSeconds(3600))) }
         compose.onNodeWithText("Attack drones").assertDoesNotExist()
         compose.onNodeWithText("Cruise missiles").assertDoesNotExist()
+        compose.onNodeWithContentDescription(" warnings: ", substring = true).assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(detail = local, air = air(AirAlertState.NO_ALERT_REPORTED)) }
+        compose.onNodeWithContentDescription(" warnings: ", substring = true).assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(air = air(AirAlertState.ACTIVE), airStatus = SourceStatus.UNAVAILABLE) }
+        compose.onNodeWithContentDescription(" warnings: ", substring = true).assertDoesNotExist()
     }
 
     @Test fun staleOrRateLimitedReadingsNeverUseALiveTone() {

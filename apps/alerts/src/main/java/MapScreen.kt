@@ -438,6 +438,8 @@ private fun MapCard(
         detail?.causesOf(selected).orEmpty() - ua.olex.alerts.model.AlertCause.UNKNOWN
     } else emptySet()
     val showWarningTypes = community == null && town == null && causesHere.isNotEmpty()
+    val districtSpecific = detail?.raionCauses?.containsKey(selected) == true
+    var badgeSize by remember(causesHere, showWarningTypes) { mutableStateOf(IntSize.Zero) }
     val hromadasHere = detail?.hromadas?.filter { it.raionKey == selected || (('/' !in selected) && it.raionKey.substringBefore('/') == selected) }.orEmpty()
     val groundHere = detail?.groundKinds?.get(selected).orEmpty()
     val extra = listOfNotNull(
@@ -623,6 +625,9 @@ private fun MapCard(
                     val taken = arrayListOf(
                         Rect(0f, size.height - 64 * density, size.width, size.height),
                     )
+                    if (badgeSize != IntSize.Zero) {
+                        taken += Rect(0f, 0f, badgeSize.width + 16 * density, badgeSize.height + 16 * density)
+                    }
                     g.centres[homeKey]?.let { c -> val r = 10 * density; val hp = Offset(c.x * total + o.x, c.y * total + o.y); taken += Rect(hp.x - r, hp.y - r, hp.x + r, hp.y + r) }
                     // Label the overview sparingly. Towns replace region names when zoomed in.
                     if (cityLabels && tierShown == 0) for ((uid, name) in oblastNames) {
@@ -634,7 +639,7 @@ private fun MapCard(
                         val ink = if (filled) Color.White else colours.ink.copy(alpha = 0.78f)
                         val halo = if (filled) androidx.compose.ui.graphics.lerp(colours.levelOf(air, uid), Color.Black, 0.62f) else colours.halo.copy(alpha = 0.85f)
                         val label = measurer.measure(name, TextStyle(color = ink, fontSize = 11.sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
-                        // At the centre when it is free, else just above or below it (a target or the home dot often sits on the centre), else to the side.
+                        // Try the centre, then above or below the home dot, then either side.
                         val w = label.size.width.toFloat(); val h = label.size.height.toFloat()
                         val rect = listOf(Offset(0f, 0f), Offset(0f, -h), Offset(0f, h), Offset(0f, -1.6f * h), Offset(0f, 1.6f * h), Offset(w * 0.4f, 0f), Offset(-w * 0.4f, 0f))
                             .map { d -> Rect(p.x + d.x - w / 2f, p.y + d.y - h / 2f, p.x + d.x + w / 2f, p.y + d.y + h / 2f) }
@@ -670,6 +675,10 @@ private fun MapCard(
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
                         drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
                     }
+                }
+                if (showWarningTypes) {
+                    CivilWarningBadge(causesHere, districtSpecific,
+                        Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it })
                 }
                 Row(Modifier.align(Alignment.BottomStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {
@@ -715,7 +724,7 @@ private fun MapCard(
                 FamilyRow(RowPlace.Alone, if (airKnown) "Home details" else "Last known home details", extra)
             }
             if (showWarningTypes) {
-                CivilWarningTypes(causesHere, detail?.raionCauses?.containsKey(selected) == true)
+                CivilWarningTypes(causesHere, districtSpecific)
             }
             if (sideHeader != null) androidx.compose.runtime.key("home") {
                 Box(Modifier.padding(top = if (showChosen || showWarningTypes || (homeOnly && extra.isNotEmpty())) cardGap else 0.dp)) { sideHeader() }

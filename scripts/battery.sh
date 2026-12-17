@@ -19,7 +19,9 @@ measure() {
     # Each mode starts with its setup activity visible. Live left the emulator asleep.
     adb shell input keyevent KEYCODE_WAKEUP
     adb shell wm dismiss-keyguard
-    adb shell am force-stop ua.olex.alerts
+    # Switch to Saver in the running process, exactly as in check_delivery_switch.sh.
+    # Otherwise force-stop kills the Live service before we can verify its shutdown.
+    if [ "$mode" = LIVE ]; then adb shell am force-stop ua.olex.alerts; fi
     adb shell dumpsys batterystats --reset >/dev/null
     adb logcat -b all -c
     adb shell am start -n ua.olex.alerts/.MeasureActivity --es mode "$mode" --es token "measurement-token-401"
@@ -46,7 +48,11 @@ measure() {
     echo "ALERTS_BATTERY mode=$mode minutes=$MINUTES air_requests=$air schedule_requests=$schedule wake_locks=[$locks] network=[$net]"
     # A run that never polled measured nothing: fail instead of reporting zeros as a result.
     adb shell dumpsys jobscheduler ua.olex.alerts > "emulator-evidence/jobs-$mode.txt"
-    if [ "$mode" = SAVER ]; then grep -q 'Saver worker finished' "emulator-evidence/polls-$mode.txt"; fi
+    if grep -Fq 'Process: ua.olex.alerts,' "emulator-evidence/crash-$mode.txt"; then exit 1; fi
+    if [ "$mode" = SAVER ]; then
+        grep -q 'Saver worker finished' "emulator-evidence/polls-$mode.txt"
+        if grep -q 'isForeground=true foregroundId=800' "emulator-evidence/services-$mode.txt"; then exit 1; fi
+    fi
     if [ "$air" -eq 0 ]; then cat "emulator-evidence/services-start-$mode.txt" "emulator-evidence/crash-$mode.txt"; exit 1; fi
 }
 # Start through the launcher, as on a clean phone. The measurement helper explicitly
