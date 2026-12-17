@@ -1,0 +1,20 @@
+name: Relay client health
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/relay-health.yml'
+      - 'scripts/check_relay_health.py'
+      - 'apps/alerts/src/main/res/raw/replay_server.pem'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check pinned TLS, feed freshness and replay archives
+        run: python3 scripts/check_relay_health.py
