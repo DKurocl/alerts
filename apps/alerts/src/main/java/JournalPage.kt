@@ -16,6 +16,18 @@ import ua.olex.alerts.sources.GradeJournal
 import ua.olex.alerts.sources.JournalSubject
 import ua.olex.family.*
 
+/** A single import cursor. A missing batch means the student is browsing or reading one file. */
+internal data class JournalBatch(
+    val links: List<String>,
+    val name: String?,
+    val index: Int = 0,
+) {
+    init { require(index in links.indices) }
+    val url get() = links[index]
+    val progress get() = "Subject ${index + 1} of ${links.size}"
+    fun next(student: String) = if (index == links.lastIndex) null else copy(name = student, index = index + 1)
+}
+
 @Composable
 internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     val context = LocalContext.current
@@ -31,23 +43,22 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     val preferences = remember(context) { context.getSharedPreferences("journal-options", Context.MODE_PRIVATE) }
     var rememberRow by remember { mutableStateOf(preferences.contains("row")) }
     val cipher = remember { ua.olex.alerts.data.DeviceCipher("alerts_journal_links") }
-    var queue by remember { mutableStateOf(emptyList<String>()) }
-    var position by remember { mutableIntStateOf(0) }
-    var batchName by remember { mutableStateOf<String?>(null) }
-    val batch = queue.isNotEmpty()
-    val currentUrl = queue.getOrNull(position) ?: universityPortal
+    var batch by remember { mutableStateOf<JournalBatch?>(null) }
+    var request by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var confirmRemoval by remember { mutableStateOf(false) }
     fun stopBatch() {
-        queue = emptyList()
-        position = 0
-        batchName = null
+        request?.cancel()
+        request = null
+        busy = false
+        batch = null
+        rememberRow = preferences.contains("row")
         portalOpen = false
         imported = null
     }
     fun startBatch(links: List<String>) {
+        if (links.isEmpty() || busy || batch != null) return
         updated = 0
-        queue = links
-        position = 0
-        batchName = preferences.getString("row", null)
+        batch = JournalBatch(links, preferences.getString("row", null))
         portalOpen = true
         message = null
     }
@@ -59,39 +70,57 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
         }.getOrDefault(emptyList())
         if (urls.isEmpty()) message = "Open the semester list to reconnect." else startBatch(urls)
     }
-    LaunchedEffect(Unit) { if (rememberRow) refreshSaved() }
+    LaunchedEffect(Unit) {
+        if (rememberRow && !preferences.getBoolean("refresh-paused", false)) refreshSaved()
+    }
     fun save(subject: JournalSubject, student: ua.olex.alerts.sources.JournalStudent) {
         val entries = JSONArray()
         student.entries.forEach { (label, value) -> entries.put(JSONArray().put(label).put(value)) }
         store.edit { putString(subject.title, entries.toString()) }
-        preferences.edit { if (rememberRow) putString("row", student.name) else remove("row") }
+        preferences.edit {
+            if (rememberRow) {
+                putString("row", student.name)
+                if (batch != null) remove("refresh-paused")
+            } else {
+                remove("row")
+                remove("subjects")
+                remove("refresh-paused")
+            }
+        }
         titles = store.all.keys.sorted()
         imported = null
-        if (!batch) {
+        val current = batch
+        if (current == null) {
             selected = subject.title
             portalOpen = false
         } else {
-            batchName = student.name
-            if (rememberRow) preferences.edit { putString("subjects", cipher.encrypt(JSONArray(queue).toString())) }
-            if (position == queue.lastIndex) {
-                updated = queue.size
-                stopBatch()
+            if (rememberRow) {
+                val encrypted = runCatching { cipher.encrypt(JSONArray(current.links).toString()) }.getOrNull()
+                preferences.edit { if (encrypted != null) putString("subjects", encrypted) else remove("subjects") }
+                if (encrypted == null) message = "Grades saved. Reopen the semester list to refresh."
+            }
+            val next = current.next(student.name)
+            if (next == null) {
+                updated = current.links.size
+                batch = null
+                portalOpen = false
             } else {
-                position++
+                batch = next
                 portalOpen = true
             }
         }
     }
     fun readJournal(source: () -> java.io.InputStream?) {
-        scope.launch {
-            busy = true
-            message = null
+        if (busy) return
+        busy = true
+        message = null
+        request = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 val subject = withContext(Dispatchers.IO) {
                     source()?.use(GradeJournal::read)
                         ?: throw java.io.IOException()
                 }
-                val name = batchName ?: preferences.getString("row", null)
+                val name = batch?.name ?: preferences.getString("row", null)
                 val match = subject.students.singleOrNull { it.name == name }
                 if (match != null) save(subject, match) else {
                     imported = subject
@@ -104,17 +133,21 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
             } catch (_: Exception) {
                 message = "Could not read this file."
             } finally {
-                busy = false
+                if (request === coroutineContext[kotlinx.coroutines.Job]) {
+                    request = null
+                    busy = false
+                }
             }
         }
+        request?.start()
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) readJournal { context.contentResolver.openInputStream(uri) }
     }
     if (portalOpen) {
+        val currentUrl = batch?.url ?: universityPortal
         key(currentUrl) {
-            JournalPortal(currentUrl, if (batch) "Subject ${position + 1} of ${queue.size}" else null,
-                { links -> if (queue.isEmpty()) startBatch(links) },
+            JournalPortal(currentUrl, batch?.progress, ::startBatch,
                 { stopBatch(); message = null }, { html -> readJournal { html.byteInputStream() } }, message, busy)
         }
         return
@@ -122,7 +155,7 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     fun close() {
         when {
             imported != null -> stopBatch()
-            selected != null -> selected = null
+            selected != null -> { confirmRemoval = false; selected = null }
             else -> back()
         }
     }
@@ -149,11 +182,23 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                     val entry = entries.getJSONArray(i)
                     FamilyRow(RowPlace(i == 0, i == entries.length() - 1), entry.getString(0), entry.getString(1))
                 }
-                FamilyButton("Remove from device", {
-                    store.edit { remove(title) }
-                    titles = store.all.keys.sorted()
-                    selected = null
-                })
+                FamilyButton("Remove from device", { confirmRemoval = true })
+                if (confirmRemoval) FamilyDialog("Remove saved grades?", { confirmRemoval = false }, {
+                    FamilyButton("Remove", {
+                        // An automatic semester import would bring this subject right back on next open.
+                        if (preferences.contains("subjects")) preferences.edit { putBoolean("refresh-paused", true) }
+                        store.edit { remove(title) }
+                        updated = 0
+                        titles = store.all.keys.sorted()
+                        confirmRemoval = false
+                        selected = null
+                    }, kind = ButtonKind.TEXT)
+                }, {
+                    FamilyButton("Cancel", { confirmRemoval = false }, kind = ButtonKind.TEXT)
+                }) {
+                    Text("This removes grades for $title from this phone. Your university record stays unchanged.")
+                    if (preferences.contains("subjects")) Text("Automatic updates pause until you refresh the semester. Refreshing can restore this subject.")
+                }
             }
             else -> {
                 val saved = preferences.contains("subjects")
@@ -173,7 +218,8 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 FamilyGroup("Journal options", buildList {
-                    if (saved) add { p -> FamilyRow(p, "Refresh semester", null, enabled = !busy,
+                    if (saved) add { p -> FamilyRow(p, "Refresh semester",
+                        if (preferences.getBoolean("refresh-paused", false)) "Resume updates and restore removed subjects" else null, enabled = !busy,
                         leading = { EntryIcon(Glyph.REFRESH) }, onClick = ::refreshSaved) }
                     if (titles.isNotEmpty()) add { p -> FamilyRow(p, "Connect to university journal", null, enabled = !busy,
                         leading = { EntryIcon(Glyph.PERSON) }, onClick = { message = null; portalOpen = true }) }
@@ -184,7 +230,7 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                         leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = openPortal) }
                     if (rememberRow && preferences.contains("row")) add { p ->
                         FamilyRow(p, "Forget my row", "Keep saved grades on this device", enabled = !busy, onClick = {
-                            preferences.edit { remove("row"); remove("subjects") }
+                            preferences.edit { remove("row"); remove("subjects"); remove("refresh-paused") }
                             rememberRow = false
                         })
                     }

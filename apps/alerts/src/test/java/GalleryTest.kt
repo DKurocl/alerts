@@ -1,6 +1,7 @@
 package ua.olex.alerts
 
 import android.graphics.Bitmap
+import androidx.core.content.edit
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
@@ -49,6 +50,7 @@ import ua.olex.alerts.data.SourceStatus
 import ua.olex.alerts.model.ManualSchedule
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.QueueId
+import ua.olex.family.Load
 import ua.olex.family.FamilyTheme
 import ua.olex.family.LocalInline
 import java.io.File
@@ -276,7 +278,7 @@ class GalleryTest {
     )
     /** The last week of the owner's subqueue, a little lighter than today, for the comparison on the Power page. */
     private val pastWeek = (1..7).map { d -> QueueSchedule(date.minusDays(d.toLong()), queue, ManualSchedule.parseRanges(date.minusDays(d.toLong()), if (d % 2 == 0) "06:00-09:00; 18:00-21:00" else "08:00-12:00; 16:00-18:00", OutageKind.PLANNED), now, false) }
-    private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), listOf(published) + others, SourceStatus.AVAILABLE, false, ReminderAccess(true, false), pastWeek,
+    private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), Load.Ready(listOf(published) + others), SourceStatus.AVAILABLE, false, ReminderAccess(true, false), Load.Ready(pastWeek),
         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, date, "3") { oblastNames[it] ?: it })
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
     private fun appActionsFor(schedule: ScheduleActions, onImport: (ua.olex.alerts.model.TimetableData) -> Unit = {}, openUrl: (String) -> Unit = {}) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
@@ -308,7 +310,6 @@ class GalleryTest {
         period("2026-11-30T08:10:00Z", null), period("2026-11-29T19:00:00Z", "2026-11-29T21:40:00Z"),
         period("2026-11-27T02:20:00Z", "2026-11-27T04:05:00Z"), period("2026-11-20T10:00:00Z", "2026-11-20T10:50:00Z"),
     ), now.minusSeconds(600))
-    private val past = (1..13).map { d -> QueueSchedule(date.minusDays(d.toLong()), queue, ManualSchedule.parseRanges(date.minusDays(d.toLong()), listOf("06:00-09:00; 18:00-21:00", "08:00-12:00; 16:00-18:00", "10:00-14:00", "02:00-06:00; 14:00-18:00; 22:00-24:00")[d % 4], OutageKind.PLANNED), now, false) }
     /** Six weeks of every subqueue, as the phone would have saved them, for the statistics. */
     private val shapes = listOf("06:00-08:00; 14:00-18:00; 21:00-23:00", "no outages", "08:00-10:00; 13:00-17:00; 20:00-23:00", "10:00-13:00; 17:00-20:00",
         "11:00-14:00; 18:00-22:00", "08:00-11:00; 14:00-18:00; 23:00-24:00", "06:00-08:00; 18:00-21:00", "02:00-06:00; 14:00-18:00; 22:00-24:00")
@@ -317,10 +318,70 @@ class GalleryTest {
     private val outlookModel = ua.olex.alerts.data.parseOutlook(File("src/main/assets/predictor.json").readText())
     private val seen = ua.olex.alerts.model.ObservedLog(listOf(1L to 2L, 3L to 4L, 5L to 6L, 7L to 8L), 0,
         mapOf(ua.olex.alerts.model.RiskBand.LOW to ua.olex.alerts.model.BandCount(212, 3), ua.olex.alerts.model.RiskBand.RAISED to ua.olex.alerts.model.BandCount(41, 5)))
-    private val app = AppState(data, air(AirAlertState.NO_ALERT_REPORTED), SourceStatus.AVAILABLE, history, past, "1", outlook = outlookModel, observed = seen, gridEvents = gridEvents)
-    private val halves = app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:45:00Z"), rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals =
-        ManualSchedule.parseRanges(date, "12:30-14:00; 19:15-22:45", OutageKind.PLANNED) + ManualSchedule.parseRanges(date, "17:00-18:30", OutageKind.POSSIBLE)) else it }))
-    private val noToken = app.copy(schedule = data.copy(settings = settings), air = null, airStatus = SourceStatus.NO_TOKEN, history = null)
+    private val app = AppState(data, air(AirAlertState.NO_ALERT_REPORTED), SourceStatus.AVAILABLE, Load.Ready(history), "1", outlook = outlookModel, observed = seen)
+    private val halves = app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:45:00Z"), current = Load.Ready(data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals =
+        ManualSchedule.parseRanges(date, "12:30-14:00; 19:15-22:45", OutageKind.PLANNED) + ManualSchedule.parseRanges(date, "17:00-18:30", OutageKind.POSSIBLE)) else it })))
+    private val noToken = app.copy(schedule = data.copy(settings = settings), air = null, airStatus = SourceStatus.NO_TOKEN, historyRead = Load.Ready(null))
+
+    @Test fun powerWaitsForTheFirstReadWithoutHidingCivilAlerts() {
+        val state = mutableStateOf(data.copy(current = Load.Loading, archive = Load.Loading))
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(app.copy(schedule = state.value), appActions) } }
+        }
+        compose.onNodeWithText("No alert reported").assertIsDisplayed()
+        compose.onNodeWithText("Reading saved schedules").performScrollTo().assertIsDisplayed()
+        compose.onNode(androidx.compose.ui.test.hasText("Power") and androidx.compose.ui.test.isSelectable()).performClick()
+        compose.onNodeWithContentDescription("Reading saved schedules").assertIsDisplayed()
+        compose.onNodeWithText("Choose your subqueue").assertDoesNotExist()
+        compose.runOnIdle {
+            state.value = state.value.copy(current = Load.Failed("Read failed") {
+                state.value = state.value.copy(current = Load.Ready(emptyList()))
+            })
+        }
+        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithContentDescription("Power statistics").performClick()
+        compose.onNodeWithContentDescription("Reading schedule history").assertIsDisplayed()
+        compose.onNodeWithText("Nothing saved yet").assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(archive = Load.Ready(emptyList())) }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("Nothing saved yet").assertIsDisplayed()
+    }
+
+    @Test fun localAlertHistoryWaitsForThePhoneBeforeReportingNoRecords() {
+        val state = mutableStateOf(noToken.copy(historyRead = Load.Loading))
+        compose.setContent { FamilyTheme { AlertsApp(state.value, appActions, initialOverlay = Overlay.HISTORY) } }
+        compose.onNodeWithContentDescription("Reading saved alert history").assertIsDisplayed()
+        compose.onNodeWithText("No alerts recorded yet").assertDoesNotExist()
+        compose.runOnIdle { state.value = noToken }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.onNodeWithText("No alerts recorded yet").assertIsDisplayed()
+    }
+
+    @Test fun oldSchedulesStayReachableOutsideTheDefaultRange() {
+        val history = listOf(published.copy(date = date.minusDays(45), intervals = emptyList()))
+        val state = data.copy(archive = Load.Ready(history), current = Load.Ready(emptyList()))
+        compose.setContent { FamilyTheme { PowerStatsPage(state) {} } }
+        compose.onNodeWithText("No records for this period").assertIsDisplayed()
+        compose.onNodeWithText("Show all").performClick()
+        compose.onNodeWithText("Planned hours off per day").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun removingASubjectRequiresConfirmationAndPausesAutomaticReimport() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = context.getSharedPreferences("personal-journal", android.content.Context.MODE_PRIVATE)
+        val options = context.getSharedPreferences("journal-options", android.content.Context.MODE_PRIVATE)
+        store.edit { putString("Logic", "[]") }
+        options.edit { putString("subjects", "fixture") }
+        compose.setContent { FamilyTheme { JournalPage({}, {}) } }
+        compose.onNodeWithText("Logic").performClick()
+        compose.onNodeWithText("Remove from device").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        check(store.contains("Logic") && !options.contains("refresh-paused"))
+        compose.onNodeWithText("Remove from device").performClick()
+        compose.onNodeWithText("Remove").performClick()
+        compose.onNodeWithText("Sign in").assertIsDisplayed()
+        check(!store.contains("Logic") && options.getBoolean("refresh-paused", false))
+    }
 
     @Test
     fun rendersEveryScreenAndKeyStates() {
@@ -343,19 +404,23 @@ class GalleryTest {
             Page("map-incomplete", alert.copy(air = air(AirAlertState.NO_ALERT_REPORTED).copy(
                 states = air(AirAlertState.NO_ALERT_REPORTED).states - HOME_OBLAST)), "Map", tab = Tab.MAP),
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
+            Page("now-reading", app.copy(schedule = data.copy(current = Load.Loading)), "Now"),
+            Page("schedule-reading", app.copy(schedule = data.copy(current = Load.Loading)), "Power", tab = Tab.SCHEDULE),
+            Page("schedule-local-error", app.copy(schedule = data.copy(current = Load.Failed("Could not read saved schedules.") {})), "Could not load", tab = Tab.SCHEDULE),
+            Page("schedule-compare", app, "Compare subqueues", tab = Tab.SCHEDULE, openText = "Compare subqueues"),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
-            Page("schedule-manual", app.copy(schedule = data.copy(rows = listOf(published.copy(manual = true)))), "Power", tab = Tab.SCHEDULE),
+            Page("schedule-manual", app.copy(schedule = data.copy(current = Load.Ready(listOf(published.copy(manual = true))))), "Power", tab = Tab.SCHEDULE),
             Page("manual-editor", app, "Manual schedule", tab = Tab.SCHEDULE, openText = "Enter schedule manually"),
             Page("schedule-off", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:30:00Z"))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-halves", halves, "Power", tab = Tab.SCHEDULE),
-            Page("schedule-tomorrow", app.copy(schedule = data.copy(rows = data.rows + data.rows.map { it.copy(date = date.plusDays(1), intervals = it.intervals.map { w -> w.copy(start = w.start.plus(java.time.Duration.ofDays(1)), end = w.end.plus(java.time.Duration.ofDays(1))) }) })), "Power", tab = Tab.SCHEDULE, day = 1),
+            Page("schedule-tomorrow", app.copy(schedule = data.copy(current = Load.Ready(data.rows + data.rows.map { it.copy(date = date.plusDays(1), intervals = it.intervals.map { w -> w.copy(start = w.start.plus(java.time.Duration.ofDays(1)), end = w.end.plus(java.time.Duration.ofDays(1))) }) }))), "Power", tab = Tab.SCHEDULE, day = 1),
             Page("schedule-tomorrow-empty", app, "Power", tab = Tab.SCHEDULE, day = 1),
-            Page("schedule-overnight", app.copy(schedule = data.copy(rows = listOf(published.copy(
-                intervals = ManualSchedule.parseRanges(date, "23:00-01:00", OutageKind.PLANNED))))),
+            Page("schedule-overnight", app.copy(schedule = data.copy(current = Load.Ready(listOf(published.copy(
+                intervals = ManualSchedule.parseRanges(date, "23:00-01:00", OutageKind.PLANNED)))))),
                 "Power", tab = Tab.SCHEDULE, day = 1),
-            Page("schedule-calm", app.copy(schedule = data.copy(rows = data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals = emptyList()) else it })), "Power", tab = Tab.SCHEDULE),
+            Page("schedule-calm", app.copy(schedule = data.copy(current = Load.Ready(data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals = emptyList()) else it }))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-no-queue", app.copy(schedule = data.copy(settings = data.settings.copy(queue = null))), "Power", tab = Tab.SCHEDULE),
-            Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, rows = emptyList())), "Power", tab = Tab.SCHEDULE),
+            Page("schedule-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE, current = Load.Ready(emptyList()))), "Power", tab = Tab.SCHEDULE),
             Page("classes", app, "Classes", tab = Tab.CLASSES),
             Page("grade-journal", app, "Grade journal", tab = Tab.CLASSES, overlay = Overlay.JOURNAL),
             Page("classes-alert", alert, "Classes", tab = Tab.CLASSES),
@@ -363,11 +428,13 @@ class GalleryTest {
             Page("classes-week-view", app, "Classes", tab = Tab.CLASSES, openText = "Week"),
             Page("history", app, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("history-expanded", app, "Statistics", tab = Tab.MAP, overlay = Overlay.HISTORY, openText = "Statistics"),
-            Page("history-unavailable", app.copy(history = null, historyStatus = SourceStatus.UNAVAILABLE), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("history-unavailable", app.copy(historyRead = Load.Ready(null), historyStatus = SourceStatus.UNAVAILABLE), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("map-reports-offline", alert.copy(reports = ReportSnapshot(threats, now).unavailable()), "Map", tab = Tab.MAP),
             Page("map-stale", alert.copy(airStatus = SourceStatus.UNAVAILABLE), "Map", tab = Tab.MAP),
-            Page("schedule-incomplete", app.copy(schedule = data.copy(settings = settings.copy(queue = null), rows = listOf(published))), "Power", tab = Tab.SCHEDULE),
-            Page("history-loading", app.copy(history = null), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("schedule-incomplete", app.copy(schedule = data.copy(settings = settings.copy(queue = null), current = Load.Ready(listOf(published)))), "Power", tab = Tab.SCHEDULE),
+            Page("history-reading", noToken.copy(historyRead = Load.Loading), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("history-local-error", noToken.copy(historyRead = Load.Failed("Could not read saved alert history.") {}), "Could not load", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("history-loading", app.copy(historyRead = Load.Ready(null)), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("history-no-token", noToken, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("settings", app, "Settings", overlay = Overlay.SETTINGS),
             Page("settings-bare", noToken, "Settings", overlay = Overlay.SETTINGS),
@@ -388,8 +455,11 @@ class GalleryTest {
             Page("mode-push", app.copy(schedule = data.copy(settings = settings.copy(mode = ua.olex.alerts.data.PollMode.PUSH))), "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
-            Page("power-stats", app.copy(schedule = data.copy(past = archive)), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
-            Page("power-stats-empty", app.copy(schedule = data.copy(past = emptyList(), rows = emptyList())), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
+            Page("power-stats-reading", app.copy(schedule = data.copy(archive = Load.Loading)), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
+            Page("power-stats-older", app.copy(schedule = data.copy(archive = Load.Ready(listOf(published.copy(date = date.minusDays(45), intervals = emptyList()))),
+                current = Load.Ready(emptyList()))), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
+            Page("power-stats", app.copy(schedule = data.copy(archive = Load.Ready(archive))), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
+            Page("power-stats-empty", app.copy(schedule = data.copy(archive = Load.Ready(emptyList()), current = Load.Ready(emptyList()))), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("queue", app, "Subqueue", overlay = Overlay.QUEUE),
             Page("queue-list", app, "Outage subqueue", overlay = Overlay.QUEUE_LIST),
         )
@@ -410,6 +480,10 @@ class GalleryTest {
                 compose.runOnIdle { index.intValue = pageIndex * variants.size + variantIndex }
                 page.openAction?.let { compose.onNodeWithContentDescription(it).performClick() }
                 page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
+                if (page.name == "schedule-compare") {
+                    compose.onNodeWithText("1.1", useUnmergedTree = true).assertIsDisplayed()
+                    compose.onNodeWithText("1.2", useUnmergedTree = true).assertIsDisplayed()
+                }
                 if (page.tab == Tab.MAP && page.overlay == null && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = if (page.overlay == Overlay.IMPORT_TIMETABLE) {
@@ -1063,7 +1137,7 @@ class GalleryTest {
     fun showsAnOutageContinuingPastMidnightOnTomorrow() {
         val overnight = published.copy(intervals =
             ManualSchedule.parseRanges(date, "23:00-01:00", OutageKind.PLANNED))
-        compose.setContent { FamilyTheme { AlertsApp(app.copy(schedule = data.copy(rows = listOf(overnight))), appActions, initialTab = Tab.SCHEDULE) } }
+        compose.setContent { FamilyTheme { AlertsApp(app.copy(schedule = data.copy(current = Load.Ready(listOf(overnight)))), appActions, initialTab = Tab.SCHEDULE) } }
         compose.onNodeWithText("Tomorrow").performClick()
         compose.onNode(androidx.compose.ui.test.hasContentDescription("00:00-01:00", substring = true)).assertIsDisplayed()
     }

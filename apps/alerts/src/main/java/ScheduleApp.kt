@@ -32,6 +32,8 @@ import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.QueueId
 import ua.olex.alerts.model.mergeOutages
 import ua.olex.alerts.model.outageZone
+import ua.olex.family.Load
+import ua.olex.family.Messages
 import ua.olex.family.ChoicePage
 import ua.olex.family.ConnectedChoice
 import ua.olex.family.EntryIcon
@@ -54,15 +56,19 @@ internal data class ReminderAccess(val notifications: Boolean = false, val exact
 internal data class ScheduleState(
     val now: Instant,
     val settings: AlertSettings?,
-    val rows: List<QueueSchedule>,
+    val current: Load<List<QueueSchedule>>,
     val source: SourceStatus,
     val refreshing: Boolean,
     val access: ReminderAccess,
     /** Every stored schedule (kept for two years), for comparing a day with the ones before and for the statistics. */
-    val past: List<QueueSchedule> = emptyList(),
+    val archive: Load<List<QueueSchedule>> = Load.Loading,
     /** What Ukrenergo says about the grid, for the card on top. */
     val grid: ua.olex.alerts.model.GridStatus? = null,
-)
+    val gridFailure: Load.Failed? = null,
+) {
+    val rows get() = (current as? Load.Ready)?.value.orEmpty()
+    val past get() = (archive as? Load.Ready)?.value.orEmpty()
+}
 
 internal class ScheduleActions(
     val onRefresh: () -> Unit,
@@ -91,6 +97,7 @@ internal fun ScheduleApp(
     modifier: Modifier = Modifier,
     initialRoute: ScheduleRoute = ScheduleRoute.SCHEDULE,
     initialDay: Int = 0,
+    messages: Messages = androidx.compose.runtime.remember { Messages() },
     bottomBar: @Composable () -> Unit = {},
 ) {
     var route by rememberSaveable(initialRoute) { mutableStateOf(initialRoute) }
@@ -118,7 +125,9 @@ internal fun ScheduleApp(
             ScheduleRoute.EDIT -> if (queue != null) {
                 EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }
             }
-            ScheduleRoute.STATS -> PowerStatsPage(state, back)
+            ScheduleRoute.STATS -> LocalPage(state.archive, "Statistics", "Reading schedule history", messages, back) {
+                PowerStatsPage(state, back)
+            }
             null, ScheduleRoute.SCHEDULE -> PageScaffold(
                 title = "Power", subtitle = date.format(shortDayFormat),
                 onBack = null,
@@ -176,6 +185,7 @@ internal fun ScheduleApp(
                             PowerFacts(state, date, queue, shown == 0) { day = 1 - day }
                         }
                         state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
+                        state.gridFailure?.let { GridReadProblem(it) }
                         AllQueues(state, date, queue, null)
                         FamilyGroup(null, listOfNotNull<@Composable (ua.olex.family.RowPlace) -> Unit>(
                             { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
@@ -303,4 +313,10 @@ private fun QueueSchedule.editorText(): String {
         val heading = if (kind == OutageKind.POSSIBLE) "Possible outages" else "Planned outages"
         "$heading:\nSubqueue $queue - " + windows.joinToString("; ") { it.label(date) }
     }
+}
+
+@Composable
+internal fun GridReadProblem(failure: Load.Failed) {
+    FamilyRow(RowPlace.Alone, "Grid updates unavailable", "Tap to retry",
+        leading = { EntryIcon(Glyph.REFRESH) }, onClick = failure.retry)
 }

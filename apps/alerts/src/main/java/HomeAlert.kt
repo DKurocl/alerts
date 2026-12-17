@@ -79,9 +79,3 @@ internal fun AppState.homeTone(state: AirAlertState?): ua.olex.family.StatusColo
     state == AirAlertState.PARTIAL -> ua.olex.family.Status.warn()
     else -> ua.olex.family.Status.good()
 }
-
-/** The grid as it matters here, from Ukrenergo's latest posts; CALM when there is nothing to say. */
-internal fun AppState.grid(): ua.olex.alerts.model.GridStatus {
-    val today = schedule.now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
-    return ua.olex.alerts.model.GridAssessment.assess(gridEvents, schedule.now, today, HOME_OBLAST) { oblastNames[it] ?: it }
-}

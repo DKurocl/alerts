@@ -120,7 +120,7 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
                 val area = if (state.air.states[HOME_OBLAST] == AirAlertState.ACTIVE) "Whole oblast"
                     else if (state.air.activeRaions == null) "District unknown" else "Your raion"
                 HomeStatus("Air alert", "$area · Checked ${state.air.checkedAt.checkedAt(now)}",
-                    Glyph.WARNING, tone.paper, tone.ink, tone.accent, ua.olex.family.LocalAnimationsDisabled.current)
+                    Glyph.WARNING, tone.paper, tone.ink, tone.accent)
             }
             val queue = settings?.queue
             val noteOf: (ClassSlot) -> String? = { slot -> powerNoteFor(state.schedule, queue, slot) }

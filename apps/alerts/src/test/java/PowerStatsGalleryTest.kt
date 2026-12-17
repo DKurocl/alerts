@@ -38,7 +38,7 @@ class PowerStatsGalleryTest {
         "11:00-14:00; 18:00-22:00", "08:00-11:00; 14:00-18:00; 23:00-24:00", "06:00-08:00; 18:00-21:00", "02:00-06:00; 14:00-18:00; 22:00-24:00")
     private val archive = (0..42).flatMap { d -> val day = date.minusDays(d.toLong()); QueueId.all.mapIndexed { i, q ->
         QueueSchedule(day, q, ManualSchedule.parseRanges(day, shapes[(i + d / 2) % shapes.size], OutageKind.PLANNED), now, false) } }
-    private val state = ScheduleState(now, AlertSettings(PollMode.OFF, queue, false, 50, false), emptyList(), SourceStatus.AVAILABLE, false, ReminderAccess(true, false), archive)
+    private val state = ScheduleState(now, AlertSettings(PollMode.OFF, queue, false, 50, false), ua.olex.family.Load.Ready(emptyList()), SourceStatus.AVAILABLE, false, ReminderAccess(true, false), ua.olex.family.Load.Ready(archive))
 
     @Test
     fun rendersTheWholePage() {

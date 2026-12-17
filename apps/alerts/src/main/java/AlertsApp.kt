@@ -17,23 +17,21 @@ import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.data.PollMode
-import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.data.SourceStatus
 import ua.olex.family.FamilyNavBar
 import ua.olex.family.NavItem
+import ua.olex.family.Load
 
 /** Everything the screens show, gathered in one place so every tab reads the same moment. */
 internal data class AppState(
     val schedule: ScheduleState,
     val air: AirSnapshot? = null,
     val airStatus: SourceStatus = SourceStatus.CHECKING,
-    val history: AlertHistory? = null,
-    val pastSchedules: List<QueueSchedule> = emptyList(),
+    val historyRead: Load<AlertHistory?> = Load.Loading,
     val versionName: String = "",
     val timetable: ua.olex.alerts.model.Timetable = ua.olex.alerts.model.Timetable.builtIn,
     val outlook: ua.olex.alerts.model.OutlookModel? = null,
     val observed: ua.olex.alerts.model.ObservedLog = ua.olex.alerts.model.ObservedLog(),
-    val gridEvents: List<ua.olex.alerts.model.GridEvent> = emptyList(),
     val reports: ua.olex.alerts.data.ReportSnapshot = ua.olex.alerts.data.ReportSnapshot(),
     val battery: ua.olex.alerts.model.BatteryLog = ua.olex.alerts.model.BatteryLog(),
     /** What the owner's alerts.in.ua token adds: hromada alerts, ground alerts, the threats behind each alert. Null without a token. */
@@ -149,7 +147,9 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 Overlay.TIMETABLE -> TimetablePage(state, actions, ::open, back)
                 Overlay.IMPORT_TIMETABLE -> Unit
                 Overlay.JOURNAL -> JournalPage(back) { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") }
-                Overlay.HISTORY -> HistoryScreen(state, back, { open(Overlay.OUTLOOK) }, actions.onRefreshAir)
+                Overlay.HISTORY -> LocalPage(state.historyRead, "Alert history", "Reading saved alert history", messages, back) { history ->
+                    HistoryScreen(state, history, back, { open(Overlay.OUTLOOK) }, actions.onRefreshAir)
+                }
                 Overlay.OUTLOOK -> OutlookPage(state, back)
                 Overlay.RAION -> androidx.compose.runtime.key("raion") {
                     val raions = HOME_RAIONS
@@ -176,7 +176,9 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                                         onManageToken = { open(Overlay.TOKEN) })
                                     Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) }, { open(Overlay.JOURNAL) })
                                     Tab.MAP -> MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
-                                    Tab.SCHEDULE -> ScheduleApp(state.schedule, actions.schedule, initialDay = powerDay)
+                                    Tab.SCHEDULE -> LocalPage(state.schedule.current, "Power", "Reading saved schedules", messages) {
+                                        ScheduleApp(state.schedule, actions.schedule, initialDay = powerDay, messages = messages)
+                                    }
                                 }
                             }
                         }

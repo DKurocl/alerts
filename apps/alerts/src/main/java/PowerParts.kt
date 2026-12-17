@@ -1,35 +1,22 @@
 package ua.olex.alerts
 
-import androidx.compose.animation.AnimatedContent
 import ua.olex.family.familyExpand
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Spacer
+import ua.olex.family.FamilyRow
+import ua.olex.family.RowPlace
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
-import ua.olex.family.LocalPowerSave
-import ua.olex.family.RollingNumber
 import ua.olex.family.rememberHaptics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,7 +26,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,7 +45,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -207,7 +192,7 @@ internal fun PowerDayStrip(date: LocalDate, windows: List<OutageInterval>, now: 
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         HourCells(date, windows, now, ink, paper, accent,
-            scrubbable = interactive, animateIn = false)
+            scrubbable = interactive)
         HourAxis(color = ink, date = date)
         val hours = hoursInDay(date)
         if (hours != 24) Text("Clock change · $hours hours in this day", style = MaterialTheme.typography.bodyMedium, color = ink)
@@ -246,14 +231,10 @@ internal fun scheduleDescription(date: LocalDate, windows: List<OutageInterval>)
  * the phone ticks softly at every hour and firmly where the power goes off or comes back. The cells spring in from the left.
  */
 @Composable
-internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, accent: Color, modifier: Modifier = Modifier, scrubbable: Boolean = true, animateIn: Boolean = true) {
-    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
+internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, accent: Color, modifier: Modifier = Modifier, scrubbable: Boolean = true) {
     val haptics = rememberHaptics()
     val start = date.atStartOfDay(outageZone).toInstant()
     val dayHours = hoursInDay(date)
-    val grow = androidx.compose.runtime.remember(date) { androidx.compose.animation.core.Animatable(if (still || !animateIn) 1f else 0f) }
-    val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-    LaunchedEffect(date) { if (still || !animateIn) grow.snapTo(1f) else { grow.snapTo(0f); grow.animateTo(1f, spec) } }
     var scrub by remember(date) { mutableStateOf<Double?>(null) }
     LaunchedEffect(scrub) { if (scrub != null) { kotlinx.coroutines.delay(2500); scrub = null } }
     val sorted = windows.sortedBy { it.start }
@@ -309,9 +290,8 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
         val currentHours = now?.takeIf { it >= start && it < start.plus(Duration.ofHours(dayHours.toLong())) }?.let(::hourOf)
         for (hour in 0 until dayHours) {
             val left = hour * (width + gap)
-            val progress = (grow.value * 1.5f - hour.toFloat() / dayHours * 0.5f).coerceIn(0f, 1.12f)
-            val height = full * progress
-            val y = top + (full - height) / 2
+            val height = full
+            val y = top
             val over = currentHours != null && currentHours >= hour + 1
             val cell = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(left, y, left + width, y + height, corner)) }
             drawPath(cell, ink.copy(alpha = if (over) 0.1f else 0.22f))
@@ -397,23 +377,16 @@ internal class BarColors(val track: Color, val planned: Color, val possible: Col
     }
 }
 
-/**
- * One day on a bar: the calm track is power on, each outage a pill. With [bounce] each pill springs open from its middle when the day
- * appears, and a bubble pulses where the day is now.
- */
+/** Show exact proportions immediately, including while the comparison group expands. */
 @Composable
 internal fun DayBar(
     date: LocalDate, intervals: List<OutageInterval>, now: Instant?, barHeight: androidx.compose.ui.unit.Dp,
-    modifier: Modifier = Modifier, colors: BarColors = BarColors.theme(), bounce: Boolean = false,
+    modifier: Modifier = Modifier, colors: BarColors = BarColors.theme(),
 ) {
     val corner = minOf(barHeight / 2, 10.dp)
-    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     val start = date.atStartOfDay(outageZone).toInstant()
     val end = date.plusDays(1).atStartOfDay(outageZone).toInstant()
     val millis = Duration.between(start, end).toMillis().toFloat()
-    val grow = androidx.compose.runtime.remember(date) { androidx.compose.animation.core.Animatable(if (bounce && !still) 0f else 1f) }
-    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    LaunchedEffect(date) { if (bounce && !still) grow.animateTo(1f, spec) else grow.snapTo(1f) }
     val over = if (now != null) 10.dp else 0.dp
     Canvas(modifier.fillMaxWidth().height(barHeight + over * 2)) {
         val top = over.toPx(); val h = barHeight.toPx()
@@ -424,8 +397,7 @@ internal fun DayBar(
                 val right = (Duration.between(start, interval.end).toMillis() / millis).coerceIn(0f, 1f)
                 if (right > left) {
                     val gap = 2.dp.toPx()
-                    val full = (size.width * (right - left) - 2 * gap).coerceAtLeast(minOf(h, 6.dp.toPx()))
-                    val width = (full * grow.value).coerceAtLeast(0f)
+                    val width = (size.width * (right - left) - 2 * gap).coerceAtLeast(minOf(h, 6.dp.toPx()))
                     val centre = size.width * (left + right) / 2
                     drawRoundRect(if (kind == OutageKind.PLANNED) colors.planned else colors.possible,
                         Offset(centre - width / 2, top), Size(width, h), CornerRadius(corner.toPx()))
@@ -484,27 +456,26 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
     val byQueue = queueDay(state, date)
     if (byQueue.values.all { it == null }) return
     val cs = MaterialTheme.colorScheme
-    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
-    val haptics = rememberHaptics()
     var open by rememberSaveable { mutableStateOf(false) }
-    val turn by animateFloatAsState(if (open) 180f else 0f, if (still) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "Chevron")
+    // A restored scroll position belongs to the user. Reveal rows only after an explicit tap.
+    var reveal by remember { mutableStateOf(false) }
+    val preview = remember { BringIntoViewRequester() }
     Column(Modifier.fillMaxWidth().familyExpand(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
-        Surface(
-            onClick = { haptics.tick(); open = !open }, color = Surfaces.card, contentColor = cs.primary,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = if (open) 4.dp else 28.dp, bottomEnd = if (open) 4.dp else 28.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.heightIn(min = UiTokens.rowMinHeight).padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (selected == null) "All subqueues · ${byQueue.values.count { it != null }} of ${byQueue.size} available" else "Compare subqueues", Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
-                Symbol(Glyph.EXPAND_MORE, Modifier.rotate(turn), color = cs.primary)
-            }
-        }
+        val available = byQueue.values.count { it != null }
+        FamilyRow(RowPlace(true, !open), if (selected == null) "All subqueues" else "Compare subqueues",
+            if (available < byQueue.size || selected == null) "$available of ${byQueue.size} available" else null,
+            modifier = Modifier.semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
+            trailing = { Symbol(if (open) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE, color = cs.primary) },
+            onClick = { open = !open; reveal = open })
         if (open) {
+            if (reveal) LaunchedEffect(preview) {
+                try { preview.bringIntoView() } finally { reveal = false }
+            }
             Surface(color = Surfaces.card, shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 28.dp, bottomEnd = 28.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     // The queue's number keeps its room when the system font is big.
                     val labelWidth = 28.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
-                    byQueue.forEach { (queue, windows) ->
+                    byQueue.entries.forEachIndexed { index, (queue, windows) ->
                         val mine = queue == selected
                         val words = when {
                             windows == null -> "not published"
@@ -513,6 +484,7 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                         }
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .let { if (index == 2) it.bringIntoViewRequester(preview) else it }
                                 .let { if (onPick != null) it.clickable(onClickLabel = "Use subqueue $queue") { onPick(queue) } else it }
                                 .background(if (mine) cs.primaryContainer else Color.Transparent, RoundedCornerShape(22.dp))
                                 .padding(horizontal = 10.dp)
@@ -524,7 +496,7 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                             if (windows == null) Text("Not published", Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall, color = if (mine) cs.onPrimaryContainer else cs.onSurfaceVariant)
                             else DayBar(date, windows, null, 16.dp, Modifier.weight(1f),
-                                if (mine) BarColors(cs.onPrimaryContainer.copy(alpha = 0.16f), cs.onPrimaryContainer, cs.onPrimaryContainer.copy(alpha = 0.4f), cs.onPrimaryContainer) else BarColors.theme(), bounce = true)
+                                if (mine) BarColors(cs.onPrimaryContainer.copy(alpha = 0.16f), cs.onPrimaryContainer, cs.onPrimaryContainer.copy(alpha = 0.4f), cs.onPrimaryContainer) else BarColors.theme())
                         }
                     }
                     Box(Modifier.padding(start = labelWidth + 22.dp, end = 10.dp, top = 4.dp)) { HourAxis(date = date) }

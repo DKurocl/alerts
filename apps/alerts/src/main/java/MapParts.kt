@@ -100,18 +100,15 @@ internal fun shortAge(at: Instant, now: Instant): String = if (at > now) at.chec
  * elsewhere in the oblast, green when calm, neutral when the reading is old or unknown. The symbol differs too, and the text.
  */
 @Composable
-internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, mark: Color, still: Boolean) {
-    val spec: androidx.compose.animation.core.FiniteAnimationSpec<Color> = if (still) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.defaultEffectsSpec()
-    val tone by androidx.compose.animation.animateColorAsState(paper, spec, label = "Home tone")
-    val text by androidx.compose.animation.animateColorAsState(ink, spec, label = "Home ink")
-    val symbol by androidx.compose.animation.animateColorAsState(mark, spec, label = "Home mark")
-    Surface(color = tone, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, mark: Color) {
+    // The symbol, status and colours change in the same frame, including when live data expires.
+    Surface(color = paper, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Row(Modifier.heightIn(min = ua.olex.family.UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ua.olex.family.Symbol(glyph, color = symbol)
+            ua.olex.family.Symbol(glyph, color = mark)
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium), color = text)
-                Text(summary, style = MaterialTheme.typography.bodyMedium, color = text)
+                Text(title, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium), color = ink)
+                Text(summary, style = MaterialTheme.typography.bodyMedium, color = ink)
             }
         }
     }

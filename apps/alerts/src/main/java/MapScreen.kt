@@ -189,8 +189,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             val ink = tone?.ink ?: MaterialTheme.colorScheme.onSecondaryContainer
             val title = (if (shortPage) "" else "Home · ") + home.raionShort() + " raion"
             HomeStatus(title, if (stale) "Last known: " + localStatus.replaceFirstChar { it.lowercase() } else localStatus,
-                if (stale) Glyph.HISTORY else look.glyph, tone?.paper ?: MaterialTheme.colorScheme.secondaryContainer, ink, tone?.accent ?: ink,
-                ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current)
+                if (stale) Glyph.HISTORY else look.glyph, tone?.paper ?: MaterialTheme.colorScheme.secondaryContainer, ink, tone?.accent ?: ink)
         }
         if (!showDetails && !wide) homeStatus()
         if (g == null) return@PageScaffold

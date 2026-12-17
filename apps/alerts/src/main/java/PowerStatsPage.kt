@@ -1,7 +1,5 @@
 package ua.olex.alerts
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,7 +44,6 @@ import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import ua.olex.family.GroupTitle
-import ua.olex.family.LocalPowerSave
 import ua.olex.family.PageScaffold
 import ua.olex.family.RollingNumber
 import ua.olex.family.Surfaces
@@ -75,11 +70,17 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
     val stats = remember(rows, queue, period, today) {
         queue?.let { powerStats(rows, it, listOf<Long?>(6, 29, null)[period]?.let { days -> today.minusDays(days) }, today) }
     }
-    val first = remember(rows, queue) { rows.filter { it.queue == queue && it.date <= today }.minOfOrNull { it.date } }
+    val first = remember(rows, queue, today) { rows.filter { it.queue == queue && it.date <= today }.minOfOrNull { it.date } }
     PageScaffold("Statistics", onBack) {
         ConnectedChoice(listOf("7 days", "30 days", "All"), period, { period = it }, Modifier.fillMaxWidth())
-        if (stats == null || queue == null) {
-            EmptyState(Glyph.INSIGHTS, "Nothing saved yet", "Statistics appear after the first saved schedule.")
+        if (queue == null) {
+            EmptyState(Glyph.BOLT, "Choose your subqueue", "Select your subqueue on Power to see its statistics.")
+            return@PageScaffold
+        }
+        if (stats == null) {
+            if (first != null) EmptyState(Glyph.INSIGHTS, "No records for this period",
+                "Choose a longer period to see older schedules.", action = "Show all", onAction = { period = 2 })
+            else EmptyState(Glyph.INSIGHTS, "Nothing saved yet", "Statistics appear after the first saved schedule.")
             return@PageScaffold
         }
         PowerShareCard(stats, queue)
@@ -192,12 +193,8 @@ private fun BarsCard(values: List<Double>, highlight: Int, height: Dp, unit: Str
 
 @Composable
 private fun Bar(fraction: Double, color: Color, modifier: Modifier) {
-    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
-    var shown by remember { mutableStateOf(still) }
-    LaunchedEffect(Unit) { shown = true }
-    val grown by animateFloatAsState(if (shown) fraction.toFloat().coerceIn(0f, 1f) else 0f,
-        if (still) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(), label = "Bar")
-    Box(modifier.fillMaxHeight(grown.coerceIn(0f, 1f)).background(color, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)))
+    // A partially grown bar would contradict the recorded value and the average line.
+    Box(modifier.fillMaxHeight(fraction.toFloat().coerceIn(0f, 1f)).background(color, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)))
 }
 
 @Composable
@@ -264,12 +261,7 @@ private fun QueuesCard(stats: PowerStats, mine: QueueId) {
 
 @Composable
 private fun HorizontalFill(fraction: Double, color: Color) {
-    val still = LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
-    var shown by remember { mutableStateOf(still) }
-    LaunchedEffect(Unit) { shown = true }
-    val grown by animateFloatAsState(if (shown) fraction.toFloat().coerceIn(0f, 1f) else 0f,
-        if (still) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(), label = "Fill")
-    Box(Modifier.fillMaxHeight().fillMaxWidth(grown.coerceIn(0f, 1f)).background(color, RoundedCornerShape(6.dp)))
+    Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.toFloat().coerceIn(0f, 1f)).background(color, RoundedCornerShape(6.dp)))
 }
 
 /** A number and its unit never part over two lines. */

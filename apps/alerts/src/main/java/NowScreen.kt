@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import ua.olex.family.Load
 import ua.olex.family.FamilyRow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.repeatOnLifecycle
@@ -157,8 +158,11 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val published = queue != null && schedule.rows.any { it.queue == queue && it.date == date }
         if (events.none { it.power } || !published) {
             val headline = when {
-                settings == null || (queue != null && !published && schedule.source == SourceStatus.CHECKING) -> "Checking schedule"
+                settings == null -> "Checking schedule"
                 queue == null -> "Choose your subqueue"
+                schedule.current == Load.Loading -> "Reading saved schedules"
+                schedule.current is Load.Failed -> "Saved schedule unavailable"
+                !published && (schedule.refreshing || schedule.source == SourceStatus.CHECKING) -> "Checking schedule"
                 !published && schedule.source == SourceStatus.UNAVAILABLE -> "Schedule unavailable"
                 !published -> "No schedule for today yet"
                 else -> "No more outages listed today"
@@ -172,7 +176,8 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                     leading = { EntryIcon(Glyph.MENU_BOOK) }, onClick = onClasses)
             }
         }
-        gridLine(state.grid(), now)?.let { line ->
+        schedule.gridFailure?.let { GridReadProblem(it) }
+        schedule.grid?.let { gridLine(it, now) }?.let { line ->
             FamilyGroup("Grid updates", listOf { place ->
                 FamilyRow(place, line.title, line.summary, danger = line.alert, leading = { EntryIcon(line.glyph) },
                     onClick = { actions.onOpenUrl("https://t.me/Ukrenergo") })
