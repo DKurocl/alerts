@@ -69,7 +69,7 @@ Parser tests use recorded responses in [testdata](testdata). They can catch regr
 
 A new local day or subqueue gets one second of blue and lilac motion while the first brief is prepared. The district status and agenda remain usable. The sweep may continue during the initial storage read. Open the card to skip the reveal. Returning to the same Now tab reuses the selected topic and recalculates the text from current data. Power saver and reduced motion skip the sweep. A model taking longer than the reveal does not hold up the standard summary.
 
-See [calibration and verification](docs/DAILY-BRIEF.md) for the measurements. GalleryTest captures 80 frames per theme in `apps/alerts/build/reports/brief-film`. Run `python3 scripts/check_brief_film.py` to verify the two bands, period and phase offset.
+See [calibration and verification](docs/DAILY-BRIEF.md) for the measurements. The ready text and arrow appear together. The agenda settles over 250 ms. Only tapping the card gives the details a small spring. GalleryTest captures two widths in each theme in `apps/alerts/build/reports/brief-film`. Run `python3 scripts/check_brief_film.py` to verify the gradient, handoff, agenda movement and tap response.
 
 ## On-device processing
 

@@ -2,6 +2,9 @@
 
 package ua.olex.lab
 
+import androidx.compose.animation.core.updateTransition
+import ua.olex.family.SummaryDetails
+import ua.olex.family.summaryReflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -147,7 +150,21 @@ fun controlTopics(): List<Topic> {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { androidx.compose.material3.LinearProgressIndicator(progress = { 0.6f }, modifier = Modifier.fillMaxWidth()); androidx.compose.material3.CircularProgressIndicator() }
             },
             Variant("Wavy circular") { _ -> androidx.compose.material3.CircularWavyProgressIndicator(progress = { 0.7f }) },
-            Variant("Summary loading") { _ -> ua.olex.family.SummaryLines("Preparing summary") },
+            Variant("Summary loading") { _ ->
+                var ready by remember { mutableStateOf(false) }
+                var expanded by remember { mutableStateOf(false) }
+                val details = updateTransition(expanded, label = "Summary details")
+                Column {
+                    Column(Modifier.fillMaxWidth().summaryReflow(details)) {
+                        if (ready) Text("You have a break between classes this afternoon. Your next class begins at 14:00.")
+                        else ua.olex.family.SummaryLines("Preparing summary")
+                        details.SummaryDetails { Text("Break from 12:30 to 14:00") }
+                    }
+                    TextButton(onClick = {
+                        if (!ready) ready = true else expanded = !expanded
+                    }) { Text(if (!ready) "Show summary" else if (expanded) "Collapse" else "Expand") }
+                }
+            },
             Variant("Skeleton rows (static)") { _ ->
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { repeat(3) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(48.dp).let { m -> m }.background12(Surfaces.control)); Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Box(Modifier.width(160.dp).height(14.dp).background12(Surfaces.control)); Box(Modifier.width(100.dp).height(12.dp).background12(Surfaces.control)) } } } }

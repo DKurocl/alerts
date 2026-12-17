@@ -876,6 +876,32 @@ class GalleryTest {
         compose.onNodeWithText("No alert reported").assertIsDisplayed()
     }
 
+    @Test fun briefEarlyTapSkipsTheSweepAndPowerSaverSettlesAnExpansion() {
+        val saving = mutableStateOf(false)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            FamilyTheme {
+                CompositionLocalProvider(ua.olex.family.LocalPowerSave provides saving.value) {
+                    DailyBriefCard(app, true, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(128L)
+        val pending = compose.onNodeWithContentDescription("Preparing daily brief", useUnmergedTree = true)
+        pending.assertIsDisplayed()
+        compose.onNodeWithText("Daily brief").performClick()
+        compose.mainClock.advanceTimeByFrame()
+        pending.assertDoesNotExist()
+        compose.runOnIdle { saving.value = true }
+        repeat(3) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
+        compose.onNodeWithText("Ask Alerts").assertIsDisplayed()
+        compose.onNodeWithText("Daily brief").performClick()
+        repeat(3) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
+        compose.onNodeWithText("Ask Alerts").assertDoesNotExist()
+        compose.onNodeWithText("The first break to charge", substring = true).assertIsDisplayed()
+        compose.mainClock.autoAdvance = true
+    }
+
     @Test fun briefComesBackImmediatelyButRecomputesTimesFromTheCurrentPlan() {
         val state = mutableStateOf(app)
         compose.setContent { FamilyTheme { AlertsApp(state.value, appActions) } }
@@ -926,8 +952,12 @@ class GalleryTest {
     @Test @Config(qualifiers = "w448dp-h1000dp-xhdpi")
     fun briefSweepInDark() = captureBrief(true)
 
-    private fun captureBrief(dark: Boolean) {
-        val folder = File("build/reports/brief-film/" + if (dark) "dark" else "light").apply { mkdirs() }
+    @Test fun briefThreeLinesLight() = captureBrief(false, threeLines = true)
+    @Test fun briefThreeLinesDark() = captureBrief(true, threeLines = true)
+
+    private fun captureBrief(dark: Boolean, threeLines: Boolean = false) {
+        val theme = if (dark) "dark" else "light"
+        val folder = File("build/reports/brief-film/" + if (threeLines) "$theme-tall" else theme).apply { mkdirs() }
         compose.mainClock.autoAdvance = false
         compose.setContent { FamilyTheme(dark = dark) { AlertsApp(app, appActions) } }
         compose.mainClock.advanceTimeByFrame()
@@ -935,23 +965,62 @@ class GalleryTest {
         val geometry = loading.fetchSemanticsNode().boundsInRoot
         folder.resolve("bounds.txt").writeText(listOf(geometry.left, geometry.top, geometry.width, geometry.height).joinToString(" "))
         val first = compose.mainClock.currentTime
-        repeat(80) { index ->
-            if (index == 48) {
-                val node = compose.onNodeWithText("Daily brief").fetchSemanticsNode()
-                val open = node.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action
-                compose.runOnUiThread { check(open?.invoke() == true) }
-            }
-            if (index == 20) loading.assertIsDisplayed()
-            if (index == 40) {
+        val agenda = compose.onNodeWithText("Up next in 10 min")
+        val heading = compose.onNodeWithText("Daily brief", useUnmergedTree = true)
+        val headerTop = heading.fetchSemanticsNode().boundsInRoot.top
+        fun agendaTop() = agenda.fetchSemanticsNode().positionInRoot.y.toInt()
+        fun toggle() {
+            val node = compose.onNodeWithText("Daily brief").fetchSemanticsNode()
+            val open = node.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action
+            compose.runOnUiThread { check(open?.invoke() == true) }
+        }
+        val step = if (threeLines) 16L else 32L
+        val tops = mutableListOf<Int>()
+        val trace = StringBuilder("time_ms,agenda_top_px\n")
+        repeat((2560L / step).toInt()) {
+            val time = compose.mainClock.currentTime - first
+            if (time == 1536L) toggle()
+            if (time == 640L) loading.assertIsDisplayed()
+            if (time == 1280L) {
                 loading.assertDoesNotExist()
                 compose.onNodeWithText("The first break to charge", substring = true).assertIsDisplayed()
             }
-            val time = compose.mainClock.currentTime - first
+            if (time in 928L..1504L) assertEquals(headerTop, heading.fetchSemanticsNode().boundsInRoot.top, 0f)
+            tops += agendaTop()
+            trace.append("$time,${tops.last()}\n")
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             folder.resolve("$time.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
-            compose.mainClock.advanceTimeBy(32L)
+            compose.mainClock.advanceTimeBy(step)
+        }
+        folder.resolve("movement.csv").writeText(trace.toString())
+        val auto = tops.subList((928 / step).toInt(), (1536 / step).toInt())
+        check(auto.zipWithNext().all { (a, b) -> a <= b }) { "Rebound after reveal: $auto" }
+        if (threeLines) {
+            check(auto.last() - auto.first() > 40 && auto.distinct().size >= 12) { "Expected three lines: $auto" }
+            val half = (tops[1120 / 16] - auto.first()).toFloat() / (auto.last() - auto.first())
+            check(half in 0.40f..0.58f && tops[1280 / 16] == auto.last()) { "Unexpected timing: $auto" }
+            val tap = tops.drop((1536 / step).toInt())
+            check(tap.max() - tap.last() <= (tap.last() - auto.last()) * .025) { "Expansion overshoot: $tap" }
         }
         compose.onNodeWithText("Ask Alerts").assertIsDisplayed()
+        // A resize needs an Android layout pass between virtual frames.
+        fun move(frames: Int) = List(frames) {
+            compose.mainClock.advanceTimeByFrame()
+            agendaTop()
+        }
+        toggle()
+        val closing = move(7)
+        check(closing.last() in (auto.last() + 1) until tops.last()) { "Interrupted exit: $closing" }
+        toggle()
+        val reopening = move(48)
+        assertEquals(tops.last(), reopening.last())
+        toggle()
+        val closed = move(48)
+        assertEquals(auto.last(), closed.last())
+        folder.resolve("interruption.csv").writeText(
+            (closing + reopening + closed).mapIndexed { i, top -> "${(i + 1) * 16},$top" }
+                .joinToString("\n", prefix = "time_ms,agenda_top_px\n"))
+        compose.onNodeWithText("Ask Alerts").assertDoesNotExist()
         compose.onNode(androidx.compose.ui.test.hasText("Now") and androidx.compose.ui.test.isSelectable()).assertIsSelected()
         compose.mainClock.autoAdvance = true
     }

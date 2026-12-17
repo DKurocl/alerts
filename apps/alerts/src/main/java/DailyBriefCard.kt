@@ -1,5 +1,6 @@
 package ua.olex.alerts
 
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,11 +74,9 @@ internal fun DailyBriefCard(state: AppState, visible: Boolean, onAsk: () -> Unit
     val colors = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val shape = RoundedCornerShape(UiTokens.outerCorner)
-    // Weather replaces both strips and the arrow in one frame. Animate a user expansion
-    // only after that handoff so the new text and lower corners are never cropped.
-    val detailMotion = if (loading) Modifier else Modifier.familyExpand()
+    val details = updateTransition(expanded, label = "Daily brief details")
     val paper = if (colors.surface.luminance() > .5f) colors.surfaceContainerLowest else Surfaces.card
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).then(detailMotion), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).summaryReflow(details, animate = visible)) {
         Surface(color = paper, shape = shape, modifier = Modifier.fillMaxWidth()) {
             Column {
                 Column(Modifier.fillMaxWidth().semantics {
@@ -103,7 +102,7 @@ internal fun DailyBriefCard(state: AppState, visible: Boolean, onAsk: () -> Unit
                     else Text(text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(
                         letterSpacing = 0.sp))
                 }
-                if (expanded) {
+                details.SummaryDetails(animate = visible) {
                     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (today.hasOverlap) Text(today.conflicts, style = MaterialTheme.typography.bodyMedium)
@@ -117,19 +116,21 @@ internal fun DailyBriefCard(state: AppState, visible: Boolean, onAsk: () -> Unit
                 }
             }
         }
-        if (expanded) {
-            FamilyGroup(null, buildList<@Composable (RowPlace) -> Unit> {
-                if (today.changed) add { p -> FamilyRow(p, "What changed", today.changeAnswer, leading = { EntryIcon(Glyph.UPDATE) }, onClick = onPower) }
-                if (today.canPlan) add { p -> FamilyRow(p, "Time to charge", today.charge, leading = { EntryIcon(Glyph.BATTERY_CHARGING_FULL) }, onClick = onPower) }
-                else add { p -> FamilyRow(p, "Power schedule", "View saved times and sources", leading = { EntryIcon(Glyph.BOLT) }, onClick = onPower) }
-                if (!today.inTerm) add { p -> FamilyRow(p, "Timetable", "Review your term or import a new one", leading = { EntryIcon(Glyph.MENU_BOOK) }, onClick = onClasses) }
-                add { p -> FamilyRow(p, "Tomorrow", tomorrow.headline + (if (tomorrow.changed) "\n${tomorrow.changeAnswer}" else ""),
-                    leading = { EntryIcon(Glyph.SUNNY) }, onClick = onTomorrow) }
-                add { p -> FamilyRow(p, "Last 7 days", weekInsight(state.schedule), leading = { EntryIcon(Glyph.INSIGHTS) }) }
-            })
-            Text("Kyiv time · Outage plans apply to your subqueue. Actual power may vary by address.",
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall)
+        details.SummaryDetails(animate = visible) {
+            Column(Modifier.padding(top = UiTokens.rowGap), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
+                FamilyGroup(null, buildList<@Composable (RowPlace) -> Unit> {
+                    if (today.changed) add { p -> FamilyRow(p, "What changed", today.changeAnswer, leading = { EntryIcon(Glyph.UPDATE) }, onClick = onPower) }
+                    if (today.canPlan) add { p -> FamilyRow(p, "Time to charge", today.charge, leading = { EntryIcon(Glyph.BATTERY_CHARGING_FULL) }, onClick = onPower) }
+                    else add { p -> FamilyRow(p, "Power schedule", "View saved times and sources", leading = { EntryIcon(Glyph.BOLT) }, onClick = onPower) }
+                    if (!today.inTerm) add { p -> FamilyRow(p, "Timetable", "Review your term or import a new one", leading = { EntryIcon(Glyph.MENU_BOOK) }, onClick = onClasses) }
+                    add { p -> FamilyRow(p, "Tomorrow", tomorrow.headline + (if (tomorrow.changed) "\n${tomorrow.changeAnswer}" else ""),
+                        leading = { EntryIcon(Glyph.SUNNY) }, onClick = onTomorrow) }
+                    add { p -> FamilyRow(p, "Last 7 days", weekInsight(state.schedule), leading = { EntryIcon(Glyph.INSIGHTS) }) }
+                })
+                Text("Kyiv time · Outage plans apply to your subqueue. Actual power may vary by address.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
