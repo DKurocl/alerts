@@ -172,7 +172,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         }
         // Keep the live agenda visible above the optional brief during an alert, a failed
         // reading or an ongoing event. Stable keys preserve an open brief when priorities change.
-        val briefFirst = calm && focus.none { it.start <= now }
+        val briefFirst = calm && !stacked && focus.none { it.start <= now }
         for (brief in listOf(briefFirst, !briefFirst)) key(brief) {
             if (brief) {
                 if (settings?.showBrief != false) {

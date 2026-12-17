@@ -36,43 +36,6 @@ import javax.net.ssl.HttpsURLConnection
 internal data class ReplayFrame(val first: Long, val last: Long, val oblasts: JSONObject, val districts: JSONObject)
 internal data class ReplayDay(val start: Long, val end: Long, val frames: List<ReplayFrame>)
 
-/** The archive cannot verify positions. Read only the publication labels for the list. */
-internal class ReplayReports(private val frames: List<Pair<Long, List<String>>>) {
-    fun at(time: Long): List<String> = frames.lastOrNull { it.first <= time }
-        ?.takeIf { time - it.first in 0L..120_000L }?.second.orEmpty()
-}
-
-internal fun replayReports(json: JSONObject): ReplayReports {
-    require(json.getInt("version") == 1)
-    val rows = json.getJSONArray("frames")
-    return ReplayReports(List(rows.length()) { index ->
-        val row = rows.getJSONArray(index)
-        val list = row.getJSONArray(1)
-        row.getLong(0) to (0 until list.length()).mapNotNull { k ->
-            val entry = list.optJSONArray(k) ?: return@mapNotNull null
-            val type = ua.olex.alerts.model.ThreatType.entries.find { it.name == entry.optString(0) }
-                ?: return@mapNotNull null
-            if (type == ua.olex.alerts.model.ThreatType.AIRCRAFT || entry.optString(4) !in setOf("MEDIUM", "HIGH") ||
-                entry.isNull(6)) return@mapNotNull null
-            val place = ua.olex.alerts.model.Translit.latin(entry.optString(6)).trim()
-            if (place.isEmpty()) null else "${type.label} · $place"
-        }.distinctBy { it.lowercase() }
-    })
-}
-
-private fun loadReplayReports(): ReplayReports {
-    val connection = URL("https://92.5.67.232/civil/targets-day.json.gz").openConnection() as HttpsURLConnection
-    connection.connectTimeout = 8000
-    connection.readTimeout = 12000
-    connection.instanceFollowRedirects = false
-    try {
-        check(connection.responseCode == 200)
-        val bytes = GZIPInputStream(connection.inputStream).use { it.readNBytes(8 * 1024 * 1024 + 1) }
-        require(bytes.size <= 8 * 1024 * 1024)
-        return replayReports(JSONObject(bytes.toString(Charsets.UTF_8)))
-    } finally { connection.disconnect() }
-}
-
 private fun loadReplay(): ReplayDay {
     val connection = URL("https://92.5.67.232/civil/day.json.gz").openConnection() as HttpsURLConnection
     connection.connectTimeout = 8000
@@ -182,12 +145,9 @@ private fun ReplayDay.lines(frame: ReplayFrame, map: ua.olex.alerts.model.Ukrain
  * shows each observation at once. Under the map, which oblasts were under alert then; the slider and the buttons stay at the bottom.
  */
 @Composable
-internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: Modifier = Modifier, source: () -> ReplayDay = ::loadReplay,
-    showReports: Boolean, reportSource: () -> ReplayReports = ::loadReplayReports) {
+internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: Modifier = Modifier, source: () -> ReplayDay = ::loadReplay) {
     var attempt by remember { mutableIntStateOf(0) }
     var day by remember { mutableStateOf<ReplayDay?>(null) }
-    var archive by remember { mutableStateOf<ReplayReports?>(null) }
-    var reportsFailed by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var position by rememberSaveable { mutableLongStateOf(-1L) }
     var playing by remember { mutableStateOf(false) }
@@ -198,15 +158,6 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
             position = if (position < 0) result.frames.lastOrNull()?.last ?: result.end else position.coerceIn(result.start, result.end)
             day = result
         } catch (e: CancellationException) { throw e } catch (_: Exception) { failed = true }
-    }
-    LaunchedEffect(day, showReports) {
-        archive = null
-        reportsFailed = false
-        if (day != null && showReports) {
-            try {
-                archive = withContext(Dispatchers.IO) { reportSource() }
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { reportsFailed = true }
-        }
     }
     val data = day
     val frame = data?.frameAt(position)
@@ -233,9 +184,6 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
         val raionAreas = remember(frame, map) { frame?.let { f -> map.raions.map { f.area(it) } } }
         val oblastAreas = remember(frame, map) { frame?.let { f -> map.oblasts.map { f.area(it) } } }
         val lines = remember(frame, data, map) { frame?.let { data.lines(it, map) }.orEmpty() }
-        val reports = remember(archive, position, frame, showReports) {
-            if (showReports && frame != null) archive?.at(position).orEmpty() else emptyList()
-        }
         val incomplete = frame != null && !frame.complete()
         val described = when {
             frame == null -> "No observation"
@@ -293,15 +241,6 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
                     ua.olex.family.FamilyRow(RowPlace(i == 0, i == lines.lastIndex), it.title, it.summary,
                         leading = { LevelDot(colours.alertFill(it.level), if (it.level == AirAlertLevel.YELLOW) colours.yellowEdge else colours.alertEdge) })
                 }
-            }
-            if (reports.isNotEmpty()) {
-                item(key = "reports") { ua.olex.family.GroupTitle("Archived reports") }
-                itemsIndexed(reports, key = { _, title -> "post:$title" }) { i, title ->
-                    ua.olex.family.FamilyRow(RowPlace(i == 0, i == reports.lastIndex), title,
-                        "Unverified place mention", leading = { ua.olex.family.EntryIcon(ua.olex.family.Glyph.INFO) })
-                }
-            } else if (showReports && reportsFailed) {
-                item(key = "reports-error") { ua.olex.family.FamilyRow(RowPlace.Alone, "Archived reports unavailable", null) }
             }
         }
         val reading = Instant.ofEpochMilli(position).dayClock()

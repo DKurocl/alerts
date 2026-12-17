@@ -400,11 +400,7 @@ fun PageScaffold(
                     modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
                     indicator = { androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = pulled, modifier = Modifier.align(Alignment.TopCenter)) },
                 ) {
-                    // Make room above the reading. Follow the indicator through pull, refresh and release.
-                    page(Modifier.fillMaxSize().offset {
-                        val threshold = androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.PositionalThreshold
-                        androidx.compose.ui.unit.IntOffset(0, (state.distanceFraction * threshold.toPx()).toInt())
-                    })
+                    page(Modifier.fillMaxSize())
                 }
             }
         }

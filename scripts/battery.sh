@@ -16,10 +16,19 @@ adb logcat -G 16M || true
 
 measure() {
     mode="$1"
+    # Each mode starts with its setup activity visible. Live left the emulator asleep.
+    adb shell input keyevent KEYCODE_WAKEUP
+    adb shell wm dismiss-keyguard
     adb shell am force-stop ua.olex.alerts
     adb shell dumpsys batterystats --reset >/dev/null
     adb logcat -b all -c
     adb shell am start -n ua.olex.alerts/.MeasureActivity --es mode "$mode" --es token "measurement-token-401"
+    for attempt in $(seq 1 30); do
+        adb logcat -d -s AlertsMeasure:I > "emulator-evidence/mode-$mode.txt"
+        if grep -Fq "Applied mode: $mode" "emulator-evidence/mode-$mode.txt"; then break; fi
+        sleep 1
+    done
+    grep -Fq "Applied mode: $mode" "emulator-evidence/mode-$mode.txt"
     sleep 10
     adb shell dumpsys activity services ua.olex.alerts > "emulator-evidence/services-start-$mode.txt"
     adb shell input keyevent KEYCODE_HOME
@@ -36,6 +45,8 @@ measure() {
     adb logcat -d -b crash > "emulator-evidence/crash-$mode.txt" || true
     echo "ALERTS_BATTERY mode=$mode minutes=$MINUTES air_requests=$air schedule_requests=$schedule wake_locks=[$locks] network=[$net]"
     # A run that never polled measured nothing: fail instead of reporting zeros as a result.
+    adb shell dumpsys jobscheduler ua.olex.alerts > "emulator-evidence/jobs-$mode.txt"
+    if [ "$mode" = SAVER ]; then grep -q 'Saver worker finished' "emulator-evidence/polls-$mode.txt"; fi
     if [ "$air" -eq 0 ]; then cat "emulator-evidence/services-start-$mode.txt" "emulator-evidence/crash-$mode.txt"; exit 1; fi
 }
 # Start through the launcher, as on a clean phone. The measurement helper explicitly

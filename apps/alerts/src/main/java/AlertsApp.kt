@@ -32,7 +32,6 @@ internal data class AppState(
     val timetable: ua.olex.alerts.model.Timetable = ua.olex.alerts.model.Timetable.builtIn,
     val outlook: ua.olex.alerts.model.OutlookModel? = null,
     val observed: ua.olex.alerts.model.ObservedLog = ua.olex.alerts.model.ObservedLog(),
-    val reports: ua.olex.alerts.data.ReportSnapshot = ua.olex.alerts.data.ReportSnapshot(),
     val battery: ua.olex.alerts.model.BatteryLog = ua.olex.alerts.model.BatteryLog(),
     /** What the owner's alerts.in.ua token adds: hromada alerts, ground alerts, the threats behind each alert. Null without a token. */
     val detail: ua.olex.alerts.model.AlertDetail? = null,
@@ -54,8 +53,6 @@ internal class AppActions(
     val onSmartPolling: (Boolean) -> Unit,
     val onNearbyFull: (Boolean) -> Unit,
     val onPowerBack: (Boolean) -> Unit,
-    /** Reads the Air Force channel for the map (called while the map is open). */
-    val onRefreshThreats: suspend () -> Unit,
     /** The raion of the home oblast the owner is in. */
     val onRaion: (String) -> Unit,
     val onWeekShift: (Boolean) -> Unit,

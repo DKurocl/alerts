@@ -27,7 +27,6 @@ import ua.olex.alerts.sources.SourceHttpException
 import ua.olex.alerts.sources.GridParser
 import ua.olex.alerts.sources.KlymenkoSource
 import ua.olex.alerts.sources.TelegramChannel
-import ua.olex.alerts.sources.ThreatParser
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import ua.olex.alerts.model.mergeOutages
@@ -194,46 +193,6 @@ class AlertsRepository private constructor(private val context: Context) {
     /** Ukrenergo's latest findings, newest reading kept for two days. Empty until the first successful read. */
     val grid: Flow<List<ua.olex.alerts.model.GridEvent>> = dao.observeAir("note:grid").map { row -> row?.let { decodeGrid(it.payload) }.orEmpty() }
 
-    private val reportLock = Mutex()
-    private val reportState = MutableStateFlow(ReportSnapshot())
-    val reports = reportState.asStateFlow()
-    private var lastThreats: Instant? = null
-    private var lastChannel: Instant? = null
-
-    /** Only the visible map requests reports. A failed read must never relabel the previous source. */
-    suspend fun refreshThreats(gazetteer: ua.olex.alerts.model.Gazetteer) = reportLock.withLock {
-        val now = Instant.now()
-        fun recent(at: Instant?, seconds: Long) = at != null && at <= now && now < at.plusSeconds(seconds)
-        if (recent(lastThreats, 15)) return@withLock
-        val previous = reportState.value
-        val relay = try {
-            withContext(Dispatchers.IO) { readRelayTargets() }.takeIf {
-                Duration.between(it.generated, now).abs() <= Duration.ofMinutes(2) && it.answering in 1..it.channels
-            }
-        } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            null
-        }
-        var next = relay?.let {
-            ReportSnapshot(it.threats, it.generated, it.channels to it.answering, previous.standDowns)
-        }
-        if (relay == null || !recent(lastChannel, 60)) {
-            try {
-                val posts = withContext(Dispatchers.IO) { TelegramChannel("kpszsu").latest() }
-                val recentPosts = posts.filter { it.at > now.minus(Duration.ofMinutes(60)) }
-                val notices = ThreatParser.standDowns(recentPosts)
-                next = next?.copy(standDowns = notices) ?: ReportSnapshot(
-                    ThreatParser.parse(recentPosts, gazetteer), now, standDowns = notices,
-                )
-                lastChannel = now
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-            }
-        }
-        lastThreats = now
-        reportState.value = next ?: previous.unavailable()
-    }
-
     /**
      * How the relay that sends the pushes is doing, from its health.json (written by the push loop every few seconds): [RelayHealth.alerts]
      * when the file is under three minutes old and an alert source answered within ten, [RelayHealth.outages] when its outage watch also
@@ -261,20 +220,6 @@ class AlertsRepository private constructor(private val context: Context) {
     } catch (error: Exception) {
         if (error is CancellationException) throw error
         RelayHealth(alerts = false, outages = false)
-    }
-
-    /** The relay's targets.json, over the same pinned connection as the map replay. */
-    private fun readRelayTargets(): ua.olex.alerts.sources.RelayTargetFeed {
-        val connection = java.net.URL(ua.olex.alerts.sources.RelayTargets.URL).openConnection() as javax.net.ssl.HttpsURLConnection
-        connection.connectTimeout = 6000
-        connection.readTimeout = 8000
-        connection.instanceFollowRedirects = false
-        try {
-            check(connection.responseCode == 200)
-            val bytes = connection.inputStream.use { it.readNBytes(2 * 1024 * 1024 + 1) }
-            require(bytes.size <= 2 * 1024 * 1024)
-            return ua.olex.alerts.sources.RelayTargets.parse(bytes.toString(Charsets.UTF_8))
-        } finally { connection.disconnect() }
     }
 
     /** Reads Ukrenergo's channel, at most every 20 minutes. Returns the findings that were not known before, or null if nothing was read. */

@@ -145,7 +145,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [sign, profile, theme]
+    needs: [sign, profile, theme, battery]
     if: github.repository == 'DKurocl/alerts' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
     runs-on: ubuntu-24.04
     permissions:
