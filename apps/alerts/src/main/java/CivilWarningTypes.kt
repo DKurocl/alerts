@@ -53,11 +53,11 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection = ReportD
     Symbol(drawable = type.reportDrawable ?: return, modifier = modifier, size = 22.dp)
 }
 
-/** A shortcut to the source list. Each symbol stands for a category, never an object count. */
+/** Use the same group totals in the shortcut and in the list. */
 @Composable
 internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSpaceDp: Float, modifier: Modifier, open: () -> Unit) {
-    val types = reports.groupingBy { it.mark.threat.type }.eachCount().toSortedMap()
-    val counts = reportBreakdown(reports.size, reports.count { it.canPin })
+    val types = reports.groupingBy { it.mark.threat.type }.fold(0L) { sum, row -> sum + row.units }.toSortedMap()
+    val counts = reports.breakdown()
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val density = androidx.compose.ui.platform.LocalDensity.current
     val font = density.fontScale.coerceAtLeast(1f)
@@ -74,7 +74,7 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(when {
                     emptyState == null -> "Reports off"
-                    !roomy && reports.isNotEmpty() -> "Reports · ${reports.size}"
+                    !roomy && reports.isNotEmpty() -> "Reports · ${types.values.sum()}"
                     else -> "Reports"
                 }, style = MaterialTheme.typography.labelLarge)
                 if (roomy) {

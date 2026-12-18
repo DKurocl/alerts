@@ -460,7 +460,7 @@ private fun MapCard(
     val emptyReports = feed.emptyTitle(now, airKnown)
     val reportSource = if (airKnown) feed.sourceLine(now) else "Waiting for current alert data"
     val accounting = remember(feed, reports, showReports, airKnown, now) {
-        if (showReports && airKnown && feed.current(now) && (feed.neptun || feed.channels != null) && feed.items.isNotEmpty())
+        if (showReports && airKnown && feed.current(now) && (!feed.neptun && feed.channels != null) && feed.items.isNotEmpty())
             reportAccounting(feed.items.size, reports)
         else null
     }
@@ -578,7 +578,7 @@ private fun MapCard(
                         if (showReports) {
                             item(key = "report-note") {
                                 val summary = if (reports.isEmpty()) emptyReports
-                                    else reportBreakdown(reports.size, pins.size) + "\n" + REPORT_NOTE
+                                    else reports.breakdown() + "\n" + REPORT_NOTE
                                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (feed.neptun) summary else listOfNotNull(accounting, summary).joinToString("\n"),
@@ -866,7 +866,7 @@ private fun MapCard(
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
                         drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
                     }
-                    // A merged symbol stays at a real mention. The badge counts distinct grouped rows.
+                    // Overlap and explicit groups contribute to one badge, without adding extra positions.
                     for (stack in stacks.asReversed()) {
                         val marker = markerById.getValue(stack.first())
                         val shape = shapes[marker.mark.threat.type.reportDrawable ?: continue] ?: continue
@@ -887,8 +887,9 @@ private fun MapCard(
                             }
                             drawPath(shape, ink)
                         }
-                        if (stack.size > 1) {
-                            val label = measurer.measure(if (stack.size > 99) "99+" else stack.size.toString(),
+                        val units = stack.sumOf { markerById.getValue(it).units }
+                        if (units > 1L) {
+                            val label = measurer.measure(if (units > 99L) "99+" else units.toString(),
                                 TextStyle(color = cs.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold))
                             val radius = maxOf(8.dp.toPx(), label.size.width / 2f + 3.dp.toPx(), label.size.height / 2f + 1.dp.toPx())
                             val dot = centre + Offset(side * .5f, side * .45f)

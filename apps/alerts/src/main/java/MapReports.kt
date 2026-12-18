@@ -38,7 +38,9 @@ internal enum class ReportDirection(val label: String, val rotation: Float?) {
 internal class MapReport(val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val sourceRows: Int) {
     private val data = mark.threat.relay
     private val provider = data?.sources == listOf("NEPTUN")
-    private val group = data?.count?.takeIf { provider && it > 1 }?.let { " ×$it" }.orEmpty()
+    // NEPTUN reports group sizes. A missing or zero size means one mention. Never count reposts.
+    val units = if (provider) data?.count?.takeIf { it > 0 }?.toLong() ?: 1L else 1L
+    private val group = if (units > 1L) " ×$units" else ""
     val title = "${mark.threat.type.label}$group · $placeLabel"
     val id get() = mark.threat.id
     val canPin = mark.at.role == PointRole.AT && !mark.at.from && mark.at.uid == null &&
@@ -103,9 +105,12 @@ internal fun placeMentions(items: List<Threat>): List<Threat> = items
         }
     }
 
-internal fun reportBreakdown(total: Int, mapped: Int): String = when {
+internal fun List<MapReport>.breakdown() =
+    reportBreakdown(sumOf { it.units }, sumOf { if (it.canPin) it.units else 0L })
+
+internal fun reportBreakdown(total: Long, mapped: Long): String = when {
     mapped == total -> "$mapped on map"
-    mapped == 0 -> "$total unpinned"
+    mapped == 0L -> "$total unpinned"
     else -> "$mapped on map · ${total - mapped} unpinned"
 }
 

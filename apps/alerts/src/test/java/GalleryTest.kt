@@ -1532,7 +1532,7 @@ class GalleryTest {
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
             "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,
             "targets":[
-                {"id":"one","type":"DRONE","place":"Example","lat":49.0,"lon":31.0,"updated":$sent,"sources":["NEPTUN"]},
+                {"id":"one","count":3,"type":"DRONE","place":"Example","lat":49.0,"lon":31.0,"updated":$sent,"sources":["NEPTUN"]},
                 {"id":"two","type":"FPV","place":"Example","lat":49.0,"lon":31.0,"updated":$sent,"sources":["NEPTUN"]},
                 {"id":"three","type":"BOMB","place":"Region","region":true,"updated":$sent,"sources":["NEPTUN"]}
             ]}""")
@@ -1547,7 +1547,7 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500)
         compose.onNodeWithText("NEPTUN").assertIsDisplayed()
-        compose.onNodeWithText("2 on map · 1 unpinned").assertIsDisplayed()
+        compose.onNodeWithText("4 on map · 1 unpinned").assertIsDisplayed()
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         fun save(name: String) {
             output.resolve(name).outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -1555,7 +1555,7 @@ class GalleryTest {
         save("neptun-map-dark.png")
         compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("2 on map · 1 unpinned", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("4 on map · 1 unpinned", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the source map").assertDoesNotExist()
         compose.onAllNodesWithText("NEPTUN", substring = true).assertCountEquals(1)

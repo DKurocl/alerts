@@ -18,6 +18,8 @@ class MapReportsTest {
         assertEquals(listOf("a", "b", "z"), rows.map { it.id })
         assertEquals(2, rows.count { it.canPin })
         assertTrue(rows.first().title.contains("×3"))
+        assertEquals("6 on map · 1 unpinned", rows.breakdown())
+        assertEquals(1L, reportRows(listOf(report("legacy"))).single().units)
         assertTrue(rows.last().title.contains("Advisory"))
         assertFalse(rows.first().caption(now).contains("NEPTUN"))
         assertTrue(ReportSnapshot(readAt = now, neptun = true).sourceLine(now).startsWith("Updated "))
@@ -56,7 +58,7 @@ class MapReportsTest {
         val rows = reportRows(listOf(report("one"), report("two"), report("destination", role = PointRole.TO),
             report("weak", confidence = Confidence.UNVERIFIED), report("unknown", guessed = true)))
         assertEquals("5 received · 2 filtered · 1 merged", reportAccounting(5, rows))
-        assertEquals("1 on map · 1 unpinned", reportBreakdown(rows.size, rows.count { it.canPin }))
+        assertEquals("1 on map · 1 unpinned", rows.breakdown())
         assertEquals("2 received · 2 filtered", reportAccounting(2, emptyList()))
     }
 
