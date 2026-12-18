@@ -94,7 +94,6 @@ class MainActivity : ComponentActivity() {
     private var reports by mutableStateOf(ua.olex.alerts.data.ReportSnapshot())
     private val detail = LocalRead<ua.olex.alerts.model.AlertDetail?>("Could not read alert details.")
     private val battery = LocalRead<ua.olex.alerts.model.BatteryLog>("Could not read the battery log.")
-    private val gazetteer by lazy { Places.get(this) }
 
     /** The operator's address form, called off the main thread; a failure reaches the page as an exception it shows in words. */
     private val operatorAddress = object : AddressLookup {
@@ -267,7 +266,7 @@ class MainActivity : ComponentActivity() {
                             onMode = ::selectMonitoringMode,
                             onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
                             onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
-                            onRefreshThreats = { withContext(Dispatchers.Default) { repository.refreshThreats(gazetteer) } },
+                            onRefreshThreats = { withContext(Dispatchers.Default) { repository.refreshThreats() } },
                             onRaion = { name -> change { repository.preferences.setRaion(name) } },
                             onNearbyFull = { enabled -> change { repository.preferences.setNearbyFull(enabled) } },
                             onShowBrief = { show ->

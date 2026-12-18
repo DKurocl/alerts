@@ -9,7 +9,8 @@ import java.time.Instant
  */
 enum class ThreatType(val label: String, val minutes: Long, val kmh: Int) {
     DRONE("Attack drone", 40, 170), JET_DRONE("Jet drone", 15, 450), MISSILE("Cruise missile", 12, 750), BALLISTIC("Ballistic missile", 4, 0),
-    BOMB("Guided bomb", 10, 0), AIRCRAFT("Aircraft", 20, 0), RECON("Recon drone", 40, 120)
+    BOMB("Guided bomb", 10, 0), AIRCRAFT("Aircraft", 20, 0), RECON("Recon drone", 40, 120),
+    FPV("FPV drone", 40, 0), UNCLASSIFIED("Unidentified", 10, 0)
 }
 
 /** How a post names a place: where the target is ("в районі", "над", "повз"), where it heads ("на", "у напрямку", "курсом на"), or where it came from ("з"). */
@@ -45,6 +46,7 @@ class Threat(
 class RelayReport(
     val count: Int?, val sources: List<String>, val confidence: Confidence, val official: Boolean,
     val firstSeen: Instant, val kindGuessed: Boolean, val trail: List<Pair<Double, Double>> = emptyList(),
+    val advisory: Boolean = false,
 )
 
 /**

@@ -8,6 +8,20 @@ import ua.olex.alerts.model.*
 
 class MapReportsTest {
     private val now = Instant.parse("2026-12-01T09:00:00Z")
+    @Test fun publishedIdsSurviveEvenAtOnePlaceAndAdvisoriesStayInTheList() {
+        val sources = RelayReport(3, listOf("NEPTUN"), Confidence.UNVERIFIED, false, now, false)
+        val a = Threat("a", now, ThreatType.FPV, listOf(ThreatPoint("Test", 1.0, 2.0, null, false)), "", relay = sources)
+        val b = Threat("b", now, a.type, a.points, "", relay = sources)
+        val notice = Threat("z", now, ThreatType.AIRCRAFT, listOf(ThreatPoint("Region", null, null, null, false)), "",
+            relay = RelayReport(null, listOf("NEPTUN"), Confidence.UNVERIFIED, false, now, false, advisory = true))
+        val rows = neptunRows(listOf(a, b, a, notice), now)
+        assertEquals(listOf("a", "b", "z"), rows.map { it.id })
+        assertEquals(2, rows.count { it.canPin })
+        assertTrue(rows.first().title.contains("×3"))
+        assertTrue(rows.last().caption(now).contains("Advisory"))
+        assertTrue(ReportSnapshot(readAt = now, neptun = true).sourceLine(now).contains("NEPTUN"))
+    }
+
     private fun report(
         id: String = "sample", age: Long = 10, place: String = "Example",
         type: ThreatType = ThreatType.DRONE, guessed: Boolean = false,

@@ -54,7 +54,7 @@ internal class AppActions(
     val onSmartPolling: (Boolean) -> Unit,
     val onNearbyFull: (Boolean) -> Unit,
     val onPowerBack: (Boolean) -> Unit,
-    /** Reads the Air Force channel for the map (called while the map is open). */
+    /** Reads the NEPTUN reports via the relay (called while the map is open). */
     val onRefreshThreats: suspend () -> Unit,
     /** The raion of the home oblast the owner is in. */
     val onRaion: (String) -> Unit,

@@ -104,7 +104,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val mapState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     if (replay) {
         androidx.activity.compose.BackHandler { replay = false }
-        CivilReplay(geometry, { replay = false }, modifier, showReports = showReports)
+        CivilReplay(geometry, { replay = false }, modifier, showReports = showReports, onOpenSource = actions.onOpenUrl)
         return
     }
     val air = state.air
@@ -124,7 +124,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         if (readReports) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
                 refreshReports()
-                kotlinx.coroutines.delay(20_000)
+                kotlinx.coroutines.delay(6_000)
             }
         }
     }
@@ -347,11 +347,12 @@ private fun MapCard(
         return if (inside) ua.olex.alerts.model.Cover.CLEAR else ua.olex.alerts.model.Cover.UNKNOWN
     }
 
-    val mentions = remember(feed.items, showReports) {
-        if (showReports) placeMentions(feed.items) else emptyList()
+    val mentions = remember(feed.items, showReports, feed.neptun) {
+        if (showReports && !feed.neptun) placeMentions(feed.items) else emptyList()
     }
     val reports = remember(feed, showReports, air, detail, g, airKnown, now) {
         if (!showReports || !airKnown || !feed.current(now)) emptyList()
+        else if (feed.neptun) neptunRows(feed.items, now)
         else reportRows(ua.olex.alerts.model.TargetRules.marks(mentions, now, feed.standDowns, ::coverOf) { detail?.causes?.get(it) })
     }
     // A region, an origin or a destination alone has no pin. Never project a path from a post.
@@ -460,7 +461,7 @@ private fun MapCard(
     val emptyReports = feed.emptyTitle(now, airKnown)
     val reportSource = if (airKnown) feed.sourceLine(now) else "Waiting for current alert data"
     val accounting = remember(feed, reports, showReports, airKnown, now) {
-        if (showReports && airKnown && feed.current(now) && feed.channels != null && feed.items.isNotEmpty())
+        if (showReports && airKnown && feed.current(now) && (feed.neptun || feed.channels != null) && feed.items.isNotEmpty())
             reportAccounting(feed.items.size, reports)
         else null
     }
@@ -587,6 +588,10 @@ private fun MapCard(
                                 if (showReports) reportSource else "Updates paused", showReports) { onToggleReports() }
                         }
                         if (showReports) {
+                            if (feed.neptun) item(key = "report-credit") {
+                                FamilyRow(RowPlace.Alone, "NEPTUN", "Open the source map",
+                                    trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(NEPTUN_URL) }
+                            }
                             item(key = "report-note") {
                                 val summary = if (reports.isEmpty()) emptyReports
                                     else reportBreakdown(reports.size, pins.size) + "\n" + REPORT_NOTE
@@ -905,17 +910,20 @@ private fun MapCard(
                         }
                     }
                 }
-                if (showWarningTypes) {
-                    CivilWarningBadge(causesHere, districtSpecific,
-                        Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it })
-                } else {
-                    // Only use the margin above the country. Panning and zooming must leave the land clear.
-                    val topSpaceDp = (box.height - map.height * zoomFactor) / (2 * density)
-                    ReportShortcut(reports, if (showReports) emptyReports else null, topSpaceDp,
-                        Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it }) {
-                        focusSearch = false
-                        openReports()
+                Column(Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it }) {
+                    val credit = showReports && feed.neptun && feed.current(now) && airKnown
+                    if (showWarningTypes) {
+                        CivilWarningBadge(causesHere, districtSpecific, Modifier)
+                    } else {
+                        val topSpaceDp = (box.height - map.height * zoomFactor) / (2 * density)
+                        ReportShortcut(reports, if (showReports) emptyReports else null,
+                            topSpaceDp - if (credit) 48f else 0f, Modifier) {
+                            focusSearch = false
+                            openReports()
+                        }
                     }
+                    if (credit) ua.olex.family.FamilyButton("NEPTUN", { onOpenSource(NEPTUN_URL) },
+                        kind = ua.olex.family.ButtonKind.TEXT, glyph = Glyph.OPEN_IN_NEW)
                 }
                 Row(Modifier.align(Alignment.BottomStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {

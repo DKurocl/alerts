@@ -38,7 +38,7 @@ internal data class ReplayFrame(val first: Long, val last: Long, val oblasts: JS
 internal data class ReplayDay(val start: Long, val end: Long, val frames: List<ReplayFrame>)
 
 /** Keep the category for the row icon. The archive cannot verify positions. */
-internal data class ReplayReport(val type: ThreatType, val place: String, val direction: ReportDirection, val rowId: Int = 0) {
+internal data class ReplayReport(val type: ThreatType, val place: String, val direction: ReportDirection, val rowId: Int = 0, val neptun: Boolean = false) {
     val title = "${type.label} · $place"
 }
 
@@ -52,7 +52,8 @@ internal class ReplayReports(frames: List<Pair<Long, List<ReplayReport>>>) {
 }
 
 internal fun replayReports(json: JSONObject): ReplayReports {
-    require(json.getInt("version") == 1)
+    val version = json.getInt("version")
+    require(version == 1 || (version == 2 && json.optString("provider") == "NEPTUN"))
     val rows = json.getJSONArray("frames")
     return ReplayReports(List(rows.length()) { index ->
         val row = rows.getJSONArray(index)
@@ -61,7 +62,8 @@ internal fun replayReports(json: JSONObject): ReplayReports {
             val entry = list.optJSONArray(k) ?: return@mapNotNull null
             val type = ThreatType.entries.find { it.name == entry.optString(0) }
                 ?: return@mapNotNull null
-            if (type == ThreatType.AIRCRAFT || entry.optString(4) !in setOf("MEDIUM", "HIGH") ||
+            val neptun = version == 2 && entry.optString(9) == "NEPTUN"
+            if ((!neptun && (type == ThreatType.AIRCRAFT || entry.optString(4) !in setOf("MEDIUM", "HIGH"))) ||
                 entry.isNull(6) || entry.optBoolean(8, false)) return@mapNotNull null
             val place = ua.olex.alerts.model.Translit.latin(entry.optString(6)).trim()
             if (place.isEmpty()) return@mapNotNull null
@@ -72,13 +74,14 @@ internal fun replayReports(json: JSONObject): ReplayReports {
             val scope = entry.optString(7, "")
             val toward = scope == "toward"
             val role = if (toward) ua.olex.alerts.model.PointRole.TO else ua.olex.alerts.model.PointRole.AT
-            val key = ReportKey(type, role, place.lowercase(), if (missing) "row:$k" else scope, lon, lat)
+            val key = ReportKey(type, role, place.lowercase(), if (missing || neptun) "row:$k" else scope, lon, lat)
             val label = when (scope) {
                 "toward" -> "Toward $place"
                 "region" -> "Area: $place"
+                "advisory" -> "Advisory · $place"
                 else -> place
             }
-            key to ReplayReport(type, label, ReportDirection.from(entry.optDouble(5, -1.0)), k)
+            key to ReplayReport(type, label, ReportDirection.from(entry.optDouble(5, -1.0)), k, neptun)
         }.groupBy({ it.first }, { it.second }).values.map { group ->
             group.first().copy(direction = ReportDirection.ofGroup(group.map { it.direction }))
         }
@@ -208,7 +211,7 @@ private fun ReplayDay.lines(frame: ReplayFrame, map: ua.olex.alerts.model.Ukrain
  */
 @Composable
 internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: Modifier = Modifier, source: () -> ReplayDay = ::loadReplay,
-    showReports: Boolean, reportSource: () -> ReplayReports = ::loadReplayReports) {
+    showReports: Boolean, reportSource: () -> ReplayReports = ::loadReplayReports, onOpenSource: (String) -> Unit = {}) {
     var attempt by remember { mutableIntStateOf(0) }
     var day by remember { mutableStateOf<ReplayDay?>(null) }
     var archive by remember { mutableStateOf<ReplayReports?>(null) }
@@ -321,6 +324,10 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
             }
             if (reports.isNotEmpty()) {
                 item(key = "reports") { ua.olex.family.GroupTitle("Archived reports") }
+                if (reports.any { it.neptun }) item(key = "archive-source") {
+                    ua.olex.family.FamilyRow(RowPlace.Alone, "NEPTUN", "Historical reports only. Follow official air alerts.",
+                        trailing = { ua.olex.family.Symbol(ua.olex.family.Glyph.OPEN_IN_NEW) }) { onOpenSource(NEPTUN_URL) }
+                }
                 itemsIndexed(reports, key = { _, report -> "post:${report.rowId}:${report.title}" }) { i, report ->
                     ua.olex.family.FamilyRow(RowPlace(i == 0, i == reports.lastIndex), report.title,
                         "Unverified place mention · ${report.direction.description}",

@@ -1531,6 +1531,39 @@ class GalleryTest {
         compose.onNodeWithText("Positions are unverified", substring = true).assertIsDisplayed()
     }
 
+    @Test fun neptunReportsKeepAttributionAndExposeListOnlyMentions() {
+        val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,
+            "targets":[
+                {"id":"one","type":"DRONE","place":"Example","lat":49.0,"lon":31.0,"updated":1,"sources":["NEPTUN"]},
+                {"id":"two","type":"FPV","place":"Example","lat":49.0,"lon":31.0,"updated":1,"sources":["NEPTUN"]},
+                {"id":"three","type":"BOMB","place":"Region","region":true,"updated":1,"sources":["NEPTUN"]}
+            ]}""".replace("\"updated\":1", "\"updated\":${now.minusSeconds(60).toEpochMilli()}"))
+        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED),
+            reports = ReportSnapshot(sample.threats, now, neptun = sample.neptun))
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = true) { AlertsApp(state, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        compose.onNodeWithText("NEPTUN").assertIsDisplayed()
+        compose.onNodeWithText("2 on map · 1 unpinned").assertIsDisplayed()
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        fun save(name: String) {
+            output.resolve(name).outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        }
+        save("neptun-map-dark.png")
+        compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("3 received", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Open the source map").assertIsDisplayed()
+        save("neptun-list-dark.png")
+    }
+
     @Test fun changingOnlyTheReportCategoryChangesTheMapItself() {
         val example = threats.first { it.id == "t5" }
         val state = mutableStateOf(app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE)),
@@ -1552,17 +1585,17 @@ class GalleryTest {
         }
         val empty = mapOnly()
         val seen = mutableListOf<Bitmap>()
-        for (type in ThreatType.entries.filterNot { it == ThreatType.AIRCRAFT }) {
+        for (type in ThreatType.entries) {
             compose.runOnIdle {
                 val report = ua.olex.alerts.model.Threat(example.id, now.minusSeconds(30), type, example.points, "Test report")
-                state.value = state.value.copy(reports = ReportSnapshot(listOf(report), now))
+                state.value = state.value.copy(reports = ReportSnapshot(listOf(report), now, neptun = true))
             }
             val image = mapOnly()
             check(!empty.sameAs(image)) { "Missing map pin for $type" }
             check(seen.none { it.sameAs(image) }) { "Repeated map symbol for $type" }
             seen.add(image)
         }
-        assertEquals(6, seen.size)
+        assertEquals(ThreatType.entries.size, seen.size)
     }
 
     @Test fun zoomsTheMapToTheHomeOblast() {

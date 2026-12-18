@@ -1,5 +1,5 @@
 [Unit]
-Description=Alerts targets from the monitoring channels
+Description=Alerts public reports from NEPTUN and Power schedule watch
 After=network-online.target
 Wants=network-online.target
 
@@ -7,7 +7,7 @@ Wants=network-online.target
 User=alerts-relay
 Group=alerts-relay
 WorkingDirectory=/var/www/alerts-replay
-# The channels' pages and 50,000 village names: more room than the alert collector needs.
+# The outage watch runs in the same process.
 Environment=JAVA_OPTS=-Xmx128m
 ExecStart=/opt/alerts-relay/current/relay/bin/relay targets /var/www/alerts-replay/targets.json
 Restart=always

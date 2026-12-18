@@ -12,6 +12,7 @@ data class ReportSnapshot(
     val channels: Pair<Int, Int>? = null,
     val standDowns: List<StandDown> = emptyList(),
     val failed: Boolean = false,
+    val neptun: Boolean = false,
 ) {
     // The UI clock ticks on the minute and may be a little behind the latest read.
     fun current(now: Instant) = !failed && readAt != null &&

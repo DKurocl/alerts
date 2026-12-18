@@ -36,7 +36,10 @@ internal enum class ReportDirection(val label: String, val rotation: Float?) {
 
 /** The reader sees a mention in a publication. No number of reposts verifies a position or count. */
 internal class MapReport(val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val sourceRows: Int) {
-    val title = "${mark.threat.type.label} · $placeLabel"
+    private val data = mark.threat.relay
+    private val provider = data?.sources == listOf("NEPTUN")
+    private val group = data?.count?.takeIf { provider && it > 1 }?.let { " ×$it" }.orEmpty()
+    val title = "${mark.threat.type.label}$group · $placeLabel"
     val id get() = mark.threat.id
     val canPin = mark.at.role == PointRole.AT && !mark.at.from && mark.at.uid == null &&
         mark.at.lon?.let { it in -180.0..180.0 } == true && mark.at.lat?.let { it in -90.0..90.0 } == true
@@ -45,6 +48,7 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
 
     fun byline(now: Instant): String {
         val source = when {
+            provider -> if (data?.advisory == true) "NEPTUN · Advisory" else "NEPTUN"
             mark.threat.relay == null -> "Air Force channel"
             sources.isEmpty() -> "Public channels"
             sources.size == 1 -> "1 channel"
@@ -68,8 +72,8 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
             else -> "Approximate direction: " + direction.label.lowercase()
         })
         if (sourceRows > 1) add("$sourceRows similar reports grouped. Showing the latest source.")
-        add("Place mentioned in a post. Position unverified.")
-        if (sources.isNotEmpty()) add(sources.joinToString(", ", limit = 4))
+        add(if (provider) "Unverified report. Follow official air alerts." else "Place mentioned in a post. Position unverified.")
+        if (!provider && sources.isNotEmpty()) add(sources.joinToString(", ", limit = 4))
         mark.threat.text.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
     }.joinToString("\n")
 }
@@ -141,7 +145,24 @@ internal fun reportRows(marks: List<TargetMark>): List<MapReport> = marks
         MapReport(latest, label, direction, group.size)
     }
 
-internal const val REPORT_NOTE = "Positions are unverified. Numbers count reports, including groups. Chevrons show approximate direction. No pins for regions or destinations."
+internal const val NEPTUN_URL = "https://neptun.in.ua/"
+internal const val REPORT_NOTE = "Positions are unverified and may be delayed. Follow official air alerts. Counts refer to reports. Regions and destinations have no pin."
+
+/** Each active publication already has an identity. Do not merge by town or reinterpret it as a civil alert. */
+internal fun neptunRows(items: List<Threat>, now: Instant): List<MapReport> = items
+    .sortedByDescending { it.at }.distinctBy { it.id }.mapNotNull { item ->
+        val point = item.points.singleOrNull() ?: return@mapNotNull null
+        val place = Translit.latin(point.name).trim().ifEmpty { "Location unspecified" }
+        val label = when {
+            item.relay?.advisory == true -> "Advisory · $place"
+            point.role == PointRole.TO -> "Toward $place"
+            point.lon == null || point.lat == null -> "Area · $place"
+            else -> place
+        }
+        val mark = TargetMark(item, point, point.role == PointRole.TO, null, null,
+            java.time.Duration.between(item.at, now), Confidence.UNVERIFIED, emptySet(), 0.0, 1f)
+        MapReport(mark, label, ReportDirection.from(item.heading), 1)
+    }
 
 internal fun ReportSnapshot.sourceLine(now: Instant): String {
     val time = readAt?.checkedAt(now)
@@ -150,6 +171,7 @@ internal fun ReportSnapshot.sourceLine(now: Instant): String {
         failed -> if (time == null) "Could not reach report sources" else "Update failed · Last read $time"
         time == null -> "Waiting for report sources"
         !current(now) -> "Out of date · Last read $time"
+        neptun -> "NEPTUN · Updated $time"
         channels != null -> "${channels.second} of ${channels.first} monitoring channels · $time"
         else -> "Air Force channel read $time · Relay unavailable"
     }

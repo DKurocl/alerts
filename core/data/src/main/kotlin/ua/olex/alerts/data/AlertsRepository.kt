@@ -27,7 +27,6 @@ import ua.olex.alerts.sources.SourceHttpException
 import ua.olex.alerts.sources.GridParser
 import ua.olex.alerts.sources.KlymenkoSource
 import ua.olex.alerts.sources.TelegramChannel
-import ua.olex.alerts.sources.ThreatParser
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import ua.olex.alerts.model.mergeOutages
@@ -198,40 +197,26 @@ class AlertsRepository private constructor(private val context: Context) {
     private val reportState = MutableStateFlow(ReportSnapshot())
     val reports = reportState.asStateFlow()
     private var lastThreats: Instant? = null
-    private var lastChannel: Instant? = null
 
-    /** Only the visible map requests reports. A failed read must never relabel the previous source. */
-    suspend fun refreshThreats(gazetteer: ua.olex.alerts.model.Gazetteer) = reportLock.withLock {
+    /** Only the visible map reads public reports. Never mix providers or call the old channel parser. */
+    suspend fun refreshThreats() = reportLock.withLock {
         val now = Instant.now()
-        fun recent(at: Instant?, seconds: Long) = at != null && at <= now && now < at.plusSeconds(seconds)
-        if (recent(lastThreats, 15)) return@withLock
+        if (lastThreats?.let { !now.isBefore(it) && now < it.plusSeconds(5) } == true) return@withLock
         val previous = reportState.value
-        val relay = try {
-            withContext(Dispatchers.IO) { readRelayTargets() }.takeIf {
-                Duration.between(it.generated, now).abs() <= Duration.ofMinutes(2) && it.answering in 1..it.channels
-            }
+        val next = try {
+            val feed = withContext(Dispatchers.IO) { readRelayTargets() }
+            val age = Duration.between(feed.generated, Instant.now()).seconds
+            require(age in -30..120 && feed.answering in 1..feed.channels)
+            require(previous.readAt == null || !feed.generated.isBefore(previous.readAt) || !previous.current(now))
+            // A rollback to relay v1 still has its own attribution and rules.
+            ReportSnapshot(items = feed.threats, readAt = feed.generated, neptun = feed.neptun,
+                channels = if (feed.neptun) null else feed.channels to feed.answering)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            null
-        }
-        var next = relay?.let {
-            ReportSnapshot(it.threats, it.generated, it.channels to it.answering, previous.standDowns)
-        }
-        if (relay == null || !recent(lastChannel, 60)) {
-            try {
-                val posts = withContext(Dispatchers.IO) { TelegramChannel("kpszsu").latest() }
-                val recentPosts = posts.filter { it.at > now.minus(Duration.ofMinutes(60)) }
-                val notices = ThreatParser.standDowns(recentPosts)
-                next = next?.copy(standDowns = notices) ?: ReportSnapshot(
-                    ThreatParser.parse(recentPosts, gazetteer), now, standDowns = notices,
-                )
-                lastChannel = now
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-            }
+            previous.unavailable()
         }
         lastThreats = now
-        reportState.value = next ?: previous.unavailable()
+        reportState.value = next
     }
 
     /**
@@ -269,6 +254,7 @@ class AlertsRepository private constructor(private val context: Context) {
         connection.connectTimeout = 6000
         connection.readTimeout = 8000
         connection.instanceFollowRedirects = false
+        connection.useCaches = false
         try {
             check(connection.responseCode == 200)
             val bytes = connection.inputStream.use { it.readNBytes(2 * 1024 * 1024 + 1) }

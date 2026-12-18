@@ -33,7 +33,9 @@ internal val ThreatType.reportDrawable: Int?
         ThreatType.BALLISTIC -> R.drawable.civil_warning_ballistic
         ThreatType.MISSILE -> R.drawable.civil_warning_cruise
         ThreatType.BOMB -> R.drawable.civil_warning_bombs
-        ThreatType.AIRCRAFT -> null
+        ThreatType.FPV -> R.drawable.civil_warning_fpv
+        ThreatType.AIRCRAFT -> R.drawable.civil_warning_aircraft
+        ThreatType.UNCLASSIFIED -> R.drawable.civil_warning_unknown
     }
 
 @Composable

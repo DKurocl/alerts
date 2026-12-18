@@ -34,7 +34,9 @@ def read(path, limit):
             if len(data) > limit:
                 raise CheckFailure("oversize archive")
         doc = json.loads(data)
-        if not isinstance(doc, dict) or doc.get("version") != 1:
+        if not isinstance(doc, dict) or not (doc.get("version") == 1 or (
+                path in ("targets.json", "targets-day.json.gz") and doc.get("version") == 2
+                and doc.get("provider") == "NEPTUN")):
             raise CheckFailure("unexpected schema version")
         print(path, "TLS verified, HTTP 200,", round(1000 * (time.monotonic() - start)), "ms")
         return doc
