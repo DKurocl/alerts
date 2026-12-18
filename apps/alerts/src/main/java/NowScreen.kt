@@ -1,6 +1,8 @@
 package ua.olex.alerts
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -117,8 +119,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val surface = tone?.paper ?: cs.secondaryContainer
         val calm = known && live == AirAlertState.NO_ALERT_REPORTED
         if (calm) {
-            val credit = if (local.hasApiCredit) " · alerts.in.ua" else ""
-            HomeStatus(status, "${raion.raionShort()} raion · Checked ${local.checkedAt.checkedAt(now)}$credit",
+            HomeStatus(status, "${raion.raionShort()} raion · Checked ${local.checkedAt.checkedAt(now)}",
                 symbol, surface, ink, tone?.accent ?: ink, onMap)
         } else key(surface) {
             HeroCard(modifier = Modifier.clip(RoundedCornerShape(28.dp))
@@ -129,7 +130,9 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                     Text("${raion.raionShort()} raion", Modifier.weight(1f), style = if (small && largeText) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium, color = ink)
                     Symbol(Glyph.CHEVRON_RIGHT, color = ink)
                 }
-                Text(status, style = if (largeText) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, color = ink)
+                Text(status, modifier = Modifier.semantics {
+                    if (known && live == AirAlertState.ACTIVE) local.levelOf("$HOME_OBLAST/$raion")?.let { stateDescription = levelWord(it) }
+                }, style = if (largeText) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, color = ink)
                 if (known) {
                     val area = when {
                         uncertainDistrict -> "District unknown"
@@ -137,16 +140,14 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                         local.states[HOME_OBLAST] == AirAlertState.ACTIVE -> "Whole oblast"
                         else -> null
                     }
-                    val level = if (live == AirAlertState.ACTIVE && local.isYellowAtHome(raion) == true) "Yellow level" else null
-                    val detail = listOfNotNull(area, level, sinceText(state, live)).joinToString(" · ")
+                    val detail = listOfNotNull(area, sinceText(state, live)).joinToString(" · ")
                     if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = ink)
                     causeText(state, live)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
                 } else if (stale && live != null && live != AirAlertState.UNKNOWN) {
                     Text("Last known · $current · ${local.checkedAt.checkedAt(now)}", style = MaterialTheme.typography.bodyLarge, color = ink)
                 }
                 if (known) {
-                    val source = if (local.hasApiCredit) " · alerts.in.ua" else ""
-                    Text("Checked " + local.checkedAt.checkedAt(now) + source, style = MaterialTheme.typography.bodyMedium, color = ink)
+                    Text("Checked " + local.checkedAt.checkedAt(now), style = MaterialTheme.typography.bodyMedium, color = ink)
                 }
                 if (!known) {
                     airProblem(state.airStatus, local, now, settings?.mode)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }

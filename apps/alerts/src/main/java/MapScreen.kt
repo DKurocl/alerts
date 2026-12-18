@@ -132,7 +132,6 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     var searchVisit by remember { mutableIntStateOf(0) }
     var detailsOpen by rememberSaveable { mutableStateOf(false) }
     val showDetails = detailsOpen && air != null && geometry != null
-    val credit = if (detail != null || air?.hasApiCredit == true) "alerts.in.ua" else null
     val checked = air?.let {
         val time = it.checkedAt.checkedAt(state.schedule.now)
         when {
@@ -147,7 +146,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     // On a short phone the map and the detailed reading must both keep a usable height.
     val shortPage = !wide && !showDetails &&
         window.height < density.density * (if (density.fontScale > 1.3f) 810 else 590)
-    val caption = listOfNotNull(checked, credit).joinToString(" · ").ifEmpty { null }
+    val caption = checked
     val expanded = !wide && (density.fontScale > 1.3f || stale || window.width < 380 * density.density)
     PageScaffold(if (showDetails) "Map details" else "Map", onBack = if (showDetails) ({ detailsOpen = false }) else null, modifier = modifier, bottomBar = bottomBar, scroll = air == null || shortPage,
         subtitle = if (expanded) null else caption, actions = {
@@ -188,7 +187,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             val status = when {
                 local == AirAlertState.PARTIAL -> "Alert elsewhere in the oblast"
                 air.activeRaions == null && air.states[HOME_OBLAST] == AirAlertState.PARTIAL -> "Alert in the oblast, district unknown"
-                local == AirAlertState.ACTIVE -> homeHeadline(air, home)
+                local == AirAlertState.ACTIVE -> "Air alert"
                 else -> look.headline
             }
             val started = air.activeRaions?.get(homeKey)?.takeIf { local == AirAlertState.ACTIVE && it <= air.checkedAt }
@@ -197,7 +196,8 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             val ink = tone?.ink ?: MaterialTheme.colorScheme.onSecondaryContainer
             val title = (if (shortPage) "" else "Home · ") + home.raionShort() + " raion"
             HomeStatus(title, if (stale) "Last known: " + localStatus.replaceFirstChar { it.lowercase() } else localStatus,
-                if (stale) Glyph.HISTORY else look.glyph, tone?.paper ?: MaterialTheme.colorScheme.secondaryContainer, ink, tone?.accent ?: ink)
+                if (stale) Glyph.HISTORY else look.glyph, tone?.paper ?: MaterialTheme.colorScheme.secondaryContainer, ink, tone?.accent ?: ink,
+                level = air.levelOf(homeKey).takeIf { !stale && local == AirAlertState.ACTIVE })
         }
         if (!showDetails && !wide) homeStatus()
         if (g == null) return@PageScaffold
@@ -451,9 +451,8 @@ private fun MapCard(
         }
         // The oblast's dot takes its loudest level: one red raion makes the oblast red.
         val loud = raions.keys.firstOrNull { air.levelOf(it) == ua.olex.alerts.model.AirAlertLevel.RED } ?: raions.keys.firstOrNull() ?: id
-        val level = air.levelOf(loud)?.let { levelWord(it).removeSuffix(" alert") }
         val length = start?.let { civilDuration(it, if (airKnown) now else air.checkedAt) }
-        return OblastLine(oblastNames[id] ?: id, listOfNotNull(level, what, length).joinToString(" · "), loud)
+        return OblastLine(oblastNames[id] ?: id, listOfNotNull(what, length).joinToString(" · "), loud)
     }
 
     // Back closes what the map opened (the list, then the chosen area) before it leaves the screen.
@@ -560,7 +559,7 @@ private fun MapCard(
                         itemsIndexed(sorted, key = { _, id -> id }) { i, id ->
                             val row = oblastLine(id)
                             FamilyRow(RowPlace(i == 0, i == sorted.lastIndex), row.title, row.summary, modifier = Modifier.padding(top = if (i == 0 && airKnown) cardGap else 0.dp),
-                                leading = { LevelDot(colours.levelOf(air, row.key), colours.edgeOf(air, row.key)) }) {
+                                leading = { LevelDot(colours.levelOf(air, row.key), colours.edgeOf(air, row.key), air.levelOf(row.key)) }) {
                                 setMenuOpen(false); chooseOblast(id)
                             }
                         }
@@ -571,33 +570,22 @@ private fun MapCard(
                                 mapPreferences.edit { putBoolean("cities", enabled) }
                             }
                         }
-                        val regionalUrl = air.mapAttribution ?: REGIONAL_MAP
-                        val showDetailSource = regionalUrl != ALERTS_IN_UA_MAP && (detail != null || air.hasApiCredit)
-                        item(key = "regional-source") {
-                            FamilyRow(RowPlace(true, !showDetailSource), "Open alert source",
-                                regionalUrl.substringAfter("https://").trimEnd('/'), Modifier.padding(top = cardGap),
-                                trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(regionalUrl) }
-                        }
-                        if (showDetailSource) item(key = "detail-source") {
-                            FamilyRow(RowPlace(false, true), "Open local alert source", "alerts.in.ua",
-                                trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(ALERTS_IN_UA_MAP) }
-                        }
                     } else {
                         item(key = "report-switch") {
                             ua.olex.family.SwitchRow(RowPlace.Alone, "Show reports on map and in replay",
                                 if (showReports) reportSource else "Updates paused", showReports) { onToggleReports() }
                         }
                         if (showReports) {
-                            if (feed.neptun) item(key = "report-credit") {
-                                FamilyRow(RowPlace.Alone, "NEPTUN", "Open the source map",
-                                    trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(NEPTUN_URL) }
-                            }
                             item(key = "report-note") {
                                 val summary = if (reports.isEmpty()) emptyReports
                                     else reportBreakdown(reports.size, pins.size) + "\n" + REPORT_NOTE
-                                Text(listOfNotNull(accounting, summary).joinToString("\n"),
-                                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text(if (feed.neptun) summary else listOfNotNull(accounting, summary).joinToString("\n"),
+                                        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+                                    if (feed.neptun) NeptunCredit(onOpenSource)
+                                }
                             }
                             reportItems(orderedReports, now) { report -> setMenuOpen(false); chooseReport(report) }
                         }
@@ -628,7 +616,7 @@ private fun MapCard(
     val chosenLine = when {
         chosenReport != null -> chosenReport.summary(now)
         '/' !in selected && selected in under -> oblastLine(selected).summary.replaceFirstChar { it.uppercase() }
-        chosenState == AirAlertState.ACTIVE -> levelWord(air.levelOf(selected)) +
+        chosenState == AirAlertState.ACTIVE -> "Air alert" +
             (chosenSince?.let { " " + civilDuration(it, if (airKnown) now else air.checkedAt) } ?: "")
         else -> look(chosenState).headline
     }
@@ -910,20 +898,19 @@ private fun MapCard(
                         }
                     }
                 }
-                Column(Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it }) {
-                    val credit = showReports && feed.neptun && feed.current(now) && airKnown
-                    if (showWarningTypes) {
-                        CivilWarningBadge(causesHere, districtSpecific, Modifier)
-                    } else {
-                        val topSpaceDp = (box.height - map.height * zoomFactor) / (2 * density)
-                        ReportShortcut(reports, if (showReports) emptyReports else null,
-                            topSpaceDp - if (credit) 48f else 0f, Modifier) {
-                            focusSearch = false
-                            openReports()
-                        }
+                if (showWarningTypes) {
+                    CivilWarningBadge(causesHere, districtSpecific,
+                        Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it })
+                } else {
+                    val topSpaceDp = (box.height - map.height * zoomFactor) / (2 * density)
+                    ReportShortcut(reports, if (showReports) emptyReports else null, topSpaceDp,
+                        Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it }) {
+                        focusSearch = false
+                        openReports()
                     }
-                    if (credit) ua.olex.family.FamilyButton("NEPTUN", { onOpenSource(NEPTUN_URL) },
-                        kind = ua.olex.family.ButtonKind.TEXT, glyph = Glyph.OPEN_IN_NEW)
+                }
+                if (showReports && feed.neptun && feed.current(now) && airKnown) {
+                    NeptunCredit(onOpenSource, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 60.dp))
                 }
                 Row(Modifier.align(Alignment.BottomStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {
@@ -962,7 +949,7 @@ private fun MapCard(
                             if (chosenReport != null) ReportSymbol(chosenReport.mark.threat.type, chosenReport.direction)
                             else if (community != null || selected.isEmpty()) ua.olex.family.Symbol(Glyph.LOCATION_ON)
                             else LevelDot(if (active) colours.levelOf(air, dotKey) else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.land,
-                                if (active) colours.edgeOf(air, dotKey) else colours.oblastLine)
+                                if (active) colours.edgeOf(air, dotKey) else colours.oblastLine, air.levelOf(dotKey).takeIf { active })
                         })
                     }
                 }

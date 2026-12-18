@@ -32,7 +32,7 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
         Tone.UNKNOWN -> if (checked.isBlank()) "No data" else "Stale"
     }
     val widgetTitle: String get() = state.replace("Last known: ", "Last: ")
-        .replace("Air alert · Yellow level", "Yellow alert").replace("air alert · Yellow level", "yellow alert")
+        .removeSuffix(" · Yellow level")
     val widgetFooter: String get() = checked.ifBlank { next }
     val compactDetail: String get() = checked.ifBlank { nextStart ?: power }
     val tileSubtitle: String get() = when (compactDetail) {

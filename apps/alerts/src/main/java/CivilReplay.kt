@@ -200,8 +200,7 @@ private fun ReplayDay.lines(frame: ReplayFrame, map: ua.olex.alerts.model.Ukrain
             names.isEmpty() || inAlert.isEmpty() -> "Part of the oblast"
             else -> "${inAlert.size} of ${names.size} raions"
         }
-        val levelName = when (level) { AirAlertLevel.RED -> "Red level"; AirAlertLevel.YELLOW -> "Yellow level"; null -> null }
-        ReplayLine(uid, oblastNames[uid] ?: uid, listOfNotNull(levelName, extent, since).joinToString(" · "), level)
+        ReplayLine(uid, oblastNames[uid] ?: uid, listOfNotNull(extent, since).joinToString(" · "), level)
     }.sortedBy { it.title }
 }
 
@@ -319,14 +318,15 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
                 lines.isEmpty() -> if (!incomplete) item(key = "calm") { ua.olex.family.FamilyRow(RowPlace.Alone, "No alerts reported", null) }
                 else -> itemsIndexed(lines, key = { _, it -> it.uid }) { i, it ->
                     ua.olex.family.FamilyRow(RowPlace(i == 0, i == lines.lastIndex), it.title, it.summary,
-                        leading = { LevelDot(colours.alertFill(it.level), if (it.level == AirAlertLevel.YELLOW) colours.yellowEdge else colours.alertEdge) })
+                        leading = { LevelDot(colours.alertFill(it.level), if (it.level == AirAlertLevel.YELLOW) colours.yellowEdge else colours.alertEdge, it.level) })
                 }
             }
             if (reports.isNotEmpty()) {
-                item(key = "reports") { ua.olex.family.GroupTitle("Archived reports") }
-                if (reports.any { it.neptun }) item(key = "archive-source") {
-                    ua.olex.family.FamilyRow(RowPlace.Alone, "NEPTUN", "Historical reports only. Follow official air alerts.",
-                        trailing = { ua.olex.family.Symbol(ua.olex.family.Glyph.OPEN_IN_NEW) }) { onOpenSource(NEPTUN_URL) }
+                item(key = "reports") {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { ua.olex.family.GroupTitle("Archived reports") }
+                        if (reports.any { it.neptun }) NeptunCredit(onOpenSource)
+                    }
                 }
                 itemsIndexed(reports, key = { _, report -> "post:${report.rowId}:${report.title}" }) { i, report ->
                     ua.olex.family.FamilyRow(RowPlace(i == 0, i == reports.lastIndex), report.title,

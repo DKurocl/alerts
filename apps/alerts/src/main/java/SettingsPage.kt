@@ -147,9 +147,9 @@ internal fun AboutPage(state: AppState, onBack: () -> Unit) {
         }
         FamilyGroup("App information", listOf(
             { p -> FamilyRow(p, "Version", state.versionName) },
-            { p -> FamilyRow(p, "Sources", "vadimklimenko.com, Ukrenergo, the Air Force and hoe.com.ua") },
+            { p -> FamilyRow(p, "Sources", "vadimklimenko.com, Ukrenergo, NEPTUN and hoe.com.ua") },
             { p -> FamilyRow(p, "Volunteer alert map", "Regional alert backup and history from https://alerts.in.ua") },
-            { p -> FamilyRow(p, "Reports", "Optional public posts are unverified and do not trigger alerts. Place names from GeoNames (CC BY 4.0).") },
+            { p -> FamilyRow(p, "Reports", "NEPTUN reports may be delayed or inaccurate. Follow official air alerts. Place names from GeoNames (CC BY 4.0).") },
             { p -> FamilyRow(p, "Storage", "Timetable, grades, settings and local history stay on this phone.") },
         ))
     }

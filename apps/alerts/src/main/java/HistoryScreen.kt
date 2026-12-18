@@ -52,7 +52,7 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
                     "Try again", onRetry, kind = ua.olex.family.ButtonKind.PRIMARY, glyph = Glyph.REFRESH)
             }
         } else if (history == null) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "Getting regional history from alerts.in.ua") })
+            FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "Getting regional history") })
         } else {
             // The same choice of period as the power statistics: the last week against the last month (all that is loaded).
             var month by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
@@ -65,7 +65,7 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
             ua.olex.family.GroupTitle(if (official) "Khmelnytskyi oblast" else "Home alert record")
             ua.olex.family.ConnectedChoice(listOf("7 days", "30 days"), if (month) 1 else 0, { month = it == 1 }, Modifier.fillMaxWidth())
             val stats = AlertStats.of(periods, asOf, days)
-            val credit = if (official) "alerts.in.ua · Checked " + history.fetchedAt.checkedAt(now) else
+            val credit = if (official) "Checked " + history.fetchedAt.checkedAt(now) else
                 "On this phone · Since " + periods.minOf { it.startedAt }.dayClock()
             if (visible.isNotEmpty()) ua.olex.family.HeroCard {
                 val ink = MaterialTheme.colorScheme.onPrimaryContainer

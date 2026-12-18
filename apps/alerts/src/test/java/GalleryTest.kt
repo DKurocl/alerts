@@ -827,7 +827,7 @@ class GalleryTest {
                 })
         } }
         compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Recorded civil alert map", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Yellow level · 2 of ${zhytomyr.size} raions", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("2 of ${zhytomyr.size} raions", substring = true).assertIsDisplayed()
         // The archived posts and the civil map finish loading independently.
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Archived reports").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Archived reports").assertIsDisplayed()
@@ -1468,7 +1468,7 @@ class GalleryTest {
         }
     }
 
-    @Test fun mapSourcesFollowTheDisplayedSnapshotAndStaleDataNeverGivesAnAllClear() {
+    @Test fun mapDetailsOmitSourceRowsAndStaleDataNeverGivesAnAllClear() {
         val snapshot = air(AirAlertState.NO_ALERT_REPORTED)
         val state = mutableStateOf(app.copy(air = snapshot, detail = detail))
         val opened = mutableListOf<String>()
@@ -1480,14 +1480,10 @@ class GalleryTest {
         }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
-        compose.onNodeWithText("Open alert source").performClick()
-        compose.onNodeWithText("Open local alert source").performClick()
-        assertEquals(listOf("https://vadimklimenko.com/map/", "https://alerts.in.ua"), opened)
-
-        compose.runOnIdle { state.value = app.copy(air = snapshot.copy(activeRaions = null), detail = detail) }
+        compose.onNodeWithText("Open alert source").assertDoesNotExist()
         compose.onNodeWithText("Open local alert source").assertDoesNotExist()
-        compose.onNodeWithText("Open alert source").performClick()
-        assertEquals("https://alerts.in.ua", opened.drop(2).single())
+        compose.onNodeWithText("alerts.in.ua", substring = true).assertDoesNotExist()
+        assertEquals(0, opened.size)
 
         compose.runOnIdle { state.value = app.copy(air = snapshot, airStatus = SourceStatus.UNAVAILABLE) }
         compose.onNodeWithText("Current alert status unavailable").assertIsDisplayed()
@@ -1532,13 +1528,14 @@ class GalleryTest {
     }
 
     @Test fun neptunReportsKeepAttributionAndExposeListOnlyMentions() {
+        val sent = now.minusSeconds(60).toEpochMilli()
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
             "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,
             "targets":[
-                {"id":"one","type":"DRONE","place":"Example","lat":49.0,"lon":31.0,"updated":1,"sources":["NEPTUN"]},
-                {"id":"two","type":"FPV","place":"Example","lat":49.0,"lon":31.0,"updated":1,"sources":["NEPTUN"]},
-                {"id":"three","type":"BOMB","place":"Region","region":true,"updated":1,"sources":["NEPTUN"]}
-            ]}""".replace("\"updated\":1", "\"updated\":${now.minusSeconds(60).toEpochMilli()}"))
+                {"id":"one","type":"DRONE","place":"Example","lat":49.0,"lon":31.0,"updated":$sent,"sources":["NEPTUN"]},
+                {"id":"two","type":"FPV","place":"Example","lat":49.0,"lon":31.0,"updated":$sent,"sources":["NEPTUN"]},
+                {"id":"three","type":"BOMB","place":"Region","region":true,"updated":$sent,"sources":["NEPTUN"]}
+            ]}""")
         val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED),
             reports = ReportSnapshot(sample.threats, now, neptun = sample.neptun))
         compose.setContent {
@@ -1558,9 +1555,10 @@ class GalleryTest {
         save("neptun-map-dark.png")
         compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("3 received", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("2 on map · 1 unpinned", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Open the source map").assertIsDisplayed()
+        compose.onNodeWithText("Open the source map").assertDoesNotExist()
+        compose.onAllNodesWithText("NEPTUN", substring = true).assertCountEquals(1)
         save("neptun-list-dark.png")
     }
 

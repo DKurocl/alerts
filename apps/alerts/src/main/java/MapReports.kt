@@ -48,7 +48,7 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
 
     fun byline(now: Instant): String {
         val source = when {
-            provider -> if (data?.advisory == true) "NEPTUN · Advisory" else "NEPTUN"
+            provider -> return shortAge(mark.threat.at, now)
             mark.threat.relay == null -> "Air Force channel"
             sources.isEmpty() -> "Public channels"
             sources.size == 1 -> "1 channel"
@@ -57,7 +57,8 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
         return shortAge(mark.threat.at, now) + " · " + source
     }
 
-    fun caption(now: Instant) = byline(now) + " · " + direction.description
+    fun caption(now: Instant) = if (provider && direction == ReportDirection.UNKNOWN) byline(now)
+        else byline(now) + " · " + direction.description
 
     fun summary(now: Instant): String {
         return listOfNotNull("Unverified position", direction.description.takeUnless { direction == ReportDirection.UNKNOWN },
@@ -146,7 +147,7 @@ internal fun reportRows(marks: List<TargetMark>): List<MapReport> = marks
     }
 
 internal const val NEPTUN_URL = "https://neptun.in.ua/"
-internal const val REPORT_NOTE = "Positions are unverified and may be delayed. Follow official air alerts. Counts refer to reports. Regions and destinations have no pin."
+internal const val REPORT_NOTE = "Positions are unverified and may be delayed. Follow official air alerts."
 
 /** Each active publication already has an identity. Do not merge by town or reinterpret it as a civil alert. */
 internal fun neptunRows(items: List<Threat>, now: Instant): List<MapReport> = items
@@ -171,7 +172,7 @@ internal fun ReportSnapshot.sourceLine(now: Instant): String {
         failed -> if (time == null) "Could not reach report sources" else "Update failed · Last read $time"
         time == null -> "Waiting for report sources"
         !current(now) -> "Out of date · Last read $time"
-        neptun -> "NEPTUN · Updated $time"
+        neptun -> "Updated $time"
         channels != null -> "${channels.second} of ${channels.first} monitoring channels · $time"
         else -> "Air Force channel read $time · Relay unavailable"
     }

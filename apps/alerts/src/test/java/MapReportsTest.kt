@@ -18,8 +18,9 @@ class MapReportsTest {
         assertEquals(listOf("a", "b", "z"), rows.map { it.id })
         assertEquals(2, rows.count { it.canPin })
         assertTrue(rows.first().title.contains("×3"))
-        assertTrue(rows.last().caption(now).contains("Advisory"))
-        assertTrue(ReportSnapshot(readAt = now, neptun = true).sourceLine(now).contains("NEPTUN"))
+        assertTrue(rows.last().title.contains("Advisory"))
+        assertFalse(rows.first().caption(now).contains("NEPTUN"))
+        assertTrue(ReportSnapshot(readAt = now, neptun = true).sourceLine(now).startsWith("Updated "))
     }
 
     private fun report(

@@ -70,8 +70,7 @@ open class CivilMapWidget : AppWidgetProvider() {
             val title = if (local) "Khmelnytskyi oblast" else "Ukraine"
             views.setTextViewText(R.id.map_title, title)
             val caption = if (air == null) "No alert data yet" else {
-                val source = if (air.activeRaions == null) "https://alerts.in.ua" else "Public regional feed"
-                "Snapshot " + air.checkedAt.dayClock() + " · " + source
+                "Snapshot " + air.checkedAt.dayClock()
             }
             views.setTextViewText(R.id.map_time, caption)
             views.setImageViewBitmap(R.id.map_picture, air?.let { draw(context, map, it, local) })

@@ -50,13 +50,13 @@ internal fun regionName(id: String): String? = oblastNames[id]?.let {
 
 /** The dot that keys a row to the map: the area's fill inside its edge, so a light amber still shows on a light card. */
 @Composable
-internal fun LevelDot(fill: Color, edge: Color) {
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+internal fun LevelDot(fill: Color, edge: Color, level: ua.olex.alerts.model.AirAlertLevel? = null) {
+    Box(Modifier.size(24.dp).semantics { if (level != null) stateDescription = levelWord(level) }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(fill).border(1.dp, edge, CircleShape))
     }
 }
 
-/** An oblast under alert as a row says it: its name, then the level, how much of it and for how long. [key] is the area whose colour the dot takes. */
+/** An oblast under alert as a row says it: its name, how much of it and for how long. [key] is the area whose colour the dot takes. */
 internal class OblastLine(val title: String, val summary: String, val key: String)
 
 /** "Kehychivska hromada" from the name alerts.in.ua lists. */
@@ -86,7 +86,7 @@ internal fun AirSnapshot.stateOf(key: String): AirAlertState {
 }
 
 
-/** How the card names an alert by its level. */
+/** Keep the level available to screen readers without repeating the colour in the row. */
 internal fun levelWord(level: ua.olex.alerts.model.AirAlertLevel?): String = when (level) {
     ua.olex.alerts.model.AirAlertLevel.RED -> "Red level alert"
     ua.olex.alerts.model.AirAlertLevel.YELLOW -> "Yellow level alert"
@@ -101,9 +101,11 @@ internal fun shortAge(at: Instant, now: Instant): String = if (at > now) at.chec
  * elsewhere in the oblast, green when calm, neutral when the reading is old or unknown. The symbol differs too, and the text.
  */
 @Composable
-internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, mark: Color, onMap: (() -> Unit)? = null) {
+internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, mark: Color, onMap: (() -> Unit)? = null, level: ua.olex.alerts.model.AirAlertLevel? = null) {
     // The symbol, status and colours change in the same frame, including when live data expires.
-    Surface(color = paper, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+    Surface(color = paper, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+        if (level != null) stateDescription = levelWord(level)
+    }) {
         val click = if (onMap == null) Modifier else Modifier.clickable(onClickLabel = "Show home on the map", onClick = onMap)
         Row(click.heightIn(min = ua.olex.family.UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -114,6 +116,19 @@ internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Col
             }
             if (onMap != null) ua.olex.family.Symbol(Glyph.CHEVRON_RIGHT, color = ink)
         }
+    }
+}
+
+/** Visible credit required by https://neptun.in.ua/api-terms. The touch target is larger than the text. */
+@Composable
+internal fun NeptunCredit(onOpenSource: (String) -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Box(modifier.clip(androidx.compose.foundation.shape.CircleShape)
+        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open NEPTUN") { onOpenSource(NEPTUN_URL) }
+        .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+        Text("NEPTUN", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant,
+            modifier = Modifier.background(scheme.surface, androidx.compose.foundation.shape.CircleShape)
+                .padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }
 
