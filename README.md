@@ -47,7 +47,7 @@ The screenshots below are test renders with sample data.
 
 ## Known limits
 
-- **A place mention cannot confirm a flight.** A post can refer to an entire region or a destination. The map uses information pins only for specific place mentions. Aircraft reports are hidden nationwide, including in replay. Matching titles are grouped, so separate posts can appear as one row. Rows, channel totals and pins cannot establish how many objects exist. Follow official emergency instructions.
+- **A place mention cannot confirm a flight.** A silhouette identifies the reported category on the map, in Reports and in the archive. Only a specific place mention gets a map pin. A region or a destination alone stays in the list. Aircraft reports are hidden nationwide, including in replay. Matching titles are grouped, so separate posts can appear as one row. Rows, channel totals and pins cannot establish how many objects exist. Follow official emergency instructions.
 - **The outlook is a guide.** Ranked well on unseen days, but its percentages drifted: the busiest bins promised 25% to 40% and about 10% happened. Only two bands are shown. See [docs/MODEL.md](docs/MODEL.md).
 - **Public sources can change or go away.** Check the timestamp and coverage before relying on a reading. An update failure or an incomplete response can leave the status unknown. Archived snapshots have gaps.
 - **Test renders have limits.** The gallery covers light and dark themes, enlarged text and selected landscape cases. Actual notification delivery, battery use and launcher behaviour still require device checks.

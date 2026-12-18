@@ -28,6 +28,7 @@ import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.MapOutline
 import ua.olex.family.PageScaffold
 import ua.olex.family.RowPlace
+import ua.olex.alerts.model.ThreatType
 import java.net.URL
 import java.time.Instant
 import java.util.zip.GZIPInputStream
@@ -36,9 +37,13 @@ import javax.net.ssl.HttpsURLConnection
 internal data class ReplayFrame(val first: Long, val last: Long, val oblasts: JSONObject, val districts: JSONObject)
 internal data class ReplayDay(val start: Long, val end: Long, val frames: List<ReplayFrame>)
 
-/** The archive cannot verify positions. Read only the publication labels for the list. */
-internal class ReplayReports(private val frames: List<Pair<Long, List<String>>>) {
-    fun at(time: Long): List<String> = frames.lastOrNull { it.first <= time }
+/** Keep the category for the row icon. The archive cannot verify positions. */
+internal class ReplayReport(val type: ThreatType, place: String) {
+    val title = "${type.label} · $place"
+}
+
+internal class ReplayReports(private val frames: List<Pair<Long, List<ReplayReport>>>) {
+    fun at(time: Long): List<ReplayReport> = frames.lastOrNull { it.first <= time }
         ?.takeIf { time - it.first in 0L..120_000L }?.second.orEmpty()
 }
 
@@ -50,13 +55,13 @@ internal fun replayReports(json: JSONObject): ReplayReports {
         val list = row.getJSONArray(1)
         row.getLong(0) to (0 until list.length()).mapNotNull { k ->
             val entry = list.optJSONArray(k) ?: return@mapNotNull null
-            val type = ua.olex.alerts.model.ThreatType.entries.find { it.name == entry.optString(0) }
+            val type = ThreatType.entries.find { it.name == entry.optString(0) }
                 ?: return@mapNotNull null
-            if (type == ua.olex.alerts.model.ThreatType.AIRCRAFT || entry.optString(4) !in setOf("MEDIUM", "HIGH") ||
+            if (type == ThreatType.AIRCRAFT || entry.optString(4) !in setOf("MEDIUM", "HIGH") ||
                 entry.isNull(6)) return@mapNotNull null
             val place = ua.olex.alerts.model.Translit.latin(entry.optString(6)).trim()
-            if (place.isEmpty()) null else "${type.label} · $place"
-        }.distinctBy { it.lowercase() }
+            if (place.isEmpty()) null else ReplayReport(type, place)
+        }.distinctBy { it.title.lowercase() }
     })
 }
 
@@ -296,9 +301,9 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
             }
             if (reports.isNotEmpty()) {
                 item(key = "reports") { ua.olex.family.GroupTitle("Archived reports") }
-                itemsIndexed(reports, key = { _, title -> "post:$title" }) { i, title ->
-                    ua.olex.family.FamilyRow(RowPlace(i == 0, i == reports.lastIndex), title,
-                        "Unverified place mention", leading = { ua.olex.family.EntryIcon(ua.olex.family.Glyph.INFO) })
+                itemsIndexed(reports, key = { _, report -> "post:${report.title}" }) { i, report ->
+                    ua.olex.family.FamilyRow(RowPlace(i == 0, i == reports.lastIndex), report.title,
+                        "Unverified place mention", leading = { ReportSymbol(report.type) })
                 }
             } else if (showReports && reportsFailed) {
                 item(key = "reports-error") { ua.olex.family.FamilyRow(RowPlace.Alone, "Archived reports unavailable", null) }
