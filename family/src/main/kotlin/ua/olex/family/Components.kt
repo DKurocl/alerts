@@ -19,6 +19,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.draw.drawWithContent
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -228,28 +233,78 @@ fun FamilyRow(
             leading?.invoke()
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium), color = if (danger) cs.error else if (highlighted) cs.onSecondaryContainer else if (!enabled) cs.onSurfaceVariant else cs.onSurface)
-                if (summary != null) AnimatedContent(summary, label = "Row summary", transitionSpec = { fadeIn(enter) togetherWith fadeOut(exit) }) {
+                if (summary != null && still) {
+                    Text(summary, style = MaterialTheme.typography.bodyMedium, color = if (highlighted) cs.onSecondaryContainer else if (!enabled) cs.outline else cs.onSurfaceVariant)
+                } else if (summary != null) AnimatedContent(summary, label = "Row summary", transitionSpec = { fadeIn(enter) togetherWith fadeOut(exit) }) {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = if (highlighted) cs.onSecondaryContainer else if (!enabled) cs.outline else cs.onSurfaceVariant)
                 }
             }
             trailing?.invoke()
         }
     }
-    val ripple = androidx.compose.material3.RippleConfiguration(color = cs.onSurface,
-        rippleAlpha = androidx.compose.material.ripple.RippleAlpha(
-            draggedAlpha = .16f, focusedAlpha = .1f, hoveredAlpha = .08f,
-            pressedAlpha = if (LocalFamilyDark.current) .12f else .21f))
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides ripple) {
-        if (onClick != null && onLongClick != null) Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics)) {
-            Box(Modifier.combinedClickable(enabled = enabled, interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick, onLongClick = onLongClick)) { content() }
+    Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics)) {
+        if (onClick == null) content()
+        else {
+            val action = if (onLongClick == null) Modifier.clickable(enabled = enabled, interactionSource = interaction,
+                indication = null, onClick = onClick)
+            else Modifier.combinedClickable(enabled = enabled, interactionSource = interaction, indication = null,
+                onClick = onClick, onLongClick = onLongClick)
+            Box(Modifier.rowFeedback(interaction).then(action)) { content() }
         }
-        else if (onClick != null) Surface(onClick = onClick, enabled = enabled, shape = shape, color = paper, interactionSource = interaction,
-            modifier = modifier.fillMaxWidth().then(semantics), content = content)
-        else Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics), content = content)
     }
 }
 
-/** The bare light-grey icon of an entry that opens a sub-page one level below the top: no container, no colour. */
+/** A bounded wave shared by a row and the changing outline of a brief. The Surface clips the corners.
+ * A platform ripple can keep its original mask when the surface grows during release. */
+@Composable
+internal fun Modifier.rowFeedback(source: MutableInteractionSource): Modifier {
+    val still = decorationOff
+    val ink = MaterialTheme.colorScheme.onSurface
+    val pressed = if (LocalFamilyDark.current) .12f else .21f
+    val hovered = source.collectIsHoveredAsState()
+    val focused = source.collectIsFocusedAsState()
+    val progress = remember(source) { androidx.compose.animation.core.Animatable(0f) }
+    val opacity = remember(source) { androidx.compose.animation.core.Animatable(0f) }
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    var origin by remember(source) { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    LaunchedEffect(source, still) {
+        opacity.snapTo(0f)
+        source.interactions.collectLatest { event ->
+            when (event) {
+                is PressInteraction.Press -> {
+                    origin = event.pressPosition
+                    progress.snapTo(if (still) 1f else 0f)
+                    opacity.snapTo(1f)
+                    if (!still) progress.animateTo(1f, FamilyMotion.rowWave)
+                }
+                is PressInteraction.Release -> {
+                    progress.snapTo(1f)
+                    if (still) opacity.snapTo(0f) else opacity.animateTo(0f, fade)
+                }
+                is PressInteraction.Cancel -> if (still) opacity.snapTo(0f) else opacity.animateTo(0f, fade)
+            }
+        }
+    }
+    return drawWithContent {
+        drawContent()
+        if (opacity.value > 0f) {
+            val p = progress.value
+            val touch = if (origin.x.isFinite() && origin.y.isFinite()) origin else center
+            val reach = kotlin.math.hypot(maxOf(touch.x, size.width - touch.x), maxOf(touch.y, size.height - touch.y))
+            if (p >= 1f) drawRect(ink, alpha = opacity.value * pressed)
+            else drawCircle(ink, radius = reach * p, center = touch, alpha = opacity.value * pressed)
+        } else if (focused.value || hovered.value) drawRect(ink, alpha = if (focused.value) .10f else .08f)
+    }
+}
+
+/** Follow the disclosure's height on open, close and reversal. */
+@Composable
+fun DisclosureArrow(expanded: Boolean) {
+    val angle by animateFloatAsState(if (expanded) 180f else 0f,
+        if (decorationOff) snap() else FamilyMotion.expansion(), label = "Disclosure arrow")
+    Symbol(Glyph.EXPAND_MORE, Modifier.graphicsLayer { rotationZ = angle })
+}
+
 @Composable
 fun EntryIcon(glyph: Glyph) { Symbol(glyph, size = 24.dp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
@@ -424,26 +479,29 @@ fun PageScaffold(
 }
 
 /**
- * What a [ConnectedChoice] above it shows, switched as Google's apps switch views: the new view slides in a little from the side
- * of the chosen option and fades in while the old one leaves the other way, and the height follows on a spring.
+ * Commit a panel and its heading together. Animate only the arriving content, so a
+ * rapid reversal cannot leave an old timetable under the new date or a blank frame.
  */
 @Composable
-fun ChoiceContent(index: Int, modifier: Modifier = Modifier, content: @Composable ColumnScope.(Int) -> Unit) {
+fun ChoiceContent(index: Int, modifier: Modifier = Modifier, gap: androidx.compose.ui.unit.Dp = 8.dp,
+    content: @Composable ColumnScope.(Int) -> Unit) {
     val still = decorationOff
-    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-    val size = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
-    // Material's shared axis timing: the old view is gone in 90 ms, then the new one fades in, so the two never show over each other.
-    val fadeIn = FamilyMotion.choiceIn
-    val fadeOut = FamilyMotion.choiceOut
-    androidx.compose.animation.AnimatedContent(index, modifier, label = "Choice content", transitionSpec = {
-        if (still) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-        else {
-            val forward = targetState > initialState
-            (androidx.compose.animation.slideInHorizontally(slide) { w -> (if (forward) w else -w) / 8 } + androidx.compose.animation.fadeIn(fadeIn)) togetherWith
-                (androidx.compose.animation.slideOutHorizontally(slide) { w -> (if (forward) -w else w) / 8 } + androidx.compose.animation.fadeOut(fadeOut)) using
-                androidx.compose.animation.SizeTransform(clip = false) { _, _ -> size }
-        }
-    }) { shown -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content(shown) } }
+    val previous = remember { androidx.compose.runtime.mutableIntStateOf(index) }
+    val shift = remember(index, still) {
+        val direction = if (still) 0 else index.compareTo(previous.intValue)
+        androidx.compose.animation.core.Animatable(direction.toFloat())
+    }
+    androidx.compose.runtime.SideEffect { previous.intValue = index }
+    LaunchedEffect(shift) {
+        if (shift.value != 0f) shift.animateTo(0f, FamilyMotion.choiceIn)
+    }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    Column(modifier.graphicsLayer {
+        translationX = size.width * shift.value * (if (rtl) -1f else 1f) / 8f
+        alpha = 1f - kotlin.math.abs(shift.value) * .32f
+    }, verticalArrangement = Arrangement.spacedBy(gap)) {
+        key(index) { content(index) }
+    }
 }
 
 /** How a [PageScaffold] arrives: at once (a tab, THROUGH kept for old callers), from the end (deeper), fading in (back), or at once. */

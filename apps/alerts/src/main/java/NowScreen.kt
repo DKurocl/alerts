@@ -159,7 +159,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             }
         }
         val events = dayEvents(state)
-        val stacked = largeText || small
+        val stacked = stackedAgenda()
         // All currently running events, or all those starting together, share first place.
         val focus = foregroundEvents(events, now)
         // Tabular figures make every clock the same width. Measure at the user's actual font scale.
@@ -292,7 +292,7 @@ private fun EventGroup(
         val end = event.end.clock()
         val inline = timeWidth == 0.dp || tomorrow
         val times = "$from to $end" + if (tomorrow) " tomorrow" else ""
-        FamilyRow(place, event.title, if (inline) "$times\n${event.detail}" else event.detail,
+        FamilyRow(place, if (inline) times else event.title, if (inline) "${event.title}\n${event.detail}" else event.detail,
             leading = if (inline) null else ({
                 AgendaTime(from, end, Modifier.width(timeWidth), prominent)
             }),

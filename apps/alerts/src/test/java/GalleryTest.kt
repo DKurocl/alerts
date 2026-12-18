@@ -421,6 +421,24 @@ class GalleryTest {
         compose.onNodeWithText("Planned hours off per day").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun emptyJournalRefreshKeepsGradesAndCorruptRowsCanBeRemoved() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = context.getSharedPreferences("personal-journal", android.content.Context.MODE_PRIVATE)
+        val grades = listOf("Test" to "9")
+        check(saveGrades(store, "Logic", grades))
+        check(!saveGrades(store, "Logic", emptyList()))
+        check(!saveGrades(store, "Logic", listOf("Test" to " ")))
+        check(savedGrades(store.all["Logic"]) == grades)
+        check(savedGrades("not-json") == null && savedGrades("[[1]]") == null)
+        store.edit { putString("Logic", "[[null,2]]") }
+        compose.setContent { FamilyTheme { JournalPage({}, {}) } }
+        compose.onNodeWithText("Logic").performClick()
+        compose.onNodeWithText("Could not read saved grades.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Remove from device").performClick()
+        compose.onNodeWithText("Remove").performClick()
+        check(!store.contains("Logic"))
+    }
+
     @Test fun removingASubjectRequiresConfirmationAndPausesAutomaticReimport() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val store = context.getSharedPreferences("personal-journal", android.content.Context.MODE_PRIVATE)
@@ -811,7 +829,7 @@ class GalleryTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Archived reports").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Archived reports").assertIsDisplayed()
         compose.onNodeWithText("Jet drone · Ovruch").assertIsDisplayed()
-        compose.onAllNodesWithText("Unverified place mention").assertCountEquals(1)
+        compose.onAllNodesWithText("Unverified place mention · Est. north").assertCountEquals(1)
         compose.onNodeWithText("confidence", substring = true).assertDoesNotExist()
         val path = File("build/reports/ui-previews").apply { mkdirs() }
         File(path, "map-replay-${if (dark) "dark" else "light"}.png").outputStream().use {
@@ -981,6 +999,62 @@ class GalleryTest {
     fun briefSweepInLight() = captureBrief(false)
     @Test @Config(qualifiers = "w448dp-h1000dp-xhdpi")
     fun briefSweepInDark() = captureBrief(true)
+
+    @Test fun archiveKeepsNamesakesApartAndNeverInfersHeadingFromRowOrder() {
+        val frame = org.json.JSONObject("""{"version":1,"frames":[[50000,[
+            ["DRONE",1,1,1,"MEDIUM",90,"Example"],
+            ["DRONE",1,2,1,"HIGH",0,"Example"],
+            ["DRONE",1,1,1,"HIGH",270,"Example"],
+            ["BOMB",1,1,1,"HIGH",0,"Example"],
+            ["DRONE",null,null,1,"HIGH",-1,"Example"],
+            ["DRONE",null,null,1,"HIGH",180,"Example"]
+        ]]]}""")
+        val archive = replayReports(frame)
+        val rows = archive.at(50000)
+        assertEquals(5, rows.size)
+        assertEquals(5, rows.map { it.rowId }.distinct().size)
+        assertEquals(ReportDirection.MIXED, rows.first().direction)
+        assertEquals(ReportDirection.NORTH, rows[1].direction)
+        assertEquals(ReportDirection.UNKNOWN, rows[3].direction)
+        check(archive.at(49999).isEmpty() && archive.at(170001).isEmpty())
+    }
+
+    @Test fun disabledMotionShowsExactlyOneClassPanelOnEveryFrame() {
+        compose.setContent {
+            FamilyTheme(dark = false) {
+                CompositionLocalProvider(ua.olex.family.LocalAnimationsDisabled provides true) {
+                    AlertsApp(app, appActions, initialTab = Tab.CLASSES)
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        try {
+            for (label in listOf("Week", "Today", "Week")) {
+                compose.onNodeWithText(label).performClick()
+                repeat(3) {
+                    compose.mainClock.advanceTimeByFrame()
+                    val week = label == "Week"
+                    compose.onAllNodesWithContentDescription("Next week").assertCountEquals(if (week) 1 else 0)
+                    compose.onAllNodesWithText("Next lecture").assertCountEquals(if (week) 0 else 1)
+                }
+            }
+        } finally { compose.mainClock.autoAdvance = true }
+    }
+
+    @Test fun tomorrowNeverShowsTodaysOutageInTheFirstFrame() {
+        compose.setContent { FamilyTheme(dark = false) { AlertsApp(app, appActions, initialTab = Tab.SCHEDULE) } }
+        compose.onNodeWithText("Next planned outage").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithText("Tomorrow").performClick()
+            repeat(8) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.onNodeWithText("Next planned outage").assertDoesNotExist()
+                compose.onNodeWithText("Not published yet").assertIsDisplayed()
+            }
+        } finally { compose.mainClock.autoAdvance = true }
+    }
 
     @Test fun briefPressFollowsTheWholeExpandingSurface() {
         val output = File("build/reports/ui-previews").apply { mkdirs() }

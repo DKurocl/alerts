@@ -8,8 +8,33 @@ import ua.olex.alerts.model.ThreatType
 import ua.olex.alerts.model.Translit
 import java.time.Instant
 
+/** A broad direction from the published data, never a calculated flight path. */
+internal enum class ReportDirection(val label: String, val rotation: Float?) {
+    NORTH("North", 0f), NORTH_EAST("Northeast", 45f), EAST("East", 90f), SOUTH_EAST("Southeast", 135f),
+    SOUTH("South", 180f), SOUTH_WEST("Southwest", 225f), WEST("West", 270f), NORTH_WEST("Northwest", 315f),
+    UNKNOWN("Direction unknown", null), MIXED("Directions differ", null);
+
+    val description get() = if (rotation == null) label else "Est. ${label.lowercase()}"
+
+    companion object {
+        fun from(degrees: Double?): ReportDirection {
+            // The archive uses -1 for absent headings. The relay can round 359.9 to 360.
+            if (degrees == null || degrees !in 0.0..360.0) return UNKNOWN
+            return entries[((degrees + 22.5) / 45.0).toInt() % 8]
+        }
+
+        fun ofGroup(directions: List<ReportDirection>, newestCount: Int = directions.size): ReportDirection {
+            // Archive entries have no individual time. Treat the entire frame as simultaneous.
+            val newest = directions.take(newestCount)
+            if (newest.all { it == UNKNOWN }) return UNKNOWN
+            if (MIXED in directions || directions.filter { it.rotation != null }.distinct().size > 1) return MIXED
+            return if (UNKNOWN in newest) UNKNOWN else newest.first()
+        }
+    }
+}
+
 /** The reader sees a mention in a publication. No number of reposts verifies a position or count. */
-internal class MapReport(val mark: TargetMark, val title: String) {
+internal class MapReport(val mark: TargetMark, val title: String, val direction: ReportDirection, val grouped: Boolean) {
     val id get() = mark.threat.id
     val canPin = mark.at.role == PointRole.AT && mark.at.uid == null &&
         mark.at.lon?.let { it in -180.0..180.0 } == true && mark.at.lat?.let { it in -90.0..90.0 } == true
@@ -26,17 +51,36 @@ internal class MapReport(val mark: TargetMark, val title: String) {
         return shortAge(mark.threat.at, now) + " · " + source
     }
 
+    fun caption(now: Instant) = byline(now) + " · " + direction.description
+
+    fun summary(now: Instant): String {
+        return listOfNotNull("Unverified position", direction.description.takeUnless { direction == ReportDirection.UNKNOWN },
+            shortAge(mark.threat.at, now)).joinToString(" · ")
+    }
+
     fun details(now: Instant): String = buildList {
         add(byline(now))
+        add(when (direction) {
+            ReportDirection.MIXED -> "Reports disagree on direction."
+            ReportDirection.UNKNOWN -> "No direction in the latest report."
+            else -> "Approximate direction: " + direction.label.lowercase()
+        })
+        if (grouped) add("Similar reports grouped. Showing the latest source.")
         add("Place mentioned in a post. Position unverified.")
         if (sources.isNotEmpty()) add(sources.joinToString(", ", limit = 4))
         mark.threat.text.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
     }.joinToString("\n")
 }
 
-/** Collapse identical rows, never infer how many objects separate publications refer to. */
+internal data class ReportKey(
+    val type: ThreatType, val role: PointRole, val place: String, val area: String?, val lon: Double?, val lat: Double?,
+)
+
+/** Group matching mentions without merging a destination, a different locality or a different category. */
 internal fun reportRows(marks: List<TargetMark>): List<MapReport> = marks
-    .sortedByDescending { it.threat.at }
+    .sortedWith(compareByDescending<TargetMark> { it.threat.at }.thenBy { it.threat.id }
+        .thenBy { it.at.name }.thenBy { it.threat.type }.thenBy { it.at.role }
+        .thenBy { it.at.lon }.thenBy { it.at.lat }.thenBy { it.threat.heading })
     .distinctBy { it.threat.id }
     .mapNotNull { mark ->
         val item = mark.threat
@@ -44,11 +88,20 @@ internal fun reportRows(marks: List<TargetMark>): List<MapReport> = marks
             mark.confidence == Confidence.UNVERIFIED || mark.at.role == PointRole.FROM) return@mapNotNull null
         val place = mark.at.uid?.let(::regionName) ?: Translit.latin(mark.at.name).trim()
         if (place.isBlank()) return@mapNotNull null
-        MapReport(mark, "${item.type.label} · $place")
+        val point = mark.at
+        val key = ReportKey(item.type, point.role, place.lowercase(), point.uid ?: point.oblast, point.lon, point.lat)
+        val label = if (point.role == PointRole.TO) "Toward $place" else place
+        key to (mark to label)
     }
-    .distinctBy { it.title.lowercase() }
+    .groupBy({ it.first }, { it.second })
+    .values.map { group ->
+        val (latest, label) = group.first()
+        val direction = ReportDirection.ofGroup(group.map { ReportDirection.from(it.first.threat.heading) },
+            group.count { it.first.threat.at == latest.threat.at })
+        MapReport(latest, "${latest.threat.type.label} · $label", direction, group.size > 1)
+    }
 
-internal const val REPORT_NOTE = "Pins show places mentioned in posts. Positions are unverified. Reposts may describe the same event."
+internal const val REPORT_NOTE = "Pins mark places mentioned in posts. A small chevron shows approximate direction. Positions are unverified. Reposts may describe the same event."
 
 internal fun ReportSnapshot.sourceLine(now: Instant): String {
     val time = readAt?.checkedAt(now)

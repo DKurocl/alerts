@@ -10,6 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -32,8 +34,18 @@ internal val ThreatType.reportDrawable: Int?
     }
 
 @Composable
-internal fun ReportSymbol(type: ThreatType) {
-    Symbol(drawable = type.reportDrawable ?: return, size = 22.dp)
+internal fun ReportSymbol(type: ThreatType, direction: ReportDirection = ReportDirection.UNKNOWN) {
+    val heading = direction.rotation
+    val ink = androidx.compose.material3.LocalContentColor.current
+    val modifier = if (heading == null) Modifier else Modifier.rotate(heading).drawWithContent {
+        drawContent()
+        val tip = androidx.compose.ui.geometry.Offset(size.width / 2f, -3.dp.toPx())
+        val delta = androidx.compose.ui.geometry.Offset(4.dp.toPx(), 3.dp.toPx())
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        drawLine(ink, tip, tip + delta, 1.8.dp.toPx(), cap)
+        drawLine(ink, tip, tip + delta.copy(x = -delta.x), 1.8.dp.toPx(), cap)
+    }
+    Symbol(drawable = type.reportDrawable ?: return, modifier = modifier, size = 22.dp)
 }
 
 /** A shortcut to the source list. Each symbol stands for a category, never an object count. */

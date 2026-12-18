@@ -169,9 +169,9 @@ internal object FamilyMotion {
     // motion: MM-03 choice none
     const val symbolUnfill = 200
     // motion: MM-11 choice none
-    val choiceOut = androidx.compose.animation.core.tween<Float>(90, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+    val rowWave = androidx.compose.animation.core.tween<Float>(120, easing = androidx.compose.animation.core.LinearOutSlowInEasing)
     // motion: MM-11 choice none
-    val choiceIn = androidx.compose.animation.core.tween<Float>(210, delayMillis = 90, easing = androidx.compose.animation.core.LinearOutSlowInEasing)
+    val choiceIn = androidx.compose.animation.core.tween<Float>(210, easing = androidx.compose.animation.core.LinearOutSlowInEasing)
     // motion: MM-16 platform motion-sources.md#32
     const val splashIcon = 133L
     // motion: MM-16 fit motion-sources.md#44

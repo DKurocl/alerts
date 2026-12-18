@@ -18,7 +18,8 @@ internal fun Modifier.swipeSwitch(onNext: (() -> Unit)?, onPrevious: (() -> Unit
     val previous by rememberUpdatedState(onPrevious)
     val haptics = rememberHaptics()
     val slop = LocalViewConfiguration.current.touchSlop * 12
-    pointerInput(Unit) {
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    pointerInput(slop, rtl) {
         var total = 0f
         detectHorizontalDragGestures(
             onDragStart = { total = 0f },
@@ -27,7 +28,7 @@ internal fun Modifier.swipeSwitch(onNext: (() -> Unit)?, onPrevious: (() -> Unit
                 if (action != null) { haptics.tick(); action() }
             },
             onDragCancel = { total = 0f },
-            onHorizontalDrag = { _, delta -> total += delta },
+            onHorizontalDrag = { _, delta -> total += if (rtl) -delta else delta },
         )
     }
 }

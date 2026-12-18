@@ -45,7 +45,6 @@ import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import ua.olex.family.GroupTitle
 import ua.olex.family.PageScaffold
-import ua.olex.family.RollingNumber
 import ua.olex.family.Surfaces
 import ua.olex.family.UiTokens
 import java.time.Duration
@@ -129,7 +128,7 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Time without planned outages", style = MaterialTheme.typography.titleMedium, color = card.ink)
-            RollingNumber("$percent%", MaterialTheme.typography.displayLargeEmphasized, color = card.ink, tabular = true)
+            Text("$percent%", style = MaterialTheme.typography.displayLargeEmphasized.copy(fontFeatureSettings = "tnum"), color = card.ink)
             Text("Subqueue $queue · $days", style = MaterialTheme.typography.titleSmall, color = card.ink)
             Text("Planned outages · ${stats.totalOff.compact().keepTogether()} total · ${stats.averageOff.compact().keepTogether()}/day",
                 style = MaterialTheme.typography.bodyMedium, color = card.ink)

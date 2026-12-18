@@ -21,6 +21,7 @@ import ua.olex.family.rememberHaptics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -498,7 +499,7 @@ internal fun AllQueues(
         FamilyRow(RowPlace(true, !open && options.isEmpty()), if (selected == null) "All subqueues" else "Compare subqueues",
             if (available < byQueue.size || selected == null) "$available of ${byQueue.size} available" else null,
             modifier = Modifier.semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
-            trailing = { Symbol(if (open) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE, color = cs.primary) },
+            trailing = { ua.olex.family.DisclosureArrow(open) },
             onClick = { open = !open; reveal = open })
         FamilyDisclosure(open) {
             if (reveal) LaunchedEffect(preview) {
@@ -520,6 +521,7 @@ internal fun AllQueues(
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 .let { if (index == 1) it.bringIntoViewRequester(preview) else it }
+                                .clip(RoundedCornerShape(22.dp))
                                 .let { if (onPick != null) it.clickable(onClickLabel = "Use subqueue $queue") { onPick(queue) } else it }
                                 .background(if (mine) cs.primaryContainer else Color.Transparent, RoundedCornerShape(22.dp))
                                 .padding(horizontal = 10.dp)

@@ -28,6 +28,29 @@ internal data class JournalBatch(
     fun next(student: String) = if (index == links.lastIndex) null else copy(name = student, index = index + 1)
 }
 
+internal fun savedGrades(raw: Any?): List<Pair<String, String>>? = try {
+    val entries = JSONArray(raw as? String ?: "invalid")
+    List(entries.length()) { i ->
+        val pair = entries.getJSONArray(i)
+        require(pair.length() == 2)
+        (pair.get(0) as String) to (pair.get(1) as String)
+    }
+} catch (_: org.json.JSONException) {
+    null
+} catch (_: IllegalArgumentException) {
+    null
+} catch (_: ClassCastException) {
+    null
+}
+
+internal fun saveGrades(store: android.content.SharedPreferences, title: String, grades: List<Pair<String, String>>): Boolean {
+    if (grades.none { it.second.isNotBlank() } && store.contains(title)) return false
+    val entries = JSONArray()
+    grades.forEach { (label, value) -> entries.put(JSONArray().put(label).put(value)) }
+    store.edit { putString(title, entries.toString()) }
+    return true
+}
+
 @Composable
 internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     val context = LocalContext.current
@@ -37,6 +60,7 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     var imported by remember { mutableStateOf<JournalSubject?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var updated by remember { mutableIntStateOf(0) }
+    var kept by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var portalOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -58,6 +82,7 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     fun startBatch(links: List<String>) {
         if (links.isEmpty() || busy || batch != null) return
         updated = 0
+        kept = 0
         batch = JournalBatch(links, preferences.getString("row", null))
         portalOpen = true
         message = null
@@ -74,10 +99,15 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
         if (rememberRow && !preferences.getBoolean("refresh-paused", false)) refreshSaved()
     }
     fun save(subject: JournalSubject, student: ua.olex.alerts.sources.JournalStudent) {
-        val entries = JSONArray()
-        student.entries.forEach { (label, value) -> entries.put(JSONArray().put(label).put(value)) }
-        store.edit { putString(subject.title, entries.toString()) }
+        val current = batch
+        if (current == null) {
+            updated = 0
+            kept = 0
+        }
+        val written = saveGrades(store, subject.title, student.entries)
+        if (!written) kept++ else if (current != null) updated++
         preferences.edit {
+            if (written) putLong("updated:" + subject.title, System.currentTimeMillis())
             if (rememberRow) {
                 putString("row", student.name)
                 if (batch != null) remove("refresh-paused")
@@ -89,7 +119,6 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
         }
         titles = store.all.keys.sorted()
         imported = null
-        val current = batch
         if (current == null) {
             selected = subject.title
             portalOpen = false
@@ -101,7 +130,6 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
             }
             val next = current.next(student.name)
             if (next == null) {
-                updated = current.links.size
                 batch = null
                 portalOpen = false
             } else {
@@ -163,6 +191,9 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
     PageScaffold("Grade journal", onBack = ::close) {
         val subject = imported
         val title = selected
+        if (kept > 0 && subject == null) Text("No new grades returned for " +
+            (if (kept == 1) "1 subject." else "$kept subjects.") + " Kept the saved grades.",
+            style = MaterialTheme.typography.bodyMedium)
         when {
             subject != null -> {
                 Text(subject.title, style = MaterialTheme.typography.titleMedium)
@@ -176,11 +207,14 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
             }
             title != null -> {
                 Text(title, style = MaterialTheme.typography.titleLarge)
-                val entries = remember(title) { JSONArray(store.getString(title, "[]")) }
-                if (entries.length() == 0) Text("No grades recorded in this row.")
-                repeat(entries.length()) { i ->
-                    val entry = entries.getJSONArray(i)
-                    FamilyRow(RowPlace(i == 0, i == entries.length() - 1), entry.getString(0), entry.getString(1))
+                val entries = remember(title) { savedGrades(store.all[title]) }
+                when {
+                    entries == null -> Text("Could not read saved grades. Import this subject again.",
+                        color = MaterialTheme.colorScheme.error)
+                    entries.isEmpty() -> Text("No grades recorded in this row.")
+                    else -> entries.forEachIndexed { i, entry ->
+                        FamilyRow(RowPlace(i == 0, i == entries.lastIndex), entry.first, entry.second)
+                    }
                 }
                 FamilyButton("Remove from device", { confirmRemoval = true })
                 if (confirmRemoval) FamilyDialog("Remove saved grades?", { confirmRemoval = false }, {
@@ -188,6 +222,8 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                         // An automatic semester import would bring this subject right back on next open.
                         if (preferences.contains("subjects")) preferences.edit { putBoolean("refresh-paused", true) }
                         store.edit { remove(title) }
+                        preferences.edit { remove("updated:" + title) }
+                        kept = 0
                         updated = 0
                         titles = store.all.keys.sorted()
                         confirmRemoval = false
@@ -212,7 +248,13 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                     }
                 } else {
                     FamilyGroup("Subjects", titles.map { name -> { p ->
-                        FamilyRow(p, name, null, leading = { EntryIcon(Glyph.DESCRIPTION) }, onClick = { selected = name })
+                        val savedAt = preferences.getLong("updated:" + name, 0L)
+                        val subtitle = remember(savedAt) {
+                            if (savedAt == 0L) null else "Updated " +
+                                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,
+                                    java.text.DateFormat.SHORT).format(java.util.Date(savedAt))
+                        }
+                        FamilyRow(p, name, subtitle, leading = { EntryIcon(Glyph.DESCRIPTION) }, onClick = { selected = name })
                     } })
                     if (updated > 0) Text(if (updated == 1) "Updated 1 subject" else "Updated $updated subjects",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

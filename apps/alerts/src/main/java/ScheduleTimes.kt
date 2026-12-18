@@ -56,3 +56,11 @@ internal fun AgendaTime(start: String, end: String, modifier: Modifier, prominen
             maxLines = 1, softWrap = false)
     }
 }
+
+/** Keep the reading order of times and subjects consistent across both agendas. */
+@Composable
+internal fun stackedAgenda(): Boolean {
+    val density = LocalDensity.current
+    return density.fontScale > 1.3f ||
+        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width < 380 * density.density
+}

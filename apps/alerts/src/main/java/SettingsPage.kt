@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -173,16 +174,21 @@ internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boo
     val mode = state.schedule.settings?.mode ?: PollMode.OFF
     val modes = listOf(PollMode.PUSH, PollMode.LIVE, PollMode.SAVER, PollMode.OFF)
     val titles = listOf("Server push" to "Server updates with occasional checks on this phone", "Live" to "Frequent checks with a persistent notification", "Saver" to "Less frequent checks, at least 15 minutes apart", "Off" to "Only while the app is open")
+    val haptics = ua.olex.family.rememberHaptics()
     PageScaffold("Monitoring", onBack) {
-        FamilyGroup(null, modes.mapIndexed { i, m -> { p: ua.olex.family.RowPlace ->
-            val available = m != PollMode.PUSH || state.pushConfigured
-            val description = if (available) titles[i].second else "Unavailable in this build. Choose Live or Saver."
-            val drain = if (available && m != PollMode.OFF) drainLine(state, m)?.let { ". $it" }.orEmpty() else ""
-            FamilyRow(p, titles[i].first, description + drain, selected = m == mode, enabled = available,
-                leading = { androidx.compose.material3.RadioButton(selected = m == mode, enabled = available, onClick = null) },
-                onClick = { if (available && m != mode) onMode(m) })
-        } })
-        if (mode == PollMode.LIVE) FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "Every 30 s near alerts. Otherwise every 2 min with push or 45 s without it.", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null && mode == PollMode.LIVE, onChange = onSmart) })
+        androidx.compose.foundation.layout.Column(Modifier.selectableGroup()) {
+            FamilyGroup(null, modes.mapIndexed { i, m -> { p: ua.olex.family.RowPlace ->
+                val available = m != PollMode.PUSH || state.pushConfigured
+                val description = if (available) titles[i].second else "Unavailable in this build. Choose Live or Saver."
+                val drain = if (available && m != PollMode.OFF) drainLine(state, m)?.let { ". $it" }.orEmpty() else ""
+                FamilyRow(p, titles[i].first, description + drain, selected = m == mode, enabled = available,
+                    leading = { androidx.compose.material3.RadioButton(selected = m == mode, enabled = available, onClick = null) },
+                    onClick = { if (available && m != mode) { haptics.tick(); onMode(m) } })
+            } })
+        }
+        ua.olex.family.FamilyDisclosure(mode == PollMode.LIVE) {
+            FamilyGroup(null, listOf { p -> SwitchRow(p, "Smart interval", "Every 30 s near alerts. Otherwise every 2 min with push or 45 s without it.", state.schedule.settings?.smartPolling != false, enabled = state.schedule.settings != null && mode == PollMode.LIVE, onChange = onSmart) })
+        }
         // Honest about deep sleep: Android may stretch the wait of an app that is not unrestricted while the phone sleeps unplugged.
         if (!state.schedule.access.unrestricted && mode != PollMode.OFF) Text("Android may delay checks while your phone sleeps.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))

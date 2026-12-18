@@ -66,7 +66,7 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
             if (imported) add { p -> FamilyRow(p, "Use the built-in timetable", "Forget the imported one", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { confirmReset = true }) }
         })
         FamilyGroup("University", listOf(
-            { p -> FamilyRow(p, "Grade journal", "isu1.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") }) },
+            { p -> FamilyRow(p, "Open university portal", "isu1.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") }) },
             { p -> FamilyRow(p, "Moodle", "msn.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") }) },
         ))
         FamilyGroup("Calendar", listOf(
@@ -120,7 +120,10 @@ private fun TimetableImportContent(file: TimetableData?, actions: AppActions, on
     val draftSaver = remember { androidx.compose.runtime.saveable.Saver<String, String>(
         save = { it.takeIf { text -> text.length <= 32_000 } }, restore = { it }) }
     var input by rememberSaveable(stateSaver = draftSaver) { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
+    var oversized by rememberSaveable { mutableStateOf(false) }
+    var error by remember { mutableStateOf(
+        if (oversized && input.isEmpty()) "This draft was too large to restore. Paste it again or choose a file." else null
+    ) }
     var preview by remember(file) { mutableStateOf(file) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -144,7 +147,7 @@ private fun TimetableImportContent(file: TimetableData?, actions: AppActions, on
             else ua.olex.family.FamilyButton("Cancel", onBack)
         } else {
             Text("Paste a timetable", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-            OutlinedTextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
+            OutlinedTextField(input, { input = it; oversized = it.length > 32_000; error = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
                 label = { Text("Timetable JSON or page") }, minLines = 8, maxLines = 10, isError = error != null, readOnly = busy,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                 supportingText = { Text(error ?: "Use JSON v1 or the original rozklad.html page. Up to 2 MB.") })

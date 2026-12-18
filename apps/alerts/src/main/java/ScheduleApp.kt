@@ -142,8 +142,9 @@ internal fun ScheduleApp(
                 busy = state.refreshing || state.source == SourceStatus.CHECKING,
             ) {
                 ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
-                // Today and tomorrow switch like two views of one page: each side computes its own day, so the leaving one keeps its content.
-                val scroll = androidx.compose.runtime.key(day) { rememberScrollState() }
+                val todayScroll = rememberScrollState()
+                val tomorrowScroll = rememberScrollState()
+                val scroll = if (day == 0) todayScroll else tomorrowScroll
                 ua.olex.family.ChoiceContent(day, Modifier.weight(1f).verticalScroll(scroll)) { shown ->
                     val date = today.plusDays(shown.toLong())
                     val row = state.rows.firstOrNull { it.date == date && it.queue == queue }

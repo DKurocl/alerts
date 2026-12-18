@@ -101,7 +101,7 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
                         FamilyRow(p, "Statistics", "Duration, comparison and time of day",
                             modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
                             leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) },
-                            trailing = { ua.olex.family.Symbol(if (expanded) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE) },
+                            trailing = { ua.olex.family.DisclosureArrow(expanded) },
                             onClick = { expanded = !expanded; reveal = expanded })
                     })
                     FamilyDisclosure(expanded) {

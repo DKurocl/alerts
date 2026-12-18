@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -98,6 +99,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     }
     val targetPreferences = remember(context) { context.applicationContext.getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE) }
     var showReports by remember { mutableStateOf(targetPreferences.getBoolean("targets", true)) }
+    var selected by rememberSaveable { mutableStateOf("") }
     var replay by rememberSaveable { mutableStateOf(false) }
     val mapState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     if (replay) {
@@ -113,7 +115,6 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val homeKey = "$HOME_OBLAST/$home"
     val stale = state.hasCachedAir
     // Nothing is selected until the owner taps: the map starts as a clean picture, with no names and no card.
-    var selected by rememberSaveable { mutableStateOf("") }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val refreshReports by androidx.compose.runtime.rememberUpdatedState(actions.onRefreshThreats)
     // The civil feed remains independent of the optional publication list.
@@ -246,7 +247,7 @@ private fun MapCard(
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
     // Measure place names at the requested text size. Keep only labels that fit.
-    val measurer = rememberTextMeasurer()
+    val measurer = rememberTextMeasurer(cacheSize = 128)
     val map = g.map
     // The owner's neighbourhood is named first, so a far city never takes the place of the nearest one.
     val townOrder = remember(g, homeKey) {
@@ -359,6 +360,10 @@ private fun MapCard(
         }
     }
     val reportPins by androidx.compose.runtime.rememberUpdatedState(pins)
+    fun openReports() {
+        tab = 1
+        setMenuOpen(true)
+    }
     val currentSelection by androidx.compose.runtime.rememberUpdatedState(selected)
     val chosenReport = reports.firstOrNull { selected == "t:" + it.id }
     // Load each distinct silhouette once, outside the canvas pan and zoom loop.
@@ -366,6 +371,14 @@ private fun MapCard(
         reports.filter { it.id in pins }.sortedBy { it == chosenReport }
     }
     val shapes = mutableMapOf<Int, Path>()
+    // North and an unreported direction would otherwise look identical.
+    val directionTip = remember {
+        Path().apply {
+            moveTo(8f, -0.5f)
+            lineTo(12f, -3.5f)
+            lineTo(16f, -0.5f)
+        }
+    }
     for (marker in markers) {
         val drawable = marker.mark.threat.type.reportDrawable ?: continue
         if (drawable in shapes) continue
@@ -431,11 +444,11 @@ private fun MapCard(
     }
 
     // Back closes what the map opened (the list, then the chosen area) before it leaves the screen.
-    androidx.activity.compose.BackHandler(enabled = menuOpen || selected.isNotEmpty() || town != null || community != null) { if (menuOpen) setMenuOpen(false) else onSelect("") }
+    androidx.activity.compose.BackHandler(enabled = !menuOpen && (selected.isNotEmpty() || town != null || community != null)) { onSelect("") }
     val emptyReports = feed.emptyTitle(now, airKnown)
     val reportSource = if (airKnown) feed.sourceLine(now) else "Waiting for current alert data"
     val reportWords = if (reports.isEmpty()) "" else ". Unverified reports. $REPORT_NOTE " +
-        reports.take(5).joinToString(". ") { it.title + ", " + it.byline(now) }
+        reports.take(5).joinToString(". ") { it.title + ", " + it.caption(now) }
     val emptyAlerts = when {
         !airKnown -> "Current alert status unavailable"
         !air.hasFullCoverage -> "Incomplete alert data"
@@ -463,92 +476,107 @@ private fun MapCard(
             onSearchHandled()
         }
     }
-    if (menuOpen) {
+    // Keep positions outside either panel so Back and horizontal switches preserve them.
+    val alertList = androidx.compose.runtime.key(search) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val reportList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val detailsContent: @Composable () -> Unit = {
         val sorted = under.sortedBy { oblastNames[it] }
         val places = remember(g) {
             g.towns.mapIndexed { i, t -> PlaceHit(t.name, i, false) }.sortedBy { g.towns[it.index].tier } +
                 g.hromadas.mapIndexed { i, h -> PlaceHit(h.name, i, true) }
         }
-        val matches = remember(places, search) { findPlaces(places, search) }
-        val results = androidx.compose.foundation.lazy.rememberLazyListState()
-        LaunchedEffect(tab, search) { results.scrollToItem(0) }
-        Column(modifier.fillMaxWidth()) {
-            ua.olex.family.ConnectedChoice(listOf("Alerts", "Reports"), tab, { tab = it }, Modifier.padding(bottom = 8.dp))
-            if (tab == 0) {
-                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                FamilySearchField(search, { search = it }, "Find a town or hromada", androidx.compose.ui.text.input.ImeAction.Search,
-                    Modifier.focusRequester(focus).padding(bottom = 8.dp))
-                LaunchedEffect(focus) {
-                    if (focusSearch) focus.requestFocus()
-                    focusSearch = false
+        val matches = remember(places, search) { if (search.isBlank()) emptyList() else findPlaces(places, search) }
+        val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+        fun switchTo(index: Int) {
+            if (tab == index) return
+            focusManager.clearFocus()
+            keyboard?.hide()
+            focusSearch = false
+            tab = index
+        }
+        Column(Modifier.fillMaxSize().swipeSwitch(
+            onNext = if (tab == 0) ({ switchTo(1) }) else null,
+            onPrevious = if (tab == 1) ({ switchTo(0) }) else null,
+        )) {
+            ua.olex.family.ConnectedChoice(listOf("Alerts", "Reports"), tab, ::switchTo, Modifier.padding(bottom = 8.dp))
+            ua.olex.family.ChoiceContent(tab, Modifier.weight(1f), gap = 0.dp) { shown ->
+                val results = if (shown == 0) alertList else reportList
+                if (shown == 0) {
+                    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                    FamilySearchField(search, { search = it }, "Find a town or hromada", androidx.compose.ui.text.input.ImeAction.Search,
+                        Modifier.focusRequester(focus).padding(bottom = 8.dp))
+                    LaunchedEffect(focus) {
+                        if (focusSearch) focus.requestFocus()
+                        focusSearch = false
+                    }
                 }
-            }
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state = results, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
-                if (tab == 0) {
-                    if (search.isNotBlank()) {
-                        if (matches.isEmpty()) item { Text("No matching places", Modifier.padding(16.dp)) }
-                        itemsIndexed(matches) { index, place ->
-                            val boundary = if (place.community) g.hromadas[place.index].bounds else townBounds(g.towns[place.index])
-                            val area = remember(place, g) { map.at(boundary.center.x, boundary.center.y) }
-                            val type = if (place.community) "Hromada" else "Town"
-                            FamilyRow(RowPlace(index == 0, index == matches.lastIndex), place.name,
-                                listOfNotNull(type, area?.let { oblastNames[it.uid] }).joinToString(" · ")) {
-                                setMenuOpen(false)
-                                selectedTown = if (place.community) -1 else place.index
-                                selectedCommunity = if (place.community) place.index else -1
-                                updateSelection(if (place.community) "" else area?.key.orEmpty())
-                                request = {
-                                    val (s, off) = viewOf(boundary)
-                                    animateTo(s, off)
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state = results, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
+                    if (shown == 0) {
+                        if (search.isNotBlank()) {
+                            if (matches.isEmpty()) item { Text("No matching places", Modifier.padding(16.dp)) }
+                            itemsIndexed(matches, key = { _, hit -> "place:${hit.community}:${hit.index}" }) { index, place ->
+                                val boundary = if (place.community) g.hromadas[place.index].bounds else townBounds(g.towns[place.index])
+                                val area = remember(place, g) { map.at(boundary.center.x, boundary.center.y) }
+                                val type = if (place.community) "Hromada" else "Town"
+                                FamilyRow(RowPlace(index == 0, index == matches.lastIndex), place.name,
+                                    listOfNotNull(type, area?.let { oblastNames[it.uid] }).joinToString(" · ")) {
+                                    setMenuOpen(false)
+                                    selectedTown = if (place.community) -1 else place.index
+                                    selectedCommunity = if (place.community) place.index else -1
+                                    updateSelection(if (place.community) "" else area?.key.orEmpty())
+                                    request = {
+                                        val (s, off) = viewOf(boundary)
+                                        animateTo(s, off)
+                                    }
                                 }
                             }
+                            return@LazyColumn
                         }
-                        return@LazyColumn
-                    }
-                    if (sorted.isEmpty()) item { Text(emptyAlerts, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
-                    if (!airKnown && sorted.isNotEmpty()) item { ua.olex.family.GroupTitle("Last known alerts") }
-                    itemsIndexed(sorted, key = { _, id -> id }) { i, id ->
-                        val row = oblastLine(id)
-                        FamilyRow(RowPlace(i == 0, i == sorted.lastIndex), row.title, row.summary, modifier = Modifier.padding(top = if (i == 0 && airKnown) cardGap else 0.dp),
-                            leading = { LevelDot(colours.levelOf(air, row.key), colours.edgeOf(air, row.key)) }) {
-                            setMenuOpen(false); chooseOblast(id)
+                        if (sorted.isEmpty()) item { Text(emptyAlerts, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                        if (!airKnown && sorted.isNotEmpty()) item { ua.olex.family.GroupTitle("Last known alerts") }
+                        itemsIndexed(sorted, key = { _, id -> id }) { i, id ->
+                            val row = oblastLine(id)
+                            FamilyRow(RowPlace(i == 0, i == sorted.lastIndex), row.title, row.summary, modifier = Modifier.padding(top = if (i == 0 && airKnown) cardGap else 0.dp),
+                                leading = { LevelDot(colours.levelOf(air, row.key), colours.edgeOf(air, row.key)) }) {
+                                setMenuOpen(false); chooseOblast(id)
+                            }
                         }
-                    }
-                    item(key = "place-names") {
-                        ua.olex.family.GroupTitle("Map options")
-                        ua.olex.family.SwitchRow(RowPlace.Alone, "Place names", "Oblasts, then towns as you zoom in", cityLabels) { enabled ->
-                            cityLabels = enabled
-                            mapPreferences.edit { putBoolean("cities", enabled) }
+                        item(key = "place-names") {
+                            ua.olex.family.GroupTitle("Map options")
+                            ua.olex.family.SwitchRow(RowPlace.Alone, "Place names", "Oblasts, then towns as you zoom in", cityLabels) { enabled ->
+                                cityLabels = enabled
+                                mapPreferences.edit { putBoolean("cities", enabled) }
+                            }
                         }
-                    }
-                    val regionalUrl = air.mapAttribution ?: REGIONAL_MAP
-                    val showDetailSource = regionalUrl != ALERTS_IN_UA_MAP && (detail != null || air.hasApiCredit)
-                    item(key = "regional-source") {
-                        FamilyRow(RowPlace(true, !showDetailSource), "Open alert source",
-                            regionalUrl.substringAfter("https://").trimEnd('/'), Modifier.padding(top = cardGap),
-                            trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(regionalUrl) }
-                    }
-                    if (showDetailSource) item(key = "detail-source") {
-                        FamilyRow(RowPlace(false, true), "Open local alert source", "alerts.in.ua",
-                            trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(ALERTS_IN_UA_MAP) }
-                    }
-                } else {
-                    item(key = "report-switch") {
-                        ua.olex.family.SwitchRow(RowPlace.Alone, "Show reports on map and in replay",
-                            if (showReports) reportSource else "Updates paused", showReports) { onToggleReports() }
-                    }
-                    if (showReports) {
-                        item(key = "report-note") {
-                            Text(if (reports.isEmpty()) emptyReports else REPORT_NOTE,
-                                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                        val regionalUrl = air.mapAttribution ?: REGIONAL_MAP
+                        val showDetailSource = regionalUrl != ALERTS_IN_UA_MAP && (detail != null || air.hasApiCredit)
+                        item(key = "regional-source") {
+                            FamilyRow(RowPlace(true, !showDetailSource), "Open alert source",
+                                regionalUrl.substringAfter("https://").trimEnd('/'), Modifier.padding(top = cardGap),
+                                trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(regionalUrl) }
                         }
-                        reportItems(reports, now) { report -> setMenuOpen(false); chooseReport(report) }
+                        if (showDetailSource) item(key = "detail-source") {
+                            FamilyRow(RowPlace(false, true), "Open local alert source", "alerts.in.ua",
+                                trailing = { ua.olex.family.Symbol(Glyph.OPEN_IN_NEW) }) { onOpenSource(ALERTS_IN_UA_MAP) }
+                        }
+                    } else {
+                        item(key = "report-switch") {
+                            ua.olex.family.SwitchRow(RowPlace.Alone, "Show reports on map and in replay",
+                                if (showReports) reportSource else "Updates paused", showReports) { onToggleReports() }
+                        }
+                        if (showReports) {
+                            item(key = "report-note") {
+                                Text(if (reports.isEmpty()) emptyReports else REPORT_NOTE,
+                                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                            }
+                            reportItems(reports, now) { report -> setMenuOpen(false); chooseReport(report) }
+                        }
                     }
                 }
             }
         }
-        return
     }
     // What a tap chose, said in a card under the map, where it hides nothing.
     val chosenRaion = selected.substringAfter('/', "").takeIf { it.isNotEmpty() && !selected.startsWith("t:") }
@@ -570,7 +598,7 @@ private fun MapCard(
         hromadasHere.takeIf { it.isNotEmpty() }?.let { list -> list.take(2).joinToString(", ") { h -> hromadaName(h.name) + " (" + h.kinds.joinToString("/") { it.label.lowercase() } + ")" } + if (list.size > 2) " and ${list.size - 2} more" else "" },
     ).joinToString(". ")
     val chosenLine = when {
-        chosenReport != null -> "Unverified position · " + shortAge(chosenReport.mark.threat.at, now)
+        chosenReport != null -> chosenReport.summary(now)
         '/' !in selected && selected in under -> oblastLine(selected).summary.replaceFirstChar { it.uppercase() }
         chosenState == AirAlertState.ACTIVE -> levelWord(air.levelOf(selected)) +
             (chosenSince?.let { " " + civilDuration(it, if (airKnown) now else air.checkedAt) } ?: "")
@@ -589,7 +617,7 @@ private fun MapCard(
     }
     val extraLine = chosenReport?.details(now) ?: if (community == null) {
         val oblast = if ('/' in selected && parentRegion == null) regionName(selected.substringBefore('/')) else null
-        listOfNotNull(oblast, extra.takeIf { it.isNotEmpty() }).joinToString(". ").takeIf { it.isNotEmpty() }?.let { "$placeLine\n$it" }
+        listOfNotNull(oblast, extra.takeIf { it.isNotEmpty() }).joinToString(". ").takeIf { it.isNotEmpty() }
     } else null
     val listState = rememberScrollState()
     val selectionView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -666,7 +694,12 @@ private fun MapCard(
                                 val o = clamp(offset, scale); val total = base() * scale
                                 val near = reportPins.entries.minByOrNull { (it.value * total + o - tap).getDistance() }
                                 if (near != null && (near.value * total + o - tap).getDistance() < 24 * density) {
-                                    onSelect(if (currentSelection == "t:" + near.key) "" else "t:" + near.key)
+                                    // Several publications can share a hit box. Offer the list instead of picking an arbitrary one.
+                                    val overlaps = reportPins.any { (id, point) ->
+                                        id != near.key && (point * total + o - tap).getDistance() < 24 * density
+                                    }
+                                    if (overlaps) openReports()
+                                    else onSelect(if (currentSelection == "t:" + near.key) "" else "t:" + near.key)
                                 } else {
                                     val hit = map.at((tap.x - o.x) / total, (tap.y - o.y) / total)
                                     onSelect(if (hit == null || hit.key == currentSelection) "" else hit.key)
@@ -767,7 +800,7 @@ private fun MapCard(
                         g.bounds(selected.ifEmpty { homeKey }) else null
                     for (marker in markers) {
                         val tip = pins.getValue(marker.id) * total + o
-                        val r = (if (marker == chosenReport) 16 else 13) * density
+                        val r = (if (marker == chosenReport) 21 else 17) * density
                         taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r)
                     }
                     // Label the overview sparingly. Towns replace region names when zoomed in.
@@ -818,18 +851,25 @@ private fun MapCard(
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
                         drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
                     }
-                    // Fixed orientation and screen size. A pin identifies the topic of a public post.
+                    // Only the artwork turns. No position or route is inferred from the direction.
                     for (marker in markers) {
                         val shape = shapes[marker.mark.threat.type.reportDrawable ?: continue] ?: continue
                         val centre = pins.getValue(marker.id) * total + o
                         val chosen = marker == chosenReport
                         val side = (if (chosen) 28 else 22) * density
+                        val rotation = marker.direction.rotation
+                        val ink = if (chosen) cs.primary else colours.ink
                         withTransform({
                             translate(centre.x - side / 2, centre.y - side / 2)
                             scale(side / 24f, side / 24f, Offset.Zero)
+                            if (rotation != null) rotate(rotation, Offset(12f, 12f))
                         }) {
                             drawPath(shape, colours.halo, style = Stroke(width = 3f, join = StrokeJoin.Round))
-                            drawPath(shape, if (chosen) cs.primary else colours.ink)
+                            if (rotation != null) {
+                                drawPath(directionTip, colours.halo, style = Stroke(4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                drawPath(directionTip, ink, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            }
+                            drawPath(shape, ink)
                         }
                     }
                 }
@@ -839,9 +879,8 @@ private fun MapCard(
                 } else {
                     ReportShortcut(reports, if (showReports) emptyReports else null,
                         Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it }) {
-                        tab = 1
                         focusSearch = false
-                        setMenuOpen(true)
+                        openReports()
                     }
                 }
                 Row(Modifier.align(Alignment.BottomStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -876,8 +915,9 @@ private fun MapCard(
                 androidx.compose.runtime.key(selected, selectedTown, selectedCommunity) {
                     if (!scroll && !still) LaunchedEffect(Unit) { selectionView.bringIntoView() }
                     Box(Modifier.bringIntoViewRequester(selectionView)) {
-                        ChosenCard(placeTitle, placeLine, extraLine, leading = {
-                            if (chosenReport != null) ReportSymbol(chosenReport.mark.threat.type)
+                        ChosenCard(placeTitle, placeLine, extraLine,
+                            reserveTitleLine = chosenReport != null || selected in under, leading = {
+                            if (chosenReport != null) ReportSymbol(chosenReport.mark.threat.type, chosenReport.direction)
                             else if (community != null || selected.isEmpty()) ua.olex.family.Symbol(Glyph.LOCATION_ON)
                             else LevelDot(if (active) colours.levelOf(air, dotKey) else if (chosenState == AirAlertState.UNKNOWN) colours.unknown else colours.land,
                                 if (active) colours.edgeOf(air, dotKey) else colours.oblastLine)
@@ -912,25 +952,37 @@ private fun MapCard(
             }
         }
     }
-    if (sideHeader != null) {
-        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
-            picture(Modifier.weight(1f).fillMaxHeight())
-            readings(Modifier.weight(1f).fillMaxHeight(), true)
-        }
-    } else {
-        BoxWithConstraints(modifier.fillMaxWidth()) {
-            if (!constraints.hasBoundedHeight) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
-                    picture(Modifier.fillMaxWidth().heightIn(min = 252.dp, max = 252.dp))
-                    readings(Modifier.fillMaxWidth(), false)
+    val overview: @Composable () -> Unit = {
+        if (sideHeader != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
+                picture(Modifier.weight(1f).fillMaxHeight())
+                readings(Modifier.weight(1f).fillMaxHeight(), true)
+            }
+        } else {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (!constraints.hasBoundedHeight) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
+                        picture(Modifier.fillMaxWidth().heightIn(min = 252.dp, max = 252.dp))
+                        readings(Modifier.fillMaxWidth(), false)
+                    }
+                    return@BoxWithConstraints
                 }
-                return@BoxWithConstraints
+                val maxSheet = maxHeight * if (LocalDensity.current.fontScale > 1.3f) 0.56f else 0.46f
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
+                    picture(Modifier.weight(1f).fillMaxWidth())
+                    if (hasReading) readings(Modifier.fillMaxWidth().heightIn(max = maxSheet), true)
+                }
             }
-            val maxSheet = maxHeight * if (LocalDensity.current.fontScale > 1.3f) 0.56f else 0.46f
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
-                picture(Modifier.weight(1f).fillMaxWidth())
-                if (hasReading) readings(Modifier.fillMaxWidth().heightIn(max = maxSheet), true)
-            }
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Small windows use the parent scroll viewport for the overview only.
+        if (!constraints.hasBoundedHeight) overview()
+        else ua.olex.family.PageHost(
+            current = if (menuOpen) "details" else null, backFrom = { null },
+            depth = { if (it == null) 0 else 1 }, onBack = { setMenuOpen(false) },
+        ) { page ->
+            if (page == null) overview() else detailsContent()
         }
     }
 }
@@ -942,7 +994,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.reportItems(
     reports: List<MapReport>, now: Instant, onChoose: (MapReport) -> Unit,
 ) {
     itemsIndexed(reports, key = { _, report -> "post:" + report.id }) { i, report ->
-        FamilyRow(RowPlace(i == 0, i == reports.lastIndex), report.title, report.byline(now),
-            leading = { ReportSymbol(report.mark.threat.type) }) { onChoose(report) }
+        FamilyRow(RowPlace(i == 0, i == reports.lastIndex), report.title, report.caption(now),
+            leading = { ReportSymbol(report.mark.threat.type, report.direction) }) { onChoose(report) }
     }
 }

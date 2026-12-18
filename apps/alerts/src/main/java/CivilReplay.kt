@@ -38,13 +38,17 @@ internal data class ReplayFrame(val first: Long, val last: Long, val oblasts: JS
 internal data class ReplayDay(val start: Long, val end: Long, val frames: List<ReplayFrame>)
 
 /** Keep the category for the row icon. The archive cannot verify positions. */
-internal class ReplayReport(val type: ThreatType, place: String) {
+internal data class ReplayReport(val type: ThreatType, val place: String, val direction: ReportDirection, val rowId: Int = 0) {
     val title = "${type.label} · $place"
 }
 
-internal class ReplayReports(private val frames: List<Pair<Long, List<ReplayReport>>>) {
-    fun at(time: Long): List<ReplayReport> = frames.lastOrNull { it.first <= time }
-        ?.takeIf { time - it.first in 0L..120_000L }?.second.orEmpty()
+internal class ReplayReports(frames: List<Pair<Long, List<ReplayReport>>>) {
+    private val ordered = frames.sortedBy { it.first }
+    fun at(time: Long): List<ReplayReport> {
+        val match = ordered.binarySearchBy(time) { it.first }
+        val frame = ordered.getOrNull(if (match >= 0) match else -match - 2) ?: return emptyList()
+        return if (time - frame.first in 0L..120_000L) frame.second else emptyList()
+    }
 }
 
 internal fun replayReports(json: JSONObject): ReplayReports {
@@ -60,8 +64,17 @@ internal fun replayReports(json: JSONObject): ReplayReports {
             if (type == ThreatType.AIRCRAFT || entry.optString(4) !in setOf("MEDIUM", "HIGH") ||
                 entry.isNull(6)) return@mapNotNull null
             val place = ua.olex.alerts.model.Translit.latin(entry.optString(6)).trim()
-            if (place.isEmpty()) null else ReplayReport(type, place)
-        }.distinctBy { it.title.lowercase() }
+            if (place.isEmpty()) return@mapNotNull null
+            val lon = entry.optDouble(2).takeIf { it in -180.0..180.0 }
+            val lat = entry.optDouble(1).takeIf { it in -90.0..90.0 }
+            // A name alone cannot identify a locality. Keep ambiguous mentions separate.
+            val missing = lon == null || lat == null
+            val key = ReportKey(type, ua.olex.alerts.model.PointRole.AT, place.lowercase(),
+                if (missing) "row:$k" else null, lon, lat)
+            key to ReplayReport(type, place, ReportDirection.from(entry.optDouble(5, -1.0)), k)
+        }.groupBy({ it.first }, { it.second }).values.map { group ->
+            group.first().copy(direction = ReportDirection.ofGroup(group.map { it.direction }))
+        }
     })
 }
 
@@ -301,9 +314,10 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
             }
             if (reports.isNotEmpty()) {
                 item(key = "reports") { ua.olex.family.GroupTitle("Archived reports") }
-                itemsIndexed(reports, key = { _, report -> "post:${report.title}" }) { i, report ->
+                itemsIndexed(reports, key = { _, report -> "post:${report.rowId}:${report.title}" }) { i, report ->
                     ua.olex.family.FamilyRow(RowPlace(i == 0, i == reports.lastIndex), report.title,
-                        "Unverified place mention", leading = { ReportSymbol(report.type) })
+                        "Unverified place mention · ${report.direction.description}",
+                        leading = { ReportSymbol(report.type, report.direction) })
                 }
             } else if (showReports && reportsFailed) {
                 item(key = "reports-error") { ua.olex.family.FamilyRow(RowPlace.Alone, "Archived reports unavailable", null) }

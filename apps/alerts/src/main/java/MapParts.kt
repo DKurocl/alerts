@@ -120,28 +120,44 @@ internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Col
 /** Use the same text inset and row metrics as Home. Only expandable summaries react to taps. */
 @Composable
 internal fun ChosenCard(
-    title: String, summary: String, details: String?, leading: @Composable () -> Unit,
+    title: String, summary: String, details: String?, leading: @Composable () -> Unit, reserveTitleLine: Boolean = false,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val expanded = open && details != null
     val toggle: (() -> Unit)? = if (details != null) ({ open = !open }) else null
     Column(verticalArrangement = Arrangement.spacedBy(ua.olex.family.UiTokens.rowGap)) {
-        FamilyRow(RowPlace.Alone, title, if (expanded) details else summary, highlighted = true, leading = leading,
-            modifier = Modifier.semantics(mergeDescendants = true) {
+        FamilyRow(RowPlace(true, !expanded), title, summary, highlighted = true, leading = leading,
+            // Reserve three lines so that a two-line title does not move the controls.
+            modifier = Modifier.heightIn(min = if (reserveTitleLine) 90.dp else 72.dp).semantics(mergeDescendants = true) {
                 if (details != null) stateDescription = if (expanded) "Expanded" else "Collapsed"
             },
             trailing = if (details == null) null else ({
-                ua.olex.family.Symbol(if (expanded) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE)
+                ua.olex.family.DisclosureArrow(expanded)
             }), onClick = toggle)
+        ua.olex.family.FamilyDisclosure(expanded) {
+            if (details != null) {
+                Surface(color = ua.olex.family.Surfaces.card,
+                    shape = RoundedCornerShape(ua.olex.family.UiTokens.innerCorner, ua.olex.family.UiTokens.innerCorner,
+                        ua.olex.family.UiTokens.rowOuterCorner, ua.olex.family.UiTokens.rowOuterCorner)) {
+                    Text(details, Modifier.fillMaxWidth().padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MapButton(glyph: Glyph, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f), shadowElevation = 2.dp,
-        modifier = modifier.size(48.dp).semantics { contentDescription = description }) {
-        Box(contentAlignment = Alignment.Center) { ua.olex.family.Symbol(glyph, size = 22.dp) }
-    }
+    val haptics = ua.olex.family.rememberHaptics()
+    androidx.compose.material3.FilledTonalIconButton(
+        onClick = { haptics.tick(); onClick() },
+        shapes = androidx.compose.material3.IconButtonDefaults.shapes(),
+        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+            contentColor = MaterialTheme.colorScheme.onSurface),
+        modifier = modifier.size(48.dp).semantics { contentDescription = description },
+    ) { ua.olex.family.Symbol(glyph) }
 }
 
 internal const val ALERTS_IN_UA_MAP = "https://alerts.in.ua"

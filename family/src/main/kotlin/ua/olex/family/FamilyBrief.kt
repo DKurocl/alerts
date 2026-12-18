@@ -6,9 +6,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.ui.draw.drawWithContent
-import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -93,25 +90,10 @@ fun FamilyBrief(
     // A touch starts on the summary. Its state layer must use the current clipped card bounds
     // on every frame, including the details that appear after release.
     val press = remember { MutableInteractionSource() }
-    val shade = remember { androidx.compose.animation.core.Animatable(0f) }
-    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    LaunchedEffect(press, still) {
-        shade.snapTo(0f)
-        press.interactions.collectLatest { event ->
-            when (event) {
-                is PressInteraction.Press -> shade.snapTo(.10f)
-                is PressInteraction.Release, is PressInteraction.Cancel ->
-                    if (still) shade.snapTo(0f) else shade.animateTo(0f, fade)
-            }
-        }
-    }
     val paper = if (colors.surface.luminance() > .5f) colors.surfaceContainerLowest else Surfaces.card
     Column(modifier.fillMaxWidth().padding(top = 8.dp).summaryReflow(details, animate = visible)) {
         Surface(color = paper, shape = shape, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.drawWithContent {
-                drawContent()
-                if (shade.value > 0f) drawRect(colors.onSurface, alpha = shade.value)
-            }) {
+            Column(Modifier.rowFeedback(press)) {
                 Column(Modifier.fillMaxWidth().semantics {
                     stateDescription = if (expanded) "Expanded" else "Collapsed"
                 }.clickable(interactionSource = press, indication = null, onClickLabel = if (expanded) "Collapse brief" else "Expand brief") {
@@ -129,7 +111,7 @@ fun FamilyBrief(
                             }
                         }
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        if (!loading) Symbol(if (expanded) Glyph.EXPAND_LESS else Glyph.EXPAND_MORE, size = 24.dp)
+                        if (!loading) DisclosureArrow(expanded)
                     }
                     if (loading) SummaryLines("Preparing ${title.lowercase()}", animate = visible)
                     else Text(text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(
