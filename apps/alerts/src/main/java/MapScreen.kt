@@ -347,9 +347,12 @@ private fun MapCard(
         return if (inside) ua.olex.alerts.model.Cover.CLEAR else ua.olex.alerts.model.Cover.UNKNOWN
     }
 
+    val mentions = remember(feed.items, showReports) {
+        if (showReports) placeMentions(feed.items) else emptyList()
+    }
     val reports = remember(feed, showReports, air, detail, g, airKnown, now) {
         if (!showReports || !airKnown || !feed.current(now)) emptyList()
-        else reportRows(ua.olex.alerts.model.TargetRules.marks(feed.items, now, feed.standDowns, ::coverOf) { detail?.causes?.get(it) })
+        else reportRows(ua.olex.alerts.model.TargetRules.marks(mentions, now, feed.standDowns, ::coverOf) { detail?.causes?.get(it) })
     }
     // A region, an origin or a destination alone has no pin. Never project a path from a post.
     val pins = remember(reports, map) {
@@ -360,7 +363,9 @@ private fun MapCard(
         }
     }
     val reportPins by androidx.compose.runtime.rememberUpdatedState(pins)
-    fun openReports() {
+    var nearbyPosts by remember { mutableStateOf(emptySet<String>()) }
+    fun openReports(first: Set<String> = emptySet()) {
+        nearbyPosts = first
         tab = 1
         setMenuOpen(true)
     }
@@ -368,8 +373,15 @@ private fun MapCard(
     val chosenReport = reports.firstOrNull { selected == "t:" + it.id }
     // Load each distinct silhouette once, outside the canvas pan and zoom loop.
     val markers = remember(reports, pins, chosenReport) {
-        reports.filter { it.id in pins }.sortedBy { it == chosenReport }
+        reports.filter { it.id in pins }.sortedByDescending { it == chosenReport }
     }
+    // Panning translates the whole layer. Only a scale change can separate two symbols.
+    val zoomFactor = base() * scale
+    val stacks = remember(markers, zoomFactor, density) {
+        reportStacks(markers.map { it.id }, pins, zoomFactor, density)
+    }
+    val markerById = remember(markers) { markers.associateBy { it.id } }
+    val currentStacks by androidx.compose.runtime.rememberUpdatedState(stacks)
     val shapes = mutableMapOf<Int, Path>()
     // North and an unreported direction would otherwise look identical.
     val directionTip = remember {
@@ -465,6 +477,7 @@ private fun MapCard(
     var search by rememberSaveable { mutableStateOf("") }
     var focusSearch by remember { mutableStateOf(false) }
     fun openList(find: Boolean = false) {
+        nearbyPosts = emptySet()
         tab = 0
         if (!find) search = ""
         focusSearch = find
@@ -478,7 +491,10 @@ private fun MapCard(
     }
     // Keep positions outside either panel so Back and horizontal switches preserve them.
     val alertList = androidx.compose.runtime.key(search) { androidx.compose.foundation.lazy.rememberLazyListState() }
-    val reportList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val reportList = androidx.compose.runtime.key(nearbyPosts) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val orderedReports = remember(reports, nearbyPosts) {
+        if (nearbyPosts.isEmpty()) reports else reports.sortedByDescending { it.id in nearbyPosts }
+    }
     val detailsContent: @Composable () -> Unit = {
         val sorted = under.sortedBy { oblastNames[it] }
         val places = remember(g) {
@@ -567,11 +583,11 @@ private fun MapCard(
                         }
                         if (showReports) {
                             item(key = "report-note") {
-                                Text(if (reports.isEmpty()) emptyReports else REPORT_NOTE,
+                                Text(if (reports.isEmpty()) emptyReports else reportBreakdown(reports.size, pins.size) + "\n" + REPORT_NOTE,
                                     style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
                             }
-                            reportItems(reports, now) { report -> setMenuOpen(false); chooseReport(report) }
+                            reportItems(orderedReports, now) { report -> setMenuOpen(false); chooseReport(report) }
                         }
                     }
                 }
@@ -692,14 +708,13 @@ private fun MapCard(
                             },
                             onTap = { tap ->
                                 val o = clamp(offset, scale); val total = base() * scale
-                                val near = reportPins.entries.minByOrNull { (it.value * total + o - tap).getDistance() }
-                                if (near != null && (near.value * total + o - tap).getDistance() < 24 * density) {
-                                    // Several publications can share a hit box. Offer the list instead of picking an arbitrary one.
-                                    val overlaps = reportPins.any { (id, point) ->
-                                        id != near.key && (point * total + o - tap).getDistance() < 24 * density
-                                    }
-                                    if (overlaps) openReports()
-                                    else onSelect(if (currentSelection == "t:" + near.key) "" else "t:" + near.key)
+                                val hits = currentStacks.filter { stack ->
+                                    val pin = reportPins[stack.first()] ?: return@filter false
+                                    (pin * total + o - tap).getDistance() < 24 * density
+                                }.flatten()
+                                if (hits.isNotEmpty()) {
+                                    if (hits.size > 1) openReports(hits.toSet())
+                                    else onSelect(if (currentSelection == "t:" + hits.first()) "" else "t:" + hits.first())
                                 } else {
                                     val hit = map.at((tap.x - o.x) / total, (tap.y - o.y) / total)
                                     onSelect(if (hit == null || hit.key == currentSelection) "" else hit.key)
@@ -800,7 +815,7 @@ private fun MapCard(
                         g.bounds(selected.ifEmpty { homeKey }) else null
                     for (marker in markers) {
                         val tip = pins.getValue(marker.id) * total + o
-                        val r = (if (marker == chosenReport) 21 else 17) * density
+                        val r = (if (marker == chosenReport) 24 else 19) * density
                         taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r)
                     }
                     // Label the overview sparingly. Towns replace region names when zoomed in.
@@ -851,8 +866,9 @@ private fun MapCard(
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
                         drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
                     }
-                    // Only the artwork turns. No position or route is inferred from the direction.
-                    for (marker in markers) {
+                    // A merged symbol stays at a real mention. The badge counts distinct grouped rows.
+                    for (stack in stacks.asReversed()) {
+                        val marker = markerById.getValue(stack.first())
                         val shape = shapes[marker.mark.threat.type.reportDrawable ?: continue] ?: continue
                         val centre = pins.getValue(marker.id) * total + o
                         val chosen = marker == chosenReport
@@ -871,13 +887,24 @@ private fun MapCard(
                             }
                             drawPath(shape, ink)
                         }
+                        if (stack.size > 1) {
+                            val label = measurer.measure(if (stack.size > 99) "99+" else stack.size.toString(),
+                                TextStyle(color = cs.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+                            val radius = maxOf(8.dp.toPx(), label.size.width / 2f + 3.dp.toPx(), label.size.height / 2f + 1.dp.toPx())
+                            val dot = centre + Offset(side * .5f, side * .45f)
+                            drawCircle(colours.halo, radius + 1.5.dp.toPx(), dot)
+                            drawCircle(cs.primary, radius, dot)
+                            drawText(label, topLeft = dot - Offset(label.size.width / 2f, label.size.height / 2f))
+                        }
                     }
                 }
                 if (showWarningTypes) {
                     CivilWarningBadge(causesHere, districtSpecific,
                         Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it })
                 } else {
-                    ReportShortcut(reports, if (showReports) emptyReports else null,
+                    // Only use the margin above the country. Panning and zooming must leave the land clear.
+                    val topSpaceDp = (box.height - map.height * zoomFactor) / (2 * density)
+                    ReportShortcut(reports, if (showReports) emptyReports else null, topSpaceDp,
                         Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it }) {
                         focusSearch = false
                         openReports()
@@ -989,6 +1016,18 @@ private fun MapCard(
 
 // The column already contributes the 2 dp join between adjacent rows.
 private val cardGap = UiTokens.sectionTitleGap - UiTokens.rowGap
+
+/** Each anchor is a reported locality. Do not average positions or spread them apart. */
+internal fun reportStacks(ids: List<String>, pins: Map<String, Offset>, scale: Float, density: Float): List<List<String>> {
+    val groups = mutableListOf<MutableList<String>>()
+    val radius = 18f * density
+    ids.forEach { id ->
+        val point = pins.getValue(id)
+        val same = groups.firstOrNull { (pins.getValue(it.first()) - point).getDistance() * scale < radius }
+        if (same == null) groups.add(mutableListOf(id)) else same.add(id)
+    }
+    return groups
+}
 
 private fun androidx.compose.foundation.lazy.LazyListScope.reportItems(
     reports: List<MapReport>, now: Instant, onChoose: (MapReport) -> Unit,

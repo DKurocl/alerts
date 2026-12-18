@@ -1,11 +1,8 @@
 package ua.olex.alerts
 
-import ua.olex.family.FamilyDisclosure
-import ua.olex.family.FamilyRow
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.background
 import ua.olex.family.RowPlace
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.LaunchedEffect
@@ -19,9 +16,6 @@ import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import ua.olex.family.rememberHaptics
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -405,7 +398,7 @@ internal class BarColors(val track: Color, val planned: Color, val possible: Col
     }
 }
 
-/** Show exact proportions immediately, including while the comparison group expands. */
+/** The same day scale is used across all twelve subqueues. */
 @Composable
 internal fun DayBar(
     date: LocalDate, intervals: List<OutageInterval>, now: Instant?, barHeight: androidx.compose.ui.unit.Dp,
@@ -475,72 +468,92 @@ internal fun HourAxis(modifier: Modifier = Modifier, color: Color = MaterialThem
     }
 }
 
-/**
- * Comparing subqueues is optional. With no saved queue, a tap on a row chooses it.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun AllQueues(
-    state: ScheduleState, date: LocalDate, selected: QueueId?, onPick: ((QueueId) -> Unit)?,
-    options: List<@Composable (RowPlace) -> Unit> = emptyList(),
-) {
-    val byQueue = queueDay(state, date)
-    if (byQueue.values.all { it == null }) {
-        if (options.isNotEmpty()) ua.olex.family.FamilyGroup(null, options)
-        return
+/** All subqueues use the same midnight boundaries, including 23 and 25 hour days. */
+internal fun comparisonTimes(date: LocalDate, windows: List<OutageInterval>): List<Pair<OutageKind, String>> {
+    val start = date.atStartOfDay(outageZone).toInstant()
+    val end = date.plusDays(1).atStartOfDay(outageZone).toInstant()
+    return windows.sortedBy { it.start }.mapNotNull { interval ->
+        val from = maxOf(interval.start, start)
+        val to = minOf(interval.end, end)
+        if (from >= to) null else interval.kind to interval.copy(start = from, end = to).label(date)
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?, onPick: ((QueueId) -> Unit)?) {
+    val byQueue = remember(state.rows, date) { queueDay(state, date) }
+    val available = byQueue.values.count { it != null }
     val cs = MaterialTheme.colorScheme
-    var open by rememberSaveable { mutableStateOf(false) }
-    // A restored scroll position belongs to the user. Reveal rows only after an explicit tap.
-    var reveal by remember { mutableStateOf(false) }
-    val preview = remember { BringIntoViewRequester() }
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val column = 44.dp * fontScale.coerceIn(1f, 1.65f)
+    val haptic = rememberHaptics()
+    // Keep edits and the day switch above this list. No expanding panel or automatic scroll.
+    ua.olex.family.GroupTitle("All subqueues")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
-        val available = byQueue.values.count { it != null }
-        FamilyRow(RowPlace(true, !open && options.isEmpty()), if (selected == null) "All subqueues" else "Compare subqueues",
-            if (available < byQueue.size || selected == null) "$available of ${byQueue.size} available" else null,
-            modifier = Modifier.semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
-            trailing = { ua.olex.family.DisclosureArrow(open) },
-            onClick = { open = !open; reveal = open })
-        FamilyDisclosure(open) {
-            if (reveal) LaunchedEffect(preview) {
-                try { preview.bringIntoView() } finally { reveal = false }
+        val hint = when {
+            available == 0 -> "No schedules available for this day"
+            selected == null -> "Tap a subqueue to use it"
+            else -> "Outage times"
+        }
+        val status = if (available in 1 until byQueue.size) " · $available of ${byQueue.size} available" else ""
+        Text(hint + status, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        if (available == 0) return@Column
+        if (available > 1) {
+            HourAxis(Modifier.padding(start = 16.dp + column, end = 16.dp, bottom = 4.dp), date = date)
+        }
+        byQueue.entries.forEachIndexed { index, (queue, windows) ->
+            val mine = selected == queue
+            val manual = state.rows.any { it.date == date && it.queue == queue && it.manual }
+            val times = remember(windows, date) { comparisonTimes(date, windows.orEmpty()) }
+            val message = when {
+                windows == null -> "Not published"
+                times.isEmpty() -> "No planned outages"
+                else -> null
             }
-            val corner = if (options.isEmpty()) UiTokens.rowOuterCorner else UiTokens.innerCorner
-            Surface(color = Surfaces.card, shape = RoundedCornerShape(topStart = UiTokens.innerCorner,
-                topEnd = UiTokens.innerCorner, bottomStart = corner, bottomEnd = corner), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    // The queue's number keeps its room when the system font is big.
-                    val labelWidth = 28.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
-                    byQueue.entries.forEachIndexed { index, (queue, windows) ->
-                        val mine = queue == selected
-                        val words = when {
-                            windows == null -> "not published"
-                            windows.isEmpty() -> "no outages"
-                            else -> windows.joinToString(", ") { it.label(date) }
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .let { if (index == 1) it.bringIntoViewRequester(preview) else it }
-                                .clip(RoundedCornerShape(22.dp))
-                                .let { if (onPick != null) it.clickable(onClickLabel = "Use subqueue $queue") { onPick(queue) } else it }
-                                .background(if (mine) cs.primaryContainer else Color.Transparent, RoundedCornerShape(22.dp))
-                                .padding(horizontal = 10.dp)
-                                .semantics(mergeDescendants = true) { contentDescription = "Subqueue $queue: $words" + if (mine) ", yours" else "" },
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(queue.toString(), style = MaterialTheme.typography.titleSmall, color = if (mine) cs.onPrimaryContainer else cs.onSurface,
-                                maxLines = 1, softWrap = false, modifier = Modifier.width(labelWidth))
-                            if (windows == null) Text("Not published", Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall, color = if (mine) cs.onPrimaryContainer else cs.onSurfaceVariant)
-                            else DayBar(date, windows, null, 16.dp, Modifier.weight(1f),
-                                if (mine) BarColors(cs.onPrimaryContainer.copy(alpha = 0.16f), cs.onPrimaryContainer, cs.onPrimaryContainer.copy(alpha = 0.4f), cs.onPrimaryContainer) else BarColors.theme())
+            val parts = times.map { (kind, range) ->
+                (if (kind == OutageKind.POSSIBLE) "Possible " else "") + range
+            }
+            val detail = listOfNotNull("Yours".takeIf { mine }, "Manual".takeIf { manual }).joinToString(" · ")
+            val description = listOfNotNull("Subqueue $queue", detail.takeIf { it.isNotEmpty() },
+                message ?: parts.joinToString(", ") { it.replace("-", " to ") }).joinToString(". ")
+            val outer = UiTokens.rowOuterCorner
+            val inner = UiTokens.innerCorner
+            val top = if (index == 0) outer else inner
+            val bottom = if (index == byQueue.size - 1) outer else inner
+            val shape = RoundedCornerShape(top, top, bottom, bottom)
+            val paper = if (mine) cs.primaryContainer else Surfaces.card
+            val ink = if (mine) cs.onPrimaryContainer else cs.onSurface
+            val secondary = if (mine) ink else cs.onSurfaceVariant
+            val content: @Composable () -> Unit = {
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    .clearAndSetSemantics { contentDescription = description }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(queue.toString(), style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.width(column), color = if (mine) ink else cs.primary)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.labelMedium, color = secondary)
+                        if (message != null) {
+                            Text(message, style = MaterialTheme.typography.bodyMedium, color = secondary)
+                        } else {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                parts.forEachIndexed { i, text ->
+                                    Text(text, style = MaterialTheme.typography.labelLarge,
+                                        color = if (times[i].first == OutageKind.POSSIBLE) secondary else ink)
+                                }
+                            }
+                            DayBar(date, windows.orEmpty(), null, 6.dp, colors = if (mine)
+                                BarColors(ink.copy(alpha = .14f), ink, ink.copy(alpha = .45f), ink) else BarColors.theme())
                         }
                     }
-                    Box(Modifier.padding(start = labelWidth + 22.dp, end = 10.dp, top = 4.dp)) { HourAxis(date = date) }
                 }
             }
+            if (onPick == null) Surface(shape = shape, color = paper, content = content)
+            else Surface(onClick = { haptic.tick(); onPick(queue) }, shape = shape, color = paper, content = content)
         }
-        options.forEachIndexed { index, item -> item(RowPlace(false, index == options.lastIndex)) }
     }
 }
 

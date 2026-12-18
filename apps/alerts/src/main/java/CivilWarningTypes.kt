@@ -2,6 +2,9 @@ package ua.olex.alerts
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -50,17 +53,50 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection = ReportD
 
 /** A shortcut to the source list. Each symbol stands for a category, never an object count. */
 @Composable
-internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, modifier: Modifier, open: () -> Unit) {
-    val types = reports.map { it.mark.threat.type }.distinct().sortedBy { it.ordinal }
-    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSpaceDp: Float, modifier: Modifier, open: () -> Unit) {
+    val types = reports.groupingBy { it.mark.threat.type }.eachCount().toSortedMap()
+    val counts = reportBreakdown(reports.size, reports.count { it.canPin })
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val font = density.fontScale.coerceAtLeast(1f)
+    val large = font > 1.3f
+    val roomy = !large && window.height > window.width && reports.isNotEmpty()
+    val lines = if (roomy) ((topSpaceDp - 84f * font) / (28f * font)).toInt().coerceIn(0, 3) else 0
+    val unpinned = reports.asSequence().filterNot { it.canPin }.take(lines).toList()
     Surface(onClick = open, modifier = modifier.semantics {
-        contentDescription = if (types.isEmpty()) emptyState ?: "Reports off" else types.joinToString(", ", prefix = "Public reports: ") { it.label }
-    }, shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(if (emptyState == null) "Reports off" else "Reports", style = MaterialTheme.typography.labelLarge)
-            types.take(if (large) 2 else 3).forEach { ReportSymbol(it) }
-            Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
+        contentDescription = if (types.isEmpty()) emptyState ?: "Reports off" else
+            types.entries.joinToString(", ", prefix = "Public reports: ", postfix = ". $counts") { "${it.key.label} ${it.value}" }
+    }, shape = if (roomy) RoundedCornerShape(22.dp) else CircleShape,
+        color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(when {
+                    emptyState == null -> "Reports off"
+                    !roomy && reports.isNotEmpty() -> "Reports · ${reports.size}"
+                    else -> "Reports"
+                }, style = MaterialTheme.typography.labelLarge)
+                if (roomy) {
+                    val limit = if (window.width / (density.density * font) < 370) 2 else 3
+                    types.entries.take(limit).forEach { (type, count) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ReportSymbol(type)
+                            Text(count.toString(), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (types.size > limit) Text("…", style = MaterialTheme.typography.labelLarge)
+                }
+                Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
+            }
+            if (roomy) Text(counts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // A destination belongs in a text label, never under an aircraft symbol at that town.
+            for (item in unpinned) {
+                Row(Modifier.padding(top = 6.dp).widthIn(max = 246.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReportSymbol(item.mark.threat.type, item.direction)
+                    Text(item.placeLabel, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

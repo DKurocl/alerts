@@ -21,6 +21,32 @@ class MapReportsTest {
         return TargetRules.marks(listOf(item), now, emptyList(), { Cover.ALERT }, { null }).single()
     }
 
+    @Test fun separateExplicitMentionsKeepIndependentEligibilityAndNeverInheritOneHeading() {
+        val a = report(place = "First", lon = 1.0).at
+        val b = report(place = "Second", lon = 2.0).at
+        val toward = report(role = PointRole.TO).at
+        val origin = report(role = PointRole.FROM).at
+        val post = Threat("source", now, ThreatType.DRONE, listOf(origin, a, b, b, toward), "Test", heading = 90.0)
+        val items = placeMentions(listOf(post, post))
+        assertEquals(listOf(a, b), items.map { it.points.single() })
+        assertEquals(2, items.distinctBy { it.id }.size)
+        assertTrue(items.all { it.heading == null })
+        val marks = TargetRules.marks(items, now, emptyList(), { if (it == a) Cover.CLEAR else Cover.ALERT }, { null })
+        assertEquals(b, reportRows(marks).single().mark.at)
+        val update = Threat("source", now.plusSeconds(1), ThreatType.DRONE, listOf(toward), "Correction")
+        assertEquals(listOf(update), placeMentions(listOf(post, update)))
+    }
+
+    @Test fun overlappingPinsCountMentionsOnceAndSeparateOnZoom() {
+        val points = mapOf("a" to androidx.compose.ui.geometry.Offset.Zero,
+            "b" to androidx.compose.ui.geometry.Offset(12f, 0f), "c" to androidx.compose.ui.geometry.Offset(40f, 0f))
+        val ids = points.keys.toList()
+        assertEquals(listOf(listOf("a", "b"), listOf("c")), reportStacks(ids, points, 1f, 1f))
+        assertEquals(ids.map { listOf(it) }, reportStacks(ids, points, 2f, 1f))
+        assertEquals("3 on map · 2 unpinned", reportBreakdown(5, 3))
+        assertEquals("2 unpinned", reportBreakdown(2, 0))
+    }
+
     @Test fun duplicateKeysAndRepeatedTitlesKeepOnlyTheLatestPublication() {
         val rows = reportRows(listOf(report("old", 30), report("new"), report("new", 40, "Earlier"), report("other", 20, "Other")))
         assertEquals(listOf("new", "other"), rows.map { it.id })

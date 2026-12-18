@@ -24,12 +24,11 @@ internal enum class Tone { CALM, PARTIAL, YELLOW, ALERT, UNKNOWN;
 
 /** What the tile and the widget say, built from the cache alone so neither ever waits for the network. Times are clock times: a countdown would be wrong a minute later and nothing refreshes them on a timer. */
 internal data class SurfaceContent(val tone: Tone, val state: String, val power: String, val next: String, val checked: String,
-    val nextStart: String? = null) {
+    val nextStart: String? = null, val alertSince: String? = null) {
     val singleLabel: String get() = when (tone) {
         Tone.CALM -> "No alert"
         Tone.PARTIAL -> "Nearby"
-        Tone.YELLOW -> "Yellow"
-        Tone.ALERT -> "Alert"
+        Tone.YELLOW, Tone.ALERT -> "Alert"
         Tone.UNKNOWN -> if (checked.isBlank()) "No data" else "Stale"
     }
     val widgetTitle: String get() = state.replace("Last known: ", "Last: ")
@@ -60,7 +59,11 @@ internal object AlertSurfaces {
         // An old answer says so in its own words, as in the app: "Last known", never a plain "No alert" that looks current.
         val shown = if (stale) "Last known: " + state.replaceFirstChar { it.lowercase() } else state
         val checked = if (air != null && stale) "Checked ${air.checkedAt.checkedAt(now)}" else ""
-        if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked)
+        // The small widget may display only the start reported for this very raion.
+        val since = air?.activeRaions?.get("$HOME_OBLAST/$raion")?.takeIf {
+            tone.localAlert && it <= air.checkedAt && it.atZone(outageZone).toLocalDate() == now.atZone(outageZone).toLocalDate()
+        }?.clock()
+        if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked, alertSince = since)
         val (current, upcoming) = outagesAround(rows, queue, now)
         val schedule = scheduledPowerAt(rows.toDays(), queue, now)
         val power = when (schedule) {
@@ -81,7 +84,7 @@ internal object AlertSurfaces {
             val label = if (current == null) "Planned" else "Plan ends"
             "$label ${change.clock()}$day"
         }
-        return SurfaceContent(tone, shown, power, next, checked, nextStart)
+        return SurfaceContent(tone, shown, power, next, checked, nextStart, since)
     }
 
     suspend fun current(context: Context): SurfaceContent {
@@ -100,7 +103,7 @@ internal object AlertSurfaces {
         if (ids.isNotEmpty() || small.isNotEmpty()) {
             val content = current(context)
             if (ids.isNotEmpty()) manager.updateAppWidget(ids, AlertWidget.sized(context, content))
-            if (small.isNotEmpty()) manager.updateAppWidget(small, AlertWidget.views(context, content, single = true))
+            if (small.isNotEmpty()) manager.updateAppWidget(small, AlertWidget.singleViews(context, content))
         }
         TileService.requestListeningState(context, ComponentName(context, AlertTile::class.java))
     }

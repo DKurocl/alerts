@@ -37,6 +37,27 @@ class SurfacesTest {
     private fun content(state: AirAlertState?, mode: PollMode = PollMode.LIVE, q: QueueId? = queue, schedule: List<QueueSchedule> = rows("12:00-14:00"), checked: Instant = now.minusSeconds(30)) =
         AlertSurfaces.content(state?.let { air(it, checked) }, mode, q, schedule, now)
 
+    @Test fun singleWidgetShowsOnlyASameDayStartForThisDistrict() {
+        fun since(time: Instant, key: String = "3/Хмельницький район", age: Long = 0L): String? {
+            val local = air(AirAlertState.ACTIVE).copy(activeRaions = mapOf(key to time))
+            return AlertSurfaces.content(local, PollMode.LIVE, null, emptyList(), now.plusSeconds(age)).alertSince
+        }
+        assertEquals("10:50", since(now.minusSeconds(600)))
+        assertEquals(null, since(now.minusSeconds(600), "3/Шепетівський район"))
+        assertEquals(null, since(now.minusSeconds(600), age = 3600))
+        assertEquals(null, since(now.plusSeconds(300)))
+        assertEquals(null, since(now.minusSeconds(86400)))
+    }
+
+    @Test fun comparisonUsesOnlyTheSelectedKyivDay() {
+        val start = rows("00:00-02:00").single().intervals.single()
+        val late = rows("23:00-23:30").single().intervals.single()
+        assertEquals(listOf(OutageKind.PLANNED to "00:00-02:00", OutageKind.POSSIBLE to "23:00-24:00"),
+            comparisonTimes(date, listOf(late.copy(kind = OutageKind.POSSIBLE, end = late.end.plusSeconds(7200)),
+                start.copy(start = start.start.minusSeconds(7200)))))
+        assertTrue(comparisonTimes(date.plusDays(1), listOf(start, late)).isEmpty())
+    }
+
     @Test fun aYellowLevelAtHomeSaysSo() {
         val yellow = AirSnapshot(mapOf(HOME_OBLAST to AirAlertState.PARTIAL), now.minusSeconds(30), mapOf("3/Хмельницький район" to null),
             levels = mapOf("3/Хмельницький район" to ua.olex.alerts.model.AirAlertLevel.YELLOW))
@@ -50,7 +71,7 @@ class SurfacesTest {
         assertEquals(Tone.UNKNOWN, cached.tone)
         assertEquals("Last: yellow alert", cached.widgetTitle)
         assertEquals("Stale", cached.singleLabel)
-        assertEquals("Yellow", local.singleLabel)
+        assertEquals("Alert", local.singleLabel)
         assertEquals("No data", content(null).singleLabel)
         assertEquals("Nearby", content(AirAlertState.PARTIAL).singleLabel)
         assertEquals("Alert", content(AirAlertState.ACTIVE).singleLabel)
@@ -140,12 +161,22 @@ class SurfacesTest {
         val cases = mapOf("yellow" to AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now), "calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
             "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
         for ((name, c) in cases) for ((variant, width, height) in listOf(
-            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56))) {
-            val view = AlertWidget.views(context, c, variant.isNotEmpty(), variant == "-narrow", single = variant == "-single").apply(context, FrameLayout(context))
+            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56), Triple("-pixel", 68, 106), Triple("-tiny", 40, 40))) {
+            val single = variant in listOf("-single", "-pixel", "-tiny")
+            val sample = if (c.tone.localAlert) c.copy(alertSince = "10:39") else c
+            val view = AlertWidget.views(context, sample, variant.isNotEmpty(), variant == "-narrow",
+                single = single, tall = variant == "-pixel", tiny = variant == "-tiny").apply(context, FrameLayout(context))
             val w = (context.resources.displayMetrics.density * width).toInt()
             val h = (context.resources.displayMetrics.density * height).toInt()
             view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, w, h)
+            if (single) {
+                val label = view.findViewById<android.widget.TextView>(R.id.widget_state)
+                val time = view.findViewById<View>(R.id.widget_since)
+                assertTrue(label.bottom <= h && view.findViewById<View>(R.id.widget_icon).top >= 0)
+                assertEquals(variant == "-pixel" && c.tone.localAlert, time.visibility == View.VISIBLE)
+                if (time.visibility == View.VISIBLE) assertTrue(time.bottom <= h)
+            }
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
             File(out, "widget-$name$variant-$theme.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }

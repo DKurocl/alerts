@@ -204,11 +204,12 @@ internal fun ScheduleApp(
                         }
                         state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
                         state.gridFailure?.let { GridReadProblem(it) }
-                        AllQueues(state, date, queue, null, options = listOfNotNull<@Composable (RowPlace) -> Unit>(
+                        FamilyGroup(null, listOfNotNull<@Composable (RowPlace) -> Unit>(
                             { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
                             if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
                             if (row != null) otherDayRow(state, date, queue, shown == 0) { day = 1 - day } else null,
                         ))
+                        AllQueues(state, date, queue, null)
                     }
                 }
             }

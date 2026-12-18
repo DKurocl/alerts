@@ -20,8 +20,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The home-screen widget: alert state, power now, next outage. It redraws when the poller or a schedule changes, never on a timer of its own.
- * Two layouts, as the launcher asks for them by size: a full card, and one row when the widget is one cell high. The launcher rounds the
- * root (`@android:id/background`) itself; the colours are fixed pairs, never a grey that depends on the wallpaper.
+ * The launcher picks a layout for the cell. The 1x1 surface follows the system palette,
+ * with fixed, contrasting status colours inside the icon.
  */
 class SmallAlertWidget : AlertWidget()
 
@@ -33,7 +33,7 @@ open class AlertWidget : AppWidgetProvider() {
                 withTimeoutOrNull(8_000) {
                     val content = AlertSurfaces.current(context)
                     val single = this@AlertWidget is SmallAlertWidget
-                    manager.updateAppWidget(ids, if (single) views(context, content, single = true) else sized(context, content))
+                    manager.updateAppWidget(ids, if (single) singleViews(context, content) else sized(context, content))
                 }
             } finally { result.finish() }
         }
@@ -50,14 +50,22 @@ open class AlertWidget : AppWidgetProvider() {
                 SizeF(180f, 100f) to views(context, content),
             ))
 
-        fun views(context: Context, content: SurfaceContent, compact: Boolean = false, narrow: Boolean = false, single: Boolean = false): RemoteViews =
+        // 1x1 varies from a small square to a tall rectangle on a Pixel launcher.
+        fun singleViews(context: Context, content: SurfaceContent): RemoteViews = RemoteViews(mapOf(
+            SizeF(40f, 40f) to views(context, content, single = true, tiny = true),
+            SizeF(54f, 54f) to views(context, content, single = true),
+            SizeF(54f, 84f) to views(context, content, single = true, tall = true),
+        ))
+
+        fun views(context: Context, content: SurfaceContent, compact: Boolean = false, narrow: Boolean = false,
+            single: Boolean = false, tall: Boolean = false, tiny: Boolean = false): RemoteViews =
             RemoteViews(context.packageName, when {
                 single -> R.layout.alert_widget_single
                 compact -> R.layout.alert_widget_compact
                 else -> R.layout.alert_widget
             }).apply {
                 val root = android.R.id.background
-                setInt(root, "setBackgroundResource", when (content.tone) {
+                if (!single) setInt(root, "setBackgroundResource", when (content.tone) {
                     Tone.ALERT -> R.drawable.widget_alert
                     Tone.PARTIAL, Tone.YELLOW -> R.drawable.widget_partial
                     Tone.CALM -> R.drawable.widget_calm
@@ -75,17 +83,36 @@ open class AlertWidget : AppWidgetProvider() {
                     Tone.CALM -> R.drawable.ic_widget_calm
                     Tone.UNKNOWN -> R.drawable.ic_widget_unknown
                 })
-                setInt(R.id.widget_icon, "setColorFilter", ink)
                 setOnClickPendingIntent(root, PendingIntent.getActivity(context, 0,
                     Intent(context, MainActivity::class.java).putExtra("tab", Tab.NOW.name)
                         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 if (single) {
-                    setTextColor(R.id.widget_state, ink)
+                    val dp = android.util.TypedValue.COMPLEX_UNIT_DIP
+                    val diameter = if (tiny) 18f else if (tall) 32f else 24f
+                    val inset = (diameter * context.resources.displayMetrics.density * 0.15f).toInt()
+                    setViewLayoutWidth(R.id.widget_icon, diameter, dp)
+                    setViewLayoutHeight(R.id.widget_icon, diameter, dp)
+                    setViewPadding(R.id.widget_icon, inset, inset, inset, inset)
+                    setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall) 16f else 14f, dp)
+                    val (fill, glyph) = when (content.tone) {
+                        Tone.ALERT -> R.color.single_red to R.color.single_on_red
+                        Tone.YELLOW -> R.color.single_yellow to R.color.single_on_yellow
+                        Tone.CALM -> R.color.single_calm to R.color.single_on_calm
+                        Tone.PARTIAL -> R.color.single_nearby to R.color.single_on_nearby
+                        Tone.UNKNOWN -> R.color.widget_unknown_bg to R.color.widget_unknown_text
+                    }
+                    setColorStateList(R.id.widget_icon, "setBackgroundTintList", ColorStateList.valueOf(context.getColor(fill)))
+                    setInt(R.id.widget_icon, "setColorFilter", context.getColor(glyph))
                     setTextViewText(R.id.widget_state, content.singleLabel)
-                    setContentDescription(root, listOf(content.state, content.checked).filter(String::isNotBlank).joinToString(". "))
+                    val since = content.alertSince?.takeIf { tall && content.tone.localAlert }
+                    setViewVisibility(R.id.widget_since, if (since == null) android.view.View.GONE else android.view.View.VISIBLE)
+                    setTextViewText(R.id.widget_since, since?.let { "Since $it" }.orEmpty())
+                    setContentDescription(root, listOfNotNull(content.state, content.alertSince?.let { "Since $it" },
+                        content.checked.takeIf(String::isNotBlank)).joinToString(". "))
                     return@apply
                 }
+                setInt(R.id.widget_icon, "setColorFilter", ink)
                 setColorStateList(R.id.widget_icon, "setBackgroundTintList", ColorStateList.valueOf(Color.argb(0x26, Color.red(ink), Color.green(ink), Color.blue(ink))))
                 val lines = if (compact) listOf(R.id.widget_state, R.id.widget_power) else listOf(R.id.widget_state, R.id.widget_power, R.id.widget_next)
                 for (id in lines) setTextColor(id, ink)
@@ -127,7 +154,7 @@ open class AlertWidget : AppWidgetProvider() {
                 if (ok) prefs.edit { putLong(key, version) }
             }
             publish("version", AlertWidget::class.java) { sized(context, example) }
-            publish("single", SmallAlertWidget::class.java) { views(context, example, single = true) }
+            publish("single", SmallAlertWidget::class.java) { singleViews(context, example) }
         }
     }
 }

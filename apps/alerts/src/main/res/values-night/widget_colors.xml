@@ -8,4 +8,15 @@
     <color name="widget_unknown_bg">@android:color/system_accent2_700</color>
     <color name="widget_unknown_text">@android:color/system_accent2_100</color>
     <color name="widget_text">@android:color/system_accent2_100</color>
+    <color name="single_surface">@android:color/system_accent2_800</color>
+    <color name="single_label">@android:color/system_accent2_50</color>
+    <color name="single_time">@android:color/system_accent2_200</color>
+    <color name="single_red">#FFB4AB</color>
+    <color name="single_on_red">#690005</color>
+    <color name="single_yellow">#FFD667</color>
+    <color name="single_on_yellow">#422D00</color>
+    <color name="single_calm">#9DDBB5</color>
+    <color name="single_on_calm">#00391E</color>
+    <color name="single_nearby">#FFDF99</color>
+    <color name="single_on_nearby">#553B00</color>
 </resources>

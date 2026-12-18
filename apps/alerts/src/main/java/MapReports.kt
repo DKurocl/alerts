@@ -5,6 +5,7 @@ import ua.olex.alerts.model.Confidence
 import ua.olex.alerts.model.PointRole
 import ua.olex.alerts.model.TargetMark
 import ua.olex.alerts.model.ThreatType
+import ua.olex.alerts.model.Threat
 import ua.olex.alerts.model.Translit
 import java.time.Instant
 
@@ -34,9 +35,10 @@ internal enum class ReportDirection(val label: String, val rotation: Float?) {
 }
 
 /** The reader sees a mention in a publication. No number of reposts verifies a position or count. */
-internal class MapReport(val mark: TargetMark, val title: String, val direction: ReportDirection, val grouped: Boolean) {
+internal class MapReport(val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val grouped: Boolean) {
+    val title = "${mark.threat.type.label} · $placeLabel"
     val id get() = mark.threat.id
-    val canPin = mark.at.role == PointRole.AT && mark.at.uid == null &&
+    val canPin = mark.at.role == PointRole.AT && !mark.at.from && mark.at.uid == null &&
         mark.at.lon?.let { it in -180.0..180.0 } == true && mark.at.lat?.let { it in -90.0..90.0 } == true
     private val sources = mark.threat.relay?.sources.orEmpty().map { it.trim().removePrefix("@") }
         .filter(String::isNotBlank).distinctBy { it.lowercase() }
@@ -76,6 +78,32 @@ internal data class ReportKey(
     val type: ThreatType, val role: PointRole, val place: String, val area: String?, val lon: Double?, val lat: Double?,
 )
 
+/**
+ * A post can mention more than one locality. Give each explicit place its own
+ * eligibility check, without moving the last place's heading to the other mentions.
+ * A replacement of a post supersedes its whole earlier set of places.
+ */
+internal fun placeMentions(items: List<Threat>): List<Threat> = items
+    .filter { it.id.isNotBlank() }
+    .sortedByDescending { it.at }
+    .distinctBy { it.id }
+    .flatMap { item ->
+        val localities = item.points.filter { point ->
+            point.role == PointRole.AT && !point.from && point.uid == null && point.name.isNotBlank() &&
+                point.lon?.let { it in -180.0..180.0 } == true && point.lat?.let { it in -90.0..90.0 } == true
+        }.distinctBy { listOf(it.oblast, it.lon, it.lat) }
+        if (localities.size <= 1) listOf(item) else localities.map { place ->
+            val key = "place:${item.id.length}:${item.id}:${place.oblast}:${place.lon}:${place.lat}"
+            Threat(key, item.at, item.type, listOf(place), item.text, heading = null, relay = item.relay)
+        }
+    }
+
+internal fun reportBreakdown(total: Int, mapped: Int): String = when {
+    mapped == total -> "$mapped on map"
+    mapped == 0 -> "$total unpinned"
+    else -> "$mapped on map · ${total - mapped} unpinned"
+}
+
 /** Group matching mentions without merging a destination, a different locality or a different category. */
 internal fun reportRows(marks: List<TargetMark>): List<MapReport> = marks
     .sortedWith(compareByDescending<TargetMark> { it.threat.at }.thenBy { it.threat.id }
@@ -98,10 +126,10 @@ internal fun reportRows(marks: List<TargetMark>): List<MapReport> = marks
         val (latest, label) = group.first()
         val direction = ReportDirection.ofGroup(group.map { ReportDirection.from(it.first.threat.heading) },
             group.count { it.first.threat.at == latest.threat.at })
-        MapReport(latest, "${latest.threat.type.label} · $label", direction, group.size > 1)
+        MapReport(latest, label, direction, group.size > 1)
     }
 
-internal const val REPORT_NOTE = "Pins mark places mentioned in posts. A small chevron shows approximate direction. Positions are unverified. Reposts may describe the same event."
+internal const val REPORT_NOTE = "Positions are unverified. Icons mark places named in posts. Numbers count reports. Chevrons show approximate direction. No pins for regions or destinations."
 
 internal fun ReportSnapshot.sourceLine(now: Instant): String {
     val time = readAt?.checkedAt(now)

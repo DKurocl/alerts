@@ -2,27 +2,27 @@
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_unknown"
+    android:background="@drawable/widget_single_surface"
     android:gravity="center"
     android:orientation="vertical"
-    android:paddingHorizontal="7dp"
-    android:paddingTop="4dp"
-    android:paddingBottom="8dp">
+    android:paddingHorizontal="4dp"
+    android:paddingVertical="3dp">
     <ImageView
         android:id="@+id/widget_icon"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="3"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:background="@drawable/widget_single_disc"
+        android:padding="3dp"
         android:scaleType="fitCenter"
         android:importantForAccessibility="no"
         android:src="@drawable/ic_widget_unknown" />
     <TextView
         android:id="@+id/widget_state"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="2"
-        android:autoSizeMaxTextSize="14sp"
-        android:autoSizeMinTextSize="8dp"
+        android:layout_height="16dp"
+        android:layout_marginTop="2dp"
+        android:autoSizeMaxTextSize="13sp"
+        android:autoSizeMinTextSize="7dp"
         android:autoSizeStepGranularity="1dp"
         android:autoSizeTextType="uniform"
         android:fontFamily="sans-serif-medium"
@@ -31,5 +31,19 @@
         android:includeFontPadding="false"
         android:maxLines="1"
         android:text="@string/widget_unknown"
-        android:textColor="@color/widget_text" />
+        android:textColor="@color/single_label" />
+    <TextView
+        android:id="@+id/widget_since"
+        android:layout_width="match_parent"
+        android:layout_height="16dp"
+        android:autoSizeMaxTextSize="12sp"
+        android:autoSizeMinTextSize="8dp"
+        android:autoSizeStepGranularity="1dp"
+        android:autoSizeTextType="uniform"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/single_time"
+        android:visibility="gone" />
 </LinearLayout>

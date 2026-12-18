@@ -495,7 +495,7 @@ class GalleryTest {
             Page("now-reading", app.copy(schedule = data.copy(current = Load.Loading)), "Now"),
             Page("schedule-reading", app.copy(schedule = data.copy(current = Load.Loading)), "Power", tab = Tab.SCHEDULE),
             Page("schedule-local-error", app.copy(schedule = data.copy(current = Load.Failed("Could not read saved schedules.") {})), "Could not load", tab = Tab.SCHEDULE),
-            Page("schedule-compare", app, "Compare subqueues", tab = Tab.SCHEDULE, openText = "Compare subqueues"),
+            Page("schedule-compare", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule-manual", app.copy(schedule = data.copy(current = Load.Ready(listOf(published.copy(manual = true))))), "Power", tab = Tab.SCHEDULE),
             Page("manual-editor", app, "Manual schedule", tab = Tab.SCHEDULE, openText = "Enter schedule manually"),
@@ -577,6 +577,9 @@ class GalleryTest {
                 page.openAction?.let { compose.onNodeWithContentDescription(it).performClick() }
                 page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
                 if (page.name == "schedule-compare") {
+                    compose.onNodeWithText("Compare subqueues").assertDoesNotExist()
+                    compose.onNodeWithText("6.2", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("All subqueues").performScrollTo()
                     compose.onNodeWithText("1.1", useUnmergedTree = true).assertIsDisplayed()
                     compose.onNodeWithText("1.2", useUnmergedTree = true).assertIsDisplayed()
                 }
@@ -1495,6 +1498,29 @@ class GalleryTest {
         compose.onNodeWithText("No regional alerts reported").assertIsDisplayed()
     }
 
+    @Test fun stackedReportsShowHowManyMentionsCanBeMapped() {
+        val first = threats.first { it.id == "t5" }
+        val second = ua.olex.alerts.model.Threat("another", now.minusSeconds(100),
+            ua.olex.alerts.model.ThreatType.DRONE, first.points, "Test report")
+        val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE)),
+            reports = ReportSnapshot(listOf(first, second, threats.first { it.id == "t3" }), now), detail = detail)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = true) { AlertsApp(state, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        compose.onNodeWithText("2 on map · 1 unpinned").assertIsDisplayed()
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        output.resolve("map-mentions-dark.png").outputStream().use {
+            check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
+        compose.onNodeWithText("Positions are unverified", substring = true).assertIsDisplayed()
+    }
+
     @Test fun changingOnlyTheReportCategoryChangesTheMapItself() {
         val example = threats.first { it.id == "t5" }
         val state = mutableStateOf(app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE)),
@@ -1645,6 +1671,8 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
+        compose.onNodeWithText("Toward Horodnia").assertIsDisplayed()
+        compose.onNodeWithText("3 unpinned").assertIsDisplayed()
         output.resolve("map-relay-targets-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         compose.onNodeWithContentDescription("Public reports: ", substring = true).assertIsDisplayed().performClick()
         compose.waitForIdle()
