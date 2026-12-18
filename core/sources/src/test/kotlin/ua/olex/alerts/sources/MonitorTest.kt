@@ -14,6 +14,16 @@ import java.time.Instant
 
 /** Lines as the monitoring channels wrote them on the night of 2026-12-11, and what the relay makes of them. */
 class MonitorTest {
+    @Test fun countsMustBelongToTheGroupRatherThanTheTimeOrDistance() {
+        val examples = mapOf(
+            "19:55 БпЛА" to null, "18.12 БпЛА" to null, "14 км, БпЛА" to null, "через п'ять хвилин БпЛА" to null,
+            "23:06 2х БпЛА" to 2, "18.12.2026 3 БпЛА" to 3, "11:23, 6 реактивних" to 6,
+            "2 Герань-5" to 2, "Герань-5 БпЛА" to null, "2х" to 2, "дві турби" to 2,
+            "2-3 БпЛА" to null, "21/12 3 БпЛА" to 3, "18:45 4×" to 4,
+        )
+        examples.forEach { (line, expected) -> assertEquals(line, expected, MonitorParser.countOf(line)) }
+    }
+
     private val places = Gazetteer(File("../../apps/alerts/src/main/assets/places.txt").readLines().filter { it.isNotBlank() }.map(Place::parse))
     private val villages = Gazetteer(File("../../relay/src/main/resources/villages.txt").readLines().filter { it.isNotBlank() }.map(Place::parse))
     private val t0 = Instant.parse("2026-12-11T00:30:00Z")

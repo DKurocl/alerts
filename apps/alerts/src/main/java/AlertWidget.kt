@@ -51,14 +51,19 @@ open class AlertWidget : AppWidgetProvider() {
             ))
 
         // 1x1 varies from a small square to a tall rectangle on a Pixel launcher.
-        fun singleViews(context: Context, content: SurfaceContent): RemoteViews = RemoteViews(mapOf(
-            SizeF(40f, 40f) to views(context, content, single = true, tiny = true),
-            SizeF(54f, 54f) to views(context, content, single = true),
-            SizeF(54f, 84f) to views(context, content, single = true, tall = true),
-        ))
+        fun singleViews(context: Context, content: SurfaceContent): RemoteViews {
+            val artwork = homeAlertSymbol(context, content)
+            return RemoteViews(mapOf(
+                SizeF(40f, 40f) to views(context, content, single = true, tiny = true, artwork = artwork),
+                SizeF(54f, 54f) to views(context, content, single = true, artwork = artwork),
+                SizeF(54f, 84f) to views(context, content, single = true, tall = true, artwork = artwork),
+                SizeF(64f, 96f) to views(context, content, single = true, tall = true, roomy = true, artwork = artwork),
+            ))
+        }
 
         fun views(context: Context, content: SurfaceContent, compact: Boolean = false, narrow: Boolean = false,
-            single: Boolean = false, tall: Boolean = false, tiny: Boolean = false): RemoteViews =
+            single: Boolean = false, tall: Boolean = false, tiny: Boolean = false, roomy: Boolean = false,
+            artwork: android.graphics.Bitmap? = null): RemoteViews =
             RemoteViews(context.packageName, when {
                 single -> R.layout.alert_widget_single
                 compact -> R.layout.alert_widget_compact
@@ -77,7 +82,7 @@ open class AlertWidget : AppWidgetProvider() {
                     Tone.CALM -> R.color.widget_calm_text
                     Tone.UNKNOWN -> R.color.widget_unknown_text
                 })
-                setImageViewResource(R.id.widget_icon, when (content.tone) {
+                if (!single) setImageViewResource(R.id.widget_icon, when (content.tone) {
                     Tone.ALERT, Tone.YELLOW -> R.drawable.ic_widget_alert
                     Tone.PARTIAL -> R.drawable.ic_widget_partial
                     Tone.CALM -> R.drawable.ic_widget_calm
@@ -89,23 +94,21 @@ open class AlertWidget : AppWidgetProvider() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 if (single) {
                     val dp = android.util.TypedValue.COMPLEX_UNIT_DIP
-                    val diameter = if (tiny) 18f else if (tall) 32f else 24f
-                    val inset = (diameter * context.resources.displayMetrics.density * 0.15f).toInt()
+                    val diameter = when {
+                        roomy && content.alertSince != null && content.tone.localAlert -> 42f
+                        roomy -> 48f
+                        tall -> 40f
+                        tiny -> 19f
+                        else -> 27f
+                    }
                     setViewLayoutWidth(R.id.widget_icon, diameter, dp)
                     setViewLayoutHeight(R.id.widget_icon, diameter, dp)
-                    setViewPadding(R.id.widget_icon, inset, inset, inset, inset)
-                    setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall) 16f else 14f, dp)
-                    val (fill, glyph) = when (content.tone) {
-                        Tone.ALERT -> R.color.single_red to R.color.single_on_red
-                        Tone.YELLOW -> R.color.single_yellow to R.color.single_on_yellow
-                        Tone.CALM -> R.color.single_calm to R.color.single_on_calm
-                        Tone.PARTIAL -> R.color.single_nearby to R.color.single_on_nearby
-                        Tone.UNKNOWN -> R.color.widget_unknown_bg to R.color.widget_unknown_text
-                    }
-                    setColorStateList(R.id.widget_icon, "setBackgroundTintList", ColorStateList.valueOf(context.getColor(fill)))
-                    setInt(R.id.widget_icon, "setColorFilter", context.getColor(glyph))
+                    setImageViewBitmap(R.id.widget_icon, artwork ?: homeAlertSymbol(context, content))
+                    setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall) 19f else 15f, dp)
+                    setViewLayoutHeight(R.id.widget_since, if (roomy) 16f else 14f, dp)
+                    setViewLayoutMargin(R.id.widget_state, RemoteViews.MARGIN_TOP, if (tall) 4f else 1f, dp)
                     setTextViewText(R.id.widget_state, content.singleLabel)
-                    val since = content.alertSince?.takeIf { tall && content.tone.localAlert }
+                    val since = content.alertSince?.takeIf { roomy && content.tone.localAlert }
                     setViewVisibility(R.id.widget_since, if (since == null) android.view.View.GONE else android.view.View.VISIBLE)
                     setTextViewText(R.id.widget_since, since?.let { "Since $it" }.orEmpty())
                     setContentDescription(root, listOfNotNull(content.state, content.alertSince?.let { "Since $it" },

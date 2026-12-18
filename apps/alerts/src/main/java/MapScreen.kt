@@ -459,6 +459,11 @@ private fun MapCard(
     androidx.activity.compose.BackHandler(enabled = !menuOpen && (selected.isNotEmpty() || town != null || community != null)) { onSelect("") }
     val emptyReports = feed.emptyTitle(now, airKnown)
     val reportSource = if (airKnown) feed.sourceLine(now) else "Waiting for current alert data"
+    val accounting = remember(feed, reports, showReports, airKnown, now) {
+        if (showReports && airKnown && feed.current(now) && feed.channels != null && feed.items.isNotEmpty())
+            reportAccounting(feed.items.size, reports)
+        else null
+    }
     val reportWords = if (reports.isEmpty()) "" else ". Unverified reports. $REPORT_NOTE " +
         reports.take(5).joinToString(". ") { it.title + ", " + it.caption(now) }
     val emptyAlerts = when {
@@ -583,7 +588,9 @@ private fun MapCard(
                         }
                         if (showReports) {
                             item(key = "report-note") {
-                                Text(if (reports.isEmpty()) emptyReports else reportBreakdown(reports.size, pins.size) + "\n" + REPORT_NOTE,
+                                val summary = if (reports.isEmpty()) emptyReports
+                                    else reportBreakdown(reports.size, pins.size) + "\n" + REPORT_NOTE
+                                Text(listOfNotNull(accounting, summary).joinToString("\n"),
                                     style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
                             }

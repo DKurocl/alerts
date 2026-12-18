@@ -35,7 +35,7 @@ internal enum class ReportDirection(val label: String, val rotation: Float?) {
 }
 
 /** The reader sees a mention in a publication. No number of reposts verifies a position or count. */
-internal class MapReport(val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val grouped: Boolean) {
+internal class MapReport(val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val sourceRows: Int) {
     val title = "${mark.threat.type.label} · $placeLabel"
     val id get() = mark.threat.id
     val canPin = mark.at.role == PointRole.AT && !mark.at.from && mark.at.uid == null &&
@@ -67,7 +67,7 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
             ReportDirection.UNKNOWN -> "No direction in the latest report."
             else -> "Approximate direction: " + direction.label.lowercase()
         })
-        if (grouped) add("Similar reports grouped. Showing the latest source.")
+        if (sourceRows > 1) add("$sourceRows similar reports grouped. Showing the latest source.")
         add("Place mentioned in a post. Position unverified.")
         if (sources.isNotEmpty()) add(sources.joinToString(", ", limit = 4))
         mark.threat.text.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
@@ -104,6 +104,18 @@ internal fun reportBreakdown(total: Int, mapped: Int): String = when {
     else -> "$mapped on map · ${total - mapped} unpinned"
 }
 
+/** Server records are reports. A single group size cannot be added to the number of map symbols. */
+internal fun reportAccounting(received: Int, reports: List<MapReport>): String {
+    val accepted = reports.sumOf { it.sourceRows }
+    val combined = accepted - reports.size
+    val filtered = received - accepted
+    return buildList {
+        add("$received received")
+        if (filtered > 0) add("$filtered filtered")
+        if (combined > 0) add("$combined merged")
+    }.joinToString(" · ")
+}
+
 /** Group matching mentions without merging a destination, a different locality or a different category. */
 internal fun reportRows(marks: List<TargetMark>): List<MapReport> = marks
     .sortedWith(compareByDescending<TargetMark> { it.threat.at }.thenBy { it.threat.id }
@@ -126,10 +138,10 @@ internal fun reportRows(marks: List<TargetMark>): List<MapReport> = marks
         val (latest, label) = group.first()
         val direction = ReportDirection.ofGroup(group.map { ReportDirection.from(it.first.threat.heading) },
             group.count { it.first.threat.at == latest.threat.at })
-        MapReport(latest, label, direction, group.size > 1)
+        MapReport(latest, label, direction, group.size)
     }
 
-internal const val REPORT_NOTE = "Positions are unverified. Icons mark places named in posts. Numbers count reports. Chevrons show approximate direction. No pins for regions or destinations."
+internal const val REPORT_NOTE = "Positions are unverified. Numbers count reports, including groups. Chevrons show approximate direction. No pins for regions or destinations."
 
 internal fun ReportSnapshot.sourceLine(now: Instant): String {
     val time = readAt?.checkedAt(now)

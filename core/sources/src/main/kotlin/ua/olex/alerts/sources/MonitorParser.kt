@@ -49,16 +49,21 @@ object MonitorParser {
 
     private val numbers = mapOf("один" to 1, "одна" to 1, "одне" to 1, "два" to 2, "дві" to 2, "двоє" to 2, "три" to 3, "троє" to 3, "чотири" to 4, "п'ять" to 5, "пʼять" to 5)
 
-    /** "2х", "6x", "3 реактивних", "дві турби": how many the line counts, or null. */
+    private val quantity = Regex(
+        """(?<![\p{L}\d:./\-\u2013])(\d{1,2}|${numbers.keys.joinToString("|")})(?!\d)(?:\s*([хx×])(?![\p{L}\d-])|(?=\s))"""
+    )
+
+    /** Accept a multiplier or the quantity immediately before a kind. A clock, date or model number is not a count. */
     internal fun countOf(line: String): Int? {
         val lower = line.lowercase()
-        for (m in Regex("(?<![\\p{L}\\d:.])(\\d{1,2})\\s*([хx×](?!\\p{L}))?\\s*").findAll(lower)) {
-            val after = lower.substring(m.range.last + 1)
-            // "2х", or a number right before the kind: "6 реактивних", "2 Герань-5". Not "02:35", not "15 хв до Шостки".
-            if (m.groupValues[2].isNotEmpty() || ThreatParser.typeOf(after.take(24), after.take(24)) != null && !after.startsWith("хв") && !after.startsWith("км"))
-                return m.groupValues[1].toInt().takeIf { it in 1..60 }
+        for (m in quantity.findAll(lower)) {
+            val token = m.groupValues[1]
+            val number = numbers[token] ?: token.toIntOrNull() ?: continue
+            if (number !in 1..60) continue
+            if (m.groupValues[2].isNotEmpty()) return number
+            val noun = lower.substring(m.range.last + 1).trimStart().takeWhile { !it.isWhitespace() }
+            if (noun.isNotEmpty() && ThreatParser.typeOf(noun, noun) != null) return number
         }
-        Regex("(?<!\\p{L})(${numbers.keys.joinToString("|")})(?!\\p{L})").find(lower)?.let { return numbers[it.groupValues[1]] }
         return null
     }
 

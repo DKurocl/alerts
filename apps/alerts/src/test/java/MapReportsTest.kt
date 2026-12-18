@@ -37,6 +37,14 @@ class MapReportsTest {
         assertEquals(listOf(update), placeMentions(listOf(post, update)))
     }
 
+    @Test fun countsAreForRecordsNotEstimatedGroupSizes() {
+        val rows = reportRows(listOf(report("one"), report("two"), report("destination", role = PointRole.TO),
+            report("weak", confidence = Confidence.UNVERIFIED), report("unknown", guessed = true)))
+        assertEquals("5 received · 2 filtered · 1 merged", reportAccounting(5, rows))
+        assertEquals("1 on map · 1 unpinned", reportBreakdown(rows.size, rows.count { it.canPin }))
+        assertEquals("2 received · 2 filtered", reportAccounting(2, emptyList()))
+    }
+
     @Test fun overlappingPinsCountMentionsOnceAndSeparateOnZoom() {
         val points = mapOf("a" to androidx.compose.ui.geometry.Offset.Zero,
             "b" to androidx.compose.ui.geometry.Offset(12f, 0f), "c" to androidx.compose.ui.geometry.Offset(40f, 0f))

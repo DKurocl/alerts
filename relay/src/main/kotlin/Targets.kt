@@ -139,6 +139,9 @@ internal class ReplayRecord(private val file: File, now: Instant = Instant.now()
             for (t in targets) add(JsonArray().apply {
                 add(t.type.name); add(Math.round(t.lat * 1000) / 1000.0); add(Math.round(t.lon * 1000) / 1000.0)
                 add(t.count ?: 1); add(t.confidence().name); add(t.heading?.let { Math.round(it).toInt() } ?: -1); add(t.place)
+                // Legacy clients read indices 0..6. Do not lose the reason a record cannot have a pin.
+                add(when { t.approaching -> "toward"; t.region -> "region"; else -> "place" })
+                add(t.typeGuessed)
             })
         })
         while (frames.isNotEmpty() && now.toEpochMilli() - frames.first().first > 86_400_000L) frames.removeFirst()

@@ -60,6 +60,16 @@ class TargetsFeedTest {
         assertEquals(Confidence.CONFIRMED, target.relay?.confidence)
         assertTrue(target.relay?.official == true)
         assertEquals("Славутич", target.points.first().name)
+        val archive = File.createTempFile("feed-scope", ".json.gz").also { it.deleteOnExit() }
+        archive.delete()
+        ReplayRecord(archive, at).record(at.plusSeconds(60), tracker.snapshot(at.plusSeconds(60)))
+        val frame = java.util.zip.GZIPInputStream(archive.inputStream()).bufferedReader().use {
+            com.google.gson.JsonParser.parseReader(it).asJsonObject.getAsJsonArray("frames")[0].asJsonArray
+        }
+        val row = frame[1].asJsonArray[0].asJsonArray
+        assertEquals("Славутич", row[6].asString)
+        assertEquals("toward", row[7].asString)
+        assertEquals(false, row[8].asBoolean)
     }
 
     @Test fun everyListedChannelHasAKnownKindAndOblasts() {

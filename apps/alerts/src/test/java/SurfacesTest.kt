@@ -161,11 +161,11 @@ class SurfacesTest {
         val cases = mapOf("yellow" to AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now), "calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
             "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
         for ((name, c) in cases) for ((variant, width, height) in listOf(
-            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56), Triple("-pixel", 68, 106), Triple("-tiny", 40, 40))) {
-            val single = variant in listOf("-single", "-pixel", "-tiny")
+            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56), Triple("-pixel", 68, 106), Triple("-minimum", 64, 96), Triple("-slim", 54, 84), Triple("-tiny", 40, 40))) {
+            val single = variant in listOf("-single", "-pixel", "-minimum", "-slim", "-tiny")
             val sample = if (c.tone.localAlert) c.copy(alertSince = "10:39") else c
             val view = AlertWidget.views(context, sample, variant.isNotEmpty(), variant == "-narrow",
-                single = single, tall = variant == "-pixel", tiny = variant == "-tiny").apply(context, FrameLayout(context))
+                single = single, tall = height >= 84, roomy = height >= 96, tiny = variant == "-tiny").apply(context, FrameLayout(context))
             val w = (context.resources.displayMetrics.density * width).toInt()
             val h = (context.resources.displayMetrics.density * height).toInt()
             view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
@@ -174,8 +174,11 @@ class SurfacesTest {
                 val label = view.findViewById<android.widget.TextView>(R.id.widget_state)
                 val time = view.findViewById<View>(R.id.widget_since)
                 assertTrue(label.bottom <= h && view.findViewById<View>(R.id.widget_icon).top >= 0)
-                assertEquals(variant == "-pixel" && c.tone.localAlert, time.visibility == View.VISIBLE)
-                if (time.visibility == View.VISIBLE) assertTrue(time.bottom <= h)
+                assertEquals(height >= 96 && c.tone.localAlert, time.visibility == View.VISIBLE)
+                if (time.visibility == View.VISIBLE) {
+                    assertTrue(time.bottom <= h - 5 * context.resources.displayMetrics.density)
+                    assertEquals("Since 10:39", (time as android.widget.TextView).text.toString())
+                }
             }
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))

@@ -62,16 +62,23 @@ internal fun replayReports(json: JSONObject): ReplayReports {
             val type = ThreatType.entries.find { it.name == entry.optString(0) }
                 ?: return@mapNotNull null
             if (type == ThreatType.AIRCRAFT || entry.optString(4) !in setOf("MEDIUM", "HIGH") ||
-                entry.isNull(6)) return@mapNotNull null
+                entry.isNull(6) || entry.optBoolean(8, false)) return@mapNotNull null
             val place = ua.olex.alerts.model.Translit.latin(entry.optString(6)).trim()
             if (place.isEmpty()) return@mapNotNull null
             val lon = entry.optDouble(2).takeIf { it in -180.0..180.0 }
             val lat = entry.optDouble(1).takeIf { it in -90.0..90.0 }
             // A name alone cannot identify a locality. Keep ambiguous mentions separate.
             val missing = lon == null || lat == null
-            val key = ReportKey(type, ua.olex.alerts.model.PointRole.AT, place.lowercase(),
-                if (missing) "row:$k" else null, lon, lat)
-            key to ReplayReport(type, place, ReportDirection.from(entry.optDouble(5, -1.0)), k)
+            val scope = entry.optString(7, "")
+            val toward = scope == "toward"
+            val role = if (toward) ua.olex.alerts.model.PointRole.TO else ua.olex.alerts.model.PointRole.AT
+            val key = ReportKey(type, role, place.lowercase(), if (missing) "row:$k" else scope, lon, lat)
+            val label = when (scope) {
+                "toward" -> "Toward $place"
+                "region" -> "Area: $place"
+                else -> place
+            }
+            key to ReplayReport(type, label, ReportDirection.from(entry.optDouble(5, -1.0)), k)
         }.groupBy({ it.first }, { it.second }).values.map { group ->
             group.first().copy(direction = ReportDirection.ofGroup(group.map { it.direction }))
         }

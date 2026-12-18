@@ -1498,6 +1498,16 @@ class GalleryTest {
         compose.onNodeWithText("No regional alerts reported").assertIsDisplayed()
     }
 
+    @Test fun newReplayKeepsDestinationsDistinctAndDoesNotPromoteGuesses() {
+        val replay = replayReports(org.json.JSONObject("""{"version":1,"frames":[[1000,[
+            ["DRONE",1,2,1,"HIGH",0,"Sample","place",false],
+            ["DRONE",1,2,1,"HIGH",0,"Sample","toward",false],
+            ["DRONE",1,2,1,"HIGH",0,"Sample","region",false],
+            ["DRONE",1,2,1,"HIGH",0,"Another","place",true]
+        ]]]}"""))
+        assertEquals(listOf("Sample", "Toward Sample", "Area: Sample"), replay.at(1000L).map { it.place })
+    }
+
     @Test fun stackedReportsShowHowManyMentionsCanBeMapped() {
         val first = threats.first { it.id == "t5" }
         val second = ua.olex.alerts.model.Threat("another", now.minusSeconds(100),
@@ -1677,6 +1687,7 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Public reports: ", substring = true).assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("81 of 87 monitoring channels", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("3 received", substring = true).assertIsDisplayed()
         compose.onNodeWithText("×", substring = true).assertDoesNotExist()
         compose.onNodeWithText("5 channels", substring = true).assertIsDisplayed()
         output.resolve("map-relay-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
