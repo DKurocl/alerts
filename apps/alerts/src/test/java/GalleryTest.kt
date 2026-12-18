@@ -37,6 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.data.ReportSnapshot
+import ua.olex.alerts.model.ThreatType
 import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.model.AirAlertState
@@ -193,6 +194,12 @@ class GalleryTest {
         compose.onNodeWithContentDescription("12:00 to 14:00").assertIsDisplayed()
         compose.onNodeWithContentDescription("Subqueue 1.2. Change").performClick()
         compose.onNodeWithText("Subqueue").assertIsDisplayed()
+    }
+
+    @Test fun classesUseTheSameSpokenRangesAsNow() {
+        compose.setContent { FamilyTheme { AlertsApp(app, appActions, initialTab = Tab.CLASSES) } }
+        compose.onNodeWithContentDescription("11:10 to 12:30").assertIsDisplayed()
+        compose.onNodeWithContentDescription("13:00 to 14:20").assertIsDisplayed()
     }
 
     @Test fun foregroundIncludesEveryActiveEventAndEveryTiedStart() {
@@ -1412,6 +1419,40 @@ class GalleryTest {
         compose.onNodeWithText("Incomplete alert data").assertIsDisplayed()
         compose.runOnIdle { state.value = app.copy(air = snapshot) }
         compose.onNodeWithText("No regional alerts reported").assertIsDisplayed()
+    }
+
+    @Test fun changingOnlyTheReportCategoryChangesTheMapItself() {
+        val example = threats.first { it.id == "t5" }
+        val state = mutableStateOf(app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE)),
+            reports = ReportSnapshot(emptyList(), now)))
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true, ua.olex.family.LocalAnimationsDisabled provides true) {
+                FamilyTheme { AlertsApp(state.value, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+        fun mapOnly(): Bitmap {
+            compose.mainClock.advanceTimeBy(1500)
+            compose.waitForIdle()
+            val image = compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true)
+                .captureToImage().asAndroidBitmap()
+            // Omit the Reports shortcut, legend and bottom controls. Their icons must not satisfy this test.
+            return Bitmap.createBitmap(image, 0, image.height / 4, image.width, image.height / 2)
+        }
+        val empty = mapOnly()
+        val seen = mutableListOf<Bitmap>()
+        for (type in ThreatType.entries.filterNot { it == ThreatType.AIRCRAFT }) {
+            compose.runOnIdle {
+                val report = ua.olex.alerts.model.Threat(example.id, now.minusSeconds(30), type, example.points, "Test report")
+                state.value = state.value.copy(reports = ReportSnapshot(listOf(report), now))
+            }
+            val image = mapOnly()
+            check(!empty.sameAs(image)) { "Missing map pin for $type" }
+            check(seen.none { it.sameAs(image) }) { "Repeated map symbol for $type" }
+            seen.add(image)
+        }
+        assertEquals(6, seen.size)
     }
 
     @Test fun zoomsTheMapToTheHomeOblast() {

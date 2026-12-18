@@ -4,7 +4,6 @@ import ua.olex.family.FamilyDisclosure
 import ua.olex.family.FamilyRow
 import ua.olex.family.RowPlace
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.size
@@ -200,17 +199,7 @@ internal fun PowerHero(
             val tomorrow = focus.end.atZone(outageZone).toLocalDate() > date && !range.endsWith("24:00")
             val start = range.substringBefore("-")
             val end = range.substringAfter("-")
-            if (stacked) {
-                Text("$start to $end", style = type.titleLarge.copy(fontFeatureSettings = "tnum"), color = colors.ink)
-            } else {
-                Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$start to $end" },
-                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    val clock = type.displaySmall.copy(fontFeatureSettings = "tnum")
-                    Text(start, style = clock, color = colors.ink)
-                    Symbol(Glyph.ARROW_FORWARD, color = colors.ink)
-                    Text(end, style = clock, color = colors.ink)
-                }
-            }
+            ScheduleRange(start, end, colors.ink)
             val nextDay = if (tomorrow) "Ends tomorrow" else null
             val length = Duration.between(focus.start, focus.end).compactClock()
             Text(listOfNotNull(remaining, "$length long", nextDay).joinToString(" · "), style = type.bodyLarge, color = colors.ink)

@@ -198,7 +198,7 @@ internal fun ScheduleApp(
                             }
                             if (upcoming.isNotEmpty() || focus != null) PowerGap(date, intervals, state.now.takeIf { shown == 0 })
                             if (past.isNotEmpty()) EarlierToday(date, past.map { interval -> { p ->
-                                FamilyRow(p, interval.label(date), if (interval.kind == OutageKind.POSSIBLE) "Possible" else "Planned")
+                                FamilyRow(p, interval.label(date).replace("-", " to "), if (interval.kind == OutageKind.POSSIBLE) "Possible" else "Planned")
                             } })
                         }
                         state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }

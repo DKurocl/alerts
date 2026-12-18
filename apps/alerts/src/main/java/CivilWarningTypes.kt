@@ -20,18 +20,20 @@ import ua.olex.alerts.model.ThreatType
 import ua.olex.family.RowPlace
 import ua.olex.family.FamilyRow
 
-@Composable
-internal fun ReportSymbol(type: ThreatType) {
-    val drawable = when (type) {
+internal val ThreatType.reportDrawable: Int?
+    get() = when (this) {
         ThreatType.DRONE -> R.drawable.civil_warning_drones
         ThreatType.JET_DRONE -> R.drawable.civil_warning_jet
         ThreatType.RECON -> R.drawable.civil_warning_quad
         ThreatType.BALLISTIC -> R.drawable.civil_warning_ballistic
         ThreatType.MISSILE -> R.drawable.civil_warning_cruise
         ThreatType.BOMB -> R.drawable.civil_warning_bombs
-        ThreatType.AIRCRAFT -> return
+        ThreatType.AIRCRAFT -> null
     }
-    Symbol(drawable = drawable, size = 22.dp)
+
+@Composable
+internal fun ReportSymbol(type: ThreatType) {
+    Symbol(drawable = type.reportDrawable ?: return, size = 22.dp)
 }
 
 /** A shortcut to the source list. Each symbol stands for a category, never an object count. */

@@ -13,8 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import ua.olex.family.Load
 import ua.olex.family.FamilyRow
 import androidx.compose.ui.unit.dp
@@ -296,13 +294,7 @@ private fun EventGroup(
         val times = "$from to $end" + if (tomorrow) " tomorrow" else ""
         FamilyRow(place, event.title, if (inline) "$times\n${event.detail}" else event.detail,
             leading = if (inline) null else ({
-                val scheme = MaterialTheme.colorScheme
-                val type = MaterialTheme.typography
-                Column(Modifier.width(timeWidth).clearAndSetSemantics { contentDescription = times }) {
-                    Text(from, style = (if (prominent) type.headlineMedium else type.titleMedium).copy(fontFeatureSettings = "tnum"),
-                        color = if (prominent) scheme.primary else scheme.onSurface)
-                    Text(end, style = type.bodyMedium.copy(fontFeatureSettings = "tnum"), color = scheme.onSurfaceVariant)
-                }
+                AgendaTime(from, end, Modifier.width(timeWidth), prominent)
             }),
             trailing = if (inline || !prominent) null else ({ EntryIcon(Glyph.CHEVRON_RIGHT) }),
             onClick = if (event.power) onSchedule else onClasses)

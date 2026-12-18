@@ -106,7 +106,7 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
     val day = if (view == 0) today else monday
     val weekLabel = if (timetable.inTerm(day)) timetable.week(day, shift).word() + " week" else null
     PageScaffold("Classes", onBack = null,
-        subtitle = if (large || view == 1) null else listOfNotNull(today.format(shortDayFormat), weekLabel).joinToString(" · "), modifier = modifier.swipeSwitch(onNext = if (view == 0) ({ view = 1 }) else null, onPrevious = if (view == 1) ({ view = 0 }) else null), bottomBar = bottomBar, actions = {
+        subtitle = if (view == 1) null else listOfNotNull(today.format(shortDayFormat), weekLabel.takeUnless { large }).joinToString(" · "), modifier = modifier.swipeSwitch(onNext = if (view == 0) ({ view = 1 }) else null, onPrevious = if (view == 1) ({ view = 0 }) else null), bottomBar = bottomBar, actions = {
         HeaderAction(Glyph.SHARE, "Share as a picture", {
             actions.schedule.onShareImage(if (view == 0) classesCard(timetable, listOf(today), shift, offset, "Classes today")
                 else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, if (weekIndex == 0) "Classes this week" else "Weekly timetable"))
@@ -181,8 +181,7 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
             Text(lede, Modifier.padding(end = 12.dp), style = type.titleMedium, color = cs.primary)
             if (timing != null) Text(timing, style = type.titleMedium, color = cs.primary)
         }
-        Text("${slot.start.clock()} to ${slot.end.clock()}",
-            style = (if (large) type.titleLarge else type.headlineLarge).copy(fontFeatureSettings = "tnum"), color = ink)
+        ScheduleRange(slot.start.clock(), slot.end.clock(), ink)
         if (live) {
             val done = Duration.between(slot.start, now).toMillis().toFloat() / Duration.between(slot.start, slot.end).toMillis()
             LinearWavyProgressIndicator(progress = { done.coerceIn(0f, 1f) }, color = cs.primary,
@@ -221,15 +220,12 @@ private fun slotRows(slots: List<ClassSlot>, now: Instant?, note: (ClassSlot) ->
         val noPower = note(slot)
         // A big system font leaves no room for a time column beside the subject: the times lead the details instead.
         val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-        val times = timeFormat.format(slot.start.atZone(outageZone)) + " to " + timeFormat.format(slot.end.atZone(outageZone))
-        FamilyRow(place, if (large) times else slot.lesson.displaySubject, listOfNotNull(slot.lesson.displaySubject.takeIf { large }, listOf(slot.lesson.kind.label, slot.place(), slot.lesson.displayTeacher).filter(String::isNotBlank).joinToString(" · "), noPower).joinToString("\n"),
+        val start = slot.start.clock()
+        val end = slot.end.clock()
+        FamilyRow(place, if (large) "$start to $end" else slot.lesson.displaySubject, listOfNotNull(slot.lesson.displaySubject.takeIf { large }, listOf(slot.lesson.kind.label, slot.place(), slot.lesson.displayTeacher).filter(String::isNotBlank).joinToString(" · "), noPower).joinToString("\n"),
             enabled = now == null || slot.end > now, highlighted = now != null && now in slot,
             leading = if (large) null else ({
-                // The times never wrap: the column grows with the system font instead.
-                Column(Modifier.widthIn(min = 52.dp), horizontalAlignment = Alignment.Start) {
-                    Text(timeFormat.format(slot.start.atZone(outageZone)), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
-                    Text(timeFormat.format(slot.end.atZone(outageZone)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
-                }
+                AgendaTime(start, end, Modifier.widthIn(min = 52.dp))
             }))
     }
 }

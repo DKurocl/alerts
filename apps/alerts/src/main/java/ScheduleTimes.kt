@@ -1,0 +1,58 @@
+package ua.olex.alerts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import ua.olex.family.Glyph
+import ua.olex.family.Symbol
+
+/** Both schedule cards have the full width. Keep room for the arrow and a gap on each side. */
+@Composable
+internal fun ScheduleRange(start: String, end: String, ink: Color) {
+    val type = MaterialTheme.typography
+    val clock = type.displaySmall.copy(fontFeatureSettings = "tnum")
+    val compact = type.titleLarge.copy(fontFeatureSettings = "tnum")
+    val measurer = rememberTextMeasurer()
+    val arrowAndGaps = with(LocalDensity.current) { 56.dp.roundToPx() }
+    val range = "$start to $end"
+    BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = range }) {
+        val width = measurer.measure(start, clock).size.width + measurer.measure(end, clock).size.width
+        if (constraints.maxWidth >= width + arrowAndGaps) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(start, style = clock, color = ink)
+                Symbol(Glyph.ARROW_FORWARD, color = ink)
+                Text(end, style = clock, color = ink)
+            }
+        } else {
+            val fits = measurer.measure(range, compact).size.width <= constraints.maxWidth
+            Text(if (fits) range else "$start\nto $end", style = compact, color = ink)
+        }
+    }
+}
+
+/** List rows pair the start with a quieter end. Only the first event in Now gets extra emphasis. */
+@Composable
+internal fun AgendaTime(start: String, end: String, modifier: Modifier, prominent: Boolean = false) {
+    val scheme = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    Column(modifier.clearAndSetSemantics { contentDescription = "$start to $end" }) {
+        Text(start, style = (if (prominent) type.headlineMedium else type.titleMedium).copy(fontFeatureSettings = "tnum"),
+            color = if (prominent) scheme.primary else scheme.onSurface, maxLines = 1, softWrap = false)
+        Text(end, style = type.bodyMedium.copy(fontFeatureSettings = "tnum"), color = scheme.onSurfaceVariant,
+            maxLines = 1, softWrap = false)
+    }
+}

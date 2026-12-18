@@ -55,6 +55,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.vector.toPath
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -357,6 +361,21 @@ private fun MapCard(
     val reportPins by androidx.compose.runtime.rememberUpdatedState(pins)
     val currentSelection by androidx.compose.runtime.rememberUpdatedState(selected)
     val chosenReport = reports.firstOrNull { selected == "t:" + it.id }
+    // Load each distinct silhouette once, outside the canvas pan and zoom loop.
+    val markers = remember(reports, pins, chosenReport) {
+        reports.filter { it.id in pins }.sortedBy { it == chosenReport }
+    }
+    val shapes = mutableMapOf<Int, Path>()
+    for (marker in markers) {
+        val drawable = marker.mark.threat.type.reportDrawable ?: continue
+        if (drawable in shapes) continue
+        val vector = ImageVector.vectorResource(drawable)
+        shapes[drawable] = remember(vector) {
+            // The shared 24 x 24 warning vectors each contain one filled path.
+            val shape = vector.root[0] as VectorPath
+            shape.pathData.toPath().apply { fillType = shape.pathFillType }
+        }
+    }
     LaunchedEffect(selected, chosenReport) {
         if (selected.startsWith("t:") && chosenReport == null) onSelect("")
     }
@@ -746,9 +765,9 @@ private fun MapCard(
                     // At large text sizes, neighbouring towns can otherwise cover the selected district.
                     val protectedArea = if (fontScale > 1.3f && tierShown > 0)
                         g.bounds(selected.ifEmpty { homeKey }) else null
-                    for (point in reportPins.values) {
-                        val tip = point * total + o
-                        val r = 14 * density
+                    for (marker in markers) {
+                        val tip = pins.getValue(marker.id) * total + o
+                        val r = (if (marker == chosenReport) 16 else 13) * density
                         taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r)
                     }
                     // Label the overview sparingly. Towns replace region names when zoomed in.
@@ -794,20 +813,24 @@ private fun MapCard(
                         for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(rect.left + 3 + dx * spread, rect.top + 2 + dy * spread))
                         drawText(fill, topLeft = Offset(rect.left + 3, rect.top + 2))
                     }
-                    // An information symbol denotes a published mention, with no implied motion or count.
-                    for ((id, point) in reportPins) {
-                        val c = point * total + o
-                        val ink = cs.onSecondaryContainer
-                        drawCircle(cs.secondaryContainer, 10.dp.toPx(), c)
-                        drawCircle(ink, 10.dp.toPx(), c, style = Stroke(1.6.dp.toPx()))
-                        drawCircle(ink, 1.2.dp.toPx(), c - Offset(0f, 4.dp.toPx()))
-                        drawLine(ink, c - Offset(0f, 1.dp.toPx()), c + Offset(0f, 5.dp.toPx()), 2.dp.toPx())
-                        if (selected == "t:$id") drawCircle(cs.primary, 14.dp.toPx(), c, style = Stroke(2.dp.toPx()))
-                    }
                     // The owner's place: a ring and a dot at the centre of the raion.
                     g.centres[homeKey]?.let { c ->
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
                         drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
+                    }
+                    // Fixed orientation and screen size. A pin identifies the topic of a public post.
+                    for (marker in markers) {
+                        val shape = shapes[marker.mark.threat.type.reportDrawable ?: continue] ?: continue
+                        val centre = pins.getValue(marker.id) * total + o
+                        val chosen = marker == chosenReport
+                        val side = (if (chosen) 28 else 22) * density
+                        withTransform({
+                            translate(centre.x - side / 2, centre.y - side / 2)
+                            scale(side / 24f, side / 24f, Offset.Zero)
+                        }) {
+                            drawPath(shape, colours.halo, style = Stroke(width = 3f, join = StrokeJoin.Round))
+                            drawPath(shape, if (chosen) cs.primary else colours.ink)
+                        }
                     }
                 }
                 if (showWarningTypes) {
