@@ -174,8 +174,22 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
     val headline = slot.lesson.displaySubject
     val press = remember { MutableInteractionSource() }
     val haptics = ua.olex.family.rememberHaptics()
-    ua.olex.family.HeroCard(modifier = Modifier.clip(RoundedCornerShape(ua.olex.family.UiTokens.outerCorner))
-        .rowFeedback(press), container = paper) {
+    val room = slot.place().replaceFirstChar { it.uppercase() }
+    val teacher = slot.teacherLabel().takeIf { it.isNotBlank() }
+    val extra = listOfNotNull(teacher,
+        if (large || slot.date != today) timetable.week(slot.date, shift).word() + " week" else null,
+        follows?.let { "Friday as ${DayOfWeek.of(it).word()}" }).joinToString(" · ")
+    var open by rememberSaveable(slot.start, slot.lesson.displaySubject) { androidx.compose.runtime.mutableStateOf(false) }
+    val expand = if (extra.isBlank()) Modifier else Modifier
+        .clip(RoundedCornerShape(ua.olex.family.UiTokens.outerCorner))
+        .rowFeedback(press)
+        .clickable(
+            interactionSource = press, indication = null,
+            onClickLabel = if (open) "Hide class details" else "Show class details"
+        ) { haptics.tick(); open = !open }
+        .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+    // Use the card's coordinates for both the tap and the wave, including as details grow.
+    ua.olex.family.HeroCard(modifier = expand, container = paper) {
         val timing = when {
             live -> "${Duration.between(now, slot.end).compactClock()} left"
             slot.date == today && Duration.between(now, slot.start) < Duration.ofMinutes(90) ->
@@ -198,17 +212,7 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
             LinearWavyProgressIndicator(progress = { done.coerceIn(0f, 1f) }, color = cs.primary,
                 waveSpeed = 0.dp, modifier = Modifier.fillMaxWidth())
         }
-        val room = slot.place().replaceFirstChar { it.uppercase() }
-        val teacher = slot.teacherLabel().takeIf { it.isNotBlank() }
-        val extra = listOfNotNull(teacher,
-            if (large || slot.date != today) timetable.week(slot.date, shift).word() + " week" else null,
-            follows?.let { "Friday as ${DayOfWeek.of(it).word()}" }).joinToString(" · ")
-        var open by rememberSaveable(slot.start, slot.lesson.displaySubject) { androidx.compose.runtime.mutableStateOf(false) }
-        val expand = if (extra.isBlank()) Modifier else Modifier.clickable(
-            interactionSource = press, indication = null,
-            onClickLabel = if (open) "Hide class details" else "Show class details"
-        ) { haptics.tick(); open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
-        Column(Modifier.fillMaxWidth().then(expand)) {
+        Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(room, Modifier.weight(1f), style = type.titleMedium, color = cs.primary)
                 if (extra.isNotBlank()) ua.olex.family.DisclosureArrow(open)

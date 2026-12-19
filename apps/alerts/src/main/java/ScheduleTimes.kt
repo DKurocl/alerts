@@ -14,11 +14,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import ua.olex.family.Glyph
 import ua.olex.family.Symbol
+
+// A range is part of the row's spoken text. A content description can mask the subject
+// and room when the row merges its children into a single accessibility action.
+private fun Modifier.spokenRange(range: String) = clearAndSetSemantics { text = AnnotatedString(range) }
+
+private val unitGap = Regex("""(?<=\d) (?=(?:min|h|d)\b)""")
+
+/** Keep the short form when it fits. On narrower cards, break between facts and keep units beside their numbers. */
+@Composable
+internal fun TimingSummary(summary: String, ink: Color) {
+    val style = MaterialTheme.typography.bodyLarge
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fits = measurer.measure(summary, style, softWrap = false).size.width <= constraints.maxWidth
+        val label = if (fits) summary else summary.replace(" · ", "\n").replace(unitGap, "\u00a0")
+        Text(label, style = style, color = ink)
+    }
+}
 
 /** Both schedule cards have the full width. Keep room for the arrow and a gap on each side. */
 @Composable
@@ -29,7 +48,7 @@ internal fun ScheduleRange(start: String, end: String, ink: Color) {
     val measurer = rememberTextMeasurer()
     val arrowAndGaps = with(LocalDensity.current) { 56.dp.roundToPx() }
     val range = "$start to $end"
-    BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = range }) {
+    BoxWithConstraints(Modifier.fillMaxWidth().spokenRange(range)) {
         val width = measurer.measure(start, clock).size.width + measurer.measure(end, clock).size.width
         if (constraints.maxWidth >= width + arrowAndGaps) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -50,7 +69,7 @@ internal fun ScheduleRange(start: String, end: String, ink: Color) {
 internal fun AgendaTime(start: String, end: String, prominent: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Column(Modifier.widthIn(min = 64.dp * LocalDensity.current.fontScale).clearAndSetSemantics { contentDescription = "$start to $end" }) {
+    Column(Modifier.widthIn(min = 64.dp * LocalDensity.current.fontScale).spokenRange("$start to $end")) {
         Text(start, style = (if (prominent) type.titleLarge else type.titleMedium).copy(fontFeatureSettings = "tnum"),
             color = if (prominent) scheme.primary else scheme.onSurface, maxLines = 1, softWrap = false)
         Text(end, style = type.bodyMedium.copy(fontFeatureSettings = "tnum"), color = scheme.onSurfaceVariant,

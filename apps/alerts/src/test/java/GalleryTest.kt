@@ -404,19 +404,19 @@ class GalleryTest {
         fun left(title: String) = compose.onNodeWithText(title, useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot.left
         assertEquals(left("Lecture · Room 1-210"), left("Practice · Room 1-116"), 1f)
-        compose.onNodeWithContentDescription("11:10 to 12:30").assertIsDisplayed()
+        compose.onNodeWithText("11:10 to 12:30").assertIsDisplayed()
         compose.onNodeWithText("Up next in 10 min").assertIsDisplayed()
-        compose.onNodeWithContentDescription("12:00 to 14:00").performClick()
+        compose.onNodeWithText("12:00 to 14:00").performClick()
         compose.onNodeWithText("Next planned outage").assertIsDisplayed()
-        compose.onNodeWithContentDescription("12:00 to 14:00").assertIsDisplayed()
+        compose.onNodeWithText("12:00 to 14:00").assertIsDisplayed()
         compose.onNodeWithContentDescription("Subqueue 1.2. Change").performClick()
         compose.onNodeWithText("Subqueue").assertIsDisplayed()
     }
 
     @Test fun classesUseTheSameSpokenRangesAsNow() {
         compose.setContent { FamilyTheme { AlertsApp(app, appActions, initialTab = Tab.CLASSES) } }
-        compose.onNodeWithContentDescription("11:10 to 12:30").assertIsDisplayed()
-        compose.onNodeWithContentDescription("13:00 to 14:20").assertIsDisplayed()
+        compose.onNodeWithText("11:10 to 12:30").assertIsDisplayed()
+        compose.onNodeWithText("13:00 to 14:20").assertIsDisplayed()
     }
 
     @Test fun foregroundIncludesEveryActiveEventAndEveryTiedStart() {
@@ -1180,6 +1180,8 @@ class GalleryTest {
                 check(map.fetchSemanticsNode().boundsInRoot.height >= 200 * compose.density.density)
                 compose.onNodeWithContentDescription("Map legend").assertIsDisplayed()
             }
+            if (page == Tab.NOW) compose.onNodeWithText("Since 10:20\n40\u00a0min").assertIsDisplayed()
+            if (page == Tab.SCHEDULE) compose.onNodeWithText("Starts in 1\u00a0h\n2\u00a0h long").assertIsDisplayed()
             output.resolve("compact-${page.name.lowercase()}-large-font.png").outputStream().use {
                 check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
             }
@@ -1338,6 +1340,49 @@ class GalleryTest {
                 compose.onNodeWithText("Not published yet").assertIsDisplayed()
             }
         } finally { compose.mainClock.autoAdvance = true }
+    }
+
+    @Test fun classCardPressCoversTheTimeAndNewlyRevealedDetails() {
+        compose.setContent { FamilyTheme(dark = true) { AlertsApp(app, appActions, initialTab = Tab.CLASSES) } }
+        val card = compose.onNode(androidx.compose.ui.test.hasText("Next lecture") and
+            androidx.compose.ui.test.hasText("11:10 to 12:30") and androidx.compose.ui.test.hasText("Room 1-210"))
+        val start = card.fetchSemanticsNode().boundsInRoot
+        val gap = (6 * compose.density.density).toInt()
+        val x = start.left.toInt() + 2 * gap
+        val y = start.bottom.toInt()
+        val folder = File("build/reports/class-press").apply { mkdirs() }
+        fun frame(name: String): Bitmap {
+            val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+            folder.resolve("$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            return bitmap
+        }
+        val clock = compose.mainClock
+        clock.autoAdvance = false
+        try {
+            val initial = frame("closed").getPixel(x, start.center.y.toInt())
+            // Press the top row, outside the old room-only target.
+            card.performTouchInput { down(androidx.compose.ui.geometry.Offset(center.x, 36.dp.toPx())) }
+            clock.advanceTimeBy(280)
+            val held = frame("held")
+            check(held.getPixel(x, start.center.y.toInt()) != initial)
+            check(held.getPixel(x, start.top.toInt() + 6 * gap) == held.getPixel(x, y - 6 * gap))
+            card.performTouchInput { up() }
+            clock.advanceTimeBy(112)
+            val opening = frame("opening")
+            // The first new pixels appear at the centre of the rounded bottom, inside the card padding.
+            val middle = start.center.x.toInt()
+            val growth = card.fetchSemanticsNode().boundsInRoot.bottom.toInt() - y
+            check(growth > 1)
+            val edge = y + growth / 2
+            check(opening.getPixel(middle, edge) != initial)
+            assertEquals(opening.getPixel(middle, y - gap), opening.getPixel(middle, edge))
+            clock.advanceTimeBy(650)
+            val open = frame("open")
+            assertEquals(initial, open.getPixel(x, edge))
+            card.performTouchInput { click(center) }
+            clock.advanceTimeBy(700)
+            assertEquals(start.height, card.fetchSemanticsNode().boundsInRoot.height, 1f)
+        } finally { clock.autoAdvance = true }
     }
 
     @Test fun briefPressFollowsTheWholeExpandingSurface() {

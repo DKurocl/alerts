@@ -139,7 +139,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                         else -> null
                     }
                     val detail = listOfNotNull(area, sinceText(state, live)).joinToString(" · ")
-                    if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = ink)
+                    if (detail.isNotEmpty()) TimingSummary(detail, ink)
                     causeText(state, live)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
                 } else if (stale && live != null && live != AirAlertState.UNKNOWN) {
                     Text("Last known · $current · ${local.checkedAt.checkedAt(now)}", style = MaterialTheme.typography.bodyLarge, color = ink)
@@ -285,7 +285,8 @@ private fun EventGroup(
         val end = event.end.clock()
         val inline = stacked || tomorrow
         val times = "$from to $end" + if (tomorrow) " tomorrow" else ""
-        FamilyRow(place, if (inline) times else event.title, if (inline) "${event.title}\n${event.detail}" else event.detail,
+        val title = if (stacked) event.title.replace("Room ", "Room\u00a0") else event.title
+        FamilyRow(place, if (inline) times else title, if (inline) "$title\n${event.detail}" else event.detail,
             leading = if (inline) null else ({
                 AgendaTime(from, end, prominent)
             }),

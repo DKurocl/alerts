@@ -188,6 +188,7 @@ internal fun PowerHero(
             val active = now in focus
             val untilChange = Duration.between(now, if (active) focus.end else focus.start).compactClock()
             val remaining = when {
+                active && focus.kind == OutageKind.PLANNED -> "Ends in $untilChange"
                 active -> "Window ends in $untilChange"
                 focus.kind == OutageKind.POSSIBLE -> "Window opens in $untilChange"
                 else -> "Starts in $untilChange"
@@ -199,7 +200,7 @@ internal fun PowerHero(
             ScheduleRange(start, end, colors.ink)
             val nextDay = if (tomorrow) "Ends tomorrow" else null
             val length = Duration.between(focus.start, focus.end).compactClock()
-            Text(listOfNotNull(remaining, "$length long", nextDay).joinToString(" · "), style = type.bodyLarge, color = colors.ink)
+            TimingSummary(listOfNotNull(remaining, "$length long", nextDay).joinToString(" · "), colors.ink)
         }
         PowerDayStrip(date, windows, if (today) now else null, paper = colors.paper, ink = colors.ink, accent = colors.accent)
         if (note != null) Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
