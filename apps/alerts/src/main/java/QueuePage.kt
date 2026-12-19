@@ -7,18 +7,18 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.Surface
-import androidx.compose.material3.toShape
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Alignment
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -111,21 +111,26 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
     }
     val options = result?.places.orEmpty().map { it.label to it.id }
 
-    PageScaffold("Subqueue", onBack) {
-        // Where you are now is one row, as everywhere else: a card with a shape would repeat what the bolt already says.
-        if (current != null) FamilyGroup(null, listOf { p: RowPlace -> FamilyRow(p, "Subqueue $current", "Find your address to check it") })
+    val focus = LocalFocusManager.current
+    PageScaffold("Subqueue", onBack, modifier = Modifier.imePadding()) {
+        if (current != null && townId == null) {
+            FamilyRow(RowPlace.Alone, "Subqueue $current", "Currently selected")
+        }
+        GroupTitle("Find by address")
         Step("Town or village", town, { town = it; townId = null; street = ""; streetId = null; house = ""; houseChosen = null },
             townId?.let { town }, options) { label, id -> town = label; townId = id }
         if (townId != null) Step("Street", street, { street = it; streetId = null; house = ""; houseChosen = null },
             streetId?.let { street }, options) { label, id -> street = label; streetId = id }
         if (streetId != null && houseChosen == null) {
             FamilySearchField(house, { house = it }, "House number", ImeAction.Done)
-            val shown = result?.houses.orEmpty().filter { it.startsWith(house.trim(), ignoreCase = true) }.take(24)
+            val matches = result?.houses.orEmpty().filter { it.startsWith(house.trim(), ignoreCase = true) }
+            val shown = matches.take(24)
             if (shown.isEmpty() && result?.houses?.isNotEmpty() == true) {
                 Text("No matching house number", style = MaterialTheme.typography.bodyMedium)
             }
+            if (matches.size > shown.size) SearchHint("First 24 of ${matches.size}. Type a house number to narrow the list.")
             if (shown.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shown.forEach { FamilyChip(it, false, { house = it; houseChosen = it }) }
+                shown.forEach { FamilyChip(it, false, { focus.clearFocus(); house = it; houseChosen = it }) }
             }
         }
         if (houseChosen != null) FamilyRow(RowPlace.Alone, "House $houseChosen", street, trailing = {
@@ -146,15 +151,15 @@ internal fun QueuePage(current: QueueId?, lookup: AddressLookup, onPick: (QueueI
         }
         when {
             failed -> {
-                Text("Could not reach Khmelnytskoblenergo.", style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 4.dp))
-                ua.olex.family.FamilyButton("Retry", { attempt++ }, kind = ua.olex.family.ButtonKind.TEXT)
+                SearchHint("Could not reach Khmelnytskoblenergo.", error = true)
+                ua.olex.family.FamilyButton("Retry", { attempt++ }, Modifier.fillMaxWidth(), glyph = Glyph.REFRESH)
             }
-            query != null && result == null -> Text("Searching", style = MaterialTheme.typography.bodyMedium)
+            query != null && result == null -> SearchHint("Searching")
             result != null && result?.queues == null && options.isEmpty() && result?.houses.orEmpty().isEmpty() ->
-                Text("No matches", style = MaterialTheme.typography.bodyMedium)
+                SearchHint("No matches. Check the spelling or choose from the list.")
         }
-        FamilyGroup(null, listOf { p: RowPlace -> FamilyRow(p, "Choose from the list", "All twelve subqueues", leading = { EntryIcon(Glyph.TUNE) }, onClick = onList) })
+        FamilyRow(RowPlace.Alone, "Choose from list", "All 12 subqueues", leading = { EntryIcon(Glyph.TUNE) },
+            trailing = { EntryIcon(Glyph.CHEVRON_RIGHT) }, onClick = { focus.clearFocus(); onList() })
     }
 }
 
@@ -167,6 +172,46 @@ private fun Step(label: String, query: String, onQuery: (String) -> Unit, chosen
         })
         return
     }
-    FamilySearchField(query, onQuery, label, ImeAction.Search)
-    FamilyGroup(null, matches.take(8).map { (text, id) -> { p: RowPlace -> FamilyRow(p, text, null, onClick = { onChoose(text, id) }) } })
+    val focus = LocalFocusManager.current
+    FamilySearchField(query, onQuery, label, ImeAction.Search, onSearch = { focus.clearFocus() })
+    if (query.trim().length < 2) SearchHint("Enter at least 2 letters")
+    if (matches.size > 8) SearchHint("Showing the first 8 matches. Keep typing to narrow the list.")
+    FamilyGroup(null, matches.take(8).map { (text, id) -> { p: RowPlace -> FamilyRow(p, text, null, onClick = { focus.clearFocus(); onChoose(text, id) }) } })
+}
+
+@Composable
+private fun SearchHint(text: String, error: Boolean = false) {
+    val scheme = MaterialTheme.colorScheme
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = if (error) scheme.error else scheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
+}
+
+/** The two variants of a group sit side by side. Selection stays open until Back, just like ChoicePage. */
+@Composable
+internal fun SubqueueList(current: QueueId?, onPick: (QueueId) -> Unit, onBack: () -> Unit) {
+    val haptics = ua.olex.family.rememberHaptics()
+    PageScaffold("Outage subqueue", onBack) {
+        Text("Select the subqueue for your address.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width / density.density
+        val paired = width >= 304 + 52 * (density.fontScale - 1f).coerceAtLeast(0f)
+        val groups = remember(paired) { QueueId.all.chunked(if (paired) 2 else 1) }
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(ua.olex.family.ROW_GAP_DP.dp)) {
+            groups.forEachIndexed { i, pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { id ->
+                        val chosen = id == current
+                        Box(Modifier.weight(1f)) {
+                            FamilyRow(RowPlace(i == 0, i == groups.lastIndex), id.toString(), null,
+                                selected = chosen, leading = { RadioButton(chosen, onClick = null) }) {
+                                if (!chosen) { haptics.tick(); onPick(id) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

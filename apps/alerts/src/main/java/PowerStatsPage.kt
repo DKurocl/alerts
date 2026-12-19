@@ -61,7 +61,7 @@ private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
+internal fun PowerStatsPage(state: ScheduleState, onChooseQueue: (() -> Unit)? = null, onBack: () -> Unit) {
     val queue = state.settings?.queue
     val today = state.now.atZone(outageZone).toLocalDate()
     var period by rememberSaveable { mutableIntStateOf(1) }
@@ -74,7 +74,8 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
         ConnectedChoice(listOf("7 days", "30 days", "All"), period, { period = it }, Modifier.fillMaxWidth())
         PeriodResults(period) {
             if (queue == null) {
-                EmptyState(Glyph.BOLT, "Choose your subqueue", "Select your subqueue on Power to see its statistics.")
+                EmptyState(Glyph.BOLT, "No subqueue selected", "Choose one to see its outage history.",
+                    action = if (onChooseQueue != null) "Choose subqueue" else null, onAction = onChooseQueue)
                 return@PeriodResults
             }
             if (stats == null) {
@@ -97,13 +98,15 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
             GroupTitle("Outages by hour")
             HourCard(stats.hourShare)
             val outages = stats.days.asReversed().filter { it.intervals.isNotEmpty() }
-            if (outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { day -> { place ->
+            if (outages.isNotEmpty()) HistoryRows("Planned power outages", outages) { place, day ->
                 val total = day.off.words()
-                val times = day.intervals.joinToString(", ") { it.label(day.date) }
-                val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-                FamilyRow(place, day.date.format(dayFormat), if (large) "$times\n$total" else times,
-                    trailing = if (large) null else ({ Text(total, style = MaterialTheme.typography.titleSmall) }))
-            } })
+                val times = day.intervals.joinToString(" · ") { it.label(day.date).replace('-', '\u2011') }
+                val large = stackedAgenda()
+                val label = day.date.format(if (day.date.year == today.year) dayFormat else longDate)
+                FamilyRow(place, label, if (large) "$times\n$total" else times,
+                    trailing = if (large) null else ({ Text(total.keepTogether(), style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant) }))
+            }
             GroupTitle("Average hours off by weekday")
             WeekdayCard(stats.weekdayHours)
             if (stats.queues.size != 1) {

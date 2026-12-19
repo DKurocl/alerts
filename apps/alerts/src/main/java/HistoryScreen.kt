@@ -22,6 +22,7 @@ import ua.olex.alerts.model.mergeOutages
 import ua.olex.family.EmptyState
 import ua.olex.family.FamilyDisclosure
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.stateDescription
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
@@ -32,7 +33,7 @@ import java.time.Duration
 
 /** The last 30 days: alerts in the oblast (count, total, longest, each one) and the outages that were scheduled for the chosen subqueue. */
 @Composable
-internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHistory?, onBack: () -> Unit, onOutlook: () -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHistory?, onBack: () -> Unit, onOutlook: () -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier, onToken: (() -> Unit)? = null) {
     val now = state.schedule.now
     var month by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val period = if (month) 1 else 0
@@ -40,27 +41,26 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
     PageScaffold("Alert history", onBack = onBack, modifier = page, scroll = history == null) {
         val patterns: @Composable () -> Unit = {
             state.outlook?.let {
-                FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical patterns", "Separate data and phone observations", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
+                FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical patterns", "Compare past alerts with observations on this phone", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
             }
         }
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (history == null && state.schedule.settings?.hasToken == false) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "No alerts recorded yet", "Home alerts will appear here as this phone records them.") })
+            EmptyState(Glyph.HISTORY, "No alerts recorded yet", "Alerts in your area will appear here as this phone records them.")
         } else if (history == null && state.historyStatus in setOf(SourceStatus.UNAVAILABLE, SourceStatus.UNAUTHORIZED, SourceStatus.RATE_LIMITED)) {
-            val reason = when (state.historyStatus) {
-                SourceStatus.UNAUTHORIZED -> "Check the alerts.in.ua token in Settings."
-                SourceStatus.RATE_LIMITED -> "The provider has paused history requests. Try again later."
-                else -> "Could not reach alerts.in.ua. Check your connection."
-            }
-            val cs = MaterialTheme.colorScheme
-            ua.olex.family.HeroCard(container = cs.secondaryContainer) {
-                Text("History unavailable", style = MaterialTheme.typography.headlineSmall, color = cs.onSecondaryContainer)
-                Text(reason, style = MaterialTheme.typography.bodyLarge, color = cs.onSecondaryContainer)
-                if (state.historyStatus == SourceStatus.UNAVAILABLE) ua.olex.family.FamilyButton(
-                    "Try again", onRetry, kind = ua.olex.family.ButtonKind.PRIMARY, glyph = Glyph.REFRESH)
+            when (state.historyStatus) {
+                SourceStatus.UNAUTHORIZED -> EmptyState(Glyph.VPN_KEY, "History unavailable",
+                    "The saved token was rejected.", action = if (onToken != null) "Check token" else null, onAction = onToken)
+                SourceStatus.RATE_LIMITED -> EmptyState(Glyph.SCHEDULE, "History unavailable",
+                    "History requests are paused. Try again later.")
+                else -> EmptyState(Glyph.CLOUD_OFF, "History unavailable", "Check your connection and try again.",
+                    action = "Retry", onAction = onRetry)
             }
         } else if (history == null) {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "Getting regional history") })
+            EmptyState(Glyph.HISTORY, "Loading history", "Checking the last 30 days for your oblast.",
+                modifier = Modifier.semantics {
+                    progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo.Indeterminate
+                })
         } else {
             // The same choice of period as the power statistics: the last week against the last month (all that is loaded).
             val days = if (month) 30L else 7L
@@ -74,6 +74,7 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
             var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             PeriodResults(period) {
                 val stats = AlertStats.of(periods, asOf, days)
+                val haptics = ua.olex.family.rememberHaptics()
                 val credit = if (official) "Checked " + history.fetchedAt.checkedAt(now) else
                     "On this phone · Since " + periods.minOf { it.startedAt }.dayClock()
                 if (visible.isNotEmpty()) ua.olex.family.HeroCard {
@@ -85,21 +86,19 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
                     Text(credit, style = MaterialTheme.typography.bodyMedium, color = ink)
                 } else Text(credit, style = MaterialTheme.typography.bodyMedium)
                 if (state.historyStatus.civilReadFailed && official) {
-                    FamilyRow(ua.olex.family.RowPlace.Alone, "Saved history", "Update unavailable · Try again",
+                    FamilyRow(ua.olex.family.RowPlace.Alone, "Saved history", "Update unavailable · Retry",
                         leading = { ua.olex.family.EntryIcon(Glyph.REFRESH) }, onClick = onRetry)
                 }
                 if (visible.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts recorded", "Last $days days")
                 else {
-                    var limit by androidx.compose.runtime.saveable.rememberSaveable(month) { androidx.compose.runtime.mutableIntStateOf(60) }
-                    FamilyGroup("Recent alerts", visible.sortedByDescending { it.startedAt }.take(limit).map { p -> { place ->
+                    HistoryRows("Recent alerts", visible.sortedByDescending { it.startedAt }) { place, p ->
                         val end = minOf(p.finishedAt ?: asOf, asOf)
                         val length = Duration.between(p.startedAt, end)
                         val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, end)
                         FamilyRow(place, p.startedAt.dayClock(),
                             listOfNotNull(if (p.finishedAt != end) "Active at ${asOf.checkedAt(now)} · ${length.words()}" else "${length.words()}, until ${end.clock()}",
                                 inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"))
-                    } })
-                    if (visible.size > limit) ua.olex.family.FamilyButton("Show more · $limit of ${visible.size}", { limit += 60 })
+                    }
                 }
                 if (visible.isNotEmpty()) {
                     var reveal by remember { mutableStateOf(false) }
@@ -110,7 +109,7 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
                                 modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
                                 leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) },
                                 trailing = { ua.olex.family.DisclosureArrow(expanded) },
-                                onClick = { expanded = !expanded; reveal = expanded })
+                                onClick = { haptics.tick(); expanded = !expanded; reveal = expanded })
                         })
                         FamilyDisclosure(expanded) {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

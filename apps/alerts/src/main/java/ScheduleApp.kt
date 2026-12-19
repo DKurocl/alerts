@@ -1,13 +1,9 @@
 package ua.olex.alerts
 
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextField
@@ -34,7 +30,6 @@ import ua.olex.alerts.model.mergeOutages
 import ua.olex.alerts.model.outageZone
 import ua.olex.family.Load
 import ua.olex.family.Messages
-import ua.olex.family.ChoicePage
 import ua.olex.family.ConnectedChoice
 import ua.olex.family.EntryIcon
 import ua.olex.family.FamilyGroup
@@ -108,26 +103,39 @@ internal fun ScheduleApp(
     val queue = state.settings?.queue
     val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
     var listFromAddress by rememberSaveable { mutableStateOf(false) }
+    var queueFromStats by rememberSaveable { mutableStateOf(false) }
+    fun openQueue(fromStats: Boolean) {
+        queueFromStats = fromStats
+        route = ScheduleRoute.QUEUE
+    }
+    val scheduleKey = "$date/$queue"
+    var confirmFor by rememberSaveable(scheduleKey, row?.manual) { mutableStateOf<String?>(null) }
+    if (queue != null && row?.manual == true && confirmFor == scheduleKey) {
+        ConfirmChange("Use provider schedule?", "Replace",
+            "This removes your times for ${date.format(shortDayFormat)}, subqueue $queue. The provider schedule will appear when available.",
+            { confirmFor = null }) {
+            confirmFor = null
+            actions.onClearManual(date, queue)
+        }
+    }
     fun parent(current: ScheduleRoute?): ScheduleRoute? =
-        if (current == ScheduleRoute.LIST && listFromAddress) ScheduleRoute.QUEUE else null
+        when {
+            current == ScheduleRoute.LIST && listFromAddress -> ScheduleRoute.QUEUE
+            current == ScheduleRoute.QUEUE && queueFromStats -> ScheduleRoute.STATS
+            else -> null
+        }
+    fun depth(page: ScheduleRoute?): Int = if (page == null) 0 else 1 + depth(parent(page))
     val back = { route = parent(route) ?: ScheduleRoute.SCHEDULE }
     ua.olex.family.PageHost(route.takeUnless { it == ScheduleRoute.SCHEDULE }, ::parent,
-        { if (it == null) 0 else if (parent(it) == null) 1 else 2 }, back) { shown ->
+        ::depth, back) { shown ->
         when (shown) {
             ScheduleRoute.QUEUE -> QueuePage(queue, actions.address, actions.onQueue, { listFromAddress = true; route = ScheduleRoute.LIST }, back)
-            ScheduleRoute.LIST -> ChoicePage(
-                title = "Outage subqueue",
-                options = QueueId.all.map(QueueId::toString),
-                selected = queue?.let { QueueId.all.indexOf(it) } ?: -1,
-                onDismiss = back,
-                footer = "As shown by Khmelnytskoblenergo for your address.",
-                onSelect = { actions.onQueue(QueueId.all[it]) },
-            )
+            ScheduleRoute.LIST -> SubqueueList(queue, actions.onQueue, back)
             ScheduleRoute.EDIT -> if (queue != null) {
-                EditSchedule(date, row, back) { text -> actions.onSaveManual(date, queue, text) }
+                EditSchedule(date, queue, row, back) { text -> actions.onSaveManual(date, queue, text) }
             }
             ScheduleRoute.STATS -> LocalPage(state.archive, "Statistics", "Reading schedule history", messages, back) {
-                PowerStatsPage(state, back)
+                PowerStatsPage(state, onChooseQueue = { openQueue(true) }, onBack = back)
             }
             null, ScheduleRoute.SCHEDULE -> PageScaffold(
                 title = "Power", subtitle = date.format(shortDayFormat),
@@ -142,10 +150,7 @@ internal fun ScheduleApp(
                 busy = state.refreshing || state.source == SourceStatus.CHECKING,
             ) {
                 ConnectedChoice(listOf("Today", "Tomorrow"), day, { day = it }, Modifier.fillMaxWidth())
-                val todayScroll = rememberScrollState()
-                val tomorrowScroll = rememberScrollState()
-                val scroll = if (day == 0) todayScroll else tomorrowScroll
-                ua.olex.family.ChoiceContent(day, Modifier.weight(1f).verticalScroll(scroll)) { shown ->
+                SchedulePanel(day, date) { shown ->
                     val date = today.plusDays(shown.toLong())
                     val row = state.rows.firstOrNull { it.date == date && it.queue == queue }
                     val midnight = date.atStartOfDay(outageZone).toInstant()
@@ -155,8 +160,8 @@ internal fun ScheduleApp(
                         if (shown == 1 && state.rows.none { it.date == date }) {
                             NoSchedule(state, emptyList(), date, actions.onRefresh)
                         }
-                        NoQueue(enabled = state.settings != null, onAddress = { route = ScheduleRoute.QUEUE }, onList = { listFromAddress = false; route = ScheduleRoute.LIST })
-                        AllQueues(state, date, null, actions.onQueue)
+                        NoQueue(enabled = state.settings != null, onAddress = { openQueue(false) }, onList = { listFromAddress = false; route = ScheduleRoute.LIST })
+                        if (state.rows.any { it.date == date }) AllQueues(state, date, null, actions.onQueue)
                     } else {
                         if (row == null) {
                             NoSchedule(state, carryOver, date, actions.onRefresh)
@@ -169,7 +174,7 @@ internal fun ScheduleApp(
                                 else -> null
                             }
                             val intervals = windowsOf(state, date, queue).sortedBy { it.start }
-                            PowerHero(date, queue, intervals, state.now, shown == 0, note, scheduleHeading(row.manual, state.source)) { route = ScheduleRoute.QUEUE }
+                            PowerHero(date, queue, intervals, state.now, shown == 0, note, scheduleHeading(row.manual, state.source)) { openQueue(false) }
                             val brief = dayBrief?.invoke(shown == 1)
                             if (brief != null && (brief.changed || brief.afterClass != null)) {
                                 FamilyGroup(null, buildList {
@@ -193,10 +198,10 @@ internal fun ScheduleApp(
                         state.gridFailure?.let { GridReadProblem(it) }
                         FamilyGroup(null, listOfNotNull<@Composable (RowPlace) -> Unit>(
                             { p -> FamilyRow(p, "Enter schedule manually", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { route = ScheduleRoute.EDIT }) },
-                            if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { actions.onClearManual(date, queue) }) } else null,
+                            if (row?.manual == true) { p -> FamilyRow(p, "Use provider schedule", "Forget the times entered by hand", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { confirmFor = "$date/$queue" }) } else null,
                             if (row != null) otherDayRow(state, date, queue, shown == 0) { day = 1 - day } else null,
                         ))
-                        AllQueues(state, date, queue, null)
+                        if (state.rows.any { it.date == date }) AllQueues(state, date, queue, null)
                     }
                 }
             }
@@ -204,15 +209,14 @@ internal fun ScheduleApp(
     }
 }
 
-/** No subqueue chosen yet: one card that asks for it, with the two ways to answer, and nothing else on the page asking. */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoQueue(enabled: Boolean, onAddress: () -> Unit, onList: () -> Unit) {
-    ua.olex.family.HeroCard {
-        Text("Choose your subqueue", style = MaterialTheme.typography.headlineSmall)
-        ua.olex.family.FamilyButton("Find by address", onAddress, kind = ua.olex.family.ButtonKind.PRIMARY, enabled = enabled)
-        ua.olex.family.FamilyButton("Choose from list", onList, enabled = enabled)
-    }
+    FamilyGroup("Choose your subqueue", listOf(
+        { p -> FamilyRow(p, "Find by address", "Town, street and house number", enabled = enabled,
+            leading = { EntryIcon(Glyph.LOCATION_ON) }, trailing = { EntryIcon(Glyph.CHEVRON_RIGHT) }, onClick = onAddress) },
+        { p -> FamilyRow(p, "Choose from list", "All 12 subqueues", enabled = enabled,
+            leading = { EntryIcon(Glyph.TUNE) }, trailing = { EntryIcon(Glyph.CHEVRON_RIGHT) }, onClick = onList) },
+    ))
 }
 
 @Composable
@@ -227,7 +231,7 @@ private fun NoSchedule(state: ScheduleState, carryOver: List<OutageInterval>, da
             unavailable -> "Could not reach Khmelnytskoblenergo."
             else -> "No schedule for ${date.format(dayFormat)} yet."
         },
-        action = if (checking) null else "Try again", onAction = onRefresh,
+        action = if (checking) null else "Retry", onAction = onRefresh,
     )
     if (carryOver.isNotEmpty()) {
         ua.olex.family.GroupTitle("From the schedule for ${date.minusDays(1).format(shortDayFormat)}")
@@ -273,27 +277,46 @@ internal fun powerCard(published: List<QueueSchedule>, date: LocalDate): ShareCa
 @Composable
 private fun EditSchedule(
     date: LocalDate,
+    queue: QueueId,
     row: QueueSchedule?,
     onBack: () -> Unit,
     onSave: (String) -> String?,
 ) {
-    var input by rememberSaveable(date.toString()) {
-        mutableStateOf(row?.takeIf { it.manual }?.editorText().orEmpty())
+    var noOutages by rememberSaveable(date, queue) {
+        mutableStateOf(row?.manual == true && row.intervals.isEmpty())
     }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    PageScaffold(title = "Manual schedule", onBack = onBack, modifier = Modifier.imePadding()) {
-        GroupTitle(date.format(dayFormat))
-        TextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 120.dp),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = editorColors(),
-            label = { Text("Outage times") }, minLines = 3, isError = error != null,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-            supportingText = { Text(error ?: "Enter times like 08:00-10:00, paste a schedule or type No outages.") })
+    var input by rememberSaveable(date, queue) {
+        mutableStateOf(row?.takeIf { it.manual && it.intervals.isNotEmpty() }?.editorText().orEmpty())
+    }
+    var error by rememberSaveable(date, queue) { mutableStateOf<String?>(null) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val page = if (noOutages) 1 else 0
+    fun changePage(index: Int) {
+        focus.clearFocus()
+        noOutages = index == 1
+        error = null
+    }
+    PageScaffold(title = "Manual schedule", onBack = onBack,
+        subtitle = "${date.format(shortDayFormat)} · Subqueue $queue",
+        modifier = Modifier.imePadding().periodSwipe(page, 1, ::changePage)) {
+        ConnectedChoice(listOf("Times", "No outages"), page, ::changePage, Modifier.fillMaxWidth())
+        ua.olex.family.ChoiceContent(page) { shown ->
+            if (shown == 1) {
+                FamilyRow(RowPlace.Alone, "No planned outages", "This applies only to the selected day and subqueue.")
+            } else {
+                TextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = editorColors(),
+                    label = { Text("Outage times") }, minLines = 3, maxLines = 6, isError = error != null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
+                    supportingText = { Text(error ?: "Enter a range like 08:00–10:00 or paste a schedule.") })
+            }
+        }
         ua.olex.family.FamilyButton("Save schedule",
             onClick = {
-                error = onSave(input)
-                if (error == null) onBack()
+                error = onSave(if (noOutages) "No outages" else input)
+                if (error == null) { focus.clearFocus(); onBack() }
             },
-            modifier = Modifier.fillMaxWidth(), enabled = input.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(), enabled = noOutages || input.isNotBlank(),
             kind = ua.olex.family.ButtonKind.PRIMARY,
         )
     }
@@ -328,7 +351,6 @@ private fun OutageRow(place: RowPlace, interval: OutageInterval, date: LocalDate
 }
 
 private fun QueueSchedule.editorText(): String {
-    if (intervals.isEmpty()) return "No outages"
     if (intervals.none { it.kind == OutageKind.POSSIBLE }) return intervals.joinToString("; ") { it.label(date) }
     return intervals.groupBy { it.kind }.entries.joinToString("\n") { (kind, windows) ->
         val heading = if (kind == OutageKind.POSSIBLE) "Possible outages" else "Planned outages"

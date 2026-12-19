@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performImeAction
 import ua.olex.alerts.sources.AddressOption
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -77,7 +79,10 @@ class GalleryTest {
         }
         compose.setContent { FamilyTheme { QueuePage(null, lookup, {}, {}, {}) } }
         val field = compose.onNode(hasSetTextAction())
-        field.performTextInput("aa")
+        field.performTextInput("a")
+        compose.onNodeWithText("Enter at least 2 letters").assertIsDisplayed()
+        compose.runOnIdle { check(requests.isEmpty()) }
+        field.performTextInput("a")
         compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithText("Town aa").assertIsDisplayed()
         field.performTextReplacement("bb")
@@ -136,6 +141,207 @@ class GalleryTest {
         compose.runOnIdle { blocked.value = true }
         compose.onNodeWithText("Open channel settings").assertIsDisplayed()
         compose.onNodeWithText("Test an alert").assertDoesNotExist()
+    }
+
+    @Test fun pairedSubqueuesStayVisibleAndDoNotReselectTheActiveNumber() {
+        var calls = 0
+        val selected = mutableStateOf(queue)
+        compose.setContent { FamilyTheme { SubqueueList(selected.value, { calls++; selected.value = it }, {}) } }
+        // FamilyRow exposes radio state on its Surface, and the click action on the inner row.
+        compose.onNodeWithText("1.2").onParent().assertIsSelected()
+        compose.onNodeWithText("1.2").performClick()
+        compose.runOnIdle { assertEquals(0, calls) }
+        compose.onNodeWithText("6.2").assertIsDisplayed().performClick()
+        compose.onNodeWithText("6.2").onParent().assertIsSelected()
+        compose.runOnIdle { assertEquals(QueueId(6, 2), selected.value); assertEquals(1, calls) }
+    }
+
+    @Test fun tokenEditorReturnsToTheHistoryThatOpenedIt() {
+        compose.setContent { FamilyTheme {
+            AlertsApp(app.copy(historyRead = Load.Ready(null), historyStatus = SourceStatus.UNAUTHORIZED),
+                appActions, initialTab = Tab.MAP, initialOverlay = Overlay.HISTORY)
+        } }
+        compose.onNodeWithText("Check token").performClick()
+        compose.onNodeWithText("Remove token").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Save token").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("History unavailable").assertIsDisplayed()
+    }
+
+    @Test fun classEndShowsOneEmptyMessage() {
+        val end = app.copy(schedule = data.copy(now = Instant.parse("2026-12-19T10:00:00Z")))
+        compose.setContent { FamilyTheme { AlertsApp(end, appActions, initialTab = Tab.CLASSES) } }
+        compose.onNodeWithText("No more classes this term").assertIsDisplayed()
+        compose.onNodeWithText("No classes today").assertDoesNotExist()
+    }
+
+    @Test fun confirmationActionsFitAndCanAlwaysBeCancelled() {
+        val dest = File("build/reports/ui-previews").apply { mkdirs() }
+        val variants = listOf(Variant("light", false, 1f), Variant("dark", true, 1f), Variant("large-font", false, 2f))
+        val originalScale = org.robolectric.RuntimeEnvironment.getFontScale()
+        val normalHeight = mutableMapOf<String, Int>()
+        // A dialog has a separate Android window. Change the display font scale before opening it.
+        val cases = listOf(
+            Page("remove-token", app, "Remove token?", overlay = Overlay.TOKEN, openText = "Remove token"),
+            Page("replace-timetable", app.copy(schedule = data.copy(settings = settings.copy(timetableJson = "{}"))),
+                "Use the built-in timetable?", overlay = Overlay.TIMETABLE, openText = "Use the built-in timetable"),
+            Page("replace-power", app.copy(schedule = data.copy(current = Load.Ready(listOf(published.copy(manual = true))))),
+                "Use provider schedule?", tab = Tab.SCHEDULE, openText = "Use provider schedule"),
+        )
+        val index = mutableIntStateOf(0)
+        compose.setContent {
+            val page = cases[index.intValue / variants.size]
+            val variant = variants[index.intValue % variants.size]
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, variant.fontScale), LocalInline provides true) {
+                FamilyTheme(dark = variant.dark) {
+                    key(page.name, variant.name) {
+                        AlertsApp(page.state, appActions, initialTab = page.tab, initialOverlay = page.overlay)
+                    }
+                }
+            }
+        }
+        try {
+            cases.forEachIndexed { i, page ->
+                variants.forEachIndexed { j, variant ->
+                    compose.runOnIdle {
+                        org.robolectric.RuntimeEnvironment.setFontScale(variant.fontScale)
+                        index.intValue = i * variants.size + j
+                    }
+                    compose.onNodeWithText(page.openText!!).performScrollTo().performClick()
+                    compose.onNodeWithText(page.heading).assertIsDisplayed()
+                    val cancel = compose.onNodeWithText("Cancel").assertIsDisplayed()
+                    compose.onNodeWithText(if (page.name == "remove-token") "Remove" else "Replace").assertIsDisplayed()
+                    val image = compose.onNode(androidx.compose.ui.test.isDialog(), useUnmergedTree = true)
+                        .captureToImage().asAndroidBitmap()
+                    if (variant.name == "light") normalHeight[page.name] = image.height
+                    if (variant.fontScale > 1f) check(image.height > normalHeight.getValue(page.name)) {
+                        "Dialog did not apply the system font scale: ${page.name} (${image.height})"
+                    }
+                    dest.resolve("${page.name}-${variant.name}.png").outputStream().use {
+                        check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                    cancel.performClick()
+                    compose.onNodeWithText(page.heading).assertDoesNotExist()
+                    compose.onNodeWithText(page.openText).assertIsDisplayed()
+                }
+            }
+        } finally {
+            compose.runOnUiThread { org.robolectric.RuntimeEnvironment.setFontScale(originalScale) }
+        }
+    }
+
+    @Test fun manualModesKeepTheDraftAndSaveOnlyTheDisplayedChoice() {
+        var value: String? = null
+        val change = ScheduleActions({}, {}, { _, _, text -> value = text; null }, { _, _ -> }, {}, {}, {}, {}, {})
+        compose.setContent { FamilyTheme { ScheduleApp(data, change, initialRoute = ScheduleRoute.EDIT) } }
+        compose.onNode(hasSetTextAction()).performTextInput("08:00-11:00")
+        compose.onNodeWithText("No outages").performClick()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.onNodeWithText("Times").assertIsSelected()
+        compose.onNodeWithText("08:00-11:00").assertExists()
+        compose.onNodeWithText("No outages").performClick()
+        compose.runOnIdle { assertEquals(null, value) }
+        compose.onNodeWithText("Save schedule").performClick()
+        compose.runOnIdle { assertEquals("No outages", value) }
+    }
+
+    @Test fun restoringTheProviderRequiresAnExplicitDecision() {
+        val removed = mutableListOf<Pair<LocalDate, QueueId>>()
+        val schedule = data.copy(current = Load.Ready(listOf(published.copy(manual = true))))
+        val change = ScheduleActions({}, {}, { _, _, _ -> null }, { d, q -> removed.add(d to q) }, {}, {}, {}, {}, {})
+        compose.setContent { FamilyTheme { ScheduleApp(schedule, change) } }
+        compose.onNodeWithText("Use provider schedule").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { check(removed.isEmpty()) }
+        compose.onNodeWithText("Use provider schedule").performClick()
+        compose.onNodeWithText("Replace").performClick()
+        compose.runOnIdle { assertEquals(listOf(date to queue), removed) }
+    }
+
+    @Test fun weekStaysInPlaceAndCanJumpToCurrentWeekFromTheEnd() {
+        compose.setContent { FamilyTheme { AlertsApp(app, appActions, initialTab = Tab.CLASSES) } }
+        compose.onNodeWithText("Week").performClick()
+        compose.onNodeWithContentDescription("Next week").performClick()
+        compose.onNodeWithText("7–11 Dec").assertIsDisplayed()
+        compose.onNodeWithText("Grade journal").performScrollTo()
+        compose.onNodeWithText("Today").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Next lecture").assertIsDisplayed()
+        compose.onNodeWithText("Week").performClick()
+        compose.onNodeWithText("Grade journal").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back to this week").performClick()
+        compose.onNodeWithText("30 Nov – 4 Dec").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back to this week").assertDoesNotExist()
+    }
+
+    @Test fun weeklyNavigationCommitsDatesAndLessonsTogether() {
+        compose.setContent { FamilyTheme { AlertsApp(app, appActions, initialTab = Tab.CLASSES) } }
+        compose.onNodeWithText("Week").performClick()
+        compose.waitForIdle()
+        val folder = File("build/reports/week-frames").apply { mkdirs() }
+        compose.mainClock.autoAdvance = false
+        try {
+            listOf("Next week", "Previous week").forEachIndexed { direction, button ->
+                compose.onNodeWithContentDescription(button).performClick()
+                val current = direction == 1
+                repeat(18) { frame ->
+                    compose.mainClock.advanceTimeByFrame()
+                    val present = if (current) 1 else 0
+                    compose.onAllNodesWithText("30 Nov – 4 Dec").assertCountEquals(present)
+                    compose.onAllNodesWithText("Monday, 30 Nov (today)").assertCountEquals(present)
+                    compose.onAllNodesWithText("7–11 Dec").assertCountEquals(1 - present)
+                    compose.onAllNodesWithText("Monday, 7 Dec").assertCountEquals(1 - present)
+                    folder.resolve("$direction-$frame.png").outputStream().use {
+                        check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                }
+            }
+        } finally { compose.mainClock.autoAdvance = true }
+    }
+
+    @Test fun choosingFromStatisticsReturnsToThoseStatistics() {
+        val model = mutableStateOf(data.copy(settings = settings.copy(queue = null)))
+        val io = ScheduleActions({}, { model.value = data.copy(settings = settings.copy(queue = it)) },
+            { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
+        compose.setContent { FamilyTheme { ScheduleApp(model.value, io) } }
+        compose.onNodeWithContentDescription("Power statistics").performClick()
+        compose.onNodeWithText("Choose subqueue").performClick()
+        compose.onNodeWithText("Choose from list").performClick()
+        compose.onNodeWithText("1.2").performClick()
+        repeat(2) { compose.onNodeWithContentDescription("Back").performClick() }
+        compose.onNodeWithText("Statistics").assertIsDisplayed()
+        compose.onNodeWithText("Choose subqueue").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Power").assertIsDisplayed()
+    }
+
+    @Test fun powerHistoryCanReachPastTheOldThirtyDayCutoff() {
+        val archive = (1..38).map { i ->
+            val d = date.minusDays(i.toLong())
+            QueueSchedule(d, queue, ManualSchedule.parseRanges(d, "07:00-08:00", OutageKind.PLANNED), now, false)
+        }
+        compose.setContent { FamilyTheme { PowerStatsPage(data.copy(archive = Load.Ready(archive))) {} } }
+        compose.onNodeWithText("All").performClick()
+        for (count in listOf(7, 21, 35)) {
+            compose.onNodeWithText("Show more · $count of 39").performScrollTo().performClick()
+        }
+        compose.onNodeWithText(archive.last().date.format(dayFormat)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun timetableDraftKeepsValidationUntilTextChanges() {
+        val restore = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        // The sheet has its own window. Attach its content to the registry under test.
+        restore.setContent { FamilyTheme { TimetableImportContent(null, appActions, {}) } }
+        compose.onNode(hasSetTextAction()).performTextInput("sample42")
+        compose.onNodeWithText("Review timetable").performScrollTo().performClick()
+        val error = reviewTimetable("sample42").exceptionOrNull()!!.message!!
+        compose.waitUntil(5000) { compose.onAllNodesWithText(error).fetchSemanticsNodes().isNotEmpty() }
+        restore.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText(error).assertExists()
+        compose.onNode(hasSetTextAction()).performTextReplacement("edited")
+        compose.onNodeWithText(error).assertDoesNotExist()
     }
 
     @Test fun timetableReviewKeepsTheCurrentDataUntilConfirmation() {
@@ -520,6 +726,9 @@ class GalleryTest {
             Page("map", alert.copy(reports = ReportSnapshot(threats, now), detail = detail), "Map", tab = Tab.MAP),
             Page("map-incomplete", alert.copy(air = air(AirAlertState.NO_ALERT_REPORTED).copy(
                 states = air(AirAlertState.NO_ALERT_REPORTED).states - HOME_OBLAST)), "Map", tab = Tab.MAP),
+            Page("map-search", alert, "Map details", tab = Tab.MAP),
+            Page("map-no-matches", alert, "Map details", tab = Tab.MAP),
+            Page("map-regions", alert, "Map details", tab = Tab.MAP),
             Page("map-empty", noToken, "Map", tab = Tab.MAP),
             Page("now-reading", app.copy(schedule = data.copy(current = Load.Loading)), "Now"),
             Page("schedule-reading", app.copy(schedule = data.copy(current = Load.Loading)), "Power", tab = Tab.SCHEDULE),
@@ -527,6 +736,7 @@ class GalleryTest {
             Page("schedule-compare", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule", app, "Power", tab = Tab.SCHEDULE),
             Page("schedule-manual", app.copy(schedule = data.copy(current = Load.Ready(listOf(published.copy(manual = true))))), "Power", tab = Tab.SCHEDULE),
+            Page("manual-empty-day", app, "Manual schedule", tab = Tab.SCHEDULE, openText = "Enter schedule manually"),
             Page("manual-editor", app, "Manual schedule", tab = Tab.SCHEDULE, openText = "Enter schedule manually"),
             Page("schedule-off", app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:30:00Z"))), "Power", tab = Tab.SCHEDULE),
             Page("schedule-halves", halves, "Power", tab = Tab.SCHEDULE),
@@ -541,7 +751,10 @@ class GalleryTest {
             Page("classes", app, "Classes", tab = Tab.CLASSES),
             Page("grade-journal", app, "Grade journal", tab = Tab.CLASSES, overlay = Overlay.JOURNAL),
             Page("classes-alert", alert, "Classes", tab = Tab.CLASSES),
+            Page("classes-last-weekend", app.copy(schedule = data.copy(now = Instant.parse("2026-12-19T10:00:00Z"))), "Classes", tab = Tab.CLASSES),
             Page("classes-end", app.copy(schedule = data.copy(now = Instant.parse("2026-12-29T10:00:00Z"))), "Classes", tab = Tab.CLASSES),
+            Page("classes-next-week", app, "Classes", tab = Tab.CLASSES, openText = "Week"),
+            Page("classes-expanded", app, "Classes", tab = Tab.CLASSES),
             Page("classes-week-view", app, "Classes", tab = Tab.CLASSES, openText = "Week"),
             Page("history", app, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("history-expanded", app, "Statistics", tab = Tab.MAP, overlay = Overlay.HISTORY, openText = "Statistics"),
@@ -549,12 +762,15 @@ class GalleryTest {
             Page("map-reports-offline", alert.copy(reports = ReportSnapshot(threats, now).unavailable()), "Map", tab = Tab.MAP),
             Page("map-stale", alert.copy(airStatus = SourceStatus.UNAVAILABLE), "Map", tab = Tab.MAP),
             Page("schedule-incomplete", app.copy(schedule = data.copy(settings = settings.copy(queue = null), current = Load.Ready(listOf(published)))), "Power", tab = Tab.SCHEDULE),
+            Page("history-token", app.copy(historyRead = Load.Ready(null), historyStatus = SourceStatus.UNAUTHORIZED), "History unavailable", tab = Tab.MAP, overlay = Overlay.HISTORY),
+            Page("history-limited", app.copy(historyRead = Load.Ready(null), historyStatus = SourceStatus.RATE_LIMITED), "History unavailable", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("history-reading", noToken.copy(historyRead = Load.Loading), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("history-local-error", noToken.copy(historyRead = Load.Failed("Could not read saved alert history.") {}), "Could not load", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("history-loading", app.copy(historyRead = Load.Ready(null)), "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("history-no-token", noToken, "Alert history", tab = Tab.MAP, overlay = Overlay.HISTORY),
             Page("settings", app, "Settings", overlay = Overlay.SETTINGS),
             Page("settings-bare", noToken, "Settings", overlay = Overlay.SETTINGS),
+            Page("settings-region-unset", noToken.copy(schedule = data.copy(settings = settings.copy(queue = null))), "Region", overlay = Overlay.REGION),
             Page("settings-region", app, "Region", overlay = Overlay.REGION),
             Page("settings-alerts", app, "Air alerts", overlay = Overlay.ALERTS),
             Page("air-channel-blocked", app.copy(schedule = data.copy(access = data.access.copy(airChannelEnabled = false))), "Air alerts", overlay = Overlay.ALERTS),
@@ -572,12 +788,16 @@ class GalleryTest {
             Page("mode-push", app.copy(schedule = data.copy(settings = settings.copy(mode = ua.olex.alerts.data.PollMode.PUSH))), "Monitoring", overlay = Overlay.MODE),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
+            Page("power-stats-no-queue", app.copy(schedule = data.copy(settings = settings.copy(queue = null))),
+                "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
+            Page("power-stats-list", app.copy(schedule = data.copy(archive = Load.Ready(archive))), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("power-stats-reading", app.copy(schedule = data.copy(archive = Load.Loading)), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("power-stats-older", app.copy(schedule = data.copy(archive = Load.Ready(listOf(published.copy(date = date.minusDays(45), intervals = emptyList()))),
                 current = Load.Ready(emptyList()))), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("power-stats", app.copy(schedule = data.copy(archive = Load.Ready(archive))), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("power-stats-empty", app.copy(schedule = data.copy(archive = Load.Ready(emptyList()), current = Load.Ready(emptyList()))), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("queue", app, "Subqueue", overlay = Overlay.QUEUE),
+            Page("queue-list-last", app.copy(schedule = data.copy(settings = settings.copy(queue = QueueId(6, 2)))), "Outage subqueue", overlay = Overlay.QUEUE_LIST),
             Page("queue-list", app, "Outage subqueue", overlay = Overlay.QUEUE_LIST),
         )
         val variants = listOf(Variant("light", false, 1f), Variant("dark", true, 1f), Variant("large-font", false, 2f))
@@ -604,11 +824,15 @@ class GalleryTest {
                     }
                 }
                 page.openAction?.let { compose.onNodeWithContentDescription(it).performClick() }
-                page.openText?.let { compose.onNodeWithText(it).performScrollTo().performClick() }
+                page.openText?.let { text ->
+                    val item = compose.onNodeWithText(text)
+                    if (text != "Week") item.performScrollTo()
+                    item.assertIsDisplayed().performClick()
+                }
                 if (page.name == "schedule-compare") {
                     compose.onNodeWithText("Compare subqueues").assertDoesNotExist()
                     compose.onNodeWithText("6.2", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-                compose.onNodeWithText("All subqueues").performScrollTo()
+                    compose.onNodeWithText("All subqueues").performScrollTo()
                     compose.onNodeWithText("1.1", useUnmergedTree = true).assertIsDisplayed()
                     compose.onNodeWithText("1.2", useUnmergedTree = true).assertIsDisplayed()
                 }
@@ -616,6 +840,25 @@ class GalleryTest {
                     compose.onNodeWithText("Longest", useUnmergedTree = true).assertIsDisplayed()
                 }
                 if (page.tab == Tab.MAP && page.overlay == null && page.state.air != null) compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+                when (page.name) {
+                    "map-search", "map-no-matches", "map-regions" -> {
+                        if (page.name == "map-regions") {
+                            compose.onNodeWithContentDescription("Alerts and reports").performClick()
+                        } else {
+                            compose.onNodeWithContentDescription("Search places").performClick()
+                            val field = compose.onNode(hasSetTextAction())
+                            field.performTextInput(if (page.name == "map-search") "Ки" else "zzzzq")
+                            field.performImeAction()
+                            if (page.name == "map-no-matches") compose.onNodeWithText("No matching places").assertIsDisplayed()
+                            else compose.onNodeWithText("No matching places").assertDoesNotExist()
+                        }
+                    }
+                    "power-stats-list" -> compose.onNodeWithText("Show more ·", substring = true)
+                        .performScrollTo().assertIsDisplayed()
+                    "classes-next-week" -> compose.onNodeWithContentDescription("Next week").performClick()
+                    "classes-expanded" -> compose.onNodeWithText("Room 1-210").performClick()
+                    "manual-empty-day" -> compose.onNodeWithText("No outages").performClick()
+                }
                 compose.onAllNodesWithText(page.heading).onFirst().assertIsDisplayed()
                 val bitmap = if (page.overlay == Overlay.IMPORT_TIMETABLE) {
                     compose.mainClock.advanceTimeBy(900)

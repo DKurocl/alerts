@@ -257,7 +257,7 @@ fun FamilyRow(
 /** A bounded wave shared by a row and the changing outline of a brief. The Surface clips the corners.
  * A platform ripple can keep its original mask when the surface grows during release. */
 @Composable
-internal fun Modifier.rowFeedback(source: MutableInteractionSource): Modifier {
+fun Modifier.rowFeedback(source: MutableInteractionSource): Modifier {
     val still = decorationOff
     val ink = MaterialTheme.colorScheme.onSurface
     val pressed = if (LocalFamilyDark.current) .12f else .21f

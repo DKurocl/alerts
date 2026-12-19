@@ -128,7 +128,9 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     }
     var timetableFromRoot by rememberSaveable { mutableStateOf(false) }
     var nanoFromSettings by rememberSaveable { mutableStateOf(false) }
+    var tokenParent by rememberSaveable { mutableStateOf<Overlay?>(Overlay.ALERTS) }
     fun open(destination: Overlay) {
+        if (destination == Overlay.TOKEN && overlay != Overlay.TOKEN) tokenParent = overlay
         if (destination == Overlay.NANO) nanoFromSettings = overlay == Overlay.SETTINGS
         if (destination == Overlay.TIMETABLE) timetableFromRoot = overlay == null
         overlay = destination
@@ -137,7 +139,8 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         Overlay.NANO -> if (nanoFromSettings) Overlay.SETTINGS else null
         Overlay.QUEUE_LIST -> Overlay.QUEUE
         Overlay.QUEUE, Overlay.RAION -> Overlay.REGION
-        Overlay.TOKEN, Overlay.MODE -> Overlay.ALERTS
+        Overlay.TOKEN -> tokenParent
+        Overlay.MODE -> Overlay.ALERTS
         Overlay.CHARGE -> Overlay.REMINDERS
         Overlay.REGION, Overlay.ALERTS, Overlay.REMINDERS, Overlay.ABOUT -> Overlay.SETTINGS
         Overlay.TIMETABLE -> if (timetableFromRoot) null else Overlay.SETTINGS
@@ -162,23 +165,21 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 Overlay.IMPORT_TIMETABLE -> Unit
                 Overlay.JOURNAL -> JournalPage(back) { actions.schedule.onOpenUrl("https://isu1.khmnu.edu.ua/isu/") }
                 Overlay.HISTORY -> LocalPage(state.historyRead, "Alert history", "Reading saved alert history", messages, back) { history ->
-                    HistoryScreen(state, history, back, { open(Overlay.OUTLOOK) }, actions.onRefreshAir)
+                    HistoryScreen(state, history, back, { open(Overlay.OUTLOOK) }, actions.onRefreshAir,
+                        onToken = { open(Overlay.TOKEN) })
                 }
                 Overlay.OUTLOOK -> OutlookPage(state, back)
                 Overlay.RAION -> androidx.compose.runtime.key("raion") {
                     val raions = HOME_RAIONS
                     ua.olex.family.ChoicePage("Your raion", raions.map { it.raionShort() + " raion" }, raions.indexOf(state.schedule.settings?.raion).takeIf { it >= 0 } ?: 0, back,
-                        "An alert in your raion is the full alert. Another raion is a quiet notice.") { actions.onRaion(raions[it]) }
+                        if (state.schedule.settings?.nearbyFull == true) "Sound is also enabled for other raions in your oblast."
+                        else "You get a full alert for your raion and a quiet notice for other raions in your oblast.") { actions.onRaion(raions[it]) }
                 }
                 Overlay.TOKEN -> TokenPage(state.schedule.settings?.hasToken == true, actions, back)
                 Overlay.MODE -> ModePage(state, { actions.onMode(it) }, actions.onSmartPolling, back)
                 Overlay.CHARGE -> ChargePage(state.schedule.settings?.chargeThreshold ?: 50, { actions.onCharge(it) }, back)
                 Overlay.QUEUE -> QueuePage(state.schedule.settings?.queue, actions.schedule.address, actions.schedule.onQueue, { overlay = Overlay.QUEUE_LIST }, back)
-                Overlay.QUEUE_LIST -> androidx.compose.runtime.key("queue") {
-                    val queues = ua.olex.alerts.model.QueueId.all
-                    ua.olex.family.ChoicePage("Outage subqueue", queues.map { it.toString() }, state.schedule.settings?.queue?.let { queues.indexOf(it) } ?: -1, back,
-                        "Match the subqueue shown by Khmelnytskoblenergo for your address.") { actions.schedule.onQueue(queues[it]) }
-                }
+                Overlay.QUEUE_LIST -> SubqueueList(state.schedule.settings?.queue, actions.schedule.onQueue, back)
                 null -> {
                     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                         androidx.compose.foundation.layout.Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.navigationBars)) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.TextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +42,12 @@ import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
 private val termDate = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+private val termDay = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+
+internal fun termRange(first: java.time.LocalDate, last: java.time.LocalDate): String {
+    val start = first.format(if (first.year == last.year) termDay else termDate)
+    return "$start to ${last.format(termDate)}"
+}
 
 /** Everything about the timetable that is not the timetable itself: where it came from, importing a new one, week order, reminders. */
 @Composable
@@ -50,19 +57,21 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
     val today = state.schedule.now.atZone(ua.olex.alerts.model.outageZone).toLocalDate()
     val imported = settings?.timetableJson != null
     var confirmReset by rememberSaveable { mutableStateOf(false) }
-    if (confirmReset && imported) ua.olex.family.FamilyDialog("Use the built-in timetable?", { confirmReset = false }, {
-        ua.olex.family.FamilyButton("Replace", { confirmReset = false; actions.onResetTimetable() }, kind = ua.olex.family.ButtonKind.TEXT)
-    }, {
-        ua.olex.family.FamilyButton("Cancel", { confirmReset = false }, kind = ua.olex.family.ButtonKind.TEXT)
-    }) { Text("This removes the imported timetable from this phone. You can import it again from the original file.") }
+    if (confirmReset && imported) ConfirmChange("Use the built-in timetable?", "Replace",
+        "This removes the imported timetable from this phone. You can import it again from the original file.",
+        { confirmReset = false }) {
+        confirmReset = false
+        actions.onResetTimetable()
+    }
     PageScaffold("Timetable", onBack) {
-        FamilyGroup("Current", listOf(
-            { p -> FamilyRow(p, timetable.group.ifEmpty { "Timetable" },
-                "${timetable.termStart.format(termDate)} to ${timetable.termEnd.format(termDate)}. " + if (imported) "Imported" else "Built in") },
-        ))
+        ua.olex.family.HeroCard {
+            Text(if (imported) "Imported timetable" else "Built-in timetable", style = MaterialTheme.typography.titleSmall)
+            Text(timetable.group.ifEmpty { "Current term" }, style = MaterialTheme.typography.headlineMedium)
+            Text(termRange(timetable.termStart, timetable.termEnd), style = MaterialTheme.typography.bodyLarge)
+        }
         FamilyGroup("Import a new timetable", buildList<@Composable (RowPlace) -> Unit> {
-            add { p -> FamilyRow(p, "From a file", "JSON or the timetable page", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = actions.onPickTimetable) }
-            add { p -> FamilyRow(p, "Paste text", null, leading = { EntryIcon(Glyph.EDIT) }, onClick = { go(Overlay.IMPORT_TIMETABLE) }) }
+            add { p -> FamilyRow(p, "From a file", "JSON or the timetable page", leading = { EntryIcon(Glyph.FOLDER_OPEN) }, onClick = actions.onPickTimetable) }
+            add { p -> FamilyRow(p, "Paste text", "Timetable JSON or HTML", leading = { EntryIcon(Glyph.EDIT) }, onClick = { go(Overlay.IMPORT_TIMETABLE) }) }
             if (imported) add { p -> FamilyRow(p, "Use the built-in timetable", "Forget the imported one", leading = { EntryIcon(Glyph.REFRESH) }, onClick = { confirmReset = true }) }
         })
         FamilyGroup("University", listOf(
@@ -70,7 +79,7 @@ internal fun TimetablePage(state: AppState, actions: AppActions, go: (Overlay) -
             { p -> FamilyRow(p, "Moodle", "msn.khmnu.edu.ua", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") }) },
         ))
         FamilyGroup("Calendar", listOf(
-            { p -> FamilyRow(p, "Export to a calendar", "Every class of the term as an .ics file",
+            { p -> FamilyRow(p, "Export to a calendar", "Every class of the term as an .ics file", leading = { EntryIcon(Glyph.SAVE_ALT) },
                 onClick = { actions.schedule.onShareFile("alerts-classes.ics", "text/calendar", ClassCalendar.build(timetable, settings?.weekShift == true, settings?.fridayOffset ?: 0, timetable.group.ifEmpty { "Classes" })) }) },
         ))
         FamilyGroup("Weeks", listOf(
@@ -115,15 +124,15 @@ internal fun ImportTimetableSheet(visible: Boolean, file: TimetableData?, action
 }
 
 @Composable
-private fun TimetableImportContent(file: TimetableData?, actions: AppActions, onBack: () -> Unit) {
+internal fun TimetableImportContent(file: TimetableData?, actions: AppActions, onBack: () -> Unit) {
     // A pasted web page can exceed Android's saved state transaction limit.
     val draftSaver = remember { androidx.compose.runtime.saveable.Saver<String, String>(
         save = { it.takeIf { text -> text.length <= 32_000 } }, restore = { it }) }
     var input by rememberSaveable(stateSaver = draftSaver) { mutableStateOf("") }
     var oversized by rememberSaveable { mutableStateOf(false) }
-    var error by remember { mutableStateOf(
-        if (oversized && input.isEmpty()) "This draft was too large to restore. Paste it again or choose a file." else null
-    ) }
+    // A rejected short draft and its explanation must survive the same configuration change.
+    var validation by rememberSaveable { mutableStateOf<String?>(null) }
+    val error = if (oversized && input.isEmpty()) "This draft was too large to restore. Paste it again or choose a file." else validation
     var preview by remember(file) { mutableStateOf(file) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -135,9 +144,9 @@ private fun TimetableImportContent(file: TimetableData?, actions: AppActions, on
             Text("Review timetable", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
             FamilyGroup(null, listOf(
                 { p -> FamilyRow(p, candidate.group.ifBlank { "Group not specified" },
-                    "${candidate.termStart.format(termDate)} to ${candidate.termEnd.format(termDate)}") },
+                    termRange(candidate.termStart, candidate.termEnd)) },
                 { p -> FamilyRow(p, if (candidate.lessons.size == 1) "1 timetable entry" else "${candidate.lessons.size} timetable entries",
-                    "Importing replaces your current timetable and updates class reminders.") }
+                    "This replaces the current timetable and updates class reminders.") }
             ))
             ua.olex.family.FamilyButton("Import timetable", {
                 actions.onImportTimetable(candidate)
@@ -147,20 +156,21 @@ private fun TimetableImportContent(file: TimetableData?, actions: AppActions, on
             else ua.olex.family.FamilyButton("Cancel", onBack, Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.TEXT)
         } else {
             Text("Paste a timetable", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-            TextField(input, { input = it; oversized = it.length > 32_000; error = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
+            TextField(input, { input = it; oversized = it.length > 32_000; validation = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = editorColors(),
-            label = { Text("Timetable JSON or page") }, minLines = 8, maxLines = 10, isError = error != null, readOnly = busy,
+                label = { Text("Timetable JSON or page") }, minLines = 5, maxLines = 10, isError = error != null, readOnly = busy,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-                supportingText = { Text(error ?: "Use JSON v1 or the original rozklad.html page. Up to 2 MB.") })
+                supportingText = { Text(error ?: "JSON v1 or rozklad.html, up to 2\u00a0MB.") })
             ua.olex.family.FamilyButton(if (busy) "Checking" else "Review timetable", {
                 val text = input
                 busy = true
                 scope.launch {
                     val result = withContext(Dispatchers.Default) { reviewTimetable(text) }
                     busy = false
-                    result.onSuccess { preview = it }.onFailure { error = it.message ?: "Check the timetable format." }
+                    result.onSuccess { preview = it }.onFailure { validation = it.message ?: "Check the timetable format." }
                 }
-            }, Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.PRIMARY, enabled = !busy && input.isNotBlank())
+            }, Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.PRIMARY, glyph = Glyph.SEARCH,
+                busy = busy, enabled = !busy && input.isNotBlank())
             ua.olex.family.FamilyButton("Choose a file instead", actions.onPickTimetable, Modifier.fillMaxWidth(),
                 kind = ua.olex.family.ButtonKind.TEXT, enabled = !busy)
         }

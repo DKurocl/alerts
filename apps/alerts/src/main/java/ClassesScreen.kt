@@ -3,6 +3,12 @@ package ua.olex.alerts
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.stateDescription
 import ua.olex.family.FamilyDisclosure
+import ua.olex.family.rowFeedback
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +59,9 @@ private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private fun DayOfWeek.word() = getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 private fun WeekKind.word() = if (this == WeekKind.NUMERATOR) "Numerator" else "Denominator"
 private fun ClassSlot.hours() = "${timeFormat.format(start.atZone(outageZone))}-${timeFormat.format(end.atZone(outageZone))}"
+// Keep initials together even when a large system font wraps the teacher's name.
+private val initialGap = Regex("""(?<=\p{L}\.) (?=\p{L}\.)""")
+private fun ClassSlot.teacherLabel() = lesson.displayTeacher.replace(initialGap, "\u00a0")
 private fun ClassSlot.place() = if (lesson.room.isEmpty()) "room not announced" else "room ${lesson.room}"
 
 /** "35 min left", "in 40 min", "today at 11:10", "tomorrow at 08:00", "Thursday, 3 Dec at 11:10". */
@@ -102,9 +111,13 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
     val upcoming = timetable.upcoming(now, shift, offset)
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val day = if (view == 0) today else monday
-    val weekLabel = if (timetable.inTerm(day)) timetable.week(day, shift).word() + " week" else null
-    PageScaffold("Classes", onBack = null,
-        subtitle = if (view == 1) null else listOfNotNull(today.format(shortDayFormat), weekLabel.takeUnless { large }).joinToString(" · "), modifier = modifier.swipeSwitch(onNext = if (view == 0) ({ view = 1 }) else null, onPrevious = if (view == 1) ({ view = 0 }) else null), bottomBar = bottomBar, actions = {
+    val weekLabel = if (timetable.inTerm(today)) timetable.week(today, shift).word() + " week" else null
+    PageScaffold("Classes", onBack = null, scroll = false,
+        subtitle = if (view == 1) null else listOfNotNull(today.format(shortDayFormat), weekLabel.takeUnless { large }).joinToString(" · "),
+        modifier = modifier.periodSwipe(view, 1) { view = it }, bottomBar = bottomBar, actions = {
+        if (view == 1 && weekIndex != 0 && timetable.inTerm(today)) {
+            HeaderAction(Glyph.RESTORE, "Back to this week", { weekIndex = 0 })
+        }
         HeaderAction(Glyph.SHARE, "Share as a picture", {
             actions.schedule.onShareImage(if (view == 0) classesCard(timetable, listOf(today), shift, offset, "Classes today")
                 else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, if (weekIndex == 0) "Classes this week" else "Weekly timetable"))
@@ -112,28 +125,27 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         HeaderAction(Glyph.EDIT, "Timetable settings", onTimetable)
     }) {
         ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
-        val local = state.air?.home(settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION)
-        if (local == AirAlertState.ACTIVE) state.homeTone(local)?.let { tone ->
-            val area = if (state.air.states[HOME_OBLAST] == AirAlertState.ACTIVE) "Whole oblast"
-                else if (state.air.activeRaions == null) "District unknown" else "Your raion"
-            HomeStatus("Air alert", "$area · Checked ${state.air.checkedAt.checkedAt(now)}",
-                Glyph.WARNING, tone.paper, tone.ink, tone.accent)
-        }
-        val queue = settings?.queue
-        val noteOf: (ClassSlot) -> String? = { slot -> powerNoteFor(state.schedule, queue, slot) }
-        ua.olex.family.ChoiceContent(view) { shown ->
+        SchedulePanel(view, day) { shown ->
+            val local = state.air?.home(settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION)
+            if (local == AirAlertState.ACTIVE) state.homeTone(local)?.let { tone ->
+                val area = if (state.air.states[HOME_OBLAST] == AirAlertState.ACTIVE) "Whole oblast"
+                    else if (state.air.activeRaions == null) "District unknown" else "Your raion"
+                HomeStatus("Air alert", "$area · Checked ${state.air.checkedAt.checkedAt(now)}",
+                    Glyph.WARNING, tone.paper, tone.ink, tone.accent)
+            }
+            val queue = settings?.queue
+            val noteOf: (ClassSlot) -> String? = { slot -> powerNoteFor(state.schedule, queue, slot) }
             if (shown == 0 && today > timetable.termEnd) {
                 EmptyState(Glyph.SCHEDULE, "The term is over", "It ended on ${timetable.termEnd.format(shortDate)}. Import the next one.", action = "Timetable settings", onAction = onTimetable)
             } else if (shown == 0) {
                 NextClass(timetable, upcoming, now, shift, offset, noteOf)
                 Today(timetable, today, now, shift, offset, upcoming, noteOf)
             } else Week(timetable, monday, today, now, shift, offset, weekIndex, { weekIndex = it }, noteOf)
-        }
-        GroupTitle("University")
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ua.olex.family.FamilyButton("Grade journal", onJournal, glyph = Glyph.MENU_BOOK)
-            ua.olex.family.FamilyButton("Moodle", { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") }, glyph = Glyph.OPEN_IN_NEW)
+            FamilyGroup("University", listOf(
+                { p -> FamilyRow(p, "Grade journal", null, leading = { ua.olex.family.EntryIcon(Glyph.MENU_BOOK) }, onClick = onJournal) },
+                { p -> FamilyRow(p, "Moodle", "msn.khmnu.edu.ua", leading = { ua.olex.family.EntryIcon(Glyph.OPEN_IN_NEW) },
+                    onClick = { actions.schedule.onOpenUrl("https://msn.khmnu.edu.ua/") }) },
+            ))
         }
     }
 }
@@ -147,19 +159,23 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val live = slot != null && now in slot
     val follows = slot?.date?.takeIf { it.dayOfWeek == DayOfWeek.FRIDAY }?.let { timetable.fridayRepeats(it, offset) }
-    val kind = slot?.lesson?.kind?.label?.lowercase(Locale.ENGLISH)
-    val lede = if (live) "In progress · ${slot.lesson.kind.label}" else "Next $kind"
     val today = now.atZone(outageZone).toLocalDate()
-    val headline = slot?.lesson?.displaySubject ?: when {
-        today < timetable.termStart -> "Term starts ${timetable.termStart.format(shortDate)}"
-        today.plusDays(20) < timetable.termEnd -> "No classes in the next three weeks"
-        else -> "No more classes this term"
-    }
-    ua.olex.family.HeroCard(container = paper) {
-        if (slot == null) {
-            Text(headline, style = MaterialTheme.typography.titleLarge, color = ink)
-            return@HeroCard
+    if (slot == null) {
+        val (title, detail) = when {
+            today < timetable.termStart -> "The term hasn’t started" to "Classes start on ${timetable.termStart.format(shortDate)}."
+            today.plusDays(20) < timetable.termEnd -> "No upcoming classes" to "Nothing scheduled in the next three weeks."
+            else -> "No more classes this term" to "The term ends on ${timetable.termEnd.format(shortDate)}."
         }
+        EmptyState(Glyph.SCHEDULE, title, detail)
+        return
+    }
+    val kind = slot.lesson.kind.label
+    val lede = if (live) "In progress · $kind" else "Next ${kind.lowercase(Locale.ENGLISH)}"
+    val headline = slot.lesson.displaySubject
+    val press = remember { MutableInteractionSource() }
+    val haptics = ua.olex.family.rememberHaptics()
+    ua.olex.family.HeroCard(modifier = Modifier.clip(RoundedCornerShape(ua.olex.family.UiTokens.outerCorner))
+        .rowFeedback(press), container = paper) {
         val timing = when {
             live -> "${Duration.between(now, slot.end).compactClock()} left"
             slot.date == today && Duration.between(now, slot.start) < Duration.ofMinutes(90) ->
@@ -183,14 +199,15 @@ private fun NextClass(timetable: Timetable, slot: ClassSlot?, now: Instant, shif
                 waveSpeed = 0.dp, modifier = Modifier.fillMaxWidth())
         }
         val room = slot.place().replaceFirstChar { it.uppercase() }
-        val teacher = slot.lesson.displayTeacher.takeIf { it.isNotBlank() }
+        val teacher = slot.teacherLabel().takeIf { it.isNotBlank() }
         val extra = listOfNotNull(teacher,
             if (large || slot.date != today) timetable.week(slot.date, shift).word() + " week" else null,
             follows?.let { "Friday as ${DayOfWeek.of(it).word()}" }).joinToString(" · ")
         var open by rememberSaveable(slot.start, slot.lesson.displaySubject) { androidx.compose.runtime.mutableStateOf(false) }
         val expand = if (extra.isBlank()) Modifier else Modifier.clickable(
+            interactionSource = press, indication = null,
             onClickLabel = if (open) "Hide class details" else "Show class details"
-        ) { open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+        ) { haptics.tick(); open = !open }.semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
         Column(Modifier.fillMaxWidth().then(expand)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(room, Modifier.weight(1f), style = type.titleMedium, color = cs.primary)
@@ -217,7 +234,7 @@ private fun slotRows(slots: List<ClassSlot>, now: Instant?, note: (ClassSlot) ->
         val large = stackedAgenda()
         val start = slot.start.clock()
         val end = slot.end.clock()
-        FamilyRow(place, if (large) "$start to $end" else slot.lesson.displaySubject, listOfNotNull(slot.lesson.displaySubject.takeIf { large }, listOf(slot.lesson.kind.label, slot.place(), slot.lesson.displayTeacher).filter(String::isNotBlank).joinToString(" · "), noPower).joinToString("\n"),
+        FamilyRow(place, if (large) "$start to $end" else slot.lesson.displaySubject, listOfNotNull(slot.lesson.displaySubject.takeIf { large }, listOf(slot.lesson.kind.label, slot.place().replace("room ", "room\u00a0"), slot.teacherLabel()).filter(String::isNotBlank).joinToString(" · "), noPower).joinToString("\n"),
             enabled = now == null || slot.end > now, highlighted = now != null && now in slot,
             leading = if (large) null else ({
                 AgendaTime(start, end)
@@ -229,7 +246,7 @@ private fun slotRows(slots: List<ClassSlot>, now: Instant?, note: (ClassSlot) ->
 private fun Today(timetable: Timetable, today: LocalDate, now: Instant, shift: Boolean, offset: Int, upcoming: ClassSlot?, note: (ClassSlot) -> String?) {
     val todays = timetable.slots(today, shift, offset)
     val past = todays.filter { it.end <= now }
-    if (todays.isEmpty()) FamilyRow(RowPlace.Alone, "No classes today", if (timetable.inTerm(today)) null else "Outside the term")
+    if (todays.isEmpty() && upcoming != null && timetable.inTerm(today)) FamilyRow(RowPlace.Alone, "No classes today", null)
     if (upcoming != null) {
         val day = upcoming.date
         val later = timetable.slots(day, shift, offset).filter { it.end > now }.drop(1)
@@ -247,11 +264,12 @@ private fun Today(timetable: Timetable, today: LocalDate, now: Instant, shift: B
 
 @Composable
 internal fun EarlierToday(date: LocalDate, rows: List<@Composable (RowPlace) -> Unit>) {
+    val haptics = ua.olex.family.rememberHaptics()
     var open by rememberSaveable(date) { androidx.compose.runtime.mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         FamilyRow(RowPlace(true, !open), "Earlier today", null, modifier = Modifier.semantics {
             stateDescription = if (open) "Expanded" else "Collapsed"
-        }, trailing = { ua.olex.family.DisclosureArrow(open) }) { open = !open }
+        }, trailing = { ua.olex.family.DisclosureArrow(open) }) { haptics.tick(); open = !open }
         FamilyDisclosure(open) {
             val gap = ua.olex.family.UiTokens.rowGap
             Column(Modifier.padding(top = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -266,14 +284,17 @@ private fun Week(timetable: Timetable, monday: LocalDate, today: LocalDate, now:
     val first = timetable.termStart.with(DayOfWeek.MONDAY)
     val last = timetable.termEnd.with(DayOfWeek.MONDAY)
     val here = today.with(DayOfWeek.MONDAY)
+    val friday = monday.plusDays(4)
+    val range = if (monday.month == friday.month) "${monday.dayOfMonth}–${friday.format(shortDate)}"
+        else "${monday.format(shortDate)} – ${friday.format(shortDate)}"
     val haptics = ua.olex.family.rememberHaptics()
     val canBack = monday > first
     val canForward = monday < last
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         FilledTonalIconButton(onClick = { haptics.tick(); onWeek(weekIndex - 1) }, enabled = canBack, shapes = IconButtonDefaults.shapes(),
             modifier = Modifier.size(48.dp).semantics { contentDescription = "Previous week" }) { Symbol(Glyph.CHEVRON_LEFT) }
-        ua.olex.family.ChoiceContent(weekIndex, Modifier.weight(1f), gap = 0.dp) {
-            Text("${monday.format(shortDate)} to ${monday.plusDays(4).format(shortDate)}", style = MaterialTheme.typography.titleMedium)
+        ua.olex.family.ChoiceContent(weekIndex, Modifier.weight(1f).clipToBounds(), gap = 0.dp) {
+            Text(range, style = MaterialTheme.typography.titleMedium)
             Text(timetable.week(monday, shift).word() + if (monday == here) ", this week" else if (monday == here.plusWeeks(1)) ", next week" else "",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

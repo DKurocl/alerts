@@ -1,6 +1,5 @@
 package ua.olex.alerts
 
-import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.*
@@ -122,8 +121,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             HomeStatus(status, "${raion.raionShort()} raion · Checked ${local.checkedAt.checkedAt(now)}",
                 symbol, surface, ink, tone?.accent ?: ink, onMap)
         } else key(surface) {
-            HeroCard(modifier = Modifier.clip(RoundedCornerShape(28.dp))
-                .clickable(onClickLabel = "Show home on the map", onClick = onMap),
+            HeroCard(modifier = Modifier.clip(RoundedCornerShape(ua.olex.family.UiTokens.outerCorner)).openHomeMap(onMap),
                 container = surface) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!small || !largeText) Symbol(symbol, size = 24.dp, color = tone?.accent ?: ink)
@@ -154,7 +152,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                     when (state.airStatus) {
                         SourceStatus.UNAUTHORIZED -> FamilyButton("Check token", onManageToken, glyph = Glyph.SETTINGS)
                         SourceStatus.CHECKING, SourceStatus.RATE_LIMITED -> Unit
-                        else -> FamilyButton("Try again", actions.onRefreshAir, glyph = Glyph.REFRESH)
+                        else -> FamilyButton("Retry", actions.onRefreshAir, glyph = Glyph.REFRESH)
                     }
                 }
             }

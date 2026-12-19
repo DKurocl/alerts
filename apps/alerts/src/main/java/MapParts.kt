@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import ua.olex.family.rowFeedback
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,13 +102,21 @@ internal fun shortAge(at: Instant, now: Instant): String = if (at > now) at.chec
  * The owner's raion on top of the map, in the tone the Now card uses for the same state ([homeTone]): amber for yellow and for warnings
  * elsewhere in the oblast, green when calm, neutral when the reading is old or unknown. The symbol differs too, and the text.
  */
+/** Both sizes of the home status use the same bounded press and action label. */
+@Composable
+internal fun Modifier.openHomeMap(onMap: () -> Unit): Modifier {
+    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    return rowFeedback(press).clickable(interactionSource = press, indication = null,
+        onClickLabel = "Show home on the map", onClick = onMap)
+}
+
 @Composable
 internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Color, ink: Color, mark: Color, onMap: (() -> Unit)? = null, level: ua.olex.alerts.model.AirAlertLevel? = null) {
     // The symbol, status and colours change in the same frame, including when live data expires.
     Surface(color = paper, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
         if (level != null) stateDescription = levelWord(level)
     }) {
-        val click = if (onMap == null) Modifier else Modifier.clickable(onClickLabel = "Show home on the map", onClick = onMap)
+        val click = if (onMap == null) Modifier else Modifier.openHomeMap(onMap)
         Row(click.heightIn(min = ua.olex.family.UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             ua.olex.family.Symbol(glyph, color = mark)

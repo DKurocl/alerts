@@ -1,6 +1,10 @@
 package ua.olex.alerts
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import ua.olex.family.FamilyButton
+import ua.olex.family.ButtonKind
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -69,9 +73,13 @@ internal fun SettingsPage(state: AppState, actions: AppActions, go: (Overlay) ->
 internal fun RegionPage(state: AppState, go: (Overlay) -> Unit, onBack: () -> Unit) {
     val settings = state.schedule.settings
     PageScaffold("Region", onBack) {
-        FamilyGroup(null, listOf(
-            { p -> FamilyRow(p, "Your raion", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, Khmelnytskyi oblast", leading = { EntryIcon(Glyph.LOCATION_ON) }, onClick = { go(Overlay.RAION) }) },
-            { p -> FamilyRow(p, "Outage subqueue", settings?.queue?.toString() ?: "Not chosen", leading = { EntryIcon(Glyph.BOLT) }, onClick = { go(Overlay.QUEUE) }) },
+        FamilyGroup("Air alerts", listOf(
+            { p -> FamilyRow(p, "Your raion", (settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION).raionShort() + " raion, Khmelnytskyi oblast",
+                leading = { EntryIcon(Glyph.LOCATION_ON) }, onClick = { go(Overlay.RAION) }) },
+        ))
+        FamilyGroup("Power", listOf(
+            { p -> FamilyRow(p, "Outage subqueue", settings?.queue?.toString() ?: "Find by address or choose from the list",
+                leading = { EntryIcon(Glyph.BOLT) }, onClick = { go(Overlay.QUEUE) }) },
         ))
     }
 }
@@ -93,7 +101,7 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
                     style = MaterialTheme.typography.bodyLarge, color = cs.onSecondaryContainer)
                 ua.olex.family.FamilyButton(if (!access.notifications) "Allow notifications" else "Open channel settings",
                     if (!access.notifications) actions.schedule.onNotifications else actions.onDoNotDisturb,
-                    kind = ua.olex.family.ButtonKind.PRIMARY)
+                    Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.PRIMARY)
             }
         }
         FamilyGroup("Alert delivery", buildList {
@@ -126,9 +134,9 @@ internal fun RemindersPage(state: AppState, actions: AppActions, go: (Overlay) -
     val access = state.schedule.access
     PageScaffold("Reminders", onBack) {
         FamilyGroup("System access", listOf(
-            { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Not allowed. Tap to allow", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
-            { p -> FamilyRow(p, "Live updates", if (access.liveUpdates) "Allowed · Countdown in status bar" else "Not allowed. Tap to allow", leading = { EntryIcon(Glyph.UPDATE) }, onClick = actions.schedule.onNotifications) },
-            { p -> FamilyRow(p, "Exact alarms", if (access.exactAlarms) "Allowed" else "Allow precise reminders for outages and classes", leading = { EntryIcon(Glyph.TIMER) }, onClick = actions.schedule.onExact) },
+            { p -> FamilyRow(p, "Notifications", if (access.notifications) "Allowed" else "Blocked in Android", leading = { EntryIcon(if (access.notifications) Glyph.NOTIFICATIONS else Glyph.NOTIFICATIONS_OFF) }, onClick = actions.schedule.onNotifications) },
+            { p -> FamilyRow(p, "Live updates", when { !access.notifications -> "Requires notifications"; access.liveUpdates -> "Allowed · Countdown in status bar"; else -> "Blocked in Android" }, leading = { EntryIcon(Glyph.UPDATE) }, onClick = actions.schedule.onNotifications) },
+            { p -> FamilyRow(p, "Exact alarms", if (access.exactAlarms) "Allowed" else "Off · Reminders may arrive late", leading = { EntryIcon(Glyph.TIMER) }, onClick = actions.schedule.onExact) },
         ))
         FamilyGroup("Power", listOf(
             { p -> SwitchRow(p, "Scheduled outages", "Show the planned end time and notify me when the interval ends", settings?.powerBack != false, enabled = settings != null, onChange = actions.onPowerBack) },
@@ -142,14 +150,17 @@ internal fun AboutPage(state: AppState, onBack: () -> Unit) {
     PageScaffold("About", onBack) {
         ua.olex.family.HeroCard {
             Text("Alerts", style = MaterialTheme.typography.headlineMedium)
+            Text("Version " + state.versionName, style = MaterialTheme.typography.titleMedium)
             Text("Local air alerts, outage schedules and class reminders.", style = MaterialTheme.typography.bodyLarge)
-            Text("Follow official emergency instructions during alerts.", style = MaterialTheme.typography.bodyMedium)
         }
-        FamilyGroup("App information", listOf(
-            { p -> FamilyRow(p, "Version", state.versionName) },
-            { p -> FamilyRow(p, "Sources", "vadimklimenko.com, Ukrenergo, NEPTUN and hoe.com.ua") },
-            { p -> FamilyRow(p, "Volunteer alert map", "Regional alert backup and history from https://alerts.in.ua") },
-            { p -> FamilyRow(p, "Reports", "NEPTUN reports may be delayed or inaccurate. Follow official air alerts. Place names from GeoNames (CC BY 4.0).") },
+        FamilyGroup("Data sources", listOf(
+            { p -> FamilyRow(p, "Air alerts", "vadimklimenko.com · Regional backup and history from alerts.in.ua") },
+            { p -> FamilyRow(p, "Power", "Khmelnytskoblenergo (hoe.com.ua) and Ukrenergo") },
+            { p -> FamilyRow(p, "Reports", "NEPTUN reports may be delayed or inaccurate. Place names from GeoNames (CC BY 4.0).") },
+        ))
+        Text("Follow official emergency instructions during alerts.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+        FamilyGroup("On this phone", listOf(
             { p -> FamilyRow(p, "Storage", "Timetable, grades, settings and local history stay on this phone.") },
         ))
     }
@@ -198,27 +209,49 @@ internal fun ModePage(state: AppState, onMode: (PollMode) -> Unit, onSmart: (Boo
 @Composable
 internal fun ChargePage(threshold: Int, onCharge: (Int) -> Unit, onBack: () -> Unit) {
     ChoicePage("Charge reminder", chargeChoices.map { "Under $it%" }, chargeChoices.indexOf(threshold).let { if (it < 0) 3 else it }, onBack,
-        footer = "One notification when an outage is within 2 hours and the battery is below this.") { onCharge(chargeChoices[it]) }
+        footer = "One reminder if your battery is below this level within 2 hours of an outage.") { onCharge(chargeChoices[it]) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TokenPage(hasToken: Boolean, actions: AppActions, onBack: () -> Unit) {
     var token by androidx.compose.runtime.remember { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    // The secret is not restored. Its validation message has the same lifetime.
+    var error by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun save() {
+        if (token.isBlank()) return
+        error = actions.onSaveToken(token)
+        if (error == null) { focus.clearFocus(); onBack() }
+    }
     PageScaffold("alerts.in.ua token", onBack, modifier = Modifier.imePadding()) {
-        Text("The token is free. Request it on alerts.in.ua, then paste it here. It is stored encrypted and sent only to alerts.in.ua.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Use a free token for regional history and a backup source for air alerts.",
+            style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         FamilyGroup(null, listOf { p -> FamilyRow(p, "Request a token", "alerts.in.ua/api-request", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.onOpenUrl("https://alerts.in.ua/api-request") }) })
         androidx.compose.material3.TextField(token, { token = it.trim(); error = null }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (hasToken) "New token" else "Token") },
             isError = error != null, supportingText = error?.let { message -> { Text(message) } }, visualTransformation = PasswordVisualTransformation(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
             colors = editorColors(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
-        ua.olex.family.FamilyButton("Save token", { error = actions.onSaveToken(token); if (error == null) onBack() },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }))
+        Text("Stored encrypted on this phone and sent only to alerts.in.ua.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        ua.olex.family.FamilyButton("Save token", ::save,
             Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.PRIMARY, enabled = token.isNotBlank())
-        if (hasToken) ua.olex.family.FamilyButton("Remove token", { actions.onRemoveToken(); onBack() },
-            Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.OUTLINED)
+        if (hasToken) {
+            var confirming by rememberSaveable { mutableStateOf(false) }
+            ua.olex.family.FamilyButton("Remove token", { focus.clearFocus(); confirming = true },
+                Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.OUTLINED)
+            if (confirming) ConfirmChange("Remove token?", "Remove",
+                "Regional history and backup alerts from alerts.in.ua will be unavailable until you add a token again.",
+                { confirming = false }) {
+                confirming = false
+                actions.onRemoveToken()
+                onBack()
+            }
+        }
     }
 }
 
@@ -233,3 +266,15 @@ internal fun editorColors() = androidx.compose.material3.TextFieldDefaults.color
     unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
     errorIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
 )
+
+/** One decision pattern for replacing or removing local data. The buttons stay outside the scroll area. */
+@Composable
+internal fun ConfirmChange(title: String, action: String, message: String, dismiss: () -> Unit, confirm: () -> Unit) {
+    ua.olex.family.FamilyDialog(title, dismiss, {
+        FamilyButton(action, confirm, kind = ButtonKind.PRIMARY)
+    }, {
+        FamilyButton("Cancel", dismiss, kind = ButtonKind.OUTLINED)
+    }) {
+        Text(message, Modifier.verticalScroll(rememberScrollState()))
+    }
+}

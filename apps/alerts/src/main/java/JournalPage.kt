@@ -1,6 +1,8 @@
 package ua.olex.alerts
 
 import android.content.Context
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import androidx.core.content.edit
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -196,14 +198,13 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium)
         when {
             subject != null -> {
-                Text(subject.title, style = MaterialTheme.typography.titleMedium)
-                Text("Choose your row. Only its grades will be saved on this device.")
+                Text(subject.title, style = MaterialTheme.typography.titleLarge)
+                Text("Choose your row. Only its grades will be saved on this device.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SwitchRow(RowPlace.Alone, "Remember my row", "Select my name automatically next time", rememberRow) { rememberRow = it }
-                subject.students.forEachIndexed { index, student ->
-                    FamilyRow(RowPlace(index == 0, index == subject.students.lastIndex), student.name, null) {
-                        save(subject, student)
-                    }
-                }
+                FamilyGroup("Students", subject.students.map { student -> { place ->
+                    FamilyRow(place, student.name, null, leading = { EntryIcon(Glyph.PERSON) }) { save(subject, student) }
+                } })
             }
             title != null -> {
                 Text(title, style = MaterialTheme.typography.titleLarge)
@@ -212,28 +213,24 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                     entries == null -> Text("Could not read saved grades. Import this subject again.",
                         color = MaterialTheme.colorScheme.error)
                     entries.isEmpty() -> Text("No grades recorded in this row.")
-                    else -> entries.forEachIndexed { i, entry ->
-                        FamilyRow(RowPlace(i == 0, i == entries.lastIndex), entry.first, entry.second)
-                    }
+                    else -> FamilyGroup("Saved grades", entries.map { entry -> { place ->
+                        FamilyRow(place, entry.first, entry.second)
+                    } })
                 }
-                FamilyButton("Remove from device", { confirmRemoval = true })
-                if (confirmRemoval) FamilyDialog("Remove saved grades?", { confirmRemoval = false }, {
-                    FamilyButton("Remove", {
-                        // An automatic semester import would bring this subject right back on next open.
-                        if (preferences.contains("subjects")) preferences.edit { putBoolean("refresh-paused", true) }
-                        store.edit { remove(title) }
-                        preferences.edit { remove("updated:" + title) }
-                        kept = 0
-                        updated = 0
-                        titles = store.all.keys.sorted()
-                        confirmRemoval = false
-                        selected = null
-                    }, kind = ButtonKind.TEXT)
-                }, {
-                    FamilyButton("Cancel", { confirmRemoval = false }, kind = ButtonKind.TEXT)
-                }) {
-                    Text("This removes grades for $title from this phone. Your university record stays unchanged.")
-                    if (preferences.contains("subjects")) Text("Automatic updates pause until you refresh the semester. Refreshing can restore this subject.")
+                FamilyButton("Remove from device", { confirmRemoval = true }, Modifier.fillMaxWidth(), kind = ButtonKind.OUTLINED)
+                if (confirmRemoval) ConfirmChange("Remove saved grades?", "Remove", buildString {
+                    append("This removes grades for $title from this phone. Your university record stays unchanged.")
+                    if (preferences.contains("subjects")) append("\n\nAutomatic updates pause until you refresh the semester. Refreshing can restore this subject.")
+                }, { confirmRemoval = false }) {
+                    // An automatic semester import would bring this subject right back on next open.
+                    if (preferences.contains("subjects")) preferences.edit { putBoolean("refresh-paused", true) }
+                    store.edit { remove(title) }
+                    preferences.edit { remove("updated:" + title) }
+                    kept = 0
+                    updated = 0
+                    titles = store.all.keys.sorted()
+                    confirmRemoval = false
+                    selected = null
                 }
             }
             else -> {
@@ -244,7 +241,8 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                         Text("Connect your journal", style = MaterialTheme.typography.headlineSmall)
                         Text("Sign in, open the semester list and choose your row once.",
                             style = MaterialTheme.typography.bodyMedium)
-                        FamilyButton("Sign in", { message = null; portalOpen = true }, kind = ButtonKind.PRIMARY, enabled = !busy)
+                        FamilyButton("Sign in", { message = null; portalOpen = true }, Modifier.fillMaxWidth(),
+                            kind = ButtonKind.PRIMARY, glyph = Glyph.PERSON, enabled = !busy)
                     }
                 } else {
                     FamilyGroup("Subjects", titles.map { name -> { p ->
@@ -265,7 +263,7 @@ internal fun JournalPage(back: () -> Unit, openPortal: () -> Unit) {
                         leading = { EntryIcon(Glyph.REFRESH) }, onClick = ::refreshSaved) }
                     if (titles.isNotEmpty()) add { p -> FamilyRow(p, "Connect to university journal", null, enabled = !busy,
                         leading = { EntryIcon(Glyph.PERSON) }, onClick = { message = null; portalOpen = true }) }
-                    add { p -> FamilyRow(p, if (busy) "Importing grades" else "Import HTML file", null,
+                    add { p -> FamilyRow(p, if (busy) "Importing grades" else "Import HTML file", "Use a saved journal page",
                         leading = { EntryIcon(Glyph.FOLDER_OPEN) }, enabled = !busy,
                         onClick = { picker.launch(arrayOf("text/html", "application/xhtml+xml")) }) }
                     add { p -> FamilyRow(p, "Open in browser", "isu1.khmnu.edu.ua",

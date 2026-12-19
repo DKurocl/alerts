@@ -2,6 +2,9 @@ package ua.olex.alerts
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import ua.olex.family.rowFeedback
 import ua.olex.family.RowPlace
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -551,8 +554,14 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                     }
                 }
             }
-            if (onPick == null) Surface(shape = shape, color = paper, content = content)
-            else Surface(onClick = { haptic.tick(); onPick(queue) }, shape = shape, color = paper, content = content)
+            Surface(shape = shape, color = paper) {
+                if (onPick == null) content()
+                else {
+                    val press = remember { MutableInteractionSource() }
+                    Box(Modifier.rowFeedback(press).clickable(interactionSource = press, indication = null,
+                        onClickLabel = "Choose subqueue $queue", onClick = { haptic.tick(); onPick(queue) })) { content() }
+                }
+            }
         }
     }
 }

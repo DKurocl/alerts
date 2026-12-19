@@ -229,11 +229,17 @@ internal fun MapLegendContent(colours: MapColors) {
                 Text(label, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurface)
             }
         }
-        Text("Zoom in for hromadas. Colours show district or oblast alerts.", style = MaterialTheme.typography.bodySmall)
-        Text("Each report counts once. Numbers on symbols include group sizes. Tap a stack to see its reports. Arrows show estimated directions. A destination alone has no pin.",
-            style = MaterialTheme.typography.bodySmall)
-        Text(REPORT_NOTE, style = MaterialTheme.typography.bodySmall)
-        Text("OCHA Ukraine · COD-AB · CC BY-IGO", style = MaterialTheme.typography.labelSmall)
+        Text("Colours show alerts by raion or oblast. Zoom in for hromadas.",
+            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant)
+        Text("Reading reports", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+        Text("Each report counts once. Numbers on markers include group sizes. Tap a stack to read its reports.",
+            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        Text("Arrows show estimated directions. A destination alone has no pin.",
+            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        Text(REPORT_NOTE, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+        Text("OCHA Ukraine · COD-AB · CC BY-IGO", style = MaterialTheme.typography.labelMedium,
+            color = scheme.onSurfaceVariant)
     }
 }
 
@@ -503,7 +509,9 @@ private fun MapCard(
         }
     }
     // Keep positions outside either panel so Back and horizontal switches preserve them.
-    val alertList = androidx.compose.runtime.key(search) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val regionList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val searchList = androidx.compose.runtime.key(search.trim()) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val alertList = if (search.isBlank()) regionList else searchList
     val reportList = androidx.compose.runtime.key(nearbyPosts) { androidx.compose.foundation.lazy.rememberLazyListState() }
     val orderedReports = remember(reports, nearbyPosts) {
         if (nearbyPosts.isEmpty()) reports else reports.sortedByDescending { it.id in nearbyPosts }
@@ -517,11 +525,14 @@ private fun MapCard(
         val matches = remember(places, search) { if (search.isBlank()) emptyList() else findPlaces(places, search) }
         val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-        fun switchTo(index: Int) {
-            if (tab == index) return
+        fun finishTyping() {
             focusManager.clearFocus()
             keyboard?.hide()
             focusSearch = false
+        }
+        fun switchTo(index: Int) {
+            if (tab == index) return
+            finishTyping()
             tab = index
         }
         Column(Modifier.fillMaxSize().swipeSwitch(
@@ -533,8 +544,9 @@ private fun MapCard(
                 val results = if (shown == 0) alertList else reportList
                 if (shown == 0) {
                     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                    FamilySearchField(search, { search = it }, "Find a town or hromada", androidx.compose.ui.text.input.ImeAction.Search,
-                        Modifier.focusRequester(focus).padding(bottom = 8.dp))
+                    val searchHint = if (LocalDensity.current.fontScale > 1.3f) "Find a place" else "Find a town or hromada"
+                    FamilySearchField(search, { search = it }, searchHint, androidx.compose.ui.text.input.ImeAction.Search,
+                        Modifier.focusRequester(focus).padding(bottom = 8.dp), onSearch = ::finishTyping)
                     LaunchedEffect(focus) {
                         if (focusSearch) focus.requestFocus()
                         focusSearch = false
@@ -543,13 +555,18 @@ private fun MapCard(
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state = results, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
                     if (shown == 0) {
                         if (search.isNotBlank()) {
-                            if (matches.isEmpty()) item { Text("No matching places", Modifier.padding(16.dp)) }
+                            if (matches.isEmpty()) item(key = "no-places") {
+                                FamilyRow(RowPlace.Alone, "No matching places", "Try a shorter name in Ukrainian or Latin letters.")
+                            } else item(key = "place-count") {
+                                ua.olex.family.GroupTitle(if (matches.size == 1) "1 place" else "${matches.size} places")
+                            }
                             itemsIndexed(matches, key = { _, hit -> "place:${hit.community}:${hit.index}" }) { index, place ->
                                 val boundary = if (place.community) g.hromadas[place.index].bounds else townBounds(g.towns[place.index])
                                 val area = remember(place, g) { map.at(boundary.center.x, boundary.center.y) }
                                 val type = if (place.community) "Hromada" else "Town"
                                 FamilyRow(RowPlace(index == 0, index == matches.lastIndex), place.name,
                                     listOfNotNull(type, area?.let { oblastNames[it.uid] }).joinToString(" · ")) {
+                                    finishTyping()
                                     setMenuOpen(false)
                                     selectedTown = if (place.community) -1 else place.index
                                     selectedCommunity = if (place.community) place.index else -1
@@ -562,11 +579,13 @@ private fun MapCard(
                             }
                             return@LazyColumn
                         }
-                        if (sorted.isEmpty()) item { Text(emptyAlerts, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
-                        if (!airKnown && sorted.isNotEmpty()) item { ua.olex.family.GroupTitle("Last known alerts") }
+                        if (sorted.isEmpty()) item { FamilyRow(RowPlace.Alone, emptyAlerts, null) }
+                        if (sorted.isNotEmpty()) item(key = "region-title") {
+                            ua.olex.family.GroupTitle(if (airKnown) "Under alert" else "Last known alerts")
+                        }
                         itemsIndexed(sorted, key = { _, id -> id }) { i, id ->
                             val row = oblastLine(id)
-                            FamilyRow(RowPlace(i == 0, i == sorted.lastIndex), row.title, row.summary, modifier = Modifier.padding(top = if (i == 0 && airKnown) cardGap else 0.dp),
+                            FamilyRow(RowPlace(i == 0, i == sorted.lastIndex), row.title, row.summary,
                                 leading = { LevelDot(colours.levelOf(air, row.key), colours.edgeOf(air, row.key), air.levelOf(row.key)) }) {
                                 setMenuOpen(false); chooseOblast(id)
                             }
