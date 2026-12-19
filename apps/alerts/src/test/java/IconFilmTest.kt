@@ -76,10 +76,62 @@ class IconFilmTest {
 class NavBarFilmTest {
     @get:Rule val compose = createComposeRule()
 
+
+    /** Record the four Alerts destinations with one real Compose frame per sample. */
+    @Test fun fourDestinations() {
+        var tab by mutableStateOf(0)
+        val items = alertsNavItems()
+        var dark by mutableStateOf(false)
+        compose.setContent {
+            FamilyTheme(dark = dark) {
+                Surface(color = Surfaces.page, modifier = Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+                        ua.olex.family.FamilyNavBar(items, tab, { tab = it })
+                    }
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        val directory = File("build/reports/alerts-motion").apply { mkdirs() }
+        compose.waitForIdle()
+        fun capture(key: String) {
+            directory.resolve("$key.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+        for (theme in listOf("light", "dark")) {
+            dark = theme == "dark"
+            compose.mainClock.advanceTimeBy(800)
+            for (i in listOf(1, 2, 3, 0)) {
+                val node = compose.onNodeWithText(items[i].label)
+                node.performTouchInput { down(center) }
+                compose.mainClock.advanceTimeBy(48)
+                node.performTouchInput { up() }
+                repeat(47) { frame ->
+                    compose.mainClock.advanceTimeByFrame()
+                    capture("$theme-$i-$frame")
+                }
+                check(tab == i)
+            }
+        }
+        compose.mainClock.advanceTimeBy(800)
+        capture("reference")
+        // A second tap part-way through and a switch away must both settle.
+        for (i in listOf(1, 1, 3, 2, 0)) {
+            compose.onNodeWithText(items[i].label).performTouchInput { down(center); up() }
+            compose.mainClock.advanceTimeBy(96)
+            check(tab == i)
+        }
+        compose.mainClock.advanceTimeBy(800)
+        capture("settled")
+        val expected = android.graphics.BitmapFactory.decodeFile(directory.resolve("reference.png").path)
+        val settled = android.graphics.BitmapFactory.decodeFile(directory.resolve("settled.png").path)
+        check(expected.sameAs(settled)) { "Interrupted navigation changed the resting bar" }
+    }
+
     @Test fun film() {
         var tab by mutableStateOf(0)
-        val items = listOf(ua.olex.family.NavItem("Now", "notifications"), ua.olex.family.NavItem("Map", "radar"), ua.olex.family.NavItem("Power", "emoji_objects"),
-            ua.olex.family.NavItem("Classes", "school"), ua.olex.family.NavItem("History", "bar_chart"))
+        val items = alertsNavItems()
         compose.setContent { FamilyTheme(dark = false) { Surface(color = Surfaces.page, modifier = Modifier.fillMaxSize()) {
             androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) { ua.olex.family.FamilyNavBar(items, tab, { tab = it }) } } } }
         compose.mainClock.autoAdvance = false

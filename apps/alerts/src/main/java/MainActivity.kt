@@ -179,7 +179,7 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch(Dispatchers.IO) { AlertWidget.publishPreview(applicationContext) }
         val reveal = RevealState(start = if (savedInstanceState == null) 0f else 1f)
-        SplashHandoff.install(this, reveal)
+        SplashHandoff.install(this, reveal, waitForIcon = false)
         window.decorView.postDelayed({ if (reveal.value < 1f) reveal.value = 1f }, 1500)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

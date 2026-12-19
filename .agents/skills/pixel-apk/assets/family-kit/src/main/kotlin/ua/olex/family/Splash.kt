@@ -29,10 +29,15 @@ fun Modifier.splashReveal(state: RevealState): Modifier = graphicsLayer {
 
 /** Hand over the native launch window after its icon motion. A warm launch starts settled. */
 object SplashHandoff {
-    fun install(activity: Activity, reveal: RevealState) {
+    fun install(activity: Activity, reveal: RevealState, waitForIcon: Boolean = true) {
         activity.splashScreen.setOnExitAnimationListener { splash ->
             val saver = activity.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
             if (saver || !ValueAnimator.areAnimatorsEnabled()) { reveal.value = 1f; splash.remove(); return@setOnExitAnimationListener }
+            if (!waitForIcon) {
+                // A restored activity already has its content on screen.
+                if (reveal.value >= 1f) splash.remove() else handOver(splash, reveal)
+                return@setOnExitAnimationListener
+            }
             val end = splash.iconAnimationStart?.plus(splash.iconAnimationDuration ?: Duration.ZERO)
             val wait = end?.let { (it.toEpochMilli() - Instant.now().toEpochMilli()).coerceIn(0, FamilyMotion.splashWaitMax) } ?: 0
             splash.postDelayed({ handOver(splash, reveal) }, wait)

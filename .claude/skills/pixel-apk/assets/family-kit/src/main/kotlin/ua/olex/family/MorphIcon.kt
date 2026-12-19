@@ -83,8 +83,11 @@ class MorphIcon(val name: String, val contours: List<GlyphContour>, val on: Part
             val a = matrices[o]; val b = matrices[o + 1]; val cc = matrices[o + 2]; val d = matrices[o + 3]; val e = matrices[o + 4]; val f = matrices[o + 5]
             fun vx(i: Int) = c.empty[i] + (c.solid[i] - c.empty[i]) * fill
             fun vy(i: Int) = c.empty[i + 1] + (c.solid[i + 1] - c.empty[i + 1]) * fill
-            fun x(i: Int) = a * vx(i) + cc * vy(i) + e
-            fun y(i: Int) = b * vx(i) + d * vy(i) + f
+            // The school master traces the board and cord in one outline. Only
+            // vertices 6 and 7 form its free end. Leave both attachment points fixed.
+            val cord = name == "school" && index == 0
+            fun x(i: Int) = if (cord && i != 12 && i != 14) vx(i) else a * vx(i) + cc * vy(i) + e
+            fun y(i: Int) = if (cord && i != 12 && i != 14) vy(i) else b * vx(i) + d * vy(i) + f
             var k = 0
             for (op in c.ops) when (op) {
                 'M' -> { into.moveTo(x(k), y(k)); k += 2 }
@@ -170,15 +173,36 @@ object MorphIcons {
                 p.rotation = 360f * FamilyMotion.stopwatchSweep.getInterpolation(t)
             }
         } to FamilyMotion.stopwatchDuration),
-        // The bell rings: two swings from its top that die away; the clapper swings against it.
-        "notifications" to ({ i: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -880f; p.rotation = (if (i == 2) -1f else 1f) * ring(seg(t, 0.08f, 1f), 12f) } to FamilyMotion.gestureNotifications),
-        // The radar sweeps once round. The rings are round, so the whole glyph turns and only the sweep, with the gaps it cuts, is seen to move.
-        "radar" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; p.rotation = 360f * glide(t) } to FamilyMotion.gestureRadar),
-        // The bulb sways from its cap as the bell does; every part moves as one, so no seam opens.
-        "emoji_objects" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -80f; p.rotation = ring(seg(t, 0.08f, 1f), 10f) } to FamilyMotion.gestureEmojiObjects),
-        // The cap is tossed a little: it lifts tilted about its middle, lands and rocks once, staying inside the icon's box.
-        "school" to ({ _: Int, t: Float, p: PartPose -> p.px = 480f; p.py = -480f; val up = bump(t, 0.08f, 0.48f)
-            p.dy = -55f * up; p.rotation = -7f * up + ring(seg(t, 0.48f, 1f), 5f, 1f) } to FamilyMotion.gestureSchool),
+        // Keep the volume of the bell fixed. Its tongue follows the rim a little later.
+        "notifications" to ({ i: Int, t: Float, p: PartPose ->
+            p.px = 480f
+            p.py = -880f
+            p.rotation = if (i == 2) swing(seg(t, .23f, 1f), -8f) else swing(seg(t, .15f, 1f), -12f)
+        } to FamilyMotion.gestureNotifications),
+        // The rings stay concentric. Use the measured Clock stopwatch hand curve.
+        "radar" to ({ _: Int, t: Float, p: PartPose ->
+            p.px = 480f
+            p.py = -480f
+            p.rotation = 360f * FamilyMotion.stopwatchSweep.getInterpolation(t)
+        } to FamilyMotion.gestureRadar),
+        // The negative-space filament opens from its base, inside the fixed glass.
+        "emoji_objects" to ({ i: Int, t: Float, p: PartPose ->
+            if (i == 4) {
+                val light = bump(FamilyMotion.clockProgress(seg(t, .16f, 1f)), 0f, 1f)
+                p.px = 480f
+                p.py = -400f
+                p.sx = 1f + .30f * light
+                p.sy = 1f + .33f * light
+            }
+        } to FamilyMotion.gestureEmojiObjects),
+        // The cord hangs from the right tip of the mortarboard.
+        "school" to ({ i: Int, t: Float, p: PartPose ->
+            if (i == 0) {
+                p.px = 880f
+                p.py = -556f
+                p.rotation = swing(seg(t, .15f, 1f), -12f)
+            }
+        } to FamilyMotion.gestureSchool),
         // The bars grow one after another from the left and settle, from their foot, by a little so their round ends keep their shape.
         "bar_chart" to ({ i: Int, t: Float, p: PartPose -> val d = 0.08f + 0.12f * (2 - i); p.px = 480f; p.py = -160f
             p.sy = 1f + 0.14f * kotlin.math.max(0f, ring(seg(t, d, d + 0.62f), 1f, 0.5f)) } to FamilyMotion.gestureBarChart),
@@ -208,6 +232,13 @@ object MorphIcons {
     private fun glide(t: Float) = standard.transform(seg(t, 0.09f, 1f))
     // motion: MM-03 platform https://android.googlesource.com/platform/frameworks/support/+/bacd394bc5be186756fbef533089f6bed368a526/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/MotionTokens.kt
     private val standard = FamilyMotion.standard
+    // Two smoothly joined arcs. No spring or repeated oscillation on a tab tap.
+    private fun swing(t: Float, amplitude: Float): Float {
+        val first = bump(t, 0f, .53f)
+        val second = bump(t, .53f, 1f)
+        return amplitude * (first * first - .36f * second * second)
+    }
+
     /** A swing that dies away by the end: [cycles] cycles, two by default. */
     private fun ring(t: Float, amp: Float, cycles: Float = 2f): Float { val k = t.coerceIn(0f, 1f); return amp * sin(2f * PI.toFloat() * cycles * k) * (1f - k) * (1f - k) }
 }

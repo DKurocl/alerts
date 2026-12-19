@@ -80,6 +80,13 @@ internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN,
 
 internal data class EntryPoint(val tab: Tab, val day: Int = 0)
 
+internal fun alertsNavItems(shortLabels: Boolean = false) = listOf(
+    NavItem("Now", "notifications", replayOnTap = true),
+    NavItem("Map", "radar", replayOnTap = true),
+    NavItem("Power", "emoji_objects", replayOnTap = true),
+    NavItem(if (shortLabels) "Class" else "Classes", "school", replayOnTap = true),
+)
+
 /** The main destinations and their detail pages. */
 @Composable
 internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier = Modifier, messages: ua.olex.family.Messages = androidx.compose.runtime.remember { ua.olex.family.Messages() }, initialTab: Tab = Tab.NOW, initialOverlay: Overlay? = null, initialDay: Int = 0,
@@ -91,7 +98,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     val density = androidx.compose.ui.platform.LocalDensity.current
     val shortLabels = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width <
         density.density * density.fontScale * 184f
-    val items = androidx.compose.runtime.remember(shortLabels) { listOf(NavItem("Now", "notifications", replayOnTap = true), NavItem("Map", "radar", replayOnTap = true), NavItem("Power", "emoji_objects", replayOnTap = true), NavItem(if (shortLabels) "Class" else "Classes", "school", replayOnTap = true)) }
+    val items = androidx.compose.runtime.remember(shortLabels) { alertsNavItems(shortLabels) }
     androidx.activity.compose.BackHandler(enabled = overlay == null && tab != Tab.NOW.ordinal) { savedTab = Tab.NOW.ordinal }
     val palette = androidx.compose.material3.MaterialTheme.colorScheme
     val navigationPalette = androidx.compose.runtime.remember(palette) { palette.copy(surfaceContainer = palette.surfaceContainerHigh) }

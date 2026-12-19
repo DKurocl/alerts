@@ -187,13 +187,13 @@ internal object FamilyMotion {
     // motion: MM-03 choice none
     const val morphLeave = 300
     // motion: MM-03 choice none
-    const val gestureNotifications = 500
+    const val gestureNotifications = 424
     // motion: MM-03 choice none
-    const val gestureRadar = 650
+    const val gestureRadar = 542
     // motion: MM-03 choice none
-    const val gestureEmojiObjects = 520
+    const val gestureEmojiObjects = 404
     // motion: MM-03 choice none
-    const val gestureSchool = 600
+    const val gestureSchool = 424
     // motion: MM-03 choice none
     const val gestureBarChart = 620
     // motion: MM-03 choice none

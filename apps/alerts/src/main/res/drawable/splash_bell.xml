@@ -1,28 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher bell, drawn as a vector so the splash can ring it: it pops in on an overshoot, swings
-     from its knob and settles, the clapper lags behind the swing, and the sound waves spread out, inner
-     pair first. About 760 ms; the page takes over when it ends. -->
+<!-- Start at launcher size. Android can hand off to the app at any frame. -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
     <aapt:attr name="android:drawable">
         <vector android:width="108dp" android:height="108dp" android:viewportWidth="432" android:viewportHeight="432">
-            <group android:name="icon" android:pivotX="216" android:pivotY="216" android:scaleX="0.6" android:scaleY="0.6">
-                <group android:name="waves_inner" android:pivotX="216" android:pivotY="200" android:scaleX="0.8" android:scaleY="0.8">
-                    <path android:name="inner" android:strokeWidth="13" android:strokeLineCap="round" android:strokeAlpha="0"
-                        android:pathData="M168,177.5 C160,184 154,193 156,205.5 M263,177.5 C271,184 277,193 275,205.5">
-                        <aapt:attr name="android:strokeColor">
-                            <gradient android:type="linear" android:startX="0" android:startY="160" android:endX="0" android:endY="216" android:startColor="#BBA6FA" android:endColor="#2E78FB" />
-                        </aapt:attr>
-                    </path>
-                </group>
-                <group android:name="waves_outer" android:pivotX="216" android:pivotY="200" android:scaleX="0.8" android:scaleY="0.8">
-                    <path android:name="outer" android:strokeWidth="13" android:strokeLineCap="round" android:strokeAlpha="0"
-                        android:pathData="M156,161.5 C143,172 134,190 138,213.5 M275,161.5 C288,172 297,190 293,213.5">
-                        <aapt:attr name="android:strokeColor">
-                            <gradient android:type="linear" android:startX="0" android:startY="160" android:endX="0" android:endY="216" android:startColor="#BBA6FA" android:endColor="#2E78FB" />
-                        </aapt:attr>
-                    </path>
-                </group>
+            <group android:name="icon" android:pivotX="216" android:pivotY="216">
                 <group android:name="swing" android:pivotX="215.5" android:pivotY="152">
+                    <group android:name="waves_inner" android:pivotX="216" android:pivotY="200" android:scaleX="0.96" android:scaleY="0.96">
+                        <path android:name="inner" android:strokeWidth="13" android:strokeLineCap="round" android:strokeAlpha="0"
+                            android:pathData="M168,177.5 C160,184 154,193 156,205.5 M263,177.5 C271,184 277,193 275,205.5">
+                            <aapt:attr name="android:strokeColor">
+                                <gradient android:type="linear" android:startX="0" android:startY="160" android:endX="0" android:endY="216" android:startColor="#BBA6FA" android:endColor="#2E78FB" />
+                            </aapt:attr>
+                        </path>
+                    </group>
+                    <group android:name="waves_outer" android:pivotX="216" android:pivotY="200" android:scaleX="0.96" android:scaleY="0.96">
+                        <path android:name="outer" android:strokeWidth="13" android:strokeLineCap="round" android:strokeAlpha="0"
+                            android:pathData="M156,161.5 C143,172 134,190 138,213.5 M275,161.5 C288,172 297,190 293,213.5">
+                            <aapt:attr name="android:strokeColor">
+                                <gradient android:type="linear" android:startX="0" android:startY="160" android:endX="0" android:endY="216" android:startColor="#BBA6FA" android:endColor="#2E78FB" />
+                            </aapt:attr>
+                        </path>
+                    </group>
                     <group android:name="clapper" android:pivotX="216" android:pivotY="240">
                         <path android:fillColor="#2A6EFF" android:pathData="M197,275 L234,275 A18.5,18.5 0 0 1 197,275 Z" />
                     </group>
@@ -42,62 +40,52 @@
         </vector>
     </aapt:attr>
 
-    <target android:name="icon">
-        <aapt:attr name="android:animation">
-            <set>
-                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.6" android:valueTo="1" android:duration="420" android:interpolator="@interpolator/splash_pop" />
-                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.6" android:valueTo="1" android:duration="420" android:interpolator="@interpolator/splash_pop" />
-            </set>
-        </aapt:attr>
-    </target>
-
     <target android:name="swing">
         <aapt:attr name="android:animation">
             <set android:ordering="sequentially">
-                <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="-16" android:startOffset="110" android:duration="120" android:interpolator="@interpolator/splash_swing" />
-                <objectAnimator android:propertyName="rotation" android:valueFrom="-16" android:valueTo="12" android:duration="160" android:interpolator="@interpolator/splash_swing" />
-                <objectAnimator android:propertyName="rotation" android:valueFrom="12" android:valueTo="-7" android:duration="140" android:interpolator="@interpolator/splash_swing" />
-                <objectAnimator android:propertyName="rotation" android:valueFrom="-7" android:valueTo="3" android:duration="120" android:interpolator="@interpolator/splash_swing" />
-                <objectAnimator android:propertyName="rotation" android:valueFrom="3" android:valueTo="0" android:duration="110" android:interpolator="@interpolator/splash_swing" />
+                <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="-12" android:duration="112" android:interpolator="@interpolator/splash_swing" />
+                <objectAnimator android:propertyName="rotation" android:valueFrom="-12" android:valueTo="4" android:duration="184" android:interpolator="@interpolator/splash_swing" />
+                <objectAnimator android:propertyName="rotation" android:valueFrom="4" android:valueTo="0" android:duration="128" android:interpolator="@interpolator/splash_swing" />
             </set>
         </aapt:attr>
     </target>
-
     <target android:name="clapper">
         <aapt:attr name="android:animation">
             <set android:ordering="sequentially">
-                <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="14" android:startOffset="150" android:duration="130" android:interpolator="@interpolator/splash_swing" />
-                <objectAnimator android:propertyName="rotation" android:valueFrom="14" android:valueTo="-11" android:duration="160" android:interpolator="@interpolator/splash_swing" />
-                <objectAnimator android:propertyName="rotation" android:valueFrom="-11" android:valueTo="6" android:duration="140" android:interpolator="@interpolator/splash_swing" />
-                <objectAnimator android:propertyName="rotation" android:valueFrom="6" android:valueTo="0" android:duration="140" android:interpolator="@interpolator/splash_swing" />
+                <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="5" android:startOffset="32" android:duration="96" android:interpolator="@interpolator/splash_swing" />
+                <objectAnimator android:propertyName="rotation" android:valueFrom="5" android:valueTo="-2" android:duration="180" android:interpolator="@interpolator/splash_swing" />
+                <objectAnimator android:propertyName="rotation" android:valueFrom="-2" android:valueTo="0" android:duration="116" android:interpolator="@interpolator/splash_swing" />
             </set>
         </aapt:attr>
     </target>
-
     <target android:name="waves_inner">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.8" android:valueTo="1" android:startOffset="200" android:duration="320" android:interpolator="@interpolator/splash_out" />
-                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.8" android:valueTo="1" android:startOffset="200" android:duration="320" android:interpolator="@interpolator/splash_out" />
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.96" android:valueTo="1" android:startOffset="44" android:duration="256" android:interpolator="@interpolator/splash_out" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.96" android:valueTo="1" android:startOffset="44" android:duration="256" android:interpolator="@interpolator/splash_out" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="inner">
         <aapt:attr name="android:animation">
-            <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="1" android:startOffset="200" android:duration="200" android:interpolator="@android:interpolator/linear" />
+            <set>
+                <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="1" android:startOffset="44" android:duration="148" android:interpolator="@interpolator/splash_pop" />
+            </set>
         </aapt:attr>
     </target>
     <target android:name="waves_outer">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.8" android:valueTo="1" android:startOffset="300" android:duration="340" android:interpolator="@interpolator/splash_out" />
-                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.8" android:valueTo="1" android:startOffset="300" android:duration="340" android:interpolator="@interpolator/splash_out" />
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.96" android:valueTo="1" android:startOffset="112" android:duration="256" android:interpolator="@interpolator/splash_out" />
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.96" android:valueTo="1" android:startOffset="112" android:duration="256" android:interpolator="@interpolator/splash_out" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="outer">
         <aapt:attr name="android:animation">
-            <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="1" android:startOffset="300" android:duration="200" android:interpolator="@android:interpolator/linear" />
+            <set>
+                <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="1" android:startOffset="112" android:duration="148" android:interpolator="@interpolator/splash_pop" />
+            </set>
         </aapt:attr>
     </target>
 </animated-vector>
