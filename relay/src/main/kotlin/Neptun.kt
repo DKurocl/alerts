@@ -64,7 +64,7 @@ internal object Neptun {
             }
             val area = item.flag("areaOnly")
             val advisory = item.flag("advisory")
-            val destination = !area && item.flag("destination")
+            val destination = !area && !advisory && item.flag("destination")
             val lat = item.text("lat")?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 }
             val lon = item.text("lon")?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 }
             val point = !area && !destination && !advisory && lat != null && lon != null && !(lat == 0.0 && lon == 0.0)
@@ -81,6 +81,10 @@ internal object Neptun {
                 if (point) {
                     addProperty("lat", lat)
                     addProperty("lon", lon)
+                }
+                // A course toward a place is not a position there. Keep the direction
+                // without promoting the destination to a point or a nearby notification.
+                if ((point || destination) && item.text("confidenceLevel") in setOf("medium", "high")) {
                     item.text("heading")?.toDoubleOrNull()?.takeIf { it in 0.0..360.0 }?.let { addProperty("heading", it) }
                 }
                 item.text("count")?.toIntOrNull()?.takeIf { it > 0 }?.let { addProperty("count", it) }

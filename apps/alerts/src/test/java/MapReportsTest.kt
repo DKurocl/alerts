@@ -18,11 +18,31 @@ class MapReportsTest {
         assertEquals(listOf("a", "b", "z"), rows.map { it.id })
         assertEquals(2, rows.count { it.canPin })
         assertTrue(rows.first().title.contains("×3"))
-        assertEquals("6 on map · 1 unpinned", rows.breakdown())
+        assertEquals("6 on map · 1 in list only", rows.breakdown())
+        assertEquals("7 total · 0 with direction", rows.courseSummary())
         assertEquals(1L, reportRows(listOf(report("legacy"))).single().units)
         assertTrue(rows.last().title.contains("Advisory"))
         assertFalse(rows.first().caption(now).contains("NEPTUN"))
         assertTrue(ReportSnapshot(readAt = now, neptun = true).sourceLine(now).startsWith("Updated "))
+    }
+
+    @Test fun aGroupWithACourseAndNoPointKeepsItsArrowAndStaysInTheList() {
+        val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,
+            "targets":[
+                {"id":"one","type":"DRONE","place":"Example","approaching":true,"region":true,"count":4,
+                    "heading":0,"updated":1,"sources":["NEPTUN"]},
+                {"id":"two","type":"DRONE","place":"Example","heading":270,"region":true,"updated":1,"sources":["NEPTUN"]},
+                {"id":"three","type":"DRONE","place":"Example","approaching":true,"advisory":true,
+                    "heading":270,"updated":1,"sources":["NEPTUN"]}
+            ]}""")
+        val rows = neptunRows(sample.threats, now)
+        assertTrue(rows.none { it.canPin })
+        assertEquals("6 in list only", rows.breakdown())
+        assertEquals("6 total · 4 with direction", rows.courseSummary())
+        assertEquals(ReportDirection.NORTH, rows.first().direction)
+        assertTrue(rows.first().caption(now).contains("Est. north"))
+        assertTrue(rows.drop(1).all { it.direction == ReportDirection.UNKNOWN })
     }
 
     private fun report(
@@ -130,6 +150,16 @@ class MapReportsTest {
             assertEquals(result.direction, reversed.direction)
             assertEquals(result.id, reversed.id)
         }
+    }
+
+    @Test fun overlapDoesNotGiveOtherReportsTheFirstArrow() {
+        val east = ReportDirection.EAST
+        val west = ReportDirection.WEST
+        val unknown = ReportDirection.UNKNOWN
+        assertEquals(east, ReportDirection.ofGroup(listOf(east, east)))
+        assertEquals(unknown, ReportDirection.ofGroup(listOf(east, unknown)))
+        assertEquals(unknown, ReportDirection.ofGroup(listOf(unknown, east)))
+        assertEquals(ReportDirection.MIXED, ReportDirection.ofGroup(listOf(east, west)))
     }
 
     @Test fun onlyAnExplicitLocalityCanBePinnedAndSimilarNamesStaySeparate() {

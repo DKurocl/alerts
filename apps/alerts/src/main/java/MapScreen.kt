@@ -230,6 +230,8 @@ internal fun MapLegendContent(colours: MapColors) {
             }
         }
         Text("Zoom in for hromadas. Colours show district or oblast alerts.", style = MaterialTheme.typography.bodySmall)
+        Text("Totals include reported group sizes. Tap overlapping symbols to see each report. Arrows show estimated directions. A destination alone has no pin.",
+            style = MaterialTheme.typography.bodySmall)
         Text(REPORT_NOTE, style = MaterialTheme.typography.bodySmall)
         Text("OCHA Ukraine · COD-AB · CC BY-IGO", style = MaterialTheme.typography.labelSmall)
     }
@@ -382,14 +384,20 @@ private fun MapCard(
         reportStacks(markers.map { it.id }, pins, zoomFactor, density)
     }
     val markerById = remember(markers) { markers.associateBy { it.id } }
+    // A stack is a visual overlap, not a single report. Only share an arrow when all agree.
+    val stackDirections = remember(stacks, markerById) {
+        stacks.associate { ids ->
+            ids.first() to ReportDirection.ofGroup(ids.map { markerById.getValue(it).direction })
+        }
+    }
     val currentStacks by androidx.compose.runtime.rememberUpdatedState(stacks)
     val shapes = mutableMapOf<Int, Path>()
     // North and an unreported direction would otherwise look identical.
     val directionTip = remember {
         Path().apply {
-            moveTo(8f, -0.5f)
-            lineTo(12f, -3.5f)
-            lineTo(16f, -0.5f)
+            moveTo(6.5f, -1f)
+            lineTo(12f, -6f)
+            lineTo(17.5f, -1f)
         }
     }
     for (marker in markers) {
@@ -578,7 +586,8 @@ private fun MapCard(
                         if (showReports) {
                             item(key = "report-note") {
                                 val summary = if (reports.isEmpty()) emptyReports
-                                    else reports.breakdown() + "\n" + REPORT_NOTE
+                                    else listOfNotNull(if (feed.neptun) reports.courseSummary() else null,
+                                        reports.breakdown(), REPORT_NOTE).joinToString("\n")
                                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (feed.neptun) summary else listOfNotNull(accounting, summary).joinToString("\n"),
@@ -873,7 +882,7 @@ private fun MapCard(
                         val centre = pins.getValue(marker.id) * total + o
                         val chosen = marker == chosenReport
                         val side = (if (chosen) 28 else 22) * density
-                        val rotation = marker.direction.rotation
+                        val rotation = if (chosen) marker.direction.rotation else stackDirections.getValue(marker.id).rotation
                         val ink = if (chosen) cs.primary else colours.ink
                         withTransform({
                             translate(centre.x - side / 2, centre.y - side / 2)
@@ -882,8 +891,8 @@ private fun MapCard(
                         }) {
                             drawPath(shape, colours.halo, style = Stroke(width = 3f, join = StrokeJoin.Round))
                             if (rotation != null) {
-                                drawPath(directionTip, colours.halo, style = Stroke(4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                                drawPath(directionTip, ink, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                drawPath(directionTip, colours.halo, style = Stroke(5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                                drawPath(directionTip, ink, style = Stroke(2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                             }
                             drawPath(shape, ink)
                         }
@@ -892,7 +901,9 @@ private fun MapCard(
                             val label = measurer.measure(if (units > 99L) "99+" else units.toString(),
                                 TextStyle(color = cs.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold))
                             val radius = maxOf(8.dp.toPx(), label.size.width / 2f + 3.dp.toPx(), label.size.height / 2f + 1.dp.toPx())
-                            val dot = centre + Offset(side * .5f, side * .45f)
+                            // Keep the number away from the tip on east/southeast/south symbols.
+                            val above = rotation != null && rotation in 90f..180f
+                            val dot = centre + Offset(side * .55f, side * (if (above) -.55f else .55f))
                             drawCircle(colours.halo, radius + 1.5.dp.toPx(), dot)
                             drawCircle(cs.primary, radius, dot)
                             drawText(label, topLeft = dot - Offset(label.size.width / 2f, label.size.height / 2f))
@@ -911,7 +922,8 @@ private fun MapCard(
                     }
                 }
                 if (showReports && feed.neptun && feed.current(now) && airKnown) {
-                    NeptunCredit(onOpenSource, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 60.dp))
+                    NeptunCredit(onOpenSource, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 60.dp)
+                        .background(colours.water, RoundedCornerShape(10.dp)))
                 }
                 Row(Modifier.align(Alignment.BottomStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {

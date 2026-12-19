@@ -34,9 +34,36 @@ class NeptunTest {
         val feed = snapshot(*rows.toTypedArray())
         val parsed = RelayTargets.parse(feed.toString())
         assertEquals(3, parsed.threats.size)
-        assertTrue(parsed.threats.all { it.points.single().lat == null && it.heading == null })
+        assertTrue(parsed.threats.all { it.points.single().lat == null && it.points.single().lon == null })
+        assertEquals(listOf(null, null, 42.0), parsed.threats.map { it.heading })
+        assertEquals(ua.olex.alerts.model.PointRole.TO, parsed.threats.last().points.single().role)
+        assertTrue(feed.getAsJsonArray("targets").all { it.asJsonObject.get("confidence").asString == "LOW" })
         assertTrue(feed.getAsJsonArray("targets").all { it.asJsonObject.get("region").asBoolean })
         assertTrue(parsed.threats[1].relay!!.advisory)
+    }
+
+    @Test fun publishedDirectionsStayIndependentOfPointEligibilityAndGroupSize() {
+        val rows = snapshot(
+            row("north", """"type":"uav","destination":true,"presumptiveCourse":true,"heading":0,"confidenceLevel":"medium","count":4"""),
+            row("west", """"type":"fpv","heading":270,"confidenceLevel":"high""""),
+            row("invalid", """"type":"uav","heading":361,"confidenceLevel":"high""""),
+            row("low", """"type":"uav","heading":87,"confidenceLevel":"low""""),
+            row("mixed", """"type":"uav","areaOnly":true,"destination":true,"heading":41,"confidenceLevel":"high""""),
+            row("notice", """"type":"uav","advisory":true,"destination":true,"heading":41,"confidenceLevel":"high""""),
+            row("missing", """"type":"uav","heading":null,"confidenceLevel":"high""""),
+        )
+        val items = RelayTargets.parse(rows.toString()).threats
+        assertEquals(listOf(0.0, 270.0, null, null, null, null, null), items.map { it.heading })
+        assertEquals(4, items.first().relay?.count)
+        assertNull(items.first().points.single().lat)
+        assertNotNull(items[1].points.single().lat)
+        val file = File.createTempFile("report-test", ".gz").apply { deleteOnExit(); delete() }
+        ReplayRecord(file, at).recordPublic(at, rows.getAsJsonArray("targets"))
+        val frame = GZIPInputStream(file.inputStream()).bufferedReader().use { JsonParser.parseReader(it).asJsonObject }
+        val archived = frame.getAsJsonArray("frames")[0].asJsonArray[1].asJsonArray[0].asJsonArray
+        assertTrue(archived[1].isJsonNull && archived[2].isJsonNull)
+        assertEquals(0, archived[5].asInt)
+        assertEquals("toward", archived[7].asString)
     }
 
     @Test fun expiredFailuresAndGenuineEmptyAreDistinct() {

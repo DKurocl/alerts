@@ -44,8 +44,8 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection = ReportD
     val ink = androidx.compose.material3.LocalContentColor.current
     val modifier = if (heading == null) Modifier else Modifier.rotate(heading).drawWithContent {
         drawContent()
-        val tip = androidx.compose.ui.geometry.Offset(size.width / 2f, -3.dp.toPx())
-        val delta = androidx.compose.ui.geometry.Offset(4.dp.toPx(), 3.dp.toPx())
+        val tip = androidx.compose.ui.geometry.Offset(size.width / 2f, -5.dp.toPx())
+        val delta = androidx.compose.ui.geometry.Offset(5.dp.toPx(), 4.dp.toPx())
         val cap = androidx.compose.ui.graphics.StrokeCap.Round
         drawLine(ink, tip, tip + delta, 1.8.dp.toPx(), cap)
         drawLine(ink, tip, tip + delta.copy(x = -delta.x), 1.8.dp.toPx(), cap)
@@ -58,28 +58,37 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection = ReportD
 internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSpaceDp: Float, modifier: Modifier, open: () -> Unit) {
     val types = reports.groupingBy { it.mark.threat.type }.fold(0L) { sum, row -> sum + row.units }.toSortedMap()
     val counts = reports.breakdown()
+    val published = reports.firstOrNull()?.provider == true
+    val total = types.values.sum()
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val density = androidx.compose.ui.platform.LocalDensity.current
     val font = density.fontScale.coerceAtLeast(1f)
     val large = font > 1.3f
     val roomy = !large && window.height > window.width && reports.isNotEmpty()
     val lines = if (roomy) ((topSpaceDp - 84f * font) / (28f * font)).toInt().coerceIn(0, 3) else 0
-    val unpinned = reports.asSequence().filterNot { it.canPin }.take(lines).toList()
+    val unpinned = reports.filterNot { it.canPin }
+        .sortedByDescending { published && it.direction.rotation != null }.take(lines)
     Surface(onClick = open, modifier = modifier.semantics {
         contentDescription = if (types.isEmpty()) emptyState ?: "Reports off" else
-            types.entries.joinToString(", ", prefix = "Public reports: ", postfix = ". $counts") { "${it.key.label} ${it.value}" }
+            types.entries.joinToString(", ", prefix = "Public reports: ", postfix = ". $counts") { "${it.key.label} ${it.value}" } +
+                if (published) ". " + reports.courseSummary() else ""
     }, shape = if (roomy) RoundedCornerShape(22.dp) else CircleShape,
         color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(when {
                     emptyState == null -> "Reports off"
-                    !roomy && reports.isNotEmpty() -> "Reports · ${types.values.sum()}"
+                    published || (!roomy && reports.isNotEmpty()) -> "Reports · $total"
                     else -> "Reports"
                 }, style = MaterialTheme.typography.labelLarge)
                 if (roomy) {
-                    val limit = if (window.width / (density.density * font) < 370) 2 else 3
-                    types.entries.take(limit).forEach { (type, count) ->
+                    val available = window.width / (density.density * font)
+                    val limit = when {
+                        published && (available < 340 || total >= 1000) -> 1
+                        available < 390 || total >= 100 -> 2
+                        else -> 3
+                    }
+                    types.entries.sortedByDescending { it.value }.take(limit).forEach { (type, count) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ReportSymbol(type)
                             Text(count.toString(), style = MaterialTheme.typography.labelLarge)
@@ -90,13 +99,19 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
                 Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
             }
             if (roomy) Text(counts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // A destination belongs in a text label, never under an aircraft symbol at that town.
+            // A reported course belongs beside its destination, never at a made-up position.
             for (item in unpinned) {
                 Row(Modifier.padding(top = 6.dp).widthIn(max = 246.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReportSymbol(item.mark.threat.type, item.direction)
-                    Text(item.placeLabel, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                    ReportSymbol(item.mark.threat.type, if (published) ReportDirection.UNKNOWN else item.direction)
+                    val group = if (item.units > 1L) "×${item.units} " else ""
+                    Text(group + item.placeLabel, modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (published) item.direction.rotation?.let { course ->
+                        Symbol(ua.olex.family.Glyph.ARROW_UPWARD, size = 20.dp,
+                            modifier = Modifier.rotate(course).semantics { contentDescription = item.direction.description })
+                    }
                 }
             }
         }

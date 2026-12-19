@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import ua.olex.family.RowPlace
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -125,10 +126,10 @@ internal fun NeptunCredit(onOpenSource: (String) -> Unit, modifier: Modifier = M
     val scheme = MaterialTheme.colorScheme
     Box(modifier.clip(androidx.compose.foundation.shape.CircleShape)
         .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open NEPTUN") { onOpenSource(NEPTUN_URL) }
-        .heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-        Text("NEPTUN", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant,
-            modifier = Modifier.background(scheme.surface, androidx.compose.foundation.shape.CircleShape)
-                .padding(horizontal = 10.dp, vertical = 4.dp))
+        .heightIn(min = 48.dp).widthIn(min = 48.dp), contentAlignment = Alignment.Center) {
+        Text("Neptun", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 

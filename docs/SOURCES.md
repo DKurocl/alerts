@@ -120,9 +120,11 @@ The statistics on the History screen come from the alerts.in.ua history when a t
 
 Civil warnings and channel reports are separate. The app stores the civil provider with the cached reading. Older cache entries can lack that attribution. The optional reports list has its own timestamp, channel information and error state. A failed refresh clears the list. The UI also hides reports when the report snapshot is older than two minutes by the display clock or the civil reading is stale. The clock advances once a minute.
 
-The map groups repeated identifiers and identical display titles, keeping the latest entry. Different publications may describe the same event, and similar events can share a title. No item count or number of contributing channels can verify a position. Regional and destination references have no pin. Aircraft reports are suppressed across the country. Replay uses only text for archived reports and honours the same visibility preference.
+Version 2 reads the [NEPTUN public feed](https://neptun.in.ua/developers) and keeps the latest active publication for each ID. One publication contributes its positive group size or one if unspecified. The public type `uav` can cover multiple categories on the provider's website. The group total, number with a direction, number with a map point and number of visible symbols can all differ. Overlapping symbols share a badge. A combined arrow only appears when their published directions agree. Selecting one report shows its own direction.
 
-These display decisions are covered by `MapReportsTest`, `GalleryTest` and `CivilSourcesTest`. The dated relay notes below describe historical server work. The Android app does not display routes, confidence scores or object counts from that archive.
+A destination can carry an estimated direction without an observed position. The relay retains a valid published heading at medium or high confidence, including zero for north. It withholds coordinates and nearby notifications for destination-only reports. Region-only reports and advisories have neither pins nor arrows. The map, list and replay retain [visible attribution](https://neptun.in.ua/api-terms). No course is inferred from successive updates.
+
+`NeptunTest`, `MapReportsTest` and `GalleryTest` exercise the current format. The dated relay notes below describe the earlier pipeline.
 
 ## Monitoring channels on the relay (targets.json), 2026-12-11
 

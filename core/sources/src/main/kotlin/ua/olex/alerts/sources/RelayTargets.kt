@@ -32,14 +32,15 @@ object RelayTargets {
             val place = o.string("place") ?: ""
             val approaching = o.get("approaching")?.asBoolean == true
             val oblast = o.string("oblast")
-            val region = o.get("region")?.asBoolean == true || advisory || lat == null || lon == null
+            val region = o.get("region")?.asBoolean == true || advisory || lat == null || lon == null || (neptun && approaching)
+            val hasDirection = !region || (neptun && approaching && !advisory)
             val role = if (approaching) PointRole.TO else PointRole.AT
             val here = if (region) ThreatPoint(place, null, null, oblast, false, role = role) else ThreatPoint(place, lon, lat, null, false, role = role)
             val to = o.getAsJsonObject("to")?.let { d -> ThreatPoint(d.req("name").asString, d.req("lon").asDouble, d.req("lat").asDouble, null, false, role = PointRole.TO) }
             val trail = o.getAsJsonArray("trail")?.map { p -> p.asJsonArray.let { it[1].asDouble to it[0].asDouble } }.orEmpty()
             val confidence = when (o.string("confidence")) { "HIGH" -> Confidence.CONFIRMED; "MEDIUM" -> Confidence.LIKELY; else -> Confidence.UNVERIFIED }
             Threat("relay:" + o.req("id").asString, Instant.ofEpochMilli(o.req("updated").asLong), type, listOfNotNull(here, to.takeIf { !approaching }), "",
-                o.get("heading")?.takeIf { !it.isJsonNull && !region }?.asDouble,
+                o.get("heading")?.takeIf { !it.isJsonNull && hasDirection }?.asDouble?.takeIf { it in 0.0..360.0 },
                 RelayReport(o.get("count")?.takeIf { !it.isJsonNull }?.asInt, o.reqArray("sources").map { it.asString }, confidence,
                     o.get("official")?.asBoolean == true, Instant.ofEpochMilli((o.get("first") ?: o.req("updated")).asLong), o.get("guessed")?.asBoolean == true, trail, advisory))
         }

@@ -37,7 +37,7 @@ internal enum class ReportDirection(val label: String, val rotation: Float?) {
 /** The reader sees a mention in a publication. No number of reposts verifies a position or count. */
 internal class MapReport(val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val sourceRows: Int) {
     private val data = mark.threat.relay
-    private val provider = data?.sources == listOf("NEPTUN")
+    val provider = data?.sources == listOf("NEPTUN")
     // NEPTUN reports group sizes. A missing or zero size means one mention. Never count reposts.
     val units = if (provider) data?.count?.takeIf { it > 0 }?.toLong() ?: 1L else 1L
     private val group = if (units > 1L) " ×$units" else ""
@@ -59,8 +59,10 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
         return shortAge(mark.threat.at, now) + " · " + source
     }
 
-    fun caption(now: Instant) = if (provider && direction == ReportDirection.UNKNOWN) byline(now)
-        else byline(now) + " · " + direction.description
+    fun caption(now: Instant) = when {
+        provider && direction == ReportDirection.UNKNOWN -> byline(now) + " · No course"
+        else -> byline(now) + " · " + direction.description
+    }
 
     fun summary(now: Instant): String {
         return listOfNotNull("Unverified position", direction.description.takeUnless { direction == ReportDirection.UNKNOWN },
@@ -75,6 +77,7 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
             else -> "Approximate direction: " + direction.label.lowercase()
         })
         if (sourceRows > 1) add("$sourceRows similar reports grouped. Showing the latest source.")
+        if (provider && mark.at.role == PointRole.TO) add("Destination only. Current position unknown.")
         add(if (provider) "Unverified report. Follow official air alerts." else "Place mentioned in a post. Position unverified.")
         if (!provider && sources.isNotEmpty()) add(sources.joinToString(", ", limit = 4))
         mark.threat.text.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
@@ -105,8 +108,22 @@ internal fun placeMentions(items: List<Threat>): List<Threat> = items
         }
     }
 
-internal fun List<MapReport>.breakdown() =
-    reportBreakdown(sumOf { it.units }, sumOf { if (it.canPin) it.units else 0L })
+internal fun List<MapReport>.breakdown(): String {
+    val total = sumOf { it.units }
+    val pinned = sumOf { if (it.canPin) it.units else 0L }
+    if (firstOrNull()?.provider != true) return reportBreakdown(total, pinned)
+    return when (pinned) {
+        total -> "$total on map"
+        0L -> "$total in list only"
+        else -> "$pinned on map · ${total - pinned} in list only"
+    }
+}
+
+internal fun List<MapReport>.courseSummary(): String {
+    val total = sumOf { it.units }
+    val directed = sumOf { if (it.direction.rotation != null) it.units else 0L }
+    return "$total total · $directed with direction"
+}
 
 internal fun reportBreakdown(total: Long, mapped: Long): String = when {
     mapped == total -> "$mapped on map"
