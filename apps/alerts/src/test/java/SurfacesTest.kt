@@ -227,6 +227,16 @@ class SurfacesTest {
                     assertTrue("$name$variant: " + time.text, time.paint.measureText(time.text.toString()) <= time.width + 1f)
                 }
             }
+            if (!single) {
+                val ids = listOf(R.id.widget_state, R.id.widget_power, R.id.widget_next)
+                for (id in ids) {
+                    val text = view.findViewById<android.widget.TextView>(id) ?: continue
+                    if (text.text.isBlank()) continue
+                    val key = "$name$variant $theme " + text.text
+                    assertTrue(key, text.layout.height <= text.height + 1)
+                    if (text.maxLines == 1) assertTrue(key, text.paint.measureText(text.text.toString()) <= text.width + 1f)
+                }
+            }
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
             File(out, "widget-$name$variant-$theme.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }

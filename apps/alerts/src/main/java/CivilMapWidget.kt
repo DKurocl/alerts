@@ -1,6 +1,5 @@
 package ua.olex.alerts
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -76,9 +75,7 @@ open class CivilMapWidget : AppWidgetProvider() {
             views.setContentDescription(R.id.map_picture, if (air == null) caption else if (local)
                 look(air.states[HOME_OBLAST] ?: AirAlertState.UNKNOWN).headline else
                 "${air.states.values.count { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }} oblasts reporting an alert")
-            val intent = AlertWidget.openIntent(context, Tab.MAP)
-            views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, 210, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            views.setOnClickPendingIntent(android.R.id.background, AlertWidget.openFromWidget(context, Tab.MAP))
             return views
         }
 

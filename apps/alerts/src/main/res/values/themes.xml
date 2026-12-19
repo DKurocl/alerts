@@ -1,6 +1,7 @@
 <resources>
     <style name="Theme.App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowSplashScreenBackground">@android:color/system_surface_light</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_bell</item>
         <item name="android:windowSplashScreenAnimationDuration">424</item>
     </style>

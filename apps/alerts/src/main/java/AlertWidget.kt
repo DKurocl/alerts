@@ -1,5 +1,6 @@
 package ua.olex.alerts
 
+import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -11,8 +12,9 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
 import android.util.SizeF
-import androidx.core.content.edit
 import android.widget.RemoteViews
+import android.window.SplashScreen
+import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,6 +48,13 @@ open class AlertWidget : AppWidgetProvider() {
         fun openIntent(context: Context, tab: Tab): Intent =
             Intent(context, MainActivity::class.java).putExtra("tab", tab.name).putExtra(FROM_WIDGET, true)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+        // The launcher may otherwise choose a solid starting window until the first activity frame.
+        fun openFromWidget(context: Context, tab: Tab): PendingIntent {
+            val options = ActivityOptions.makeBasic().setSplashScreenStyle(SplashScreen.SPLASH_SCREEN_STYLE_ICON)
+            return PendingIntent.getActivity(context, if (tab == Tab.MAP) 212 else 213, openIntent(context, tab),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT, options.toBundle())
+        }
 
         /** One answer per size: the launcher picks the largest layout that fits the cell it has. */
         fun sized(context: Context, content: SurfaceContent): RemoteViews =
@@ -93,8 +102,7 @@ open class AlertWidget : AppWidgetProvider() {
                     Tone.CALM -> R.drawable.ic_widget_calm
                     Tone.UNKNOWN -> R.drawable.ic_widget_unknown
                 })
-                setOnClickPendingIntent(root, PendingIntent.getActivity(context, 211, openIntent(context, Tab.NOW),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                setOnClickPendingIntent(root, openFromWidget(context, Tab.NOW))
                 if (single) {
                     val dp = android.util.TypedValue.COMPLEX_UNIT_DIP
                     val detail = content.detailLine(roomy)?.takeIf { tall }
@@ -137,12 +145,16 @@ open class AlertWidget : AppWidgetProvider() {
                 }
                 setTextViewText(R.id.widget_state, title)
                 setTextViewText(R.id.widget_power, when {
-                    narrow && content.checked.isNotEmpty() -> content.checked.removePrefix("Checked ")
+                    narrow && content.checked.isNotEmpty() -> content.lastRead ?: "Tap to refresh"
+                    narrow -> content.tileSubtitle
                     compact -> content.compactDetail
                     content.checked.isNotEmpty() && content.nextStart != null -> content.nextStart
                     else -> content.power
                 })
-                if (!compact) setTextViewText(R.id.widget_next, content.widgetFooter)
+                if (!compact) {
+                    setTextViewText(R.id.widget_next, content.widgetFooter)
+                    setViewVisibility(R.id.widget_next, if (content.widgetFooter.isBlank()) android.view.View.GONE else android.view.View.VISIBLE)
+                }
                 setContentDescription(root, content.description)
             }
 

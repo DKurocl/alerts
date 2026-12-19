@@ -24,11 +24,13 @@
         <TextView
             android:id="@+id/widget_state"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="32dp"
+            android:includeFontPadding="false"
+            android:gravity="center_vertical"
             android:layout_marginStart="12dp"
             android:layout_weight="1"
             android:autoSizeMaxTextSize="20sp"
-            android:autoSizeMinTextSize="12sp"
+            android:autoSizeMinTextSize="10dp"
             android:autoSizeTextType="uniform"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
@@ -36,19 +38,16 @@
             android:textColor="@color/widget_text"
             android:textSize="20sp" />
     </LinearLayout>
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:orientation="vertical">
     <TextView
         android:id="@+id/widget_power"
         android:autoSizeTextType="uniform"
-        android:autoSizeMinTextSize="11sp"
+        android:autoSizeMinTextSize="10dp"
         android:autoSizeMaxTextSize="16sp"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:includeFontPadding="false"
+        android:gravity="center_vertical"
         android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:textColor="@color/widget_text"
@@ -56,13 +55,15 @@
     <TextView
         android:id="@+id/widget_next"
         android:autoSizeTextType="uniform"
-        android:autoSizeMinTextSize="11sp"
+        android:autoSizeMinTextSize="10dp"
         android:autoSizeMaxTextSize="14sp"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:includeFontPadding="false"
+        android:gravity="center_vertical"
         android:layout_marginTop="2dp"
         android:maxLines="2"
         android:textColor="@color/widget_text"
         android:textSize="14sp" />
-    </LinearLayout>
 </LinearLayout>
