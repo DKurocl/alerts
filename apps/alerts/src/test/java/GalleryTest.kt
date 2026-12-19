@@ -66,7 +66,19 @@ import java.time.LocalDate
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GalleryTest {
-    @get:Rule val compose = createComposeRule()
+    // Android dialogs create a separate Compose root. Apply the font scale before the test Activity starts.
+    @get:Rule(order = 0) val dialogScale = org.junit.rules.TestRule { base, description ->
+        if (description.methodName != "confirmationActionsAtDoubleFont") base else object : org.junit.runners.model.Statement() {
+            override fun evaluate() {
+                val original = org.robolectric.RuntimeEnvironment.getFontScale()
+                try {
+                    org.robolectric.RuntimeEnvironment.setFontScale(2f)
+                    base.evaluate()
+                } finally { org.robolectric.RuntimeEnvironment.setFontScale(original) }
+            }
+        }
+    }
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     @Test fun addressSearchDropsOldRowsAndRetriesOnlyTheCurrentQuery() {
         val requests = mutableListOf<String>()
@@ -176,12 +188,13 @@ class GalleryTest {
         compose.onNodeWithText("No classes today").assertDoesNotExist()
     }
 
-    @Test fun confirmationActionsFitAndCanAlwaysBeCancelled() {
+    @Test fun confirmationActionsFitAndCanAlwaysBeCancelled() =
+        checkConfirmations(listOf(Variant("light", false, 1f), Variant("dark", true, 1f)))
+
+    @Test fun confirmationActionsAtDoubleFont() = checkConfirmations(listOf(Variant("large-font", false, 2f)))
+
+    private fun checkConfirmations(variants: List<Variant>) {
         val dest = File("build/reports/ui-previews").apply { mkdirs() }
-        val variants = listOf(Variant("light", false, 1f), Variant("dark", true, 1f), Variant("large-font", false, 2f))
-        val originalScale = org.robolectric.RuntimeEnvironment.getFontScale()
-        val normalHeight = mutableMapOf<String, Int>()
-        // A dialog has a separate Android window. Change the display font scale before opening it.
         val cases = listOf(
             Page("remove-token", app, "Remove token?", overlay = Overlay.TOKEN, openText = "Remove token"),
             Page("replace-timetable", app.copy(schedule = data.copy(settings = settings.copy(timetableJson = "{}"))),
@@ -202,33 +215,29 @@ class GalleryTest {
                 }
             }
         }
-        try {
-            cases.forEachIndexed { i, page ->
-                variants.forEachIndexed { j, variant ->
-                    compose.runOnIdle {
-                        org.robolectric.RuntimeEnvironment.setFontScale(variant.fontScale)
-                        index.intValue = i * variants.size + j
-                    }
-                    compose.onNodeWithText(page.openText!!).performScrollTo().performClick()
-                    compose.onNodeWithText(page.heading).assertIsDisplayed()
-                    val cancel = compose.onNodeWithText("Cancel").assertIsDisplayed()
-                    compose.onNodeWithText(if (page.name == "remove-token") "Remove" else "Replace").assertIsDisplayed()
-                    val image = compose.onNode(androidx.compose.ui.test.isDialog(), useUnmergedTree = true)
-                        .captureToImage().asAndroidBitmap()
-                    if (variant.name == "light") normalHeight[page.name] = image.height
-                    if (variant.fontScale > 1f) check(image.height > normalHeight.getValue(page.name)) {
-                        "Dialog did not apply the system font scale: ${page.name} (${image.height})"
-                    }
-                    dest.resolve("${page.name}-${variant.name}.png").outputStream().use {
-                        check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
-                    }
-                    cancel.performClick()
-                    compose.onNodeWithText(page.heading).assertDoesNotExist()
-                    compose.onNodeWithText(page.openText).assertIsDisplayed()
+        cases.forEachIndexed { i, page ->
+            variants.forEachIndexed { j, variant ->
+                compose.runOnIdle {
+                    index.intValue = i * variants.size + j
                 }
+                compose.onNodeWithText(page.openText!!).performScrollTo().performClick()
+                compose.onNodeWithText(page.heading).assertIsDisplayed()
+                val cancel = compose.onNodeWithText("Cancel").assertIsDisplayed()
+                compose.onNodeWithText(if (page.name == "remove-token") "Remove" else "Replace").assertIsDisplayed()
+                val image = compose.onNode(androidx.compose.ui.test.isDialog(), useUnmergedTree = true)
+                    .captureToImage().asAndroidBitmap()
+                if (variant.fontScale > 1f) {
+                    // The dialog title must have scaled inside the separate window as well.
+                    val height = compose.onNodeWithText(page.heading).fetchSemanticsNode().boundsInRoot.height
+                    check(height > 40f * compose.density.density) { "Unscaled dialog title: $height" }
+                }
+                dest.resolve("${page.name}-${variant.name}.png").outputStream().use {
+                    check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                cancel.performClick()
+                compose.onNodeWithText(page.heading).assertDoesNotExist()
+                compose.onNodeWithText(page.openText).assertIsDisplayed()
             }
-        } finally {
-            compose.runOnUiThread { org.robolectric.RuntimeEnvironment.setFontScale(originalScale) }
         }
     }
 
