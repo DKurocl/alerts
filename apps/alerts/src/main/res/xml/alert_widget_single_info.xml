@@ -1,7 +1,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/single_widget_description"
     android:initialLayout="@layout/alert_widget_single"
-    android:previewLayout="@layout/alert_widget_single"
+    android:previewLayout="@layout/alert_widget_single_preview"
     android:targetCellWidth="1"
     android:targetCellHeight="1"
     android:minWidth="40dp"

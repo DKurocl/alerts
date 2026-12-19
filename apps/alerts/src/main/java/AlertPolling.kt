@@ -118,7 +118,8 @@ internal object AlertPolling {
         }
         val homeKey = HOME_OBLAST + "/" + prefs.raion
         if (syncSurfaces || wasUnavailable || !recentBaseline || prior != value ||
-            previous.isYellowAtHome(prefs.raion) != current.isYellowAtHome(prefs.raion) ||
+            previous.levelOf(homeKey) != current.levelOf(homeKey) ||
+            (value == AirAlertState.PARTIAL && previousNearby.size != nearby.size) ||
             previous.activeRaions?.get(homeKey) != current.activeRaions?.get(homeKey)) {
             AlertSurfaces.refresh(context)
         }

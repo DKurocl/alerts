@@ -105,22 +105,38 @@ open class AlertWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(root, openFromWidget(context, Tab.NOW))
                 if (single) {
                     val dp = android.util.TypedValue.COMPLEX_UNIT_DIP
-                    val detail = content.detailLine(roomy)?.takeIf { tall }
+                    val detail = content.detailLine()?.takeIf { tall }
+                    val surface = when (content.tone) {
+                        Tone.ALERT -> R.color.single_alert_surface
+                        Tone.YELLOW -> R.color.single_yellow_surface
+                        else -> R.color.single_surface
+                    }
+                    setColorStateList(root, "setBackgroundTintList", ColorStateList.valueOf(context.getColor(surface)))
+                    if (content.tone.localAlert) {
+                        val label = context.getColor(if (content.tone == Tone.YELLOW) R.color.single_yellow_label else R.color.single_alert_label)
+                        setTextColor(R.id.widget_state, label)
+                        setTextColor(R.id.widget_since, label)
+                    }
                     val diameter = when {
-                        roomy && detail != null -> 42f
-                        tall && detail != null -> 34f
-                        roomy -> 48f
-                        tall -> 40f
-                        tiny -> 19f
-                        else -> 27f
+                        roomy -> if (detail != null) 40f else 46f
+                        tall -> if (detail != null) 34f else 40f
+                        tiny -> 16f
+                        else -> 22f
                     }
                     setViewLayoutWidth(R.id.widget_icon, diameter, dp)
                     setViewLayoutHeight(R.id.widget_icon, diameter, dp)
                     setImageViewBitmap(R.id.widget_icon, artwork ?: homeAlertSymbol(context, content))
-                    setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall) 19f else 15f, dp)
+                    setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall) 18f else 15f, dp)
                     setViewLayoutHeight(R.id.widget_detail, if (roomy) 16f else 14f, dp)
-                    setViewLayoutMargin(R.id.widget_state, RemoteViews.MARGIN_TOP, if (roomy || (tall && detail == null)) 4f else 1f, dp)
-                    setTextViewText(R.id.widget_state, content.singleLabel)
+                    setViewLayoutWidth(R.id.widget_bolt, if (roomy) 10f else 8f, dp)
+                    setViewLayoutMargin(R.id.widget_state, RemoteViews.MARGIN_TOP, if (roomy) 3f else if (tall) 2f else 0f, dp)
+                    // Small square cells are nearly circular. Keep the label inside the lower arc.
+                    if (!tall) {
+                        val inset = ((if (tiny) 6 else 8) * context.resources.displayMetrics.density).toInt()
+                        setViewPadding(root, inset, 0, inset, 0)
+                    }
+                    val short = tiny || (!tall && content.tone.localAlert)
+                    setTextViewText(R.id.widget_state, if (short) content.tinyLabel else content.singleLabel)
                     val visible = android.view.View.VISIBLE
                     val gone = android.view.View.GONE
                     setViewVisibility(R.id.widget_detail, if (detail != null) visible else gone)
@@ -176,7 +192,7 @@ open class AlertWidget : AppWidgetProvider() {
                 if (ok) prefs.edit { putLong(key, version) }
             }
             publish("version", AlertWidget::class.java) { sized(context, example) }
-            publish("single", SmallAlertWidget::class.java) { singleViews(context, example) }
+            publish("single", SmallAlertWidget::class.java) { views(context, example, single = true, tall = true, roomy = true) }
         }
     }
 }

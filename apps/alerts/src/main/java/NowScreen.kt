@@ -163,12 +163,6 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val stacked = stackedAgenda()
         // All currently running events, or all those starting together, share first place.
         val focus = foregroundEvents(events, now)
-        // Tabular figures make every clock the same width. Measure at the user's actual font scale.
-        val clockStyle = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum")
-        val measured = androidx.compose.ui.text.rememberTextMeasurer()
-        val timeWidth = if (stacked) 0.dp else with(LocalDensity.current) {
-            measured.measure("00:00", clockStyle, maxLines = 1).size.width.toDp()
-        }
         // Keep the live agenda visible above the optional brief during an alert, a failed
         // reading or an ongoing event. Stable keys preserve an open brief when priorities change.
         val briefFirst = calm && !stacked && focus.none { it.start <= now }
@@ -180,11 +174,11 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             } else if (focus.isNotEmpty()) {
                 val first = focus.first()
                 val title = if (first.start <= now) "In progress" else "Up next in ${Duration.between(now, first.start).compactClock()}"
-                EventGroup(title, focus, timeWidth, onClasses, onSchedule, prominent = true)
+                EventGroup(title, focus, stacked, onClasses, onSchedule, prominent = true)
             }
         }
         val later = events.drop(focus.size)
-        if (later.isNotEmpty()) EventGroup("Later today", later, timeWidth, onClasses, onSchedule)
+        if (later.isNotEmpty()) EventGroup("Later today", later, stacked, onClasses, onSchedule)
         val queue = settings?.queue
         val schedule = state.schedule
         val published = queue != null && schedule.rows.any { it.queue == queue && it.date == date }
@@ -284,18 +278,18 @@ internal fun foregroundEvents(events: List<DayEvent>, now: Instant): List<DayEve
 
 @Composable
 private fun EventGroup(
-    title: String, events: List<DayEvent>, timeWidth: androidx.compose.ui.unit.Dp, onClasses: () -> Unit, onSchedule: () -> Unit,
+    title: String, events: List<DayEvent>, stacked: Boolean, onClasses: () -> Unit, onSchedule: () -> Unit,
     prominent: Boolean = false,
 ) {
     FamilyGroup(title, events.map { event -> { place ->
         val from = event.start.clock()
         val tomorrow = event.end.atZone(outageZone).toLocalDate() > event.start.atZone(outageZone).toLocalDate()
         val end = event.end.clock()
-        val inline = timeWidth == 0.dp || tomorrow
+        val inline = stacked || tomorrow
         val times = "$from to $end" + if (tomorrow) " tomorrow" else ""
         FamilyRow(place, if (inline) times else event.title, if (inline) "${event.title}\n${event.detail}" else event.detail,
             leading = if (inline) null else ({
-                AgendaTime(from, end, Modifier.width(timeWidth), prominent)
+                AgendaTime(from, end, prominent)
             }),
             trailing = if (inline || !prominent) null else ({ EntryIcon(Glyph.CHEVRON_RIGHT) }),
             onClick = if (event.power) onSchedule else onClasses)

@@ -10,7 +10,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.foundation.layout.size
 import ua.olex.family.EmptyState
 import androidx.compose.material3.Text
@@ -180,26 +180,13 @@ internal fun ScheduleApp(
                             val focus = if (shown == 0) highlightedOutage(intervals, state.now) else null
                             val (past, upcoming) = intervals.filterNot { it == focus }.partition { it.end <= state.now }
                             if (upcoming.isNotEmpty()) {
-                                val allPlanned = upcoming.all { it.kind == OutageKind.PLANNED }
-                                FamilyGroup(if (focus != null) "Later today" else if (allPlanned) "Planned outages" else "Outages", upcoming.map { interval -> { p ->
-                                    val kind = when {
-                                        allPlanned && focus == null -> null
-                                        interval.kind == OutageKind.POSSIBLE -> "Possible"
-                                        else -> "Planned"
-                                    }
-                                    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-                                    val span = interval.label(date).replace("-", " to ")
-                                    FamilyRow(p, span, kind.takeIf { large },
-                                        trailing = if (large || kind == null) null else ({
-                                            Text(kind, style = MaterialTheme.typography.labelLarge,
-                                                color = if (interval.kind == OutageKind.POSSIBLE) MaterialTheme.colorScheme.onSurfaceVariant
-                                                    else MaterialTheme.colorScheme.primary)
-                                        }))
+                                FamilyGroup(if (focus != null) "Later today" else "Outages", upcoming.map { interval -> { p ->
+                                    OutageRow(p, interval, date)
                                 } })
                             }
                             if (upcoming.isNotEmpty() || focus != null) PowerGap(date, intervals, state.now.takeIf { shown == 0 })
                             if (past.isNotEmpty()) EarlierToday(date, past.map { interval -> { p ->
-                                FamilyRow(p, interval.label(date).replace("-", " to "), if (interval.kind == OutageKind.POSSIBLE) "Possible" else "Planned")
+                                OutageRow(p, interval, date)
                             } })
                         }
                         state.grid?.let { GridCard(it, state.now) { actions.onOpenUrl("https://t.me/Ukrenergo") } }
@@ -296,16 +283,17 @@ private fun EditSchedule(
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     PageScaffold(title = "Manual schedule", onBack = onBack, modifier = Modifier.imePadding()) {
         GroupTitle(date.format(dayFormat))
-        OutlinedTextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 120.dp),
+        TextField(input, { input = it; error = null }, Modifier.fillMaxWidth().heightIn(min = 120.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = editorColors(),
             label = { Text("Outage times") }, minLines = 3, isError = error != null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
-            supportingText = { Text(error ?: "Example 08:00-10:00; 19:00-22:00. Paste a schedule post or enter No outages.") })
+            supportingText = { Text(error ?: "Enter times like 08:00-10:00, paste a schedule or type No outages.") })
         ua.olex.family.FamilyButton("Save schedule",
             onClick = {
                 error = onSave(input)
                 if (error == null) onBack()
             },
-            enabled = input.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(), enabled = input.isNotBlank(),
             kind = ua.olex.family.ButtonKind.PRIMARY,
         )
     }
@@ -317,12 +305,26 @@ internal val shortDayFormat = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.E
 internal val updateFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
 internal val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
-internal fun OutageInterval.label(date: LocalDate): String {
-    val from = start.atZone(outageZone)
+private fun OutageInterval.endClock(date: LocalDate): String {
     val to = end.atZone(outageZone)
-    val finish = if (to.toLocalDate() > date && to.toLocalTime() == java.time.LocalTime.MIDNIGHT)
+    return if (to.toLocalDate() > date && to.toLocalTime() == java.time.LocalTime.MIDNIGHT)
         "24:00" else to.format(timeFormat)
-    return "${from.format(timeFormat)}-$finish"
+}
+
+internal fun OutageInterval.label(date: LocalDate): String = "${start.clock()}-${endClock(date)}"
+
+@Composable
+private fun OutageRow(place: RowPlace, interval: OutageInterval, date: LocalDate) {
+    val start = interval.start.clock()
+    val end = interval.endClock(date)
+    val kind = if (interval.kind == OutageKind.POSSIBLE) "Possible outage" else "Planned outage"
+    val duration = Duration.between(interval.start, interval.end).words()
+    if (stackedAgenda()) {
+        FamilyRow(place, "$start to $end", "$kind · $duration")
+    } else {
+        FamilyRow(place, kind, null, leading = { AgendaTime(start, end) },
+            trailing = { Text(duration, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) })
+    }
 }
 
 private fun QueueSchedule.editorText(): String {

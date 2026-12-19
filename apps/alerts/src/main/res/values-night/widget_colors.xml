@@ -12,11 +12,11 @@
     <color name="single_label">@android:color/system_accent2_50</color>
     <color name="single_time">@android:color/system_accent2_200</color>
     <color name="single_red">#FFB4AB</color>
-    <color name="single_on_red">#690005</color>
-    <color name="single_yellow">#FFD667</color>
-    <color name="single_on_yellow">#422D00</color>
-    <color name="single_calm">#9DDBB5</color>
-    <color name="single_on_calm">#00391E</color>
-    <color name="single_nearby">#FFDF99</color>
-    <color name="single_on_nearby">#553B00</color>
+    <color name="single_yellow">#FFDA83</color>
+    <color name="single_calm">#8EDBB1</color>
+    <color name="single_nearby">#FFCF70</color>
+    <color name="single_alert_surface">#552320</color>
+    <color name="single_yellow_surface">#473715</color>
+    <color name="single_alert_label">#FFE3E0</color>
+    <color name="single_yellow_label">#FFEAC2</color>
 </resources>

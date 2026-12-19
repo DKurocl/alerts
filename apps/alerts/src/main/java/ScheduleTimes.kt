@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,18 +47,18 @@ internal fun ScheduleRange(start: String, end: String, ink: Color) {
 
 /** List rows pair the start with a quieter end. Only the first event in Now gets extra emphasis. */
 @Composable
-internal fun AgendaTime(start: String, end: String, modifier: Modifier, prominent: Boolean = false) {
+internal fun AgendaTime(start: String, end: String, prominent: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Column(modifier.clearAndSetSemantics { contentDescription = "$start to $end" }) {
-        Text(start, style = (if (prominent) type.headlineMedium else type.titleMedium).copy(fontFeatureSettings = "tnum"),
+    Column(Modifier.widthIn(min = 64.dp * LocalDensity.current.fontScale).clearAndSetSemantics { contentDescription = "$start to $end" }) {
+        Text(start, style = (if (prominent) type.titleLarge else type.titleMedium).copy(fontFeatureSettings = "tnum"),
             color = if (prominent) scheme.primary else scheme.onSurface, maxLines = 1, softWrap = false)
         Text(end, style = type.bodyMedium.copy(fontFeatureSettings = "tnum"), color = scheme.onSurfaceVariant,
             maxLines = 1, softWrap = false)
     }
 }
 
-/** Keep the reading order of times and subjects consistent across both agendas. */
+/** Keep the reading order of times and subjects consistent across all agendas. */
 @Composable
 internal fun stackedAgenda(): Boolean {
     val density = LocalDensity.current

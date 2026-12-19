@@ -34,7 +34,15 @@ import java.time.Duration
 @Composable
 internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHistory?, onBack: () -> Unit, onOutlook: () -> Unit, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val now = state.schedule.now
-    PageScaffold("Alert history", onBack = onBack, modifier = modifier) {
+    var month by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val period = if (month) 1 else 0
+    val page = if (history == null) modifier else modifier.periodSwipe(period, 1) { month = it == 1 }
+    PageScaffold("Alert history", onBack = onBack, modifier = page, scroll = history == null) {
+        val patterns: @Composable () -> Unit = {
+            state.outlook?.let {
+                FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical patterns", "Separate data and phone observations", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
+            }
+        }
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()
         if (history == null && state.schedule.settings?.hasToken == false) {
             FamilyGroup(null, listOf { place -> FamilyRow(place, "No alerts recorded yet", "Home alerts will appear here as this phone records them.") })
@@ -55,7 +63,6 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
             FamilyGroup(null, listOf { place -> FamilyRow(place, "Loading the last 30 days", "Getting regional history") })
         } else {
             // The same choice of period as the power statistics: the last week against the last month (all that is loaded).
-            var month by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
             val days = if (month) 30L else 7L
             // An open interval in an hourly archive only establishes the state at the last check.
             val official = periods.firstOrNull()?.id?.startsWith("own-") != true
@@ -63,64 +70,64 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
             val since = asOf.minus(Duration.ofDays(days))
             val visible = periods.filter { minOf(it.finishedAt ?: asOf, asOf) > maxOf(since, it.startedAt) }
             ua.olex.family.GroupTitle(if (official) "Khmelnytskyi oblast" else "Home alert record")
-            ua.olex.family.ConnectedChoice(listOf("7 days", "30 days"), if (month) 1 else 0, { month = it == 1 }, Modifier.fillMaxWidth())
-            val stats = AlertStats.of(periods, asOf, days)
-            val credit = if (official) "Checked " + history.fetchedAt.checkedAt(now) else
-                "On this phone · Since " + periods.minOf { it.startedAt }.dayClock()
-            if (visible.isNotEmpty()) ua.olex.family.HeroCard {
-                val ink = MaterialTheme.colorScheme.onPrimaryContainer
-                Text("${stats.count} ${if (stats.count == 1) "alert" else "alerts"} in the last $days days",
-                    style = MaterialTheme.typography.titleMedium, color = ink)
-                Text(if (stats.total.isZero) "0 min" else stats.total.words(),
-                    style = MaterialTheme.typography.headlineLarge, color = ink)
-                Text(credit, style = MaterialTheme.typography.bodyMedium, color = ink)
-            } else Text(credit, style = MaterialTheme.typography.bodyMedium)
-            if (state.historyStatus.civilReadFailed && official) {
-                FamilyRow(ua.olex.family.RowPlace.Alone, "Saved history", "Update unavailable · Try again",
-                    leading = { ua.olex.family.EntryIcon(Glyph.REFRESH) }, onClick = onRetry)
-            }
-            if (visible.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts recorded", "Last $days days")
-            else {
-                var limit by androidx.compose.runtime.saveable.rememberSaveable(month) { androidx.compose.runtime.mutableIntStateOf(60) }
-                FamilyGroup("Recent alerts", visible.sortedByDescending { it.startedAt }.take(limit).map { p -> { place ->
-                    val end = minOf(p.finishedAt ?: asOf, asOf)
-                    val length = Duration.between(p.startedAt, end)
-                    val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, end)
-                    FamilyRow(place, p.startedAt.dayClock(),
-                        listOfNotNull(if (p.finishedAt != end) "Active at ${asOf.checkedAt(now)} · ${length.words()}" else "${length.words()}, until ${end.clock()}",
-                            inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"))
-                } })
-                if (visible.size > limit) ua.olex.family.FamilyButton("Show more · $limit of ${visible.size}", { limit += 60 })
-            }
-            if (visible.isNotEmpty()) {
-                var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                var reveal by remember { mutableStateOf(false) }
-                val firstStats = remember { BringIntoViewRequester() }
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FamilyGroup("Explore", listOf { p ->
-                        FamilyRow(p, "Statistics", "Duration, comparison and time of day",
-                            modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
-                            leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) },
-                            trailing = { ua.olex.family.DisclosureArrow(expanded) },
-                            onClick = { expanded = !expanded; reveal = expanded })
-                    })
-                    FamilyDisclosure(expanded) {
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            val before = if (!month && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
-                            StatsCard(stats, days, before, official, firstStats)
-                            if (reveal) LaunchedEffect(firstStats) {
-                                try { firstStats.bringIntoView() } finally { reveal = false }
+            ua.olex.family.ConnectedChoice(listOf("7 days", "30 days"), period, { month = it == 1 }, Modifier.fillMaxWidth())
+            var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            PeriodResults(period) {
+                val stats = AlertStats.of(periods, asOf, days)
+                val credit = if (official) "Checked " + history.fetchedAt.checkedAt(now) else
+                    "On this phone · Since " + periods.minOf { it.startedAt }.dayClock()
+                if (visible.isNotEmpty()) ua.olex.family.HeroCard {
+                    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+                    Text("${stats.count} ${if (stats.count == 1) "alert" else "alerts"} in the last $days days",
+                        style = MaterialTheme.typography.titleMedium, color = ink)
+                    Text(if (stats.total.isZero) "0 min" else stats.total.words(),
+                        style = MaterialTheme.typography.headlineLarge, color = ink)
+                    Text(credit, style = MaterialTheme.typography.bodyMedium, color = ink)
+                } else Text(credit, style = MaterialTheme.typography.bodyMedium)
+                if (state.historyStatus.civilReadFailed && official) {
+                    FamilyRow(ua.olex.family.RowPlace.Alone, "Saved history", "Update unavailable · Try again",
+                        leading = { ua.olex.family.EntryIcon(Glyph.REFRESH) }, onClick = onRetry)
+                }
+                if (visible.isEmpty()) EmptyState(Glyph.CHECK_CIRCLE, "No alerts recorded", "Last $days days")
+                else {
+                    var limit by androidx.compose.runtime.saveable.rememberSaveable(month) { androidx.compose.runtime.mutableIntStateOf(60) }
+                    FamilyGroup("Recent alerts", visible.sortedByDescending { it.startedAt }.take(limit).map { p -> { place ->
+                        val end = minOf(p.finishedAt ?: asOf, asOf)
+                        val length = Duration.between(p.startedAt, end)
+                        val inClass = classesDuring(state.timetable, state.schedule.settings?.weekShift == true, state.schedule.settings?.fridayOffset ?: 0, p.startedAt, end)
+                        FamilyRow(place, p.startedAt.dayClock(),
+                            listOfNotNull(if (p.finishedAt != end) "Active at ${asOf.checkedAt(now)} · ${length.words()}" else "${length.words()}, until ${end.clock()}",
+                                inClass.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "During a class" else "During ${it.size} classes" }).joinToString("\n"))
+                    } })
+                    if (visible.size > limit) ua.olex.family.FamilyButton("Show more · $limit of ${visible.size}", { limit += 60 })
+                }
+                if (visible.isNotEmpty()) {
+                    var reveal by remember { mutableStateOf(false) }
+                    val firstStats = remember { BringIntoViewRequester() }
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FamilyGroup("Explore", listOf { p ->
+                            FamilyRow(p, "Statistics", "Duration, comparison and time of day",
+                                modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+                                leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) },
+                                trailing = { ua.olex.family.DisclosureArrow(expanded) },
+                                onClick = { expanded = !expanded; reveal = expanded })
+                        })
+                        FamilyDisclosure(expanded) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val before = if (!month && official) AlertStats.of(periods, asOf.minus(Duration.ofDays(7)), 7) else null
+                                StatsCard(stats, days, before, official, firstStats)
+                                if (reveal) LaunchedEffect(firstStats) {
+                                    try { firstStats.bringIntoView() } finally { reveal = false }
+                                }
+                                state.outlook?.let { AlertRhythm(it) }
                             }
-                            state.outlook?.let { AlertRhythm(it) }
                         }
                     }
                 }
+                patterns()
             }
         }
-        state.outlook?.let {
-            FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical patterns", "Separate data and phone observations", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
-        }
-
+        if (history == null) patterns()
     }
 }
 

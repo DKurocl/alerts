@@ -63,17 +63,15 @@ class SurfacesTest {
 
     @Test fun singleWidgetShowsOnlyTheMostUsefulTime() {
         val calm = AirAlertState.NO_ALERT_REPORTED
-        assertEquals("Plan 12:00", content(calm).detailLine())
-        assertEquals("At 12:00", content(calm).detailLine(roomy = false))
-        assertEquals("To 12:30", content(calm, schedule = rows("10:00-12:30")).detailLine(roomy = false))
-        assertEquals("Ends 12:30", content(calm, schedule = rows("10:00-12:30")).detailLine())
+        assertEquals("Off 12:00", content(calm).detailLine())
+        assertEquals("To 12:30", content(calm, schedule = rows("10:00-12:30")).detailLine())
         assertEquals(null, content(calm, q = null).detailLine())
         assertEquals(null, content(calm, schedule = emptyList()).detailLine())
         val tomorrow = date.plusDays(1)
         val nextDay = QueueSchedule(tomorrow, queue, ManualSchedule.parseRanges(tomorrow, "01:00-02:00", OutageKind.PLANNED), now, false)
         assertEquals(null, content(calm, schedule = rows("06:00-07:00") + nextDay).detailLine())
         assertEquals(null, content(AirAlertState.ACTIVE).detailLine())
-        assertEquals(null, content(AirAlertState.PARTIAL).detailLine())
+        assertEquals("1 raion", content(AirAlertState.PARTIAL).detailLine())
         assertEquals(null, content(null).detailLine())
         val expired = content(calm, checked = now.minusSeconds(3600))
         assertEquals("Last 10:00", expired.detailLine())
@@ -82,6 +80,19 @@ class SurfacesTest {
         assertEquals("29 Nov", content(calm, checked = now.minusSeconds(86400)).detailLine())
         assertEquals(null, content(calm, checked = now.plusSeconds(7200)).detailLine())
         assertEquals("Last 10:00", content(calm, q = null, checked = now.minusSeconds(3600)).detailLine())
+    }
+
+    @Test fun nearbyCountsAreLocalAndExplicitLevelsNeverComeFromColourAlone() {
+        val local = air(AirAlertState.ACTIVE)
+        val red = local.copy(levels = mapOf(HOME_OBLAST to ua.olex.alerts.model.AirAlertLevel.RED))
+        fun render(snapshot: AirSnapshot) = AlertSurfaces.content(snapshot, PollMode.LIVE, null, emptyList(), now)
+        assertEquals("Air alert", render(local).singleLabel)
+        assertEquals("Red alert", render(red).singleLabel)
+        val other = air(AirAlertState.PARTIAL).copy(activeRaions = mapOf(
+            "3/Шепетівський район" to null, "3/Кам'янець-Подільський район" to null, "9/Elsewhere" to null))
+        assertEquals("2 raions", render(other).detailLine())
+        assertTrue(render(other).singleDescription.contains("2 raions"))
+        assertEquals("Last 10:00", render(other.copy(checkedAt = now.minusSeconds(3600))).detailLine())
     }
 
     @Test fun comparisonUsesOnlyTheSelectedKyivDay() {
@@ -98,7 +109,7 @@ class SurfacesTest {
             levels = mapOf("3/Хмельницький район" to ua.olex.alerts.model.AirAlertLevel.YELLOW))
         val local = AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now)
         assertEquals("Air alert · Yellow level", local.state)
-        assertEquals("Air alert", local.widgetTitle)
+        assertEquals("Yellow alert", local.widgetTitle)
         assertTrue(local.description.contains("Yellow level"))
         assertEquals(Tone.YELLOW, local.tone)
         assertTrue(local.tone.localAlert)
@@ -106,11 +117,11 @@ class SurfacesTest {
         val cached = AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now.plusSeconds(3600))
         assertEquals(Tone.UNKNOWN, cached.tone)
         assertEquals("Last: air alert", cached.widgetTitle)
-        assertEquals("Refresh", cached.singleLabel)
-        assertEquals("Alert", local.singleLabel)
+        assertEquals("Unknown", cached.singleLabel)
+        assertEquals("Yellow alert", local.singleLabel)
         assertEquals("No data", content(null).singleLabel)
         assertEquals("Nearby", content(AirAlertState.PARTIAL).singleLabel)
-        assertEquals("Alert", content(AirAlertState.ACTIVE).singleLabel)
+        assertEquals("Air alert", content(AirAlertState.ACTIVE).singleLabel)
         assertEquals("No alert", content(AirAlertState.NO_ALERT_REPORTED).singleLabel)
         assertEquals(cached.checked, cached.widgetFooter)
     }
@@ -132,7 +143,7 @@ class SurfacesTest {
         val calm = air(AirAlertState.NO_ALERT_REPORTED)
         val failed = AlertSurfaces.content(calm, PollMode.LIVE, queue, emptyList(), now, readFailed = true)
         assertEquals(Tone.UNKNOWN, failed.tone)
-        assertEquals("Refresh", failed.singleLabel)
+        assertEquals("Unknown", failed.singleLabel)
         assertEquals("Last: no alert", failed.widgetTitle)
         assertEquals(failed.checked, failed.tileSubtitle)
         assertEquals(Tone.CALM, AlertSurfaces.content(calm, PollMode.LIVE, queue, emptyList(), now).tone)
@@ -199,7 +210,10 @@ class SurfacesTest {
             }
         }
         val yellow = air(AirAlertState.ACTIVE).copy(levels = mapOf(HOME_OBLAST to ua.olex.alerts.model.AirAlertLevel.YELLOW))
-        val cases = mapOf("yellow" to AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now), "calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
+        val red = air(AirAlertState.ACTIVE).copy(levels = mapOf(HOME_OBLAST to ua.olex.alerts.model.AirAlertLevel.RED))
+        val cases = mapOf("red" to AlertSurfaces.content(red, PollMode.LIVE, queue, rows("12:00-14:00"), now),
+            "ending" to content(AirAlertState.NO_ALERT_REPORTED, schedule = rows("10:00-12:30")),
+            "yellow" to AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now), "calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
             "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
         for ((name, c) in cases) for ((variant, width, height) in listOf(
             Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56), Triple("-pixel", 68, 106), Triple("-minimum", 62, 96), Triple("-slim", 54, 84), Triple("-tiny", 40, 40))) {
@@ -216,12 +230,16 @@ class SurfacesTest {
                 val time = view.findViewById<android.widget.TextView>(R.id.widget_since)
                 val detail = view.findViewById<View>(R.id.widget_detail)
                 assertTrue(label.bottom <= h && view.findViewById<View>(R.id.widget_icon).top >= 0)
+                if (width == height) {
+                    assertTrue(label.left >= 6 * context.resources.displayMetrics.density)
+                    if (sample.tone.localAlert) assertEquals(sample.tinyLabel, label.text.toString())
+                }
                 assertTrue("$name$variant: " + label.text, label.paint.measureText(label.text.toString()) <= label.width + 1f)
                 assertEquals(height >= 84 && sample.detailLine() != null, detail.visibility == View.VISIBLE)
                 assertTrue(view.contentDescription.toString().contains("Tap to refresh"))
                 if (detail.visibility == View.VISIBLE) {
                     assertTrue(detail.top >= label.bottom && detail.bottom <= h - 5 * context.resources.displayMetrics.density)
-                    assertEquals(sample.detailLine(height >= 96), time.text.toString())
+                    assertEquals(sample.detailLine(), time.text.toString())
                     if (c.tone.localAlert) assertEquals("Since 10:39", time.text.toString())
                     assertEquals(c.tone == Tone.CALM, view.findViewById<View>(R.id.widget_bolt).visibility == View.VISIBLE)
                     assertTrue("$name$variant: " + time.text, time.paint.measureText(time.text.toString()) <= time.width + 1f)

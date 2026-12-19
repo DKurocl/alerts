@@ -10,6 +10,7 @@ import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.data.toDays
+import ua.olex.alerts.model.AirAlertLevel
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.QueueId
 import ua.olex.alerts.model.ScheduledPower
@@ -23,32 +24,42 @@ internal enum class Tone { CALM, PARTIAL, YELLOW, ALERT, UNKNOWN;
 }
 
 internal data class WidgetPower(val time: String, val ending: Boolean) {
-    fun label(roomy: Boolean): String = when {
-        ending -> if (roomy) "Ends $time" else "To $time"
-        else -> if (roomy) "Plan $time" else "At $time"
-    }
+    val label: String get() = if (ending) "To $time" else "Off $time"
 }
 
 /** What the tile and the widget say, built from the cache alone so neither ever waits for the network. Times are clock times: a countdown would be wrong a minute later and nothing refreshes them on a timer. */
 internal data class SurfaceContent(val tone: Tone, val state: String, val power: String, val next: String, val checked: String,
-    val nextStart: String? = null, val alertSince: String? = null, val singlePower: WidgetPower? = null, val lastRead: String? = null) {
+    val nextStart: String? = null, val alertSince: String? = null, val singlePower: WidgetPower? = null, val lastRead: String? = null,
+    val level: AirAlertLevel? = null, val nearbyCount: Int = 0) {
     val singleLabel: String get() = when (tone) {
         Tone.CALM -> "No alert"
         Tone.PARTIAL -> "Nearby"
-        Tone.YELLOW, Tone.ALERT -> "Alert"
-        Tone.UNKNOWN -> if (checked.isBlank()) "No data" else "Refresh"
+        Tone.YELLOW -> "Yellow alert"
+        Tone.ALERT -> if (level == AirAlertLevel.RED) "Red alert" else "Air alert"
+        Tone.UNKNOWN -> if (checked.isBlank()) "No data" else "Unknown"
     }
-    fun detailLine(roomy: Boolean = true): String? = when (tone) {
+    val tinyLabel: String get() = when (tone) {
+        Tone.YELLOW -> "Yellow"
+        Tone.ALERT -> if (level == AirAlertLevel.RED) "Red" else "Alert"
+        Tone.UNKNOWN -> "No data"
+        else -> singleLabel
+    }
+    fun detailLine(): String? = when (tone) {
         Tone.ALERT, Tone.YELLOW -> alertSince?.let { "Since $it" }
-        Tone.CALM -> singlePower?.label(roomy)
+        Tone.CALM -> singlePower?.label
         Tone.UNKNOWN -> lastRead
-        Tone.PARTIAL -> null
+        Tone.PARTIAL -> when (nearbyCount) {
+            0 -> null
+            1 -> "1 raion"
+            else -> "$nearbyCount raions"
+        }
     }
-    val singleDescription: String get() = listOfNotNull(state, alertSince?.let { "Since $it" },
+    val singleDescription: String get() = listOfNotNull(
+        if (tone.localAlert) singleLabel else state, detailLine().takeIf { tone.localAlert || tone == Tone.PARTIAL },
         checked.takeIf(String::isNotBlank), nextStart?.takeIf { singlePower != null },
         "Tap to refresh").joinToString(". ")
-    val widgetTitle: String get() = state.replace("Last known: ", "Last: ")
-        .removeSuffix(" · Yellow level")
+    val widgetTitle: String get() = if (tone.localAlert) singleLabel else
+        state.replace("Last known: ", "Last: ").removeSuffix(" · Yellow level")
     val widgetFooter: String get() = checked.ifBlank { next }
     val compactDetail: String get() = checked.ifBlank { nextStart ?: power }
     val tileSubtitle: String get() = when (compactDetail) {
@@ -84,7 +95,11 @@ internal object AlertSurfaces {
         val since = air?.activeRaions?.get("$HOME_OBLAST/$raion")?.takeIf {
             tone.localAlert && it <= air.checkedAt && it.atZone(outageZone).toLocalDate() == today
         }?.clock()
-        if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked, alertSince = since, lastRead = lastRead)
+        val level = air?.levelOf("$HOME_OBLAST/$raion")?.takeIf { tone.localAlert }
+        val nearbyCount = if (tone == Tone.PARTIAL) air?.homeRaions()?.count { it != raion } ?: 0 else 0
+        val base = SurfaceContent(tone, shown, "Choose your subqueue", "", checked, alertSince = since,
+            lastRead = lastRead, level = level, nearbyCount = nearbyCount)
+        if (queue == null) return base
         val (current, upcoming) = outagesAround(rows, queue, now)
         val schedule = scheduledPowerAt(rows.toDays(), queue, now)
         val power = when (schedule) {
@@ -109,7 +124,7 @@ internal object AlertSurfaces {
         val singlePower = changeAt?.takeIf {
             tone == Tone.CALM && schedule != ScheduledPower.UNKNOWN && it.atZone(outageZone).toLocalDate() == today
         }?.let { WidgetPower(it.clock(), ending = current != null) }
-        return SurfaceContent(tone, shown, power, next, checked, nextStart, since, singlePower, lastRead)
+        return base.copy(power = power, next = next, nextStart = nextStart, singlePower = singlePower)
     }
 
     suspend fun current(context: Context): SurfaceContent {

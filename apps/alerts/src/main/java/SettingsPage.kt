@@ -211,12 +211,9 @@ internal fun TokenPage(hasToken: Boolean, actions: AppActions, onBack: () -> Uni
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FamilyGroup(null, listOf { p -> FamilyRow(p, "Request a token", "alerts.in.ua/api-request", leading = { EntryIcon(Glyph.OPEN_IN_NEW) }, onClick = { actions.onOpenUrl("https://alerts.in.ua/api-request") }) })
         androidx.compose.material3.TextField(token, { token = it.trim(); error = null }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (hasToken) "New token" else "Token") },
-            isError = error != null, supportingText = { error?.let { Text(it) } }, visualTransformation = PasswordVisualTransformation(),
+            isError = error != null, supportingText = error?.let { message -> { Text(message) } }, visualTransformation = PasswordVisualTransformation(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-            colors = androidx.compose.material3.TextFieldDefaults.colors(
-                focusedContainerColor = ua.olex.family.Surfaces.card, unfocusedContainerColor = ua.olex.family.Surfaces.card, errorContainerColor = ua.olex.family.Surfaces.card,
-                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, errorIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-            ),
+            colors = editorColors(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
         ua.olex.family.FamilyButton("Save token", { error = actions.onSaveToken(token); if (error == null) onBack() },
             Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.PRIMARY, enabled = token.isNotBlank())
@@ -224,3 +221,15 @@ internal fun TokenPage(hasToken: Boolean, actions: AppActions, onBack: () -> Uni
             Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.OUTLINED)
     }
 }
+
+/** Match the surrounding cards while keeping focus and validation states visible. */
+@Composable
+internal fun editorColors() = androidx.compose.material3.TextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    unfocusedContainerColor = ua.olex.family.Surfaces.card,
+    errorContainerColor = MaterialTheme.colorScheme.errorContainer,
+    errorTextColor = MaterialTheme.colorScheme.onErrorContainer,
+    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+    errorIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+)

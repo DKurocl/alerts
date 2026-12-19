@@ -20,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
@@ -410,6 +412,33 @@ class GalleryTest {
         compose.setContent { FamilyTheme { PowerStatsPage(state) {} } }
         compose.onNodeWithText("Subqueue 1.2 · 1 recorded day").assertIsDisplayed()
         compose.onNodeWithText("No dates in common.", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun historyPeriodFollowsTapAndSwipeAndKeepsExpandedStatistics() {
+        compose.setContent { FamilyTheme { HistoryScreen(app, history, {}, {}, {}) } }
+        compose.onNodeWithText("Statistics").performScrollTo().performClick()
+        compose.onNodeWithText("30 days").assertIsDisplayed().performClick()
+        compose.onNodeWithText("4 alerts in the last 30 days").assertIsDisplayed()
+        compose.onNodeWithText("3 alerts in the last 7 days").assertDoesNotExist()
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.onNodeWithText("7 days").assertIsSelected()
+        compose.onNodeWithText("3 alerts in the last 7 days").assertIsDisplayed()
+        compose.onNodeWithText("Longest", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onRoot().performTouchInput { swipeRight() }
+        compose.onNodeWithText("7 days").assertIsSelected()
+    }
+
+    @Test fun powerPeriodsSwipeWithoutWrappingAndReturnToSummary() {
+        compose.setContent { FamilyTheme { PowerStatsPage(data) {} } }
+        compose.onNodeWithText("30 days").assertIsSelected()
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.onNodeWithText("All").assertIsSelected()
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.onNodeWithText("All").assertIsSelected()
+        compose.onNodeWithText("7 days").performClick()
+        compose.onNodeWithText("7 days").assertIsSelected()
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.onNodeWithText("30 days").assertIsSelected()
     }
 
     @Test fun oldSchedulesStayReachableOutsideTheDefaultRange() {

@@ -70,50 +70,52 @@ internal fun PowerStatsPage(state: ScheduleState, onBack: () -> Unit) {
         queue?.let { powerStats(rows, it, listOf<Long?>(6, 29, null)[period]?.let { days -> today.minusDays(days) }, today) }
     }
     val first = remember(rows, queue, today) { rows.filter { it.queue == queue && it.date <= today }.minOfOrNull { it.date } }
-    PageScaffold("Statistics", onBack) {
+    PageScaffold("Statistics", onBack, modifier = Modifier.periodSwipe(period, 2) { period = it }, scroll = false) {
         ConnectedChoice(listOf("7 days", "30 days", "All"), period, { period = it }, Modifier.fillMaxWidth())
-        if (queue == null) {
-            EmptyState(Glyph.BOLT, "Choose your subqueue", "Select your subqueue on Power to see its statistics.")
-            return@PageScaffold
+        PeriodResults(period) {
+            if (queue == null) {
+                EmptyState(Glyph.BOLT, "Choose your subqueue", "Select your subqueue on Power to see its statistics.")
+                return@PeriodResults
+            }
+            if (stats == null) {
+                if (first != null) EmptyState(Glyph.INSIGHTS, "No records for this period",
+                    "Choose a longer period to see older schedules.", action = "Show all", onAction = { period = 2 })
+                else EmptyState(Glyph.INSIGHTS, "Nothing saved yet", "Statistics appear after the first saved schedule.")
+                return@PeriodResults
+            }
+            PowerShareCard(stats, queue)
+            GroupTitle(if (stats.days.size > 31) "Planned hours off · Last 31 recorded days" else "Planned hours off per day")
+            BarsCard(
+                values = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 },
+                highlight = stats.days.takeLast(31).indexOfFirst { it.date == today },
+                height = 120.dp, unit = "h",
+                from = stats.days.takeLast(31).first().date.format(shortDate), to = stats.days.last().date.format(shortDate),
+                description = "Planned hours without power per day, ${stats.days.takeLast(31).size} days.",
+                average = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 }.average(),
+            )
+            FamilyGroup("Records", records(stats))
+            GroupTitle("Outages by hour")
+            HourCard(stats.hourShare)
+            val outages = stats.days.asReversed().filter { it.intervals.isNotEmpty() }
+            if (outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { day -> { place ->
+                val total = day.off.words()
+                val times = day.intervals.joinToString(", ") { it.label(day.date) }
+                val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                FamilyRow(place, day.date.format(dayFormat), if (large) "$times\n$total" else times,
+                    trailing = if (large) null else ({ Text(total, style = MaterialTheme.typography.titleSmall) }))
+            } })
+            GroupTitle("Average hours off by weekday")
+            WeekdayCard(stats.weekdayHours)
+            if (stats.queues.size != 1) {
+                GroupTitle("Planned hours off by subqueue")
+                QueuesCard(stats, queue)
+            }
+            Text(
+                "Khmelnytskoblenergo schedules saved on this phone" + (first?.let { " since ${it.format(shortDate)}" } ?: "") +
+                    ". Actual outages may differ.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
-        if (stats == null) {
-            if (first != null) EmptyState(Glyph.INSIGHTS, "No records for this period",
-                "Choose a longer period to see older schedules.", action = "Show all", onAction = { period = 2 })
-            else EmptyState(Glyph.INSIGHTS, "Nothing saved yet", "Statistics appear after the first saved schedule.")
-            return@PageScaffold
-        }
-        PowerShareCard(stats, queue)
-        GroupTitle(if (stats.days.size > 31) "Planned hours off · Last 31 recorded days" else "Planned hours off per day")
-        BarsCard(
-            values = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 },
-            highlight = stats.days.takeLast(31).indexOfFirst { it.date == today },
-            height = 120.dp, unit = "h",
-            from = stats.days.takeLast(31).first().date.format(shortDate), to = stats.days.last().date.format(shortDate),
-            description = "Planned hours without power per day, ${stats.days.takeLast(31).size} days.",
-            average = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 }.average(),
-        )
-        FamilyGroup("Records", records(stats))
-        GroupTitle("Outages by hour")
-        HourCard(stats.hourShare)
-        val outages = stats.days.asReversed().filter { it.intervals.isNotEmpty() }
-        if (outages.isNotEmpty()) FamilyGroup("Planned power outages", outages.take(30).map { day -> { place ->
-            val total = day.off.words()
-            val times = day.intervals.joinToString(", ") { it.label(day.date) }
-            val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-            FamilyRow(place, day.date.format(dayFormat), if (large) "$times\n$total" else times,
-                trailing = if (large) null else ({ Text(total, style = MaterialTheme.typography.titleSmall) }))
-        } })
-        GroupTitle("Average hours off by weekday")
-        WeekdayCard(stats.weekdayHours)
-        if (stats.queues.size != 1) {
-            GroupTitle("Planned hours off by subqueue")
-            QueuesCard(stats, queue)
-        }
-        Text(
-            "Khmelnytskoblenergo schedules saved on this phone" + (first?.let { " since ${it.format(shortDate)}" } ?: "") +
-                ". Actual outages may differ.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
     }
 }
 

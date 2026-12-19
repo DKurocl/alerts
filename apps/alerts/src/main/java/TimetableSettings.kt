@@ -8,7 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -142,13 +142,14 @@ private fun TimetableImportContent(file: TimetableData?, actions: AppActions, on
             ua.olex.family.FamilyButton("Import timetable", {
                 actions.onImportTimetable(candidate)
                 onBack()
-            }, kind = ua.olex.family.ButtonKind.PRIMARY)
-            if (file == null) ua.olex.family.FamilyButton("Edit text", { preview = null })
-            else ua.olex.family.FamilyButton("Cancel", onBack)
+            }, Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.PRIMARY)
+            if (file == null) ua.olex.family.FamilyButton("Edit text", { preview = null }, Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.TEXT)
+            else ua.olex.family.FamilyButton("Cancel", onBack, Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.TEXT)
         } else {
             Text("Paste a timetable", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-            OutlinedTextField(input, { input = it; oversized = it.length > 32_000; error = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
-                label = { Text("Timetable JSON or page") }, minLines = 8, maxLines = 10, isError = error != null, readOnly = busy,
+            TextField(input, { input = it; oversized = it.length > 32_000; error = null }, Modifier.fillMaxWidth().heightIn(min = 200.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), colors = editorColors(),
+            label = { Text("Timetable JSON or page") }, minLines = 8, maxLines = 10, isError = error != null, readOnly = busy,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                 supportingText = { Text(error ?: "Use JSON v1 or the original rozklad.html page. Up to 2 MB.") })
             ua.olex.family.FamilyButton(if (busy) "Checking" else "Review timetable", {
@@ -159,8 +160,9 @@ private fun TimetableImportContent(file: TimetableData?, actions: AppActions, on
                     busy = false
                     result.onSuccess { preview = it }.onFailure { error = it.message ?: "Check the timetable format." }
                 }
-            }, kind = ua.olex.family.ButtonKind.PRIMARY, enabled = !busy && input.isNotBlank())
-            ua.olex.family.FamilyButton("Choose a file instead", actions.onPickTimetable, enabled = !busy)
+            }, Modifier.fillMaxWidth(), kind = ua.olex.family.ButtonKind.PRIMARY, enabled = !busy && input.isNotBlank())
+            ua.olex.family.FamilyButton("Choose a file instead", actions.onPickTimetable, Modifier.fillMaxWidth(),
+                kind = ua.olex.family.ButtonKind.TEXT, enabled = !busy)
         }
     }
 }

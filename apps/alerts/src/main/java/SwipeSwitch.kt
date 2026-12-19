@@ -1,12 +1,21 @@
 package ua.olex.alerts
 
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.dp
+import ua.olex.family.ChoiceContent
 import ua.olex.family.rememberHaptics
 
 /**
@@ -30,5 +39,19 @@ internal fun Modifier.swipeSwitch(onNext: (() -> Unit)?, onPrevious: (() -> Unit
             onDragCancel = { total = 0f },
             onHorizontalDrag = { _, delta -> total += if (rtl) -delta else delta },
         )
+    }
+}
+
+internal fun Modifier.periodSwipe(period: Int, last: Int, choose: (Int) -> Unit): Modifier = swipeSwitch(
+    onNext = if (period < last) ({ choose(period + 1) }) else null,
+    onPrevious = if (period > 0) ({ choose(period - 1) }) else null,
+)
+
+/** Keep the selector in place. Each new period starts at its summary, and only the viewport moves. */
+@Composable
+internal fun ColumnScope.PeriodResults(period: Int, content: @Composable ColumnScope.() -> Unit) {
+    ChoiceContent(period, Modifier.weight(1f).fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
