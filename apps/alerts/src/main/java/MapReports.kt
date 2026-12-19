@@ -109,20 +109,23 @@ internal fun placeMentions(items: List<Threat>): List<Threat> = items
     }
 
 internal fun List<MapReport>.breakdown(): String {
-    val total = sumOf { it.units }
-    val pinned = sumOf { if (it.canPin) it.units else 0L }
-    if (firstOrNull()?.provider != true) return reportBreakdown(total, pinned)
+    val pinned = count { it.canPin }
+    if (firstOrNull()?.provider != true) return reportBreakdown(size.toLong(), pinned.toLong())
     return when (pinned) {
-        total -> "$total on map"
-        0L -> "$total in list only"
-        else -> "$pinned on map · ${total - pinned} in list only"
+        size -> "$size on map"
+        0 -> "$size in list only"
+        else -> "$pinned on map · ${size - pinned} in list only"
     }
 }
 
+// Each publication contributes once, even when it reports a group. The count of
+// objects refers to reported group sizes and cannot be used as a report count.
 internal fun List<MapReport>.courseSummary(): String {
-    val total = sumOf { it.units }
-    val directed = sumOf { if (it.direction.rotation != null) it.units else 0L }
-    return "$total total · $directed with direction"
+    val objects = sumOf { it.units }
+    val directed = count { it.direction.rotation != null }
+    val label = if (size == 1) "1 report" else "$size reports"
+    val groups = if (objects > size) "\n$objects objects including groups" else ""
+    return "$label · $directed with direction$groups"
 }
 
 internal fun reportBreakdown(total: Long, mapped: Long): String = when {

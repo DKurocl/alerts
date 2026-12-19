@@ -53,13 +53,13 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection = ReportD
     Symbol(drawable = type.reportDrawable ?: return, modifier = modifier, size = 22.dp)
 }
 
-/** Use the same group totals in the shortcut and in the list. */
+/** Categories, the total and the map/list split count distinct reports. */
 @Composable
 internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSpaceDp: Float, modifier: Modifier, open: () -> Unit) {
-    val types = reports.groupingBy { it.mark.threat.type }.fold(0L) { sum, row -> sum + row.units }.toSortedMap()
+    val types = reports.groupingBy { it.mark.threat.type }.eachCount().toSortedMap()
     val counts = reports.breakdown()
     val published = reports.firstOrNull()?.provider == true
-    val total = types.values.sum()
+    val total = reports.size
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val density = androidx.compose.ui.platform.LocalDensity.current
     val font = density.fontScale.coerceAtLeast(1f)

@@ -18,8 +18,8 @@ class MapReportsTest {
         assertEquals(listOf("a", "b", "z"), rows.map { it.id })
         assertEquals(2, rows.count { it.canPin })
         assertTrue(rows.first().title.contains("×3"))
-        assertEquals("6 on map · 1 in list only", rows.breakdown())
-        assertEquals("7 total · 0 with direction", rows.courseSummary())
+        assertEquals("2 on map · 1 in list only", rows.breakdown())
+        assertEquals("3 reports · 0 with direction\n7 objects including groups", rows.courseSummary())
         assertEquals(1L, reportRows(listOf(report("legacy"))).single().units)
         assertTrue(rows.last().title.contains("Advisory"))
         assertFalse(rows.first().caption(now).contains("NEPTUN"))
@@ -38,11 +38,25 @@ class MapReportsTest {
             ]}""")
         val rows = neptunRows(sample.threats, now)
         assertTrue(rows.none { it.canPin })
-        assertEquals("6 in list only", rows.breakdown())
-        assertEquals("6 total · 4 with direction", rows.courseSummary())
+        assertEquals("3 in list only", rows.breakdown())
+        assertEquals("3 reports · 1 with direction\n6 objects including groups", rows.courseSummary())
         assertEquals(ReportDirection.NORTH, rows.first().direction)
         assertTrue(rows.first().caption(now).contains("Est. north"))
         assertTrue(rows.drop(1).all { it.direction == ReportDirection.UNKNOWN })
+    }
+
+    @Test fun theSameElevenPublicationsCanDescribeTwelveObjects() {
+        val items = List(11) { i ->
+            val meta = RelayReport(if (i == 0) 2 else null, listOf("NEPTUN"), Confidence.UNVERIFIED, false, now, false)
+            Threat("sample-$i", now, ThreatType.DRONE, listOf(ThreatPoint("Example", 1.0, 2.0, null, false)), "",
+                heading = if (i < 3) 0.0 else null, relay = meta)
+        }
+        val rows = neptunRows(items + items.first(), now)
+        assertEquals("11 reports · 3 with direction\n12 objects including groups", rows.courseSummary())
+        assertEquals("11 on map", rows.breakdown())
+        assertEquals(12L, rows.sumOf { it.units })
+        assertEquals("1 report · 1 with direction\n2 objects including groups", rows.take(1).courseSummary())
+        assertEquals("1 report · 1 with direction", rows.drop(1).take(1).courseSummary())
     }
 
     private fun report(

@@ -230,7 +230,7 @@ internal fun MapLegendContent(colours: MapColors) {
             }
         }
         Text("Zoom in for hromadas. Colours show district or oblast alerts.", style = MaterialTheme.typography.bodySmall)
-        Text("Totals include reported group sizes. Tap overlapping symbols to see each report. Arrows show estimated directions. A destination alone has no pin.",
+        Text("Each report counts once. Numbers on symbols include group sizes. Tap a stack to see its reports. Arrows show estimated directions. A destination alone has no pin.",
             style = MaterialTheme.typography.bodySmall)
         Text(REPORT_NOTE, style = MaterialTheme.typography.bodySmall)
         Text("OCHA Ukraine · COD-AB · CC BY-IGO", style = MaterialTheme.typography.labelSmall)

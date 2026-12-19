@@ -1549,9 +1549,9 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500)
         compose.onNodeWithText("Neptun").assertIsDisplayed()
-        compose.onNodeWithText("Reports · 7").assertIsDisplayed()
+        compose.onNodeWithText("Reports · 4").assertIsDisplayed()
         compose.onNodeWithContentDescription("Est. northeast", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("4 on map · 3 in list only").assertIsDisplayed()
+        compose.onNodeWithText("2 on map · 2 in list only").assertIsDisplayed()
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         fun save(name: String) {
             output.resolve(name).outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -1559,11 +1559,12 @@ class GalleryTest {
         save("neptun-map-dark.png")
         compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("4 on map · 3 in list only", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("2 on map · 2 in list only", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the source map").assertDoesNotExist()
         compose.onAllNodesWithText("Neptun", substring = true).assertCountEquals(1)
-        compose.onNodeWithText("7 total · 6 with direction", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("4 reports · 3 with direction", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("7 objects including groups", substring = true).assertIsDisplayed()
         save("neptun-list-dark.png")
     }
 
