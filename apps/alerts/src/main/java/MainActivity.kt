@@ -7,6 +7,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.cancelAndJoin
@@ -80,7 +82,8 @@ class MainActivity : ComponentActivity() {
 
     private val repository by lazy { AlertsRepository.Provider.get(this) }
     private var now by mutableStateOf(Instant.now())
-    private val preferences = LocalRead<AlertSettings>("Could not read your settings.")
+    private data class ReadySettings(val settings: AlertSettings, val timetable: ua.olex.alerts.model.Timetable)
+    private val preferences = LocalRead<ReadySettings>("Could not read your settings.")
     private val schedules = LocalRead<List<QueueSchedule>>("Could not read saved schedules.")
     private val pastSchedules = LocalRead<List<QueueSchedule>>("Could not read schedule history.")
     private var source by mutableStateOf(SourceStatus.CHECKING)
@@ -104,6 +107,7 @@ class MainActivity : ComponentActivity() {
         override suspend fun houses(streetId: String) = withContext(Dispatchers.IO) { source.houses(streetId) }
         override suspend fun queues(streetId: String, house: String) = withContext(Dispatchers.IO) { source.queues(streetId, house).queues }
     }
+    private var outlook by mutableStateOf<ua.olex.alerts.model.OutlookModel?>(null)
     private val messages = ua.olex.family.Messages()
     private var refreshJob: Job? = null
     private var mutationJob: Job? = null
@@ -171,15 +175,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Open the settings store and Room in parallel with window and Compose setup.
+        val storage = lifecycleScope.async(Dispatchers.IO) { repository }
         enableEdgeToEdge()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                withStorage("Could not restore monitoring settings.") { AlertPolling.restoreMode(this@MainActivity) }
+                withStorage("Could not restore monitoring settings.") {
+                    withContext(Dispatchers.IO) { AlertPolling.restoreMode(this@MainActivity) }
+                }
             }
         }
         // Let the first screen draw before starting optional warm-up. A direct Map entry loads itself.
         window.decorView.doOnPreDraw { root ->
             root.post {
+                lifecycleScope.launch { outlook = withContext(Dispatchers.IO) { OutlookStore.get(applicationContext) } }
                 lifecycleScope.launch { prepareCivilMap(assets) }
                 lifecycleScope.launch(Dispatchers.IO) { AlertWidget.publishPreview(applicationContext) }
             }
@@ -191,7 +200,17 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { preferences.observe(repository.preferences.settings, messages) }
+                val store = storage.await()
+                launch {
+                    // LocalRead runs its upstream on Default. Publish each import together with
+                    // its settings, never a new selection with the previous timetable.
+                    var last = preferences.value
+                    val prepared = store.preferences.settings.map { settings ->
+                        val same = last?.takeIf { it.settings.timetableJson == settings.timetableJson }
+                        ReadySettings(settings, same?.timetable ?: parseTimetable(settings.timetableJson)).also { last = it }
+                    }
+                    preferences.observe(prepared, messages)
+                }
                 launch { repository.scheduleStatus.collect { source = it } }
                 launch { air.observe(repository.currentAir, messages, notifyFailure = true) }
                 launch { repository.alertStatus.collect { airStatus = it } }
@@ -236,9 +255,13 @@ class MainActivity : ComponentActivity() {
         val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         setContent {
             FamilyTheme {
-                LocalPage(preferences.state, "Alerts", "Reading your settings", messages) { settings ->
-                    val grid = gridEvents.value?.let {
-                        ua.olex.alerts.model.GridAssessment.assess(it, now, now.atZone(outageZone).toLocalDate(), HOME_OBLAST) { id -> oblastNames[id] ?: id }
+                LocalPage(preferences.state, "Alerts", "Reading your settings", messages) { ready ->
+                    val settings = ready.settings
+                    val events = gridEvents.value
+                    val grid = remember(events, now) {
+                        events?.let {
+                            ua.olex.alerts.model.GridAssessment.assess(it, now, now.atZone(outageZone).toLocalDate(), HOME_OBLAST) { id -> oblastNames[id] ?: id }
+                        }
                     }
                     AlertsApp(
                         messages = messages,
@@ -247,80 +270,81 @@ class MainActivity : ComponentActivity() {
                         state = AppState(ScheduleState(now, settings, schedules.state, source, refreshing, access, pastSchedules.state, grid,
                             gridEvents.state as? ua.olex.family.Load.Failed),
                             air.value, if (air.interrupted) SourceStatus.UNAVAILABLE else airStatus, history.state, version,
-                            androidx.compose.runtime.remember(settings.timetableJson) { parseTimetable(settings.timetableJson) },
-                            OutlookStore.get(this), observed.value ?: ua.olex.alerts.model.ObservedLog(), reports,
+                            ready.timetable, outlook, observed.value ?: ua.olex.alerts.model.ObservedLog(), reports,
                             battery.value ?: ua.olex.alerts.model.BatteryLog(), detail = detail.value,
                             historyStatus = if (history.interrupted) SourceStatus.UNAVAILABLE else historyStatus,
                             timetableFile = timetableFile, pushConfigured = pushConfigured),
-                        actions = AppActions(
-                            schedule = ScheduleActions(
-                                onRefresh = ::refresh,
-                                onQueue = { queue -> change { repository.preferences.setQueue(queue) } },
-                                onSaveManual = ::saveManual,
-                                onClearManual = { date, queue -> change { repository.clearManual(date, queue) } },
-                                onNotifications = ::requestNotifications,
-                                onExact = ::openExactAlarmSettings,
-                                onBackgroundRefresh = { enabled -> selectMonitoringMode(if (enabled) PollMode.SAVER else PollMode.OFF) },
-                                onShareImage = ::shareImage,
-                                onSharePower = { date -> lifecycleScope.launch { shareImage(powerCard(repository.publishedSchedules(date), date)) } },
-                                onShareFile = ::shareFile,
-                                onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
-                                address = operatorAddress,
-                                onOfficialQueue = { openSettings(Intent(Intent.ACTION_VIEW, "https://hoe.com.ua/shutdown/queue".toUri())) },
-                            ),
-                            onRefreshAir = ::refreshAir,
-                            onSaveToken = ::saveToken,
-                            onRemoveToken = { change { repository.updateToken(null) } },
-                            onMode = ::selectMonitoringMode,
-                            onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
-                            onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
-                            onRefreshThreats = { withContext(Dispatchers.Default) { repository.refreshThreats() } },
-                            onRaion = { name -> change { repository.preferences.setRaion(name) } },
-                            onNearbyFull = { enabled -> change { repository.preferences.setNearbyFull(enabled) } },
-                            onShowBrief = { show ->
-                                lifecycleScope.launch {
-                                    withStorage("Couldn’t save your Now layout.") {
-                                        repository.preferences.setShowBrief(show)
-                                    }
-                                }
-                            },
-                            onNano = { enabled ->
-                                lifecycleScope.launch {
-                                    withStorage("Couldn’t save the on-device AI setting.") {
-                                        repository.preferences.setNanoEnabled(enabled)
-                                    }
-                                }
-                            },
-                            onPowerBack = { enabled -> change { repository.preferences.setPowerBack(enabled) } },
-                            onSmartPolling = { enabled -> change { repository.preferences.setSmartPolling(enabled) } },
-                            onNeighbours = { enabled -> change { repository.preferences.setNeighbours(enabled) } },
-                            onWeekShift = { shift -> change { repository.preferences.setWeekShift(shift) } },
-                            onFridayOffset = { offset -> change { repository.preferences.setFridayOffset(offset) } },
-                            onClassReminders = { enabled -> change { repository.preferences.setClassReminders(enabled) } },
-                            onPickTimetable = { pickTimetable.launch(arrayOf("application/json", "text/html", "text/plain", "*/*")) },
-                            onDismissTimetable = { timetableFile = null },
-                            onImportTimetable = { reviewed ->
-                                change {
-                                    val json = withContext(Dispatchers.Default) { TimetableImport.toJson(reviewed) }
-                                    repository.preferences.setTimetable(json)
-                                    messages.show("Timetable imported")
-                                }
-                            },
-                            onResetTimetable = { change { repository.preferences.setTimetable(null) } },
-                            onDoNotDisturb = {
-                                val channel = AlertNotifications(this).airChannel(settings.alarmStream)
-                                openSettings(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, channel))
-                            },
-                            onTestAlert = { if (!access.notifications) requestNotifications() else AlertNotifications(this).test(settings.alarmStream) },
-                            onBattery = ::requestUnrestricted,
-                            onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
-                        ),
+                        actions = remember(settings.alarmStream) { appActions(settings.alarmStream) },
                         modifier = Modifier.splashReveal(reveal),
                     )
                 }
             }
         }
     }
+
+    private fun appActions(alarmStream: Boolean) = AppActions(
+        schedule = ScheduleActions(
+            onRefresh = ::refresh,
+            onQueue = { queue -> change { repository.preferences.setQueue(queue) } },
+            onSaveManual = ::saveManual,
+            onClearManual = { date, queue -> change { repository.clearManual(date, queue) } },
+            onNotifications = ::requestNotifications,
+            onExact = ::openExactAlarmSettings,
+            onBackgroundRefresh = { enabled -> selectMonitoringMode(if (enabled) PollMode.SAVER else PollMode.OFF) },
+            onShareImage = ::shareImage,
+            onSharePower = { date -> lifecycleScope.launch { shareImage(powerCard(repository.publishedSchedules(date), date)) } },
+            onShareFile = ::shareFile,
+            onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
+            address = operatorAddress,
+            onOfficialQueue = { openSettings(Intent(Intent.ACTION_VIEW, "https://hoe.com.ua/shutdown/queue".toUri())) },
+        ),
+        onRefreshAir = ::refreshAir,
+        onSaveToken = ::saveToken,
+        onRemoveToken = { change { repository.updateToken(null) } },
+        onMode = ::selectMonitoringMode,
+        onCharge = { percent -> change { repository.preferences.setChargeThreshold(percent) } },
+        onAlarmStream = { enabled -> change { repository.preferences.setAlarmStream(enabled) } },
+        onRefreshThreats = { withContext(Dispatchers.Default) { repository.refreshThreats() } },
+        onRaion = { name -> change { repository.preferences.setRaion(name) } },
+        onNearbyFull = { enabled -> change { repository.preferences.setNearbyFull(enabled) } },
+        onShowBrief = { show ->
+            lifecycleScope.launch {
+                withStorage("Couldn’t save your Now layout.") {
+                    repository.preferences.setShowBrief(show)
+                }
+            }
+        },
+        onNano = { enabled ->
+            lifecycleScope.launch {
+                withStorage("Couldn’t save the on-device AI setting.") {
+                    repository.preferences.setNanoEnabled(enabled)
+                }
+            }
+        },
+        onPowerBack = { enabled -> change { repository.preferences.setPowerBack(enabled) } },
+        onSmartPolling = { enabled -> change { repository.preferences.setSmartPolling(enabled) } },
+        onNeighbours = { enabled -> change { repository.preferences.setNeighbours(enabled) } },
+        onWeekShift = { shift -> change { repository.preferences.setWeekShift(shift) } },
+        onFridayOffset = { offset -> change { repository.preferences.setFridayOffset(offset) } },
+        onClassReminders = { enabled -> change { repository.preferences.setClassReminders(enabled) } },
+        onPickTimetable = { pickTimetable.launch(arrayOf("application/json", "text/html", "text/plain", "*/*")) },
+        onDismissTimetable = { timetableFile = null },
+        onImportTimetable = { reviewed ->
+            change {
+                val json = withContext(Dispatchers.Default) { TimetableImport.toJson(reviewed) }
+                repository.preferences.setTimetable(json)
+                messages.show("Timetable imported")
+            }
+        },
+        onResetTimetable = { change { repository.preferences.setTimetable(null) } },
+        onDoNotDisturb = {
+            val channel = AlertNotifications(this).airChannel(alarmStream)
+            openSettings(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, channel))
+        },
+        onTestAlert = { if (!access.notifications) requestNotifications() else AlertNotifications(this).test(alarmStream) },
+        onBattery = ::requestUnrestricted,
+        onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
+    )
 
     override fun onResume() {
         super.onResume()
@@ -349,7 +373,9 @@ class MainActivity : ComponentActivity() {
             refreshing = true
             try {
                 withStorage("Could not update saved schedules.") {
-                    AlertPolling.refresh(this@MainActivity, refreshSchedule = true, refreshAir = false)
+                    withContext(Dispatchers.IO) {
+                        AlertPolling.refresh(this@MainActivity, refreshSchedule = true, refreshAir = false)
+                    }
                 }
             } finally {
                 refreshing = false
@@ -365,8 +391,10 @@ class MainActivity : ComponentActivity() {
         history.retryIfNeeded()
         lifecycleScope.launch {
             withStorage("Could not update local alerts.") {
-                AlertPolling.refreshAir(this@MainActivity, repository, force = widget, syncSurfaces = widget)
-                repository.refreshHistory(AlertPolling.KH_MELNYTSKA_UID)
+                withContext(Dispatchers.IO) {
+                    AlertPolling.refreshAir(this@MainActivity, repository, force = widget, syncSurfaces = widget)
+                    repository.refreshHistory(AlertPolling.KH_MELNYTSKA_UID)
+                }
             }
         }
     }

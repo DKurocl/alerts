@@ -98,6 +98,8 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     val density = androidx.compose.ui.platform.LocalDensity.current
     val shortLabels = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width <
         density.density * density.fontScale * 184f
+    // Keep the bounded text layout cache across visits. Compose replaces it on font or density changes.
+    val mapLabels = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 128)
     val items = androidx.compose.runtime.remember(shortLabels) { alertsNavItems(shortLabels) }
     androidx.activity.compose.BackHandler(enabled = overlay == null && tab != Tab.NOW.ordinal) { savedTab = Tab.NOW.ordinal }
     val palette = androidx.compose.material3.MaterialTheme.colorScheme
@@ -192,7 +194,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                                         onNano = { open(Overlay.NANO) }, onTomorrow = { visit(Tab.SCHEDULE, 1) },
                                         visible = overlay == null)
                                     Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) }, { open(Overlay.JOURNAL) })
-                                    Tab.MAP -> MapScreen(state, actions, none, onHistory = { open(Overlay.HISTORY) })
+                                    Tab.MAP -> MapScreen(state, actions, none, mapLabels, onHistory = { open(Overlay.HISTORY) })
                                     Tab.SCHEDULE -> LocalPage(state.schedule.current, "Power", "Reading saved schedules", messages) {
                                         ScheduleApp(state.schedule, actions.schedule, initialDay = powerDay, messages = messages,
                                             dayBrief = { tomorrow -> BriefDay(state, tomorrow) })

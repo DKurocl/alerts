@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.widget.FrameLayout
 import android.view.View
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -190,6 +191,30 @@ class SurfacesTest {
 
     @Test @Config(qualifiers = "w412dp-h915dp-night-xhdpi")
     fun darkWidgets() = renderWidgets("dark")
+
+    @Test @Config(qualifiers = "w412dp-h915dp-notnight-xhdpi")
+    fun cachedWidgetsFollowLauncherThemeWithoutAnotherUpdate() {
+        val base = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val sample = content(AirAlertState.ACTIVE)
+        val small = AlertWidget.views(base, sample, single = true, tall = true, roomy = true)
+        val large = AlertWidget.views(base, sample)
+        val map = CivilMapWidget.views(base, CivilMapGeometry.outlines(base.assets), air(AirAlertState.ACTIVE), false)
+        for (theme in listOf("+night", "+notnight")) {
+            org.robolectric.RuntimeEnvironment.setQualifiers(theme)
+            val host = FrameLayout(base)
+            val one = small.apply(base, host)
+            assertEquals(base.getColor(R.color.single_alert_surface), one.backgroundTintList!!.defaultColor)
+            assertEquals(base.getColor(R.color.single_alert_label),
+                one.findViewById<android.widget.TextView>(R.id.widget_state).currentTextColor)
+            assertEquals(base.getColor(R.color.widget_alert_text), large.apply(base, host)
+                .findViewById<android.widget.TextView>(R.id.widget_state).currentTextColor)
+            val scheme = SharePalette.of(base).scheme
+            val picture = map.apply(base, host)
+            assertEquals(MapColors(scheme).water.toArgb(), picture.backgroundTintList!!.defaultColor)
+            assertEquals(scheme.onSurface.toArgb(), picture.findViewById<android.widget.TextView>(R.id.map_title).currentTextColor)
+            assertTrue(picture.findViewById<android.widget.ImageView>(R.id.map_picture).drawable != null)
+        }
+    }
 
     @Test fun reusingLauncherViewsRestoresNormalTextAndInsets() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()

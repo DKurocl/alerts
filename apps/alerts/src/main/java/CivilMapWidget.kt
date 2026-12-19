@@ -4,7 +4,8 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
-import android.graphics.Bitmap
+import android.content.res.ColorStateList
+import android.graphics.drawable.Icon
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -67,19 +68,27 @@ open class CivilMapWidget : AppWidgetProvider() {
 
         internal fun views(context: Context, map: UkraineMap, air: AirSnapshot?, local: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.civil_map_widget)
-            val scheme = SharePalette.of(context).scheme
-            val colors = MapColors(scheme)
+            // The host can change theme while our process is stopped. Send both palettes
+            // with the same observation and draw both bitmaps from a single set of paths.
+            val day = androidx.compose.material3.dynamicLightColorScheme(context)
+            val night = androidx.compose.material3.dynamicDarkColorScheme(context)
+            val dayColors = MapColors(day)
+            val nightColors = MapColors(night)
             views.setColorStateList(android.R.id.background, "setBackgroundTintList",
-                android.content.res.ColorStateList.valueOf(colors.water.toArgb()))
-            views.setTextColor(R.id.map_title, scheme.onSurface.toArgb())
-            views.setTextColor(R.id.map_time, scheme.onSurfaceVariant.toArgb())
+                ColorStateList.valueOf(dayColors.water.toArgb()), ColorStateList.valueOf(nightColors.water.toArgb()))
+            views.setColorInt(R.id.map_title, "setTextColor", day.onSurface.toArgb(), night.onSurface.toArgb())
+            views.setColorInt(R.id.map_time, "setTextColor", day.onSurfaceVariant.toArgb(), night.onSurfaceVariant.toArgb())
             val title = if (local) "Khmelnytskyi oblast" else "Ukraine"
             views.setTextViewText(R.id.map_title, title)
             val caption = if (air == null) "No alert data yet" else {
                 "Snapshot " + air.checkedAt.dayClock()
             }
             views.setTextViewText(R.id.map_time, caption)
-            views.setImageViewBitmap(R.id.map_picture, air?.let { draw(colors, map, it, local) })
+            if (air == null) views.setImageViewIcon(R.id.map_picture, null)
+            else {
+                val (light, dark) = draw(dayColors, nightColors, map, air, local)
+                views.setIcon(R.id.map_picture, "setImageIcon", light, dark)
+            }
             views.setContentDescription(R.id.map_picture, if (air == null) caption else if (local)
                 look(air.states[HOME_OBLAST] ?: AirAlertState.UNKNOWN).headline else
                 "${air.states.values.count { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }} oblasts reporting an alert")
@@ -87,7 +96,7 @@ open class CivilMapWidget : AppWidgetProvider() {
             return views
         }
 
-        private fun draw(colors: MapColors, map: UkraineMap, air: AirSnapshot, local: Boolean): Bitmap {
+        private fun draw(day: MapColors, night: MapColors, map: UkraineMap, air: AirSnapshot, local: Boolean): Pair<Icon, Icon> {
             val shapes = if (local) UkraineMap(map.width, map.height, map.oblasts.filter { it.uid == HOME_OBLAST },
                 map.raions.filter { it.uid == HOME_OBLAST }) else map
             val card = mapCard(shapes, air, air.checkedAt)
@@ -96,11 +105,14 @@ open class CivilMapWidget : AppWidgetProvider() {
             val minY = card.shapes.minOf { it.ys.min() }
             val maxY = card.shapes.maxOf { it.ys.max() }
             val scale = minOf(440f / (maxX - minX), 260f / (maxY - minY))
-            val bitmap = createBitmap(448, 268)
-            val canvas = Canvas(bitmap)
-            canvas.translate((448 - (maxX-minX)*scale)/2, (268 - (maxY-minY)*scale)/2)
-            canvas.scale(scale, scale)
-            canvas.translate(-minX.toFloat(), -minY.toFloat())
+            val light = createBitmap(448, 268)
+            val dark = createBitmap(448, 268)
+            val layers = arrayOf(day to Canvas(light), night to Canvas(dark))
+            for ((_, canvas) in layers) {
+                canvas.translate((448 - (maxX-minX)*scale)/2, (268 - (maxY-minY)*scale)/2)
+                canvas.scale(scale, scale)
+                canvas.translate(-minX.toFloat(), -minY.toFloat())
+            }
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             for (shape in card.shapes) {
                 val path = Path().apply {
@@ -108,20 +120,22 @@ open class CivilMapWidget : AppWidgetProvider() {
                     for (index in 1 until shape.xs.size) lineTo(shape.xs[index].toFloat(), shape.ys[index].toFloat())
                     close()
                 }
-                paint.style = Paint.Style.FILL
-                paint.color = when (shape.state) {
-                    AirAlertState.ACTIVE -> colors.alertFill(shape.level)
-                    AirAlertState.PARTIAL -> androidx.compose.ui.graphics.lerp(colors.land, colors.alertFill(shape.level), 0.55f)
-                    AirAlertState.UNKNOWN -> colors.unknown
-                    AirAlertState.NO_ALERT_REPORTED -> colors.land
-                }.toArgb()
-                canvas.drawPath(path, paint)
-                paint.color = colors.oblastLine.toArgb()
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = (if (shape.raion) 0.4f else 1f) / scale
-                canvas.drawPath(path, paint)
+                for ((colors, canvas) in layers) {
+                    paint.style = Paint.Style.FILL
+                    paint.color = when (shape.state) {
+                        AirAlertState.ACTIVE -> colors.alertFill(shape.level)
+                        AirAlertState.PARTIAL -> androidx.compose.ui.graphics.lerp(colors.land, colors.alertFill(shape.level), 0.55f)
+                        AirAlertState.UNKNOWN -> colors.unknown
+                        AirAlertState.NO_ALERT_REPORTED -> colors.land
+                    }.toArgb()
+                    canvas.drawPath(path, paint)
+                    paint.color = colors.oblastLine.toArgb()
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = (if (shape.raion) 0.4f else 1f) / scale
+                    canvas.drawPath(path, paint)
+                }
             }
-            return bitmap
+            return Icon.createWithBitmap(light) to Icon.createWithBitmap(dark)
         }
     }
 }

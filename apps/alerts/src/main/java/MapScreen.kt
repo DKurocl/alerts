@@ -69,7 +69,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -90,7 +90,7 @@ import java.time.Instant
 
 /** Ukraine with its 126 raions, coloured by alert state, that zooms and pans. No map SDK, no tiles, no network. */
 @Composable
-internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, modifier: Modifier = Modifier, onHistory: () -> Unit = {}) {
+internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, measurer: TextMeasurer, modifier: Modifier = Modifier, onHistory: () -> Unit = {}) {
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
     val geometry by produceState(CivilMapGeometry.cached) {
@@ -203,7 +203,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         val scheme = MaterialTheme.colorScheme
         val colours = remember(scheme) { MapColors(scheme) }
         mapState.SaveableStateProvider("viewport") {
-            MapCard(g, air, state.schedule.now, colours, homeKey, selected, state.reports, showReports, {
+            MapCard(g, measurer, air, state.schedule.now, colours, homeKey, selected, state.reports, showReports, {
                 showReports = !showReports
                 targetPreferences.edit { putBoolean("targets", showReports) }
             }, showDetails, { detailsOpen = it }, if (shortPage) Modifier else Modifier.weight(1f), searchVisit, { searchVisit = 0 },
@@ -276,7 +276,7 @@ private class CivilLayers(g: MapGeometry, air: AirSnapshot, colours: MapColors, 
 
 @Composable
 private fun MapCard(
-    g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String,
+    g: MapGeometry, measurer: TextMeasurer, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String,
     feed: ReportSnapshot, showReports: Boolean, onToggleReports: () -> Unit,
     menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier, searchVisit: Int, onSearchHandled: () -> Unit,
     onOpenSource: (String) -> Unit, airKnown: Boolean, detail: ua.olex.alerts.model.AlertDetail?,
@@ -286,15 +286,11 @@ private fun MapCard(
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
     // Measure place names at the requested text size. Keep only labels that fit.
-    val measurer = rememberTextMeasurer(cacheSize = 128)
     val smallLabel = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
     val cityLabel = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
     val map = g.map
     // The owner's neighbourhood is named first, so a far city never takes the place of the nearest one.
-    val townOrder = remember(g, homeKey) {
-        val home = g.centres[homeKey]
-        g.towns.sortedWith(compareBy({ it.tier }, { t -> home?.let { (it.x - t.x) * (it.x - t.x) + (it.y - t.y) * (it.y - t.y) } ?: 0f }))
-    }
+    val townOrder = remember(g, homeKey) { g.townsFrom(homeKey) }
     var selectedTown by rememberSaveable { mutableIntStateOf(-1) }
     var selectedCommunity by rememberSaveable { mutableIntStateOf(-1) }
     val town = g.towns.getOrNull(selectedTown)

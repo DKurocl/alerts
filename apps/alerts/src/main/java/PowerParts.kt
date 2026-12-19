@@ -262,13 +262,19 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
     val dayHours = hoursInDay(date)
     var scrub by remember(date) { mutableStateOf<Double?>(null) }
     LaunchedEffect(scrub) { if (scrub != null) { kotlinx.coroutines.delay(2500); scrub = null } }
-    val sorted = windows.sortedBy { it.start }
-    val planned = sorted.filter { it.kind == OutageKind.PLANNED }
-    val possible = sorted.filter { it.kind == OutageKind.POSSIBLE }
+    val sorted = remember(windows) { windows.sortedBy { it.start } }
+    val planned = remember(sorted) { sorted.filter { it.kind == OutageKind.PLANNED } }
+    val possible = remember(sorted) { sorted.filter { it.kind == OutageKind.POSSIBLE } }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val pillStyle = MaterialTheme.typography.labelLarge.copy(color = paper)
     fun hourOf(instant: Instant) = Duration.between(start, instant).toMillis() / 3_600_000.0
-    fun covered(list: List<OutageInterval>, hour: Int) = list.sumOf { (minOf(hourOf(it.end), hour + 1.0) - maxOf(hourOf(it.start), hour.toDouble())).coerceAtLeast(0.0) }.toFloat()
+    // The columns stay fixed while the time indicator moves. Compute coverage once per schedule.
+    fun coverage(list: List<OutageInterval>) = FloatArray(dayHours) { hour ->
+        list.sumOf { (minOf(hourOf(it.end), hour + 1.0) - maxOf(hourOf(it.start), hour.toDouble())).coerceAtLeast(0.0) }
+            .toFloat().coerceIn(0f, 1f)
+    }
+    val plannedHours = remember(date, planned) { coverage(planned) }
+    val possibleHours = remember(date, possible) { coverage(possible) }
     fun instantOf(hours: Double): Instant = start.plusMillis((hours * 3_600_000).toLong())
     fun clock(instant: Instant): String = instant.atZone(outageZone).format(timeFormat).let { if (it == "00:00" && instant > start) "24:00" else it }
     fun insideAt(hours: Double): OutageInterval? = instantOf(hours).let { at ->
@@ -287,7 +293,7 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
             else -> "no more listed"
         }
     }
-    val description = scheduleDescription(date, sorted)
+    val description = remember(date, sorted) { scheduleDescription(date, sorted) }
     val showDetailBelow = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f ||
         androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width < 380 * androidx.compose.ui.platform.LocalDensity.current.density
     val labelHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -320,9 +326,10 @@ internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Inst
             val over = currentHours != null && currentHours >= hour + 1
             val cell = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(left, y, left + width, y + height, corner)) }
             drawPath(cell, ink.copy(alpha = if (over) 0.1f else 0.22f))
-            clipPath(cell) {
+            val maybe = possibleHours[hour]
+            val sure = plannedHours[hour]
+            if (maybe > 0f || sure > 0f) clipPath(cell) {
                 val bottom = y + height
-                val maybe = covered(possible, hour).coerceIn(0f, 1f); val sure = covered(planned, hour).coerceIn(0f, 1f)
                 if (maybe > 0f) drawRect(accent.copy(alpha = if (over) 0.25f else 0.55f), Offset(left, bottom - height * maybe), Size(width, height * maybe))
                 if (sure > 0f) drawRect(accent.copy(alpha = if (over) 0.4f else 1f), Offset(left, bottom - height * sure), Size(width, height * sure))
             }
@@ -416,8 +423,9 @@ internal fun DayBar(
     Canvas(modifier.fillMaxWidth().height(barHeight + over * 2)) {
         val top = over.toPx(); val h = barHeight.toPx()
         drawRoundRect(colors.track, Offset(0f, top), Size(size.width, h), CornerRadius(corner.toPx()))
-        listOf(OutageKind.POSSIBLE, OutageKind.PLANNED).forEach { kind ->
-            intervals.filter { it.kind == kind }.forEach { interval ->
+        fun drawIntervals(kind: OutageKind) {
+            for (interval in intervals) {
+                if (interval.kind != kind) continue
                 val left = (Duration.between(start, interval.start).toMillis() / millis).coerceIn(0f, 1f)
                 val right = (Duration.between(start, interval.end).toMillis() / millis).coerceIn(0f, 1f)
                 if (right > left) {
@@ -429,6 +437,8 @@ internal fun DayBar(
                 }
             }
         }
+        drawIntervals(OutageKind.POSSIBLE)
+        drawIntervals(OutageKind.PLANNED)
         if (now != null && now >= start && now < end) {
             val x = size.width * (Duration.between(start, now).toMillis() / millis)
             // A thin line that stands taller than the bar, with a gap of the surface colour around it so it reads on top of an outage.

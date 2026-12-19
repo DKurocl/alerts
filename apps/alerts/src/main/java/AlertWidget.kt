@@ -8,8 +8,6 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
-import android.graphics.Color
 import android.os.Bundle
 import android.util.SizeF
 import android.widget.RemoteViews
@@ -91,12 +89,12 @@ open class AlertWidget : AppWidgetProvider() {
                     Tone.CALM -> R.drawable.widget_calm
                     Tone.UNKNOWN -> R.drawable.widget_unknown
                 })
-                val ink = context.getColor(when (content.tone) {
+                val ink = when (content.tone) {
                     Tone.ALERT -> R.color.widget_alert_text
                     Tone.PARTIAL, Tone.YELLOW -> R.color.widget_partial_text
                     Tone.CALM -> R.color.widget_calm_text
                     Tone.UNKNOWN -> R.color.widget_unknown_text
-                })
+                }
                 if (!single) setImageViewResource(R.id.widget_icon, when (content.tone) {
                     Tone.ALERT, Tone.YELLOW -> R.drawable.ic_widget_alert
                     Tone.PARTIAL -> R.drawable.ic_widget_partial
@@ -112,7 +110,9 @@ open class AlertWidget : AppWidgetProvider() {
                         Tone.YELLOW -> R.color.single_yellow_surface
                         else -> R.color.single_surface
                     }
-                    setColorStateList(root, "setBackgroundTintList", ColorStateList.valueOf(context.getColor(surface)))
+                    // Resolve resource IDs in the launcher when it reapplies the same RemoteViews.
+                    // A theme switch needs no new alert snapshot or running provider.
+                    setColorStateList(root, "setBackgroundTintList", surface)
                     // A launcher can reapply actions to the previous cell. Always reset both text colours.
                     val label = when (content.tone) {
                         Tone.YELLOW -> R.color.single_yellow_label
@@ -124,8 +124,8 @@ open class AlertWidget : AppWidgetProvider() {
                         Tone.ALERT -> R.color.single_red
                         else -> R.color.single_time
                     }
-                    setTextColor(R.id.widget_state, context.getColor(label))
-                    setTextColor(R.id.widget_since, context.getColor(time))
+                    setColor(R.id.widget_state, "setTextColor", label)
+                    setColor(R.id.widget_since, "setTextColor", time)
                     val diameter = when {
                         roomy -> if (detail != null) 36f else 42f
                         shortCell -> if (detail != null) 24f else 30f
@@ -136,6 +136,7 @@ open class AlertWidget : AppWidgetProvider() {
                     setViewLayoutWidth(R.id.widget_icon, diameter, dp)
                     setViewLayoutHeight(R.id.widget_icon, diameter, dp)
                     setImageViewBitmap(R.id.widget_icon, artwork ?: homeAlertSymbol(context, content))
+                    setColor(R.id.widget_icon, "setColorFilter", content.symbolColor)
                     setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall && !shortCell) 18f else 15f, dp)
                     setViewLayoutHeight(R.id.widget_detail, if (roomy) 16f else 14f, dp)
                     setViewLayoutWidth(R.id.widget_bolt, if (roomy) 10f else 8f, dp)
@@ -150,16 +151,24 @@ open class AlertWidget : AppWidgetProvider() {
                     setViewVisibility(R.id.widget_detail, if (detail != null) visible else gone)
                     val power = detail != null && content.tone == Tone.CALM
                     setViewVisibility(R.id.widget_bolt, if (power) visible else gone)
-                    if (power) setImageViewBitmap(R.id.widget_bolt,
-                        widgetSymbol(context, ua.olex.family.Glyph.BOLT, R.color.single_time, 12, filled = true))
+                    if (power) {
+                        setImageViewBitmap(R.id.widget_bolt,
+                            widgetSymbol(context, ua.olex.family.Glyph.BOLT, R.color.single_time, 12, filled = true))
+                        setColor(R.id.widget_bolt, "setColorFilter", R.color.single_time)
+                    }
                     setTextViewText(R.id.widget_since, detail.orEmpty())
                     setContentDescription(root, content.singleDescription)
                     return@apply
                 }
-                setInt(R.id.widget_icon, "setColorFilter", ink)
-                setColorStateList(R.id.widget_icon, "setBackgroundTintList", ColorStateList.valueOf(Color.argb(0x26, Color.red(ink), Color.green(ink), Color.blue(ink))))
+                setColor(R.id.widget_icon, "setColorFilter", ink)
+                setColorStateList(R.id.widget_icon, "setBackgroundTintList", when (content.tone) {
+                    Tone.ALERT -> R.color.widget_alert_disc
+                    Tone.PARTIAL, Tone.YELLOW -> R.color.widget_partial_disc
+                    Tone.CALM -> R.color.widget_calm_disc
+                    Tone.UNKNOWN -> R.color.widget_unknown_disc
+                })
                 val lines = if (compact) listOf(R.id.widget_state, R.id.widget_power) else listOf(R.id.widget_state, R.id.widget_power, R.id.widget_next)
-                for (id in lines) setTextColor(id, ink)
+                for (id in lines) setColor(id, "setTextColor", ink)
                 if (compact) {
                     setViewVisibility(R.id.widget_icon, if (narrow) android.view.View.GONE else android.view.View.VISIBLE)
                     val dp = context.resources.displayMetrics.density

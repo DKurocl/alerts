@@ -157,7 +157,9 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 }
             }
         }
-        val events = dayEvents(state)
+        val events = androidx.compose.runtime.remember(now, settings, state.timetable, state.schedule.current, state.schedule.source) {
+            dayEvents(state)
+        }
         val stacked = stackedAgenda()
         // All currently running events, or all those starting together, share first place.
         val focus = foregroundEvents(events, now)

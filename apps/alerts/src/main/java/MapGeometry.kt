@@ -124,6 +124,20 @@ internal class MapGeometry(val map: UkraineMap, val hromadas: List<Hromada>, tow
         }
     }
 
+    // Only the selected district affects label priority. Reuse one ordering across tab visits.
+    private var orderedFor: String? = null
+    private var orderedTowns: List<Town> = emptyList()
+
+    @Synchronized fun townsFrom(homeKey: String): List<Town> {
+        if (orderedFor == homeKey) return orderedTowns
+        val home = centres[homeKey]
+        orderedTowns = towns.sortedWith(compareBy({ it.tier }, { t ->
+            home?.let { (it.x - t.x) * (it.x - t.x) + (it.y - t.y) * (it.y - t.y) } ?: 0f
+        }))
+        orderedFor = homeKey
+        return orderedTowns
+    }
+
     fun bounds(key: String): Rect? = bounds[key]
     fun hasRaions(uid: String) = uid in hasRaions
 

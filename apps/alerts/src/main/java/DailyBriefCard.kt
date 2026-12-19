@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ua.olex.alerts.model.outageZone
@@ -12,11 +13,12 @@ import ua.olex.family.*
 @Composable
 internal fun DailyBriefCard(state: AppState, visible: Boolean, onAsk: () -> Unit, onNano: () -> Unit,
     onPower: () -> Unit, onTomorrow: () -> Unit, onClasses: () -> Unit, engine: NanoEngine = BriefNano) {
-    val today = BriefDay(state)
-    val tomorrow = BriefDay(state, tomorrow = true)
+    // Fresh air readings must not rebuild the timetable or outage summaries.
+    val today = remember(state.schedule, state.timetable) { BriefDay(state) }
+    val tomorrow = remember(state.schedule, state.timetable) { BriefDay(state, tomorrow = true) }
     val enabled = state.schedule.settings?.nanoEnabled == true
     val evening = state.schedule.now.atZone(outageZone).hour >= 18
-    val options = today.lines(tomorrow, evening)
+    val options = remember(today, tomorrow, evening) { today.lines(tomorrow, evening) }
     val key = "${today.date}/${today.queue}"
     val pending = state.schedule.current == Load.Loading
     val choices = options.keys.toList()
