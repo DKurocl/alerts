@@ -59,6 +59,15 @@ open class CivilMapWidget : AppWidgetProvider() {
             previousTheme = theme
         }
 
+        /** A neutral outline for the picker. No location settings, feed or simulated alerts. */
+        internal fun preview(context: Context, map: UkraineMap, local: Boolean): RemoteViews {
+            val outline = AirSnapshot(map.oblasts.associate { it.uid to AirAlertState.NO_ALERT_REPORTED }, Instant.EPOCH, emptyMap())
+            return views(context, map, outline, local).apply {
+                setTextViewText(R.id.map_time, "Preview")
+                setContentDescription(R.id.map_picture, context.getString(if (local) R.string.home_map_widget else R.string.country_map_widget))
+            }
+        }
+
         internal fun views(context: Context, map: UkraineMap, air: AirSnapshot?, local: Boolean): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.civil_map_widget)
             val scheme = SharePalette.of(context).scheme

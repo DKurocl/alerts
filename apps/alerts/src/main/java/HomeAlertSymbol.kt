@@ -17,17 +17,22 @@ internal fun homeAlertSymbol(context: Context, content: SurfaceContent): Bitmap 
         Tone.PARTIAL -> R.color.single_nearby to Glyph.RADAR
         Tone.UNKNOWN -> R.color.single_time to if (content.checked.isBlank()) Glyph.HELP else Glyph.HISTORY
     }
-    val size = (48 * context.resources.displayMetrics.density).roundToInt()
+    return widgetSymbol(context, symbol, color, 48, filled = content.tone.localAlert || content.tone == Tone.CALM)
+}
+
+// Launcher hosts can replace a TextView's font, turning the private Material glyph into a missing character.
+internal fun widgetSymbol(context: Context, symbol: Glyph, color: Int, dp: Int, filled: Boolean): Bitmap {
+    val size = (dp * context.resources.displayMetrics.density).roundToInt()
     val bitmap = createBitmap(size, size)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = context.resources.getFont(ua.olex.family.R.font.material_symbols)
-        fontVariationSettings = if (content.tone.localAlert || content.tone == Tone.CALM) "'FILL' 1, 'wght' 450" else "'FILL' 0, 'wght' 500"
+        fontVariationSettings = if (filled) "'FILL' 1, 'wght' 450" else "'FILL' 0, 'wght' 500"
         textAlign = Paint.Align.CENTER
         textSize = size.toFloat()
         this.color = context.getColor(color)
     }
     val canvas = Canvas(bitmap)
-    val baseline = if (content.tone == Tone.ALERT) size * .94f else size.toFloat()
+    val baseline = if (symbol == Glyph.WARNING) size * .94f else size.toFloat()
     canvas.drawText(symbol.text, size / 2f, baseline, paint)
     return bitmap
 }

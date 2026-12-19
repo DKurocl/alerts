@@ -5,7 +5,6 @@
     <color name="ic_launcher_background">#FFFFFFFF</color>
     <string name="widget_unknown">Alerts</string>
     <string name="widget_description">Air alert state and scheduled outages in Khmelnytskyi oblast.</string>
-    <string name="single_preview_check" translatable="false">&#xF0BE;</string>
     <string name="single_preview_label">No alert</string>
     <string name="single_widget_name">Home alert</string>
     <string name="single_widget_description">Home alert status, alert start or next planned power change. Tap to check for updates.</string>

@@ -200,6 +200,9 @@ class SurfacesTest {
         val out = File("build/reports/ui-previews").apply { mkdirs() }
         val map = context.assets.open("map.txt").bufferedReader().use { ua.olex.alerts.model.UkraineMap.parse(it.readText()) }
         for (local in listOf(false, true)) {
+            val sample = CivilMapWidget.preview(context, map, local).apply(context, FrameLayout(context))
+            assertEquals("Preview", sample.findViewById<android.widget.TextView>(R.id.map_time).text.toString())
+            assertTrue(sample.findViewById<android.widget.ImageView>(R.id.map_picture).drawable != null)
             val view = CivilMapWidget.views(context, map, air(AirAlertState.ACTIVE), local).apply(context, FrameLayout(context))
             view.measure(View.MeasureSpec.makeMeasureSpec(520, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, 520, 360)
@@ -241,7 +244,9 @@ class SurfacesTest {
                     assertTrue(detail.top >= label.bottom && detail.bottom <= h - 5 * context.resources.displayMetrics.density)
                     assertEquals(sample.detailLine(), time.text.toString())
                     if (c.tone.localAlert) assertEquals("Since 10:39", time.text.toString())
-                    assertEquals(c.tone == Tone.CALM, view.findViewById<View>(R.id.widget_bolt).visibility == View.VISIBLE)
+                    val bolt = view.findViewById<android.widget.ImageView>(R.id.widget_bolt)
+                    assertEquals(c.tone == Tone.CALM, bolt.visibility == View.VISIBLE)
+                    if (c.tone == Tone.CALM) assertTrue(bolt.drawable != null)
                     assertTrue("$name$variant: " + time.text, time.paint.measureText(time.text.toString()) <= time.width + 1f)
                 }
             }

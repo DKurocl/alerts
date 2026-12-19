@@ -140,8 +140,10 @@ open class AlertWidget : AppWidgetProvider() {
                     val visible = android.view.View.VISIBLE
                     val gone = android.view.View.GONE
                     setViewVisibility(R.id.widget_detail, if (detail != null) visible else gone)
-                    setViewVisibility(R.id.widget_bolt, if (detail != null && content.tone == Tone.CALM) visible else gone)
-                    setTextViewText(R.id.widget_bolt, ua.olex.family.Glyph.BOLT.text)
+                    val power = detail != null && content.tone == Tone.CALM
+                    setViewVisibility(R.id.widget_bolt, if (power) visible else gone)
+                    if (power) setImageViewBitmap(R.id.widget_bolt,
+                        widgetSymbol(context, ua.olex.family.Glyph.BOLT, R.color.single_time, 12, filled = true))
                     setTextViewText(R.id.widget_since, detail.orEmpty())
                     setContentDescription(root, content.singleDescription)
                     return@apply
@@ -183,16 +185,21 @@ open class AlertWidget : AppWidgetProvider() {
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(0L)
             val example = SurfaceContent(Tone.CALM, "No alert", "No planned outage now", "Next planned 18:00-20:00", "", "Planned 18:00", singlePower = WidgetPower("18:00", ending = false))
             val manager = AppWidgetManager.getInstance(context)
-            fun publish(key: String, provider: Class<out AlertWidget>, preview: () -> RemoteViews) {
+            fun publish(key: String, provider: Class<out AppWidgetProvider>, preview: () -> RemoteViews) {
                 if (prefs.getLong(key, -1L) == version) return
                 val ok = runCatching {
                     manager.setWidgetPreview(ComponentName(context, provider),
-                        AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN or AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD, preview())
+                        if (CivilMapWidget::class.java.isAssignableFrom(provider)) AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
+                        else AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN or AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD, preview())
                 }.getOrDefault(false)
                 if (ok) prefs.edit { putLong(key, version) }
             }
             publish("version", AlertWidget::class.java) { sized(context, example) }
             publish("single", SmallAlertWidget::class.java) { views(context, example, single = true, tall = true, roomy = true) }
+            // Only read the outlines if a map preview is missing for this version.
+            val map by lazy { context.assets.open("map.txt").bufferedReader().use { ua.olex.alerts.model.UkraineMap.parse(it.readText()) } }
+            publish("country", CivilMapWidget::class.java) { CivilMapWidget.preview(context, map, local = false) }
+            publish("home", HomeMapWidget::class.java) { CivilMapWidget.preview(context, map, local = true) }
         }
     }
 }

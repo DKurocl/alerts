@@ -38,20 +38,12 @@
         android:gravity="center"
         android:orientation="horizontal"
         android:visibility="gone">
-        <TextView
+        <ImageView
             android:id="@+id/widget_bolt"
             android:layout_width="10dp"
             android:layout_height="match_parent"
-            android:fontFamily="@font/material_symbols"
-            android:gravity="center"
             android:importantForAccessibility="no"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/single_time"
-            android:autoSizeTextType="uniform"
-            android:autoSizeMinTextSize="8dp"
-            android:autoSizeMaxTextSize="10sp"
-            android:autoSizeStepGranularity="1dp" />
+            android:scaleType="fitCenter" />
         <TextView
             android:id="@+id/widget_since"
             android:layout_width="0dp"

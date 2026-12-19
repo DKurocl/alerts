@@ -7,20 +7,12 @@
     android:orientation="vertical"
     android:paddingHorizontal="4dp"
     android:paddingVertical="2dp">
-    <TextView
-        android:layout_width="match_parent"
+    <ImageView
+        android:layout_width="24dp"
         android:layout_height="24dp"
-        android:fontFamily="@font/material_symbols"
-        android:fontVariationSettings="\u0027FILL\u0027 1, \u0027wght\u0027 450"
-        android:gravity="center"
         android:importantForAccessibility="no"
-        android:includeFontPadding="false"
-        android:text="@string/single_preview_check"
-        android:textColor="@color/single_calm"
-        android:autoSizeTextType="uniform"
-        android:autoSizeMaxTextSize="24sp"
-        android:autoSizeMinTextSize="12dp"
-        android:autoSizeStepGranularity="1dp" />
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_widget_calm" />
     <TextView
         android:layout_width="match_parent"
         android:layout_height="16dp"
