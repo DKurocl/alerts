@@ -324,7 +324,7 @@ private fun MapCard(
     // Ground hatching and individual hromadas are drawn below the borders, so use the full
     // vector pass when they are present. No selection, labels or reports enter the image.
     val detailed = !detail?.hromadas.isNullOrEmpty() || !detail?.groundKinds.isNullOrEmpty()
-    if (!detailed) backdrop.rememberHome(g, homeKey, box, air, mapPreferences)
+    if (!detailed) backdrop.HomeViewportEffect(g, homeKey, box, air, mapPreferences)
     val land = remember(g, air, colours) { CivilLayers(g, air, colours, pulse) }
     val under = air.oblastsReportingAlerts
 

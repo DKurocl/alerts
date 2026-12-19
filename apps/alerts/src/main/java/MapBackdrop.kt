@@ -166,7 +166,7 @@ internal fun rememberMapBackdrop(state: AppState, onNow: Boolean): MapBackdrop {
 }
 
 @Composable
-internal fun MapBackdrop.rememberHome(g: MapGeometry, home: String, box: IntSize, air: AirSnapshot, prefs: SharedPreferences) {
+internal fun MapBackdrop.HomeViewportEffect(g: MapGeometry, home: String, box: IntSize, air: AirSnapshot, prefs: SharedPreferences) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val enabled = canPrepareBackdrop()
     LaunchedEffect(this, g, home, box, air, enabled) {
