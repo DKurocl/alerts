@@ -38,6 +38,41 @@ class SurfacesTest {
     private fun content(state: AirAlertState?, mode: PollMode = PollMode.LIVE, q: QueueId? = queue, schedule: List<QueueSchedule> = rows("12:00-14:00"), checked: Instant = now.minusSeconds(30)) =
         AlertSurfaces.content(state?.let { air(it, checked) }, mode, q, schedule, now)
 
+    private fun geometry(): MapGeometry {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        return MapGeometry(CivilMapGeometry.outlines(context.assets), emptyList())
+    }
+
+    @Test fun mapBackgroundTracksPaintButIgnoresCheckTimes() {
+        val g = geometry()
+        val reading = air(AirAlertState.PARTIAL)
+        val region = reading.activeRaions!!.keys.single()
+        val view = g.homeViewport(androidx.compose.ui.unit.IntSize(996, 1401), region)
+        val key = BackdropKey(g, reading, view)
+        fun matches(next: AirSnapshot) = key.matches(g, next, view)
+        assertTrue(matches(reading.copy(checkedAt = now, activeRaions = mapOf(region to now))))
+        assertTrue(!matches(reading.copy(activeRaions = mapOf("other" to null))))
+        assertTrue(!matches(reading.copy(levels = mapOf(region to ua.olex.alerts.model.AirAlertLevel.YELLOW))))
+        assertTrue(!matches(reading.copy(states = mapOf(HOME_OBLAST to AirAlertState.ACTIVE))))
+        val unknown = BackdropKey(g, reading.copy(activeRaions = null), view)
+        assertTrue(!unknown.matches(g, reading.copy(activeRaions = emptyMap()), view))
+    }
+
+    @Test fun mapBackgroundRequiresExactViewportAndGeometry() {
+        val g = geometry()
+        val reading = air(AirAlertState.ACTIVE)
+        val size = androidx.compose.ui.unit.IntSize(996, 1401)
+        val region = reading.activeRaions!!.keys.single()
+        val view = g.homeViewport(size, region)
+        val key = BackdropKey(g, reading, view)
+        assertTrue(key.matches(g, reading, g.homeViewport(size, region)))
+        assertTrue(!key.matches(g, reading, view.copy(size = androidx.compose.ui.unit.IntSize(996, 1400))))
+        assertTrue(!key.matches(g, reading, view.copy(origin = view.origin + androidx.compose.ui.geometry.Offset(0.25f, 0f))))
+        assertTrue(!key.matches(g, reading, view.copy(zoom = view.zoom + 0.01f)))
+        assertTrue(!key.matches(g, reading, g.homeViewport(size, "missing")))
+        assertTrue(!key.matches(geometry(), reading, view))
+    }
+
     @Test fun singleWidgetShowsOnlyASameDayStartForThisDistrict() {
         fun since(time: Instant, key: String = "3/Хмельницький район", age: Long = 0L): String? {
             val local = air(AirAlertState.ACTIVE).copy(activeRaions = mapOf(key to time))

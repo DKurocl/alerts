@@ -54,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,7 +91,7 @@ import java.time.Instant
 
 /** Ukraine with its 126 raions, coloured by alert state, that zooms and pans. No map SDK, no tiles, no network. */
 @Composable
-internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, measurer: TextMeasurer, modifier: Modifier = Modifier, onHistory: () -> Unit = {}) {
+internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, measurer: TextMeasurer, backdrop: MapBackdrop, modifier: Modifier = Modifier, onHistory: () -> Unit = {}) {
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
     val geometry by produceState(CivilMapGeometry.cached) {
@@ -200,10 +201,8 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         }
         if (!showDetails && !wide) homeStatus()
         if (g == null) return@PageScaffold
-        val scheme = MaterialTheme.colorScheme
-        val colours = remember(scheme) { MapColors(scheme) }
         mapState.SaveableStateProvider("viewport") {
-            MapCard(g, measurer, air, state.schedule.now, colours, homeKey, selected, state.reports, showReports, {
+            MapCard(g, measurer, air, state.schedule.now, backdrop, homeKey, selected, state.reports, showReports, {
                 showReports = !showReports
                 targetPreferences.edit { putBoolean("targets", showReports) }
             }, showDetails, { detailsOpen = it }, if (shortPage) Modifier else Modifier.weight(1f), searchVisit, { searchVisit = 0 },
@@ -242,7 +241,7 @@ internal fun MapLegendContent(colours: MapColors) {
     }
 }
 
-private class CivilLayers(g: MapGeometry, air: AirSnapshot, colours: MapColors, opacity: Float) {
+internal class CivilLayers(g: MapGeometry, air: AirSnapshot, colours: MapColors, opacity: Float) {
     class Area(val path: Path, val fill: Color, val edge: Color = Color.Unspecified)
     val base = mutableListOf<Area>()
     val districts = mutableListOf<Area>()
@@ -276,7 +275,7 @@ private class CivilLayers(g: MapGeometry, air: AirSnapshot, colours: MapColors, 
 
 @Composable
 private fun MapCard(
-    g: MapGeometry, measurer: TextMeasurer, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String,
+    g: MapGeometry, measurer: TextMeasurer, air: AirSnapshot, now: Instant, backdrop: MapBackdrop, homeKey: String, selected: String,
     feed: ReportSnapshot, showReports: Boolean, onToggleReports: () -> Unit,
     menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier, searchVisit: Int, onSearchHandled: () -> Unit,
     onOpenSource: (String) -> Unit, airKnown: Boolean, detail: ua.olex.alerts.model.AlertDetail?,
@@ -319,19 +318,19 @@ private fun MapCard(
     val zoomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val still = ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     // An alert is a solid colour: a pulse would redraw the whole map every frame for nothing the edge and the list do not already say.
-    val pulse = 0.92f
+    val pulse = MAP_ALERT_OPACITY
     // A pan or a zoom changes only the transform. Resolve all region colours once per reading.
+    val colours = backdrop.colours
+    // Ground hatching and individual hromadas are drawn below the borders, so use the full
+    // vector pass when they are present. No selection, labels or reports enter the image.
+    val detailed = !detail?.hromadas.isNullOrEmpty() || !detail?.groundKinds.isNullOrEmpty()
+    if (!detailed) backdrop.rememberHome(g, homeKey, box, air, mapPreferences)
     val land = remember(g, air, colours) { CivilLayers(g, air, colours, pulse) }
     val under = air.oblastsReportingAlerts
 
     // The country is fitted inside the card with a margin of 3 % each side; zoomed in, the map fills it and cannot be dragged away.
-    fun base() = minOf(box.width * 0.94f / map.width, box.height * 0.94f / map.height)
-    fun clamp(o: Offset, s: Float): Offset {
-        val cw = map.width * base() * s; val ch = map.height * base() * s
-        val x = if (cw <= box.width) (box.width - cw) / 2 else o.x.coerceIn(box.width - cw, 0f)
-        val y = if (ch <= box.height) (box.height - ch) / 2 else o.y.coerceIn(box.height - ch, 0f)
-        return Offset(x, y)
-    }
+    fun base() = g.fit(box)
+    fun clamp(o: Offset, s: Float) = g.clampView(box, o, s)
 
     suspend fun animateTo(s1: Float, o1: Offset) {
         val s0 = scale; val o0 = clamp(offset, scale)
@@ -452,16 +451,7 @@ private fun MapCard(
     }
 
     /** Where it opens: around home, close enough to read, not the whole country with every name on it. */
-    fun homeView(): Pair<Float, Offset> {
-        val c = g.centres[homeKey] ?: return 1f to clamp(Offset.Zero, 1f)
-        val b = base()
-        // Close enough to read, and tall enough that the land fills the card instead of floating in the sea.
-        // Leave enough map on both sides of home to centre it even in tall portrait windows.
-        val roomX = minOf(c.x, map.width - c.x).coerceAtLeast(1f)
-        val roomY = minOf(c.y, map.height - c.y).coerceAtLeast(1f)
-        val s = maxOf(2.4f, box.width / (2f * b * roomX), box.height / (2f * b * roomY)).coerceAtMost(6f)
-        return s to clamp(Offset(box.width / 2f - c.x * b * s, box.height / 2f - c.y * b * s), s)
-    }
+    fun homeView() = g.homeViewport(box, homeKey).let { it.zoom to it.origin }
     var opened by rememberSaveable { mutableStateOf(false) }
 
     var request by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
@@ -786,20 +776,12 @@ private fun MapCard(
                     }) {
                     val total = base() * scale
                     val o = clamp(offset, scale)
+                    val flat = scale < 5f && !detailed && drawContext.canvas.nativeCanvas.isHardwareAccelerated
+                    val image = if (flat) backdrop.lookup(g, air, MapViewport(box, scale, o)) else null
+                    if (image != null) drawImage(image)
                     withTransform({ translate(o.x, o.y); scale(total, total, Offset.Zero) }) {
-                        land.base.forEach { drawPath(it.path, it.fill) }
-                        val seam = 0.3f + 0.7f * ((scale - 1f) / 2.5f).coerceIn(0f, 1f)
-                        val line = colours.raionLine.copy(alpha = colours.raionLine.alpha * seam)
-                        val seamStroke = Stroke(width = 0.7.dp.toPx() / total, join = StrokeJoin.Round)
-                        land.districts.forEach {
-                            drawPath(it.path, it.fill)
-                            drawPath(it.path, line, style = seamStroke)
-                        }
-                        // Draw outlines together before any alert fills to avoid seams between neighbours.
+                        if (image == null) drawCivilLand(land, colours, total, scale)
                         val edge = 1.4.dp.toPx() / total
-                        val edgeStroke = Stroke(width = edge * 2, join = StrokeJoin.Round)
-                        land.alerts.forEach { drawPath(it.path, it.edge, style = edgeStroke) }
-                        land.alerts.forEach { drawPath(it.path, it.fill) }
                         // alerts.in.ua (with the owner's token): a hromada under alert is a disc at its centre, the raion around it stays as it is;
                         // a hromada with no known centre tints its raion lightly. An alert that is not an air raid (shelling, street fighting) is
                         // hatched, so it never reads as an air raid and never by colour alone.
@@ -833,9 +815,7 @@ private fun MapCard(
                                 drawPath(community.outline, colours.ink.copy(alpha = 0.46f), style = stroke)
                             }
                         }
-                        val border = Stroke(width = 1.05.dp.toPx() / total, join = StrokeJoin.Round)
-                        val borderInk = colours.oblastLine.copy(alpha = 0.75f)
-                        g.oblastPaths.forEach { drawPath(it, borderInk, style = border) }
+                        if (image == null) drawOblastBorders(g, colours, total)
                         // The selected area: a white halo under a dark line, like a sticker.
                         town?.let {
                             val centre = Offset(it.x, it.y)
