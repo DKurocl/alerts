@@ -131,9 +131,9 @@ private fun NavTab(item: NavItem, selected: Boolean, onClick: () -> Unit, modifi
             clickNow()
         }.padding(top = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Top) {
-        // The platform's own ripple (with its sparkle on Android 12 and later), clipped to the full 56 x 32 pill even while the pill is still
-        // growing, as on Clock; there is no grey underlay before the choice.
-        Box(Modifier.size(width = 56.dp, height = 32.dp).clip(RoundedCornerShape(16.dp)).indication(press, if (still) null else ripple(color = cs.onSurface)),
+        // The whole tab takes the touch. Centre the response in the smaller pill so a tap on the label
+        // cannot place the ripple outside its clip. The shape provides the bound.
+        Box(Modifier.size(width = 56.dp, height = 32.dp).clip(RoundedCornerShape(16.dp)).indication(press, if (still) null else ripple(bounded = false, radius = 30.dp, color = cs.onSurface)),
             contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(width = 56.dp, height = 32.dp)) {
                 val a = alpha.value

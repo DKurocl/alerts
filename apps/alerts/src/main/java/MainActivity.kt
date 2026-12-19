@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.view.doOnPreDraw
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
@@ -171,13 +172,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        lifecycleScope.launch { prepareCivilMap(assets) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 withStorage("Could not restore monitoring settings.") { AlertPolling.restoreMode(this@MainActivity) }
             }
         }
-        lifecycleScope.launch(Dispatchers.IO) { AlertWidget.publishPreview(applicationContext) }
+        // Let the first screen draw before starting optional warm-up. A direct Map entry loads itself.
+        window.decorView.doOnPreDraw { root ->
+            root.post {
+                lifecycleScope.launch { prepareCivilMap(assets) }
+                lifecycleScope.launch(Dispatchers.IO) { AlertWidget.publishPreview(applicationContext) }
+            }
+        }
         // Android may skip the exit callback. Only an actual splash can hide content.
         val reveal = RevealState(start = 1f)
         if (savedInstanceState == null && !intent.getBooleanExtra(AlertWidget.FROM_WIDGET, false)) {

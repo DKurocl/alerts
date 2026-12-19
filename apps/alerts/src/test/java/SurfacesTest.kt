@@ -191,6 +191,26 @@ class SurfacesTest {
     @Test @Config(qualifiers = "w412dp-h915dp-night-xhdpi")
     fun darkWidgets() = renderWidgets("dark")
 
+    @Test fun reusingLauncherViewsRestoresNormalTextAndInsets() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val old = content(AirAlertState.ACTIVE)
+        val fresh = content(AirAlertState.NO_ALERT_REPORTED)
+        val parent = FrameLayout(context)
+        for (single in listOf(true, false)) {
+            val current = AlertWidget.views(context, old, compact = !single, narrow = !single, single = single).apply(context, parent)
+            val update = AlertWidget.views(context, fresh, compact = !single, single = single, tall = single)
+            update.reapply(context, current)
+            val reference = update.apply(context, parent)
+            assertEquals(reference.paddingLeft, current.paddingLeft)
+            assertEquals(reference.paddingTop, current.paddingTop)
+            assertEquals(View.VISIBLE, current.findViewById<View>(R.id.widget_icon).visibility)
+            for (id in listOf(R.id.widget_state, if (single) R.id.widget_since else R.id.widget_power)) {
+                val text = current.findViewById<android.widget.TextView>(id)
+                assertEquals(reference.findViewById<android.widget.TextView>(id).currentTextColor, text.currentTextColor)
+            }
+        }
+    }
+
     @Test fun largeTextWidgets() = renderWidgets("large", 2f)
 
     private fun renderWidgets(theme: String, scale: Float = 1f) {
@@ -206,6 +226,13 @@ class SurfacesTest {
             val view = CivilMapWidget.views(context, map, air(AirAlertState.ACTIVE), local).apply(context, FrameLayout(context))
             view.measure(View.MeasureSpec.makeMeasureSpec(520, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, 520, 360)
+            val dp = context.resources.displayMetrics.density
+            for (id in listOf(R.id.map_title, R.id.map_time)) {
+                val line = view.findViewById<android.widget.TextView>(id)
+                assertEquals(1, line.lineCount)
+                assertTrue(line.paint.measureText(line.text.toString()) <= line.width + 1f)
+            }
+            assertTrue(view.findViewById<View>(R.id.map_picture).height >= 360 - 68 * dp)
             val bitmap = Bitmap.createBitmap(520, 360, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
             File(out, "widget-map-${if (local) "home" else "country"}-$theme.png").outputStream().use {
@@ -219,11 +246,11 @@ class SurfacesTest {
             "yellow" to AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now), "calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
             "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
         for ((name, c) in cases) for ((variant, width, height) in listOf(
-            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56), Triple("-pixel", 68, 106), Triple("-minimum", 62, 96), Triple("-slim", 54, 84), Triple("-tiny", 40, 40))) {
-            val single = variant in listOf("-single", "-pixel", "-minimum", "-slim", "-tiny")
+            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56), Triple("-pixel", 68, 106), Triple("-minimum", 62, 96), Triple("-slim", 54, 84), Triple("-short", 54, 72), Triple("-tiny", 40, 40))) {
+            val single = variant in listOf("-single", "-pixel", "-minimum", "-slim", "-short", "-tiny")
             val sample = if (c.tone.localAlert) c.copy(alertSince = "10:39") else c
             val view = AlertWidget.views(context, sample, variant.isNotEmpty(), variant == "-narrow",
-                single = single, tall = height >= 84, roomy = height >= 96, tiny = variant == "-tiny").apply(context, FrameLayout(context))
+                single = single, tall = height >= 72, roomy = height >= 96, shortCell = variant == "-short", tiny = variant == "-tiny").apply(context, FrameLayout(context))
             val w = (context.resources.displayMetrics.density * width).toInt()
             val h = (context.resources.displayMetrics.density * height).toInt()
             view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
@@ -238,7 +265,7 @@ class SurfacesTest {
                     if (sample.tone.localAlert) assertEquals(sample.tinyLabel, label.text.toString())
                 }
                 assertTrue("$name$variant: " + label.text, label.paint.measureText(label.text.toString()) <= label.width + 1f)
-                assertEquals(height >= 84 && sample.detailLine() != null, detail.visibility == View.VISIBLE)
+                assertEquals(height >= 72 && sample.detailLine() != null, detail.visibility == View.VISIBLE)
                 assertTrue(view.contentDescription.toString().contains("Tap to refresh"))
                 if (detail.visibility == View.VISIBLE) {
                     assertTrue(detail.top >= label.bottom && detail.bottom <= h - 5 * context.resources.displayMetrics.density)

@@ -78,6 +78,18 @@ class NavBarFilmTest {
     @get:Rule val compose = createComposeRule()
 
 
+    @Test fun schoolCordStaysInsideItsDrawingArea() {
+        val icon = MorphIcons.of("school")
+        val pose = FloatArray(icon.contours.size * 6)
+        val path = androidx.compose.ui.graphics.Path()
+        for (frame in 0..100) {
+            icon.evaluate(icon.on, frame / 100f, pose)
+            icon.build(1f, pose, path)
+            val bounds = path.getBounds()
+            check(bounds.left >= 0f && bounds.right <= 960f) { "Cord clipped at $frame%: $bounds" }
+        }
+    }
+
     /** Record the four Alerts destinations with one real Compose frame per sample. */
     @Test fun fourDestinations() {
         var tab by mutableStateOf(0)

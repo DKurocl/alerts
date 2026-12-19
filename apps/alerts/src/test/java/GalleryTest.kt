@@ -911,7 +911,7 @@ class GalleryTest {
         val c = android.graphics.Canvas(sheet)
         frames.forEachIndexed { i, b -> c.drawBitmap(b, 0f, (i * b.height).toFloat(), null) }
         File("build/reports/morph").apply { mkdirs() }.resolve("alerts-app-nav-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        // The whole screen through the switch, 40 ms apart: the old page fades out, then the new one grows in.
+        // The destination changes immediately. The bar finishes its motion over the following frames.
         val strip = Bitmap.createBitmap(pages[0].width * pages.size, pages[0].height, Bitmap.Config.ARGB_8888)
         val sc = android.graphics.Canvas(strip)
         pages.forEachIndexed { i, b -> sc.drawBitmap(b, (i * b.width).toFloat(), 0f, null) }
@@ -1181,7 +1181,13 @@ class GalleryTest {
                 compose.onNodeWithContentDescription("Map legend").assertIsDisplayed()
             }
             if (page == Tab.NOW) compose.onNodeWithText("Since 10:20\n40\u00a0min").assertIsDisplayed()
-            if (page == Tab.SCHEDULE) compose.onNodeWithText("Starts in 1\u00a0h\n2\u00a0h long").assertIsDisplayed()
+            if (page == Tab.SCHEDULE) {
+                val today = compose.onNodeWithText("Today").fetchSemanticsNode().boundsInRoot
+                val tomorrow = compose.onNodeWithText("Tomorrow").fetchSemanticsNode().boundsInRoot
+                assertEquals(today.center.y, tomorrow.center.y, 1f)
+                check(today.right <= tomorrow.left)
+                compose.onNodeWithText("Starts in 1\u00a0h\n2\u00a0h long").assertIsDisplayed()
+            }
             output.resolve("compact-${page.name.lowercase()}-large-font.png").outputStream().use {
                 check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
             }

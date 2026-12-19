@@ -70,13 +70,14 @@ open class AlertWidget : AppWidgetProvider() {
             return RemoteViews(mapOf(
                 SizeF(40f, 40f) to views(context, content, single = true, tiny = true, artwork = artwork),
                 SizeF(54f, 54f) to views(context, content, single = true, artwork = artwork),
+                SizeF(54f, 72f) to views(context, content, single = true, tall = true, shortCell = true, artwork = artwork),
                 SizeF(54f, 84f) to views(context, content, single = true, tall = true, artwork = artwork),
                 SizeF(62f, 96f) to views(context, content, single = true, tall = true, roomy = true, artwork = artwork),
             ))
         }
 
         fun views(context: Context, content: SurfaceContent, compact: Boolean = false, narrow: Boolean = false,
-            single: Boolean = false, tall: Boolean = false, tiny: Boolean = false, roomy: Boolean = false,
+            single: Boolean = false, tall: Boolean = false, tiny: Boolean = false, roomy: Boolean = false, shortCell: Boolean = false,
             artwork: android.graphics.Bitmap? = null): RemoteViews =
             RemoteViews(context.packageName, when {
                 single -> R.layout.alert_widget_single
@@ -112,29 +113,36 @@ open class AlertWidget : AppWidgetProvider() {
                         else -> R.color.single_surface
                     }
                     setColorStateList(root, "setBackgroundTintList", ColorStateList.valueOf(context.getColor(surface)))
-                    if (content.tone.localAlert) {
-                        val label = context.getColor(if (content.tone == Tone.YELLOW) R.color.single_yellow_label else R.color.single_alert_label)
-                        setTextColor(R.id.widget_state, label)
-                        setTextColor(R.id.widget_since, label)
+                    // A launcher can reapply actions to the previous cell. Always reset both text colours.
+                    val label = when (content.tone) {
+                        Tone.YELLOW -> R.color.single_yellow_label
+                        Tone.ALERT -> R.color.single_alert_label
+                        else -> R.color.single_label
                     }
+                    val time = when (content.tone) {
+                        Tone.YELLOW -> R.color.single_yellow
+                        Tone.ALERT -> R.color.single_red
+                        else -> R.color.single_time
+                    }
+                    setTextColor(R.id.widget_state, context.getColor(label))
+                    setTextColor(R.id.widget_since, context.getColor(time))
                     val diameter = when {
-                        roomy -> if (detail != null) 40f else 46f
-                        tall -> if (detail != null) 34f else 40f
+                        roomy -> if (detail != null) 36f else 42f
+                        shortCell -> if (detail != null) 24f else 30f
+                        tall -> if (detail != null) 30f else 36f
                         tiny -> 16f
                         else -> 22f
                     }
                     setViewLayoutWidth(R.id.widget_icon, diameter, dp)
                     setViewLayoutHeight(R.id.widget_icon, diameter, dp)
                     setImageViewBitmap(R.id.widget_icon, artwork ?: homeAlertSymbol(context, content))
-                    setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall) 18f else 15f, dp)
+                    setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall && !shortCell) 18f else 15f, dp)
                     setViewLayoutHeight(R.id.widget_detail, if (roomy) 16f else 14f, dp)
                     setViewLayoutWidth(R.id.widget_bolt, if (roomy) 10f else 8f, dp)
-                    setViewLayoutMargin(R.id.widget_state, RemoteViews.MARGIN_TOP, if (roomy) 3f else if (tall) 2f else 0f, dp)
+                    setViewLayoutMargin(R.id.widget_state, RemoteViews.MARGIN_TOP, if (roomy) 4f else if (tall) 2f else 0f, dp)
                     // Small square cells are nearly circular. Keep the label inside the lower arc.
-                    if (!tall) {
-                        val inset = ((if (tiny) 6 else 8) * context.resources.displayMetrics.density).toInt()
-                        setViewPadding(root, inset, 0, inset, 0)
-                    }
+                    val inset = ((if (tall) 4 else if (tiny) 6 else 8) * context.resources.displayMetrics.density).toInt()
+                    setViewPadding(root, inset, 0, inset, 0)
                     val short = tiny || (!tall && content.tone.localAlert)
                     setTextViewText(R.id.widget_state, if (short) content.tinyLabel else content.singleLabel)
                     val visible = android.view.View.VISIBLE
@@ -152,10 +160,11 @@ open class AlertWidget : AppWidgetProvider() {
                 setColorStateList(R.id.widget_icon, "setBackgroundTintList", ColorStateList.valueOf(Color.argb(0x26, Color.red(ink), Color.green(ink), Color.blue(ink))))
                 val lines = if (compact) listOf(R.id.widget_state, R.id.widget_power) else listOf(R.id.widget_state, R.id.widget_power, R.id.widget_next)
                 for (id in lines) setTextColor(id, ink)
-                if (narrow) {
-                    setViewVisibility(R.id.widget_icon, android.view.View.GONE)
+                if (compact) {
+                    setViewVisibility(R.id.widget_icon, if (narrow) android.view.View.GONE else android.view.View.VISIBLE)
                     val dp = context.resources.displayMetrics.density
-                    setViewPadding(root, (6 * dp).toInt(), (2 * dp).toInt(), (14 * dp).toInt(), (2 * dp).toInt())
+                    if (narrow) setViewPadding(root, (6 * dp).toInt(), (2 * dp).toInt(), (14 * dp).toInt(), (2 * dp).toInt())
+                    else setViewPadding(root, (12 * dp).toInt(), (5 * dp).toInt(), (12 * dp).toInt(), (5 * dp).toInt())
                 }
                 val title = when {
                     narrow && content.checked.isNotEmpty() -> "Out of date"
@@ -197,7 +206,7 @@ open class AlertWidget : AppWidgetProvider() {
             publish("version", AlertWidget::class.java) { sized(context, example) }
             publish("single", SmallAlertWidget::class.java) { views(context, example, single = true, tall = true, roomy = true) }
             // Only read the outlines if a map preview is missing for this version.
-            val map by lazy { context.assets.open("map.txt").bufferedReader().use { ua.olex.alerts.model.UkraineMap.parse(it.readText()) } }
+            val map by lazy { CivilMapGeometry.outlines(context.assets) }
             publish("country", CivilMapWidget::class.java) { CivilMapWidget.preview(context, map, local = false) }
             publish("home", HomeMapWidget::class.java) { CivilMapWidget.preview(context, map, local = true) }
         }

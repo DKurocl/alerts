@@ -77,7 +77,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.model.AirAlertState
-import ua.olex.alerts.model.MapOutline
 import ua.olex.alerts.data.ReportSnapshot
 import ua.olex.family.UiTokens
 import ua.olex.family.EmptyState
@@ -243,6 +242,38 @@ internal fun MapLegendContent(colours: MapColors) {
     }
 }
 
+private class CivilLayers(g: MapGeometry, air: AirSnapshot, colours: MapColors, opacity: Float) {
+    class Area(val path: Path, val fill: Color, val edge: Color = Color.Unspecified)
+    val base = mutableListOf<Area>()
+    val districts = mutableListOf<Area>()
+    val alerts = mutableListOf<Area>()
+
+    init {
+        fun area(path: Path, key: String, state: AirAlertState) = when (state) {
+            AirAlertState.ACTIVE -> Area(path, colours.levelOf(air, key).over(colours.land, opacity),
+                colours.edgeOf(air, key).copy(alpha = 0.8f))
+            AirAlertState.PARTIAL -> Area(path, colours.levelOf(air, key).copy(alpha = 0.55f))
+            AirAlertState.NO_ALERT_REPORTED -> Area(path, colours.land)
+            AirAlertState.UNKNOWN -> Area(path, colours.unknown)
+        }
+        g.map.raions.forEachIndexed { i, district ->
+            val key = district.key
+            val state = air.stateOf(key)
+            val layer = if (state == AirAlertState.ACTIVE) alerts else districts
+            layer += area(g.raionPaths[i], key, state)
+        }
+        g.map.oblasts.forEachIndexed { i, region ->
+            val key = region.key
+            val state = if (g.hasRaions(region.uid)) AirAlertState.NO_ALERT_REPORTED else air.stateOf(key)
+            val path = g.oblastPaths[i]
+            if (state == AirAlertState.ACTIVE) {
+                base += Area(path, colours.levelOf(air, key).copy(alpha = opacity))
+                alerts += area(path, key, state)
+            } else base += area(path, key, state)
+        }
+    }
+}
+
 @Composable
 private fun MapCard(
     g: MapGeometry, air: AirSnapshot, now: Instant, colours: MapColors, homeKey: String, selected: String,
@@ -256,6 +287,8 @@ private fun MapCard(
     val density = LocalDensity.current.density
     // Measure place names at the requested text size. Keep only labels that fit.
     val measurer = rememberTextMeasurer(cacheSize = 128)
+    val smallLabel = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
+    val cityLabel = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
     val map = g.map
     // The owner's neighbourhood is named first, so a far city never takes the place of the nearest one.
     val townOrder = remember(g, homeKey) {
@@ -291,6 +324,8 @@ private fun MapCard(
     val still = ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
     // An alert is a solid colour: a pulse would redraw the whole map every frame for nothing the edge and the list do not already say.
     val pulse = 0.92f
+    // A pan or a zoom changes only the transform. Resolve all region colours once per reading.
+    val land = remember(g, air, colours) { CivilLayers(g, air, colours, pulse) }
     val under = air.oblastsReportingAlerts
 
     // The country is fitted inside the card with a margin of 3 % each side; zoomed in, the map fills it and cannot be dragged away.
@@ -683,11 +718,13 @@ private fun MapCard(
     val onMap = sideHeader == null && airKnown && air.hasFullCoverage &&
         window.width >= 380 * density && window.height >= 700 * density && LocalDensity.current.fontScale <= 1.15f
     val reportFailure = showReports && feed.failed && airKnown
+    val showCredit = showReports && feed.neptun && feed.current(now) && airKnown
+    var creditSize by remember { mutableStateOf(IntSize.Zero) }
     val hasReading = showChosen || showWarningTypes || (homeOnly && extra.isNotEmpty()) || !onMap || reportFailure
     val picture: @Composable (Modifier) -> Unit = { pane ->
         Surface(color = colours.water, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = pane) {
             Box(Modifier.fillMaxSize()) {
-                Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).onSizeChanged { measured ->
+                Canvas(Modifier.fillMaxSize().onSizeChanged { measured ->
                     if (measured.width == 0 || measured.height == 0) return@onSizeChanged
                     val previous = box
                     val previousBase = base()
@@ -753,39 +790,27 @@ private fun MapCard(
                     }) {
                     val total = base() * scale
                     val o = clamp(offset, scale)
-                    fun fill(outline: MapOutline): Color = when (air.stateOf(outline.key)) {
-                        AirAlertState.ACTIVE -> colours.levelOf(air, outline.key).copy(alpha = pulse)
-                        AirAlertState.PARTIAL -> colours.levelOf(air, outline.key).copy(alpha = 0.55f)
-                        AirAlertState.NO_ALERT_REPORTED -> colours.land
-                        AirAlertState.UNKNOWN -> colours.unknown
-                    }
                     withTransform({ translate(o.x, o.y); scale(total, total, Offset.Zero) }) {
-                        map.oblasts.forEachIndexed { i, ob -> drawPath(g.oblastPaths[i], if (g.hasRaions(ob.uid)) colours.land else fill(ob)) }
-                        // Raion seams are for reading a place, not for the first look: faint over the whole country, clearer as you zoom in.
+                        land.base.forEach { drawPath(it.path, it.fill) }
                         val seam = 0.3f + 0.7f * ((scale - 1f) / 2.5f).coerceIn(0f, 1f)
-                        map.raions.forEachIndexed { i, r ->
-                            if (air.stateOf(r.key) != AirAlertState.ACTIVE) {
-                                drawPath(g.raionPaths[i], fill(r))
-                                drawPath(g.raionPaths[i], colours.raionLine.copy(alpha = colours.raionLine.alpha * seam), style = Stroke(width = 0.7.dp.toPx() / total, join = StrokeJoin.Round))
-                            }
+                        val line = colours.raionLine.copy(alpha = colours.raionLine.alpha * seam)
+                        val seamStroke = Stroke(width = 0.7.dp.toPx() / total, join = StrokeJoin.Round)
+                        land.districts.forEach {
+                            drawPath(it.path, it.fill)
+                            drawPath(it.path, line, style = seamStroke)
                         }
-                        // An alert is one shape, not a mesh of raions: every alert area is outlined wide, then filled over its own neighbours,
-                        // so only the outer edge of the whole stays and the seams inside vanish.
+                        // Draw outlines together before any alert fills to avoid seams between neighbours.
                         val edge = 1.4.dp.toPx() / total
-                        val active = map.raions.indices.filter { air.stateOf(map.raions[it].key) == AirAlertState.ACTIVE }
-                        val whole = map.oblasts.indices.filter { !g.hasRaions(map.oblasts[it].uid) && air.stateOf(map.oblasts[it].key) == AirAlertState.ACTIVE }
-                        active.forEach { drawPath(g.raionPaths[it], colours.edgeOf(air, map.raions[it].key).copy(alpha = 0.8f), style = Stroke(width = edge * 2, join = StrokeJoin.Round)) }
-                        whole.forEach { drawPath(g.oblastPaths[it], colours.edgeOf(air, map.oblasts[it].key).copy(alpha = 0.8f), style = Stroke(width = edge * 2, join = StrokeJoin.Round)) }
-                        active.forEach { drawPath(g.raionPaths[it], colours.levelOf(air, map.raions[it].key).over(colours.land, pulse)) }
-                        whole.forEach { drawPath(g.oblastPaths[it], colours.levelOf(air, map.oblasts[it].key).over(colours.land, pulse)) }
+                        val edgeStroke = Stroke(width = edge * 2, join = StrokeJoin.Round)
+                        land.alerts.forEach { drawPath(it.path, it.edge, style = edgeStroke) }
+                        land.alerts.forEach { drawPath(it.path, it.fill) }
                         // alerts.in.ua (with the owner's token): a hromada under alert is a disc at its centre, the raion around it stays as it is;
                         // a hromada with no known centre tints its raion lightly. An alert that is not an air raid (shelling, street fighting) is
                         // hatched, so it never reads as an air raid and never by colour alone.
                         detail?.let { d ->
                             val hatchStep = 5.dp.toPx() / total; val hatchWidth = 1.dp.toPx() / total
                             for ((key, kinds) in d.groundKinds) if (kinds.isNotEmpty()) {
-                                val paths = if ('/' in key) map.raions.indices.filter { map.raions[it].key == key }.map { g.raionPaths[it] } else map.oblasts.indices.filter { map.oblasts[it].key == key }.map { g.oblastPaths[it] }
-                                paths.forEach { hatch(it, colours.alertEdge.copy(alpha = 0.7f), hatchStep, hatchWidth) }
+                                g.pathsFor(key).forEach { hatch(it, colours.alertEdge.copy(alpha = 0.7f), hatchStep, hatchWidth) }
                             }
                             for (h in d.hromadas) {
                                 val raionActive = air.stateOf(h.raionKey) == AirAlertState.ACTIVE
@@ -794,7 +819,7 @@ private fun MapCard(
                                 val fillColour = colours.alertFill(h.level)
                                 val lon = h.lon; val lat = h.lat
                                 if (lon == null || lat == null) {
-                                    if (!raionActive) map.raions.indices.filter { map.raions[it].key == h.raionKey }.forEach { drawPath(g.raionPaths[it], fillColour.over(colours.land, 0.4f)) }
+                                    if (!raionActive) g.pathsFor(h.raionKey).forEach { drawPath(it, fillColour.over(colours.land, 0.4f)) }
                                     continue
                                 }
                                 val (hx, hy) = map.project(lon, lat)
@@ -812,17 +837,16 @@ private fun MapCard(
                                 drawPath(community.outline, colours.ink.copy(alpha = 0.46f), style = stroke)
                             }
                         }
-                        map.oblasts.forEachIndexed { i, ob ->
-                            drawPath(g.oblastPaths[i], colours.oblastLine.copy(alpha = 0.75f), style = Stroke(width = 1.05.dp.toPx() / total, join = StrokeJoin.Round))
-                        }
+                        val border = Stroke(width = 1.05.dp.toPx() / total, join = StrokeJoin.Round)
+                        val borderInk = colours.oblastLine.copy(alpha = 0.75f)
+                        g.oblastPaths.forEach { drawPath(it, borderInk, style = border) }
                         // The selected area: a white halo under a dark line, like a sticker.
                         town?.let {
                             val centre = Offset(it.x, it.y)
                             drawCircle(colours.halo, 6.dp.toPx() / total, centre)
                             drawCircle(cs.primary, 4.dp.toPx() / total, centre)
                         }
-                        val chosen = if (community != null) listOf(community.outline) else if (selected.isEmpty()) emptyList() else if ('/' in selected) map.raions.indices.filter { map.raions[it].key == selected }.map { g.raionPaths[it] }
-                        else map.oblasts.indices.filter { map.oblasts[it].key == selected }.map { g.oblastPaths[it] }
+                        val chosen = if (community != null) listOf(community.outline) else g.pathsFor(selected)
                         chosen.forEach {
                             drawPath(it, colours.halo, style = Stroke(width = 3.4.dp.toPx() / total, join = StrokeJoin.Round))
                             drawPath(it, colours.ink, style = Stroke(width = 1.5.dp.toPx() / total, join = StrokeJoin.Round))
@@ -838,6 +862,14 @@ private fun MapCard(
                     if (badgeSize != IntSize.Zero) {
                         taken += Rect(0f, 0f, badgeSize.width + 16 * density, badgeSize.height + 16 * density)
                     }
+                    if (showCredit) {
+                        taken += Rect(size.width - creditSize.width - 14 * density,
+                            size.height - creditSize.height - 64 * density, size.width, size.height)
+                    }
+                    val inset = 6.dp.toPx()
+                    val labelGap = 1.5.dp.toPx()
+                    fun free(rect: Rect): Boolean = rect.left >= inset && rect.right <= size.width - inset &&
+                        rect.top >= inset && rect.bottom <= size.height - inset && taken.none { it.overlaps(rect) }
                     // At large text sizes, neighbouring towns can otherwise cover the selected district.
                     val protectedArea = if (fontScale > 1.3f && tierShown > 0)
                         g.bounds(selected.ifEmpty { homeKey }) else null
@@ -853,41 +885,45 @@ private fun MapCard(
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
                         // On an oblast filled by its alert the name turns white on a halo of the fill's own deep shade, as on Neptun; elsewhere it stays quiet ink.
                         val filled = air.stateOf(uid) == AirAlertState.ACTIVE
-                        val ink = if (filled) Color.White else colours.ink.copy(alpha = 0.78f)
+                        val ink = if (filled) Color.White else colours.ink.copy(alpha = 0.9f)
                         val halo = if (filled) androidx.compose.ui.graphics.lerp(colours.levelOf(air, uid), Color.Black, 0.62f) else colours.halo.copy(alpha = 0.85f)
-                        val label = measurer.measure(name, TextStyle(color = ink, fontSize = 11.sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
+                        val label = measurer.measure(name, if (filled) smallLabel.copy(fontWeight = FontWeight.SemiBold) else smallLabel, maxLines = 1)
                         // At the centre when it is free, else just above or below it (a target or the home dot often sits on the centre), else to the side.
                         val w = label.size.width.toFloat(); val h = label.size.height.toFloat()
                         val rect = listOf(Offset(0f, 0f), Offset(0f, -h), Offset(0f, h), Offset(0f, -1.6f * h), Offset(0f, 1.6f * h), Offset(w * 0.4f, 0f), Offset(-w * 0.4f, 0f))
                             .map { d -> Rect(p.x + d.x - w / 2f, p.y + d.y - h / 2f, p.x + d.x + w / 2f, p.y + d.y + h / 2f) }
-                            .firstOrNull { r -> r.left >= 4 && r.right <= size.width - 4 && r.top >= 4 && r.bottom <= size.height - 4 && taken.none { it.overlaps(r) } } ?: continue
-                        taken += rect
-                        val edge = measurer.measure(name, TextStyle(color = halo, fontSize = 11.sp, fontWeight = if (filled) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
+                            .firstOrNull(::free) ?: continue
+                        taken += rect.inflate(labelGap)
                         val spread = 1.2f * density / 2.6f
-                        for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(rect.left + dx * spread, rect.top + dy * spread))
-                        drawText(label, topLeft = rect.topLeft)
+                        for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(label, color = halo, topLeft = Offset(rect.left + dx * spread, rect.top + dy * spread))
+                        drawText(label, color = ink, topLeft = rect.topLeft)
                     }
                     if (cityLabels) for (town in townOrder) {
                         if (town.tier > tierShown) break
                         val p = Offset(town.x * total + o.x, town.y * total + o.y)
                         if (p.x < 8 || p.y < 8 || p.x > size.width - 8 || p.y > size.height - 8) continue
                         val big = town.tier == 1
-                        val fontSize = if (big) 12.sp else 11.sp
-                        val fill = measurer.measure(town.name, TextStyle(color = colours.ink, fontSize = fontSize, fontWeight = if (big) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                         val dot = if (big) 3.dp.toPx() else 2.dp.toPx()
+                        val markerBounds = Rect(p, dot + labelGap)
+                        if (!free(markerBounds)) continue
+                        val fill = measurer.measure(town.name, if (big) cityLabel else smallLabel, maxLines = 1)
                         // To the right of the dot, or to the left when the name would run off the map.
                         val right = Rect(p.x + dot + 2, p.y - fill.size.height / 2f - 2, p.x + dot + 2 + fill.size.width + 6, p.y + fill.size.height / 2f + 2)
                         val left = Rect(p.x - dot - 2 - fill.size.width - 6, right.top, p.x - dot - 2, right.bottom)
                         val avoid = protectedArea?.takeUnless { it.contains(Offset(town.x, town.y)) }
                             ?.let { Rect(it.topLeft * total + o, it.bottomRight * total + o) }
-                        val rect = listOf(right, left).firstOrNull { it.left >= 4 && it.right <= size.width - 4 && it.top >= 4 && it.bottom <= size.height - 4 && avoid?.overlaps(it) != true && taken.none { t -> t.overlaps(it) } } ?: continue
-                        taken += rect
+                        val rect = when {
+                            free(right) && avoid?.overlaps(right) != true -> right
+                            free(left) && avoid?.overlaps(left) != true -> left
+                            else -> continue
+                        }
+                        taken += markerBounds
+                        taken += rect.inflate(labelGap)
                         drawCircle(colours.halo, dot + 1.5.dp.toPx(), p); drawCircle(colours.ink, dot, p)
                         // A halo from the same text shifted a pixel and a half every way: reliable on every renderer, unlike stroked text.
-                        val edge = measurer.measure(town.name, TextStyle(color = colours.halo, fontSize = fontSize, fontWeight = if (big) FontWeight.SemiBold else FontWeight.Medium), maxLines = 1)
                         val spread = 1.5f * density / 2.6f
-                        for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(edge, topLeft = Offset(rect.left + 3 + dx * spread, rect.top + 2 + dy * spread))
-                        drawText(fill, topLeft = Offset(rect.left + 3, rect.top + 2))
+                        for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(fill, color = colours.halo, topLeft = Offset(rect.left + 3 + dx * spread, rect.top + 2 + dy * spread))
+                        drawText(fill, color = colours.ink, topLeft = Offset(rect.left + 3, rect.top + 2))
                     }
                     // The owner's place: a ring and a dot at the centre of the raion.
                     g.centres[homeKey]?.let { c ->
@@ -940,11 +976,11 @@ private fun MapCard(
                         openReports()
                     }
                 }
-                if (showReports && feed.neptun && feed.current(now) && airKnown) {
+                if (showCredit) {
                     NeptunCredit(onOpenSource, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 60.dp)
-                        .background(colours.water, RoundedCornerShape(10.dp)))
+                        .onSizeChanged { creditSize = it }.background(colours.water, RoundedCornerShape(10.dp)))
                 }
-                Row(Modifier.align(Alignment.BottomStart).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                     MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {
                         onSelect("")
                         request = { if (scale > 1.5f) animateTo(1f, clamp(Offset.Zero, 1f)) else homeView().let { (s, off) -> animateTo(s, off) } }

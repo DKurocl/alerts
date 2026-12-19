@@ -41,7 +41,8 @@ internal fun HistoryScreen(state: AppState, history: ua.olex.alerts.data.AlertHi
     PageScaffold("Alert history", onBack = onBack, modifier = page, scroll = history == null) {
         val patterns: @Composable () -> Unit = {
             state.outlook?.let {
-                FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical patterns", "Compare past alerts with observations on this phone", leading = { ua.olex.family.EntryIcon(Glyph.INSIGHTS) }, onClick = onOutlook) })
+                FamilyGroup(null, listOf { place -> FamilyRow(place, "Historical patterns", "Compare past alerts with observations on this phone", leading = { ua.olex.family.EntryIcon(Glyph.HISTORY) },
+                    trailing = { ua.olex.family.EntryIcon(Glyph.CHEVRON_RIGHT) }, onClick = onOutlook) })
             }
         }
         val periods = history?.periods?.filter { it.oblastUid == HOME_OBLAST || it.locationUid == HOME_OBLAST }.orEmpty()

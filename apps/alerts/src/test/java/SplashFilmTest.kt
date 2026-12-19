@@ -21,7 +21,7 @@ class SplashFilmTest {
         android.animation.ValueAnimator::class.java.getDeclaredMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val cell = 216
-        val count = 22
+        val count = 28
         val sheet = Bitmap.createBitmap(cell * count / 2, cell * 4, Bitmap.Config.ARGB_8888)
         val c = Canvas(sheet)
         listOf(Color.rgb(0xFE, 0xF7, 0xFF), Color.rgb(0x14, 0x12, 0x18)).forEachIndexed { row, bg ->
@@ -33,12 +33,20 @@ class SplashFilmTest {
             val ui = AnimatedVectorDrawable::class.java.getDeclaredField("mAnimatorSet").apply { isAccessible = true }.get(bell)
             val set = ui.javaClass.getDeclaredField("mSet").apply { isAccessible = true }.get(ui) as android.animation.AnimatorSet
             set.pause()
-            set.setCurrentPlayTime(0)
+            check(set.totalDuration == 424L)
+            val sample = Bitmap.createBitmap(cell, cell, Bitmap.Config.ARGB_8888)
+            val snapshots = mutableSetOf<Int>()
             for (f in 0 until count) {
+                set.setCurrentPlayTime(minOf(f * 16L, set.totalDuration))
+                sample.eraseColor(bg)
+                bell.draw(Canvas(sample))
+                val pixels = IntArray(cell * cell)
+                sample.getPixels(pixels, 0, cell, 0, 0, cell, cell)
+                snapshots.add(pixels.contentHashCode())
                 val x = (f % (count / 2)) * cell; val y = (row * 2 + f / (count / 2)) * cell
-                c.save(); c.translate(x.toFloat(), y.toFloat()); c.clipRect(0, 0, cell, cell); c.drawColor(bg); bell.draw(c); c.restore()
-                if (f + 1 < count) set.setCurrentPlayTime(minOf(((f + 1) * 40).toLong(), set.totalDuration))
+                c.drawBitmap(sample, x.toFloat(), y.toFloat(), null)
             }
+            check(snapshots.size >= 20) { "Launch bell lost motion: ${snapshots.size} unique frames" }
         }
         File("build/reports/morph").apply { mkdirs() }.resolve("alerts-splash-film.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }

@@ -105,6 +105,12 @@ internal class MapGeometry(val map: UkraineMap, val hromadas: List<Hromada>, tow
 
     val oblastPaths = map.oblasts.map { it.path() }
     val raionPaths = map.raions.map { it.path() }
+    // Some districts have several rings. Keep every part and reuse it across selection and repaint.
+    private val pathsByKey = buildMap<String, MutableList<Path>> {
+        map.oblasts.forEachIndexed { i, area -> getOrPut(area.key) { mutableListOf() }.add(oblastPaths[i]) }
+        map.raions.forEachIndexed { i, area -> getOrPut(area.key) { mutableListOf() }.add(raionPaths[i]) }
+    }
+    fun pathsFor(key: String): List<Path> = pathsByKey[key].orEmpty()
     private val bounds = HashMap<String, Rect>()
     val centres = HashMap<String, Offset>()
     private val hasRaions = map.raions.map { it.uid }.toSet()
@@ -183,9 +189,17 @@ internal object CivilMapGeometry {
     @Volatile var cached: MapGeometry? = null
         private set
 
+    // Widgets only need the outlines. Share this parse without loading towns or hromadas in their process.
+    private val outlineLock = Any()
+    private var outlines: UkraineMap? = null
+    fun outlines(assets: android.content.res.AssetManager): UkraineMap = synchronized(outlineLock) {
+        outlines ?: assets.open("map.txt").bufferedReader().use { UkraineMap.parse(it.readText()) }
+            .also { outlines = it }
+    }
+
     @Synchronized fun load(assets: android.content.res.AssetManager): MapGeometry =
         cached ?: MapGeometry(
-            UkraineMap.parse(assets.open("map.txt").bufferedReader().use { it.readText() }),
+            outlines(assets),
             readHromadas(assets.open("hromadas.bin")),
             assets.open("towns.txt").bufferedReader().use { it.readText() }
         ).also { cached = it }

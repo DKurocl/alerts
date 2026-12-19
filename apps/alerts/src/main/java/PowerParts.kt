@@ -535,17 +535,22 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                     .clearAndSetSemantics { contentDescription = description }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(queue.toString(), style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.width(column), color = if (mine) ink else cs.primary)
+                    // Keep the selected queue's hours on the same baseline as its neighbours.
+                    val alongside = mine && fontScale <= 1.3f
+                    Column(Modifier.width(column)) {
+                        Text(queue.toString(), style = MaterialTheme.typography.titleMedium, color = if (mine) ink else cs.primary)
+                        if (alongside) Text("Yours", style = MaterialTheme.typography.labelMedium, color = ink)
+                    }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.labelMedium, color = secondary)
+                        val caption = if (alongside) "Manual".takeIf { manual } else detail.takeIf { it.isNotEmpty() }
+                        if (caption != null) Text(caption, style = MaterialTheme.typography.labelMedium, color = secondary)
                         if (message != null) {
                             Text(message, style = MaterialTheme.typography.bodyMedium, color = secondary)
                         } else {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 parts.forEachIndexed { i, text ->
-                                    Text(text, style = MaterialTheme.typography.labelLarge,
+                                    Text(text, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                         color = if (times[i].first == OutageKind.POSSIBLE) secondary else ink)
                                 }
                             }

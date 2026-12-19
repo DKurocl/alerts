@@ -634,20 +634,27 @@ fun ConnectedChoice(options: List<String>, selected: Int, onSelect: (Int) -> Uni
         }
     }
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.selectableGroup()) {
-        val cellWidth = (maxWidth - spacing * (options.size - 1).coerceAtLeast(0)) / options.size.coerceAtLeast(1)
-        val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
-        val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-        val textWidth = with(androidx.compose.ui.platform.LocalDensity.current) {
-            (cellWidth - padding.calculateLeftPadding(direction) - padding.calculateRightPadding(direction)).roundToPx()
+        // Preserve equal segments first. At large text sizes, share unused room before stacking.
+        val available = maxWidth - spacing * (options.size - 1).coerceAtLeast(0)
+        val cell = available / options.size.coerceAtLeast(1)
+        val minimum = with(androidx.compose.ui.platform.LocalDensity.current) {
+            options.map { label ->
+                maxOf(48.dp, measurer.measure(label, style, softWrap = false).size.width.toDp() + 24.dp)
+            }
         }
-        val stack = options.any { label -> measurer.measure(label, style, softWrap = false).size.width > textWidth }
+        val equal = minimum.all { it <= cell }
+        val spare = available - minimum.fold(0.dp) { sum, width -> sum + width }
+        val stack = !equal && spare < 0.dp
         if (stack) FamilyGroup(null, options.mapIndexed { i, label ->
             { place -> FamilyRow(place, label, null, selected = i == selected, highlighted = i == selected,
                 leading = { RadioButton(selected = i == selected, onClick = null) }) {
                 if (i != selected) { haptics.tick(); onSelect(i) }
             } }
         }) else Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
-            options.forEachIndexed { i, label -> option(i, label, Modifier.weight(1f)) }
+            options.forEachIndexed { i, label ->
+                val weight = if (equal) 1f else (minimum[i] + spare / options.size).value
+                option(i, label, Modifier.weight(weight))
+            }
         }
     }
 }

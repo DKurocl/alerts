@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -70,13 +71,15 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
     val lines = if (roomy) ((topSpaceDp - headerHeight * font) / (28f * font)).toInt().coerceIn(0, 3) else 0
     val unpinned = reports.filterNot { it.canPin }
         .sortedByDescending { published && it.direction.rotation != null }.take(lines)
-    Surface(onClick = open, modifier = modifier.semantics {
+    val haptics = ua.olex.family.rememberHaptics()
+    Surface(onClick = { haptics.tick(); open() }, modifier = modifier.semantics {
         contentDescription = if (types.isEmpty()) emptyState ?: "Reports off" else
             types.entries.joinToString(", ", prefix = "Public reports: ", postfix = ". $counts") { "${it.key.label} ${it.value}" } +
                 if (published) ". " + reports.courseSummary() else ""
     }, shape = if (roomy) RoundedCornerShape(22.dp) else CircleShape,
         color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(when {
                     emptyState == null -> "Reports off"
@@ -97,7 +100,7 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
                             Text(count.toString(), style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    if (types.size > limit) Text("…", style = MaterialTheme.typography.labelLarge)
+                    if (types.size > limit) Text("+${types.size - limit}", style = MaterialTheme.typography.labelMedium)
                 }
                 Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
             }

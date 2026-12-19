@@ -191,8 +191,8 @@ object MorphIcons {
                 val light = bump(FamilyMotion.clockProgress(seg(t, .16f, 1f)), 0f, 1f)
                 p.px = 480f
                 p.py = -400f
-                p.sx = 1f + .30f * light
-                p.sy = 1f + .33f * light
+                p.sx = 1f + .44f * light
+                p.sy = 1f + .42f * light
             }
         } to FamilyMotion.gestureEmojiObjects),
         // The cord hangs from the right tip of the mortarboard.
@@ -200,7 +200,8 @@ object MorphIcons {
             if (i == 0) {
                 p.px = 880f
                 p.py = -556f
-                p.rotation = swing(seg(t, .15f, 1f), -12f)
+                // Start inward. A 12-degree outward swing puts the end beyond the 960-unit viewport.
+                p.rotation = swing(seg(t, .15f, 1f), 10f)
             }
         } to FamilyMotion.gestureSchool),
         // The bars grow one after another from the left and settle, from their foot, by a little so their round ends keep their shape.
