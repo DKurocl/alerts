@@ -60,12 +60,14 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
     val counts = reports.breakdown()
     val published = reports.firstOrNull()?.provider == true
     val total = reports.size
+    val groupTotal = if (published) reports.sumOf { it.units }.takeIf { it > total } else null
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val density = androidx.compose.ui.platform.LocalDensity.current
     val font = density.fontScale.coerceAtLeast(1f)
     val large = font > 1.3f
     val roomy = !large && window.height > window.width && reports.isNotEmpty()
-    val lines = if (roomy) ((topSpaceDp - 84f * font) / (28f * font)).toInt().coerceIn(0, 3) else 0
+    val headerHeight = if (groupTotal == null) 84f else 102f
+    val lines = if (roomy) ((topSpaceDp - headerHeight * font) / (28f * font)).toInt().coerceIn(0, 3) else 0
     val unpinned = reports.filterNot { it.canPin }
         .sortedByDescending { published && it.direction.rotation != null }.take(lines)
     Surface(onClick = open, modifier = modifier.semantics {
@@ -78,6 +80,7 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(when {
                     emptyState == null -> "Reports off"
+                    groupTotal != null && !roomy -> "$total reports · $groupTotal objects"
                     published || (!roomy && reports.isNotEmpty()) -> "Reports · $total"
                     else -> "Reports"
                 }, style = MaterialTheme.typography.labelLarge)
@@ -98,7 +101,10 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
                 }
                 Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
             }
-            if (roomy) Text(counts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (roomy) {
+                if (groupTotal != null) Text("$groupTotal objects including groups", style = MaterialTheme.typography.bodySmall)
+                Text(counts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             // A reported course belongs beside its destination, never at a made-up position.
             for (item in unpinned) {
                 Row(Modifier.padding(top = 6.dp).widthIn(max = 246.dp),

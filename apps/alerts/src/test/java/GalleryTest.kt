@@ -1550,6 +1550,7 @@ class GalleryTest {
         compose.mainClock.advanceTimeBy(1500)
         compose.onNodeWithText("Neptun").assertIsDisplayed()
         compose.onNodeWithText("Reports · 4").assertIsDisplayed()
+        compose.onNodeWithText("7 objects including groups").assertIsDisplayed()
         compose.onNodeWithContentDescription("Est. northeast", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("2 on map · 2 in list only").assertIsDisplayed()
         val output = File("build/reports/ui-previews").apply { mkdirs() }
