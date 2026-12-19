@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.Test
@@ -99,6 +100,22 @@ class NavBarFilmTest {
                 check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         }
+        // Compare resting frames before injecting any platform ripples. RippleDrawable
+        // runs independently of the Compose test clock and can leave a one-level tint.
+        compose.mainClock.advanceTimeBy(800)
+        capture("reference")
+        // A second tap part-way through and a switch away must both settle.
+        for (i in listOf(1, 1, 3, 2, 0)) {
+            // The film below exercises real presses. Isolate reselect motion from native touch feedback here.
+            compose.onNodeWithText(items[i].label).performClick()
+            compose.mainClock.advanceTimeBy(96)
+            check(tab == i)
+        }
+        compose.mainClock.advanceTimeBy(800)
+        capture("settled")
+        val expected = android.graphics.BitmapFactory.decodeFile(directory.resolve("reference.png").path)
+        val settled = android.graphics.BitmapFactory.decodeFile(directory.resolve("settled.png").path)
+        check(expected.sameAs(settled)) { "Interrupted navigation changed the resting bar" }
         for (theme in listOf("light", "dark")) {
             dark = theme == "dark"
             compose.mainClock.advanceTimeBy(800)
@@ -114,19 +131,6 @@ class NavBarFilmTest {
                 check(tab == i)
             }
         }
-        compose.mainClock.advanceTimeBy(800)
-        capture("reference")
-        // A second tap part-way through and a switch away must both settle.
-        for (i in listOf(1, 1, 3, 2, 0)) {
-            compose.onNodeWithText(items[i].label).performTouchInput { down(center); up() }
-            compose.mainClock.advanceTimeBy(96)
-            check(tab == i)
-        }
-        compose.mainClock.advanceTimeBy(800)
-        capture("settled")
-        val expected = android.graphics.BitmapFactory.decodeFile(directory.resolve("reference.png").path)
-        val settled = android.graphics.BitmapFactory.decodeFile(directory.resolve("settled.png").path)
-        check(expected.sameAs(settled)) { "Interrupted navigation changed the resting bar" }
     }
 
     @Test fun film() {

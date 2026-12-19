@@ -22,15 +22,31 @@ internal enum class Tone { CALM, PARTIAL, YELLOW, ALERT, UNKNOWN;
     val localAlert: Boolean get() = this == ALERT || this == YELLOW
 }
 
+internal data class WidgetPower(val time: String, val ending: Boolean) {
+    fun label(roomy: Boolean): String = when {
+        ending -> if (roomy) "Ends $time" else "To $time"
+        else -> if (roomy) "Plan $time" else "At $time"
+    }
+}
+
 /** What the tile and the widget say, built from the cache alone so neither ever waits for the network. Times are clock times: a countdown would be wrong a minute later and nothing refreshes them on a timer. */
 internal data class SurfaceContent(val tone: Tone, val state: String, val power: String, val next: String, val checked: String,
-    val nextStart: String? = null, val alertSince: String? = null) {
+    val nextStart: String? = null, val alertSince: String? = null, val singlePower: WidgetPower? = null, val lastRead: String? = null) {
     val singleLabel: String get() = when (tone) {
         Tone.CALM -> "No alert"
         Tone.PARTIAL -> "Nearby"
         Tone.YELLOW, Tone.ALERT -> "Alert"
-        Tone.UNKNOWN -> if (checked.isBlank()) "No data" else "Stale"
+        Tone.UNKNOWN -> if (checked.isBlank()) "No data" else "Refresh"
     }
+    fun detailLine(roomy: Boolean = true): String? = when (tone) {
+        Tone.ALERT, Tone.YELLOW -> alertSince?.let { "Since $it" }
+        Tone.CALM -> singlePower?.label(roomy)
+        Tone.UNKNOWN -> lastRead
+        Tone.PARTIAL -> null
+    }
+    val singleDescription: String get() = listOfNotNull(state, alertSince?.let { "Since $it" },
+        checked.takeIf(String::isNotBlank), nextStart?.takeIf { singlePower != null },
+        "Tap to refresh").joinToString(". ")
     val widgetTitle: String get() = state.replace("Last known: ", "Last: ")
         .removeSuffix(" · Yellow level")
     val widgetFooter: String get() = checked.ifBlank { next }
@@ -59,11 +75,16 @@ internal object AlertSurfaces {
         // An old answer says so in its own words, as in the app: "Last known", never a plain "No alert" that looks current.
         val shown = if (stale) "Last known: " + state.replaceFirstChar { it.lowercase() } else state
         val checked = if (air != null && stale) "Checked ${air.checkedAt.checkedAt(now)}" else ""
+        val today = now.atZone(outageZone).toLocalDate()
+        val lastRead = air?.checkedAt?.takeIf { stale && it <= now }?.let {
+            val date = it.atZone(outageZone).toLocalDate()
+            if (date == today) "Last " + it.clock() else date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))
+        }
         // The small widget may display only the start reported for this very raion.
         val since = air?.activeRaions?.get("$HOME_OBLAST/$raion")?.takeIf {
-            tone.localAlert && it <= air.checkedAt && it.atZone(outageZone).toLocalDate() == now.atZone(outageZone).toLocalDate()
+            tone.localAlert && it <= air.checkedAt && it.atZone(outageZone).toLocalDate() == today
         }?.clock()
-        if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked, alertSince = since)
+        if (queue == null) return SurfaceContent(tone, shown, "Choose your subqueue", "", checked, alertSince = since, lastRead = lastRead)
         val (current, upcoming) = outagesAround(rows, queue, now)
         val schedule = scheduledPowerAt(rows.toDays(), queue, now)
         val power = when (schedule) {
@@ -84,7 +105,11 @@ internal object AlertSurfaces {
             val label = if (current == null) "Planned" else "Plan ends"
             "$label ${change.clock()}$day"
         }
-        return SurfaceContent(tone, shown, power, next, checked, nextStart, since)
+        // One short line fits below the state. Never imply a different day's plan is today's.
+        val singlePower = changeAt?.takeIf {
+            tone == Tone.CALM && schedule != ScheduledPower.UNKNOWN && it.atZone(outageZone).toLocalDate() == today
+        }?.let { WidgetPower(it.clock(), ending = current != null) }
+        return SurfaceContent(tone, shown, power, next, checked, nextStart, since, singlePower, lastRead)
     }
 
     suspend fun current(context: Context): SurfaceContent {

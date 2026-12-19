@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -77,8 +76,7 @@ open class CivilMapWidget : AppWidgetProvider() {
             views.setContentDescription(R.id.map_picture, if (air == null) caption else if (local)
                 look(air.states[HOME_OBLAST] ?: AirAlertState.UNKNOWN).headline else
                 "${air.states.values.count { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }} oblasts reporting an alert")
-            val intent = Intent(context, MainActivity::class.java).putExtra("tab", Tab.MAP.name)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val intent = AlertWidget.openIntent(context, Tab.MAP)
             views.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, 210, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             return views

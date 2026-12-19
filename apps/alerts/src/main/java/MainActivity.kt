@@ -178,9 +178,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch(Dispatchers.IO) { AlertWidget.publishPreview(applicationContext) }
-        val reveal = RevealState(start = if (savedInstanceState == null) 0f else 1f)
-        SplashHandoff.install(this, reveal, waitForIcon = false)
-        window.decorView.postDelayed({ if (reveal.value < 1f) reveal.value = 1f }, 1500)
+        // Android may skip the exit callback. Only an actual splash can hide content.
+        val reveal = RevealState(start = 1f)
+        if (savedInstanceState == null && !intent.getBooleanExtra(AlertWidget.FROM_WIDGET, false)) {
+            SplashHandoff.install(this, reveal, waitForIcon = false)
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { preferences.observe(repository.preferences.settings, messages) }
@@ -350,12 +352,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshAir() {
+        val widget = intent.getBooleanExtra(AlertWidget.FROM_WIDGET, false)
+        if (widget) intent.removeExtra(AlertWidget.FROM_WIDGET)
         air.retryIfNeeded()
         detail.retryIfNeeded()
         history.retryIfNeeded()
         lifecycleScope.launch {
             withStorage("Could not update local alerts.") {
-                AlertPolling.refresh(this@MainActivity, refreshSchedule = false, refreshAir = true)
+                AlertPolling.refreshAir(this@MainActivity, repository, force = widget, syncSurfaces = widget)
                 repository.refreshHistory(AlertPolling.KH_MELNYTSKA_UID)
             }
         }

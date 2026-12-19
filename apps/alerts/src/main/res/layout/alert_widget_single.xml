@@ -31,22 +31,43 @@
         android:maxLines="1"
         android:text="@string/widget_unknown"
         android:textColor="@color/single_label" />
-    <TextView
-        android:id="@+id/widget_since"
+    <LinearLayout
+        android:id="@+id/widget_detail"
         android:layout_width="match_parent"
         android:layout_height="16dp"
-        android:fontFamily="@font/google_sans_flex"
-        android:fontVariationSettings="\u0027wght\u0027 500"
-        android:fontFeatureSettings="tnum"
-        android:paddingHorizontal="5dp"
-        android:autoSizeMaxTextSize="11sp"
-        android:autoSizeMinTextSize="8dp"
-        android:autoSizeStepGranularity="1dp"
-        android:autoSizeTextType="uniform"
         android:gravity="center"
-        android:importantForAccessibility="no"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/single_time"
-        android:visibility="gone" />
+        android:orientation="horizontal"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/widget_bolt"
+            android:layout_width="10dp"
+            android:layout_height="match_parent"
+            android:fontFamily="@font/material_symbols"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/single_time"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="8dp"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeStepGranularity="1dp" />
+        <TextView
+            android:id="@+id/widget_since"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:fontFamily="@font/google_sans_flex"
+            android:fontVariationSettings="\u0027wght\u0027 520"
+            android:fontFeatureSettings="tnum"
+            android:autoSizeMaxTextSize="11sp"
+            android:autoSizeMinTextSize="8dp"
+            android:autoSizeStepGranularity="1dp"
+            android:autoSizeTextType="uniform"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/single_time" />
+    </LinearLayout>
 </LinearLayout>

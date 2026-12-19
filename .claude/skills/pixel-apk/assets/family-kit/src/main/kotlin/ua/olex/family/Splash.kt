@@ -34,8 +34,8 @@ object SplashHandoff {
             val saver = activity.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
             if (saver || !ValueAnimator.areAnimatorsEnabled()) { reveal.value = 1f; splash.remove(); return@setOnExitAnimationListener }
             if (!waitForIcon) {
-                // A restored activity already has its content on screen.
-                if (reveal.value >= 1f) splash.remove() else handOver(splash, reveal)
+                // Warm launches can supply a plain starting window with no icon to hand over.
+                if (splash.iconView == null) splash.remove() else handOver(splash, reveal)
                 return@setOnExitAnimationListener
             }
             val end = splash.iconAnimationStart?.plus(splash.iconAnimationDuration ?: Duration.ZERO)

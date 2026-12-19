@@ -20,7 +20,7 @@ internal fun homeAlertSymbol(context: Context, content: SurfaceContent): Bitmap 
         Tone.CALM -> Triple(R.color.single_calm, R.color.single_on_calm, Glyph.CHECK)
         Tone.PARTIAL -> Triple(R.color.single_nearby, R.color.single_on_nearby, Glyph.RADAR)
         Tone.UNKNOWN -> Triple(R.color.widget_unknown_bg, R.color.widget_unknown_text,
-            if (content.checked.isBlank()) Glyph.HELP else Glyph.HISTORY)
+            if (content.checked.isBlank()) Glyph.HELP else Glyph.REFRESH)
     }
     val size = (48 * context.resources.displayMetrics.density).roundToInt()
     val bitmap = createBitmap(size, size)

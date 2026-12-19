@@ -49,6 +49,41 @@ class SurfacesTest {
         assertEquals(null, since(now.minusSeconds(86400)))
     }
 
+    @Test fun widgetLinksHaveExplicitDestinationsAndRequestAnUpdate() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        for (tab in listOf(Tab.NOW, Tab.MAP)) {
+            val entry = AlertWidget.openIntent(context, tab)
+            assertEquals(MainActivity::class.java.name, entry.component?.className)
+            assertEquals(tab.name, entry.getStringExtra("tab"))
+            assertTrue(entry.getBooleanExtra(AlertWidget.FROM_WIDGET, false))
+            assertTrue(entry.flags and android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
+            assertTrue(entry.flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP != 0)
+        }
+    }
+
+    @Test fun singleWidgetShowsOnlyTheMostUsefulTime() {
+        val calm = AirAlertState.NO_ALERT_REPORTED
+        assertEquals("Plan 12:00", content(calm).detailLine())
+        assertEquals("At 12:00", content(calm).detailLine(roomy = false))
+        assertEquals("To 12:30", content(calm, schedule = rows("10:00-12:30")).detailLine(roomy = false))
+        assertEquals("Ends 12:30", content(calm, schedule = rows("10:00-12:30")).detailLine())
+        assertEquals(null, content(calm, q = null).detailLine())
+        assertEquals(null, content(calm, schedule = emptyList()).detailLine())
+        val tomorrow = date.plusDays(1)
+        val nextDay = QueueSchedule(tomorrow, queue, ManualSchedule.parseRanges(tomorrow, "01:00-02:00", OutageKind.PLANNED), now, false)
+        assertEquals(null, content(calm, schedule = rows("06:00-07:00") + nextDay).detailLine())
+        assertEquals(null, content(AirAlertState.ACTIVE).detailLine())
+        assertEquals(null, content(AirAlertState.PARTIAL).detailLine())
+        assertEquals(null, content(null).detailLine())
+        val expired = content(calm, checked = now.minusSeconds(3600))
+        assertEquals("Last 10:00", expired.detailLine())
+        assertEquals(null, expired.singlePower)
+        assertTrue(expired.singleDescription.contains("Checked 10:00"))
+        assertEquals("29 Nov", content(calm, checked = now.minusSeconds(86400)).detailLine())
+        assertEquals(null, content(calm, checked = now.plusSeconds(7200)).detailLine())
+        assertEquals("Last 10:00", content(calm, q = null, checked = now.minusSeconds(3600)).detailLine())
+    }
+
     @Test fun comparisonUsesOnlyTheSelectedKyivDay() {
         val start = rows("00:00-02:00").single().intervals.single()
         val late = rows("23:00-23:30").single().intervals.single()
@@ -71,7 +106,7 @@ class SurfacesTest {
         val cached = AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now.plusSeconds(3600))
         assertEquals(Tone.UNKNOWN, cached.tone)
         assertEquals("Last: air alert", cached.widgetTitle)
-        assertEquals("Stale", cached.singleLabel)
+        assertEquals("Refresh", cached.singleLabel)
         assertEquals("Alert", local.singleLabel)
         assertEquals("No data", content(null).singleLabel)
         assertEquals("Nearby", content(AirAlertState.PARTIAL).singleLabel)
@@ -97,7 +132,7 @@ class SurfacesTest {
         val calm = air(AirAlertState.NO_ALERT_REPORTED)
         val failed = AlertSurfaces.content(calm, PollMode.LIVE, queue, emptyList(), now, readFailed = true)
         assertEquals(Tone.UNKNOWN, failed.tone)
-        assertEquals("Stale", failed.singleLabel)
+        assertEquals("Refresh", failed.singleLabel)
         assertEquals("Last: no alert", failed.widgetTitle)
         assertEquals(failed.checked, failed.tileSubtitle)
         assertEquals(Tone.CALM, AlertSurfaces.content(calm, PollMode.LIVE, queue, emptyList(), now).tone)
@@ -126,6 +161,7 @@ class SurfacesTest {
         val possible = rows("10:00-11:30").single().intervals.single().copy(kind = ua.olex.alerts.model.OutageKind.POSSIBLE)
         val reading = content(AirAlertState.NO_ALERT_REPORTED, schedule = later.map { it.copy(intervals = it.intervals + possible) })
         assertEquals("Possible outage", reading.compactDetail)
+        assertEquals(null, reading.detailLine())
         assertEquals("Next planned 12:00-14:00", reading.next)
     }
 
@@ -144,8 +180,12 @@ class SurfacesTest {
     @Test @Config(qualifiers = "w412dp-h915dp-night-xhdpi")
     fun darkWidgets() = renderWidgets("dark")
 
-    private fun renderWidgets(theme: String) {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    @Test fun largeTextWidgets() = renderWidgets("large", 2f)
+
+    private fun renderWidgets(theme: String, scale: Float = 1f) {
+        val base = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val context = if (scale == 1f) base else base.createConfigurationContext(
+            android.content.res.Configuration(base.resources.configuration).apply { fontScale = scale })
         val out = File("build/reports/ui-previews").apply { mkdirs() }
         val map = context.assets.open("map.txt").bufferedReader().use { ua.olex.alerts.model.UkraineMap.parse(it.readText()) }
         for (local in listOf(false, true)) {
@@ -162,7 +202,7 @@ class SurfacesTest {
         val cases = mapOf("yellow" to AlertSurfaces.content(yellow, PollMode.LIVE, queue, rows("12:00-14:00"), now), "calm" to content(AirAlertState.NO_ALERT_REPORTED), "alert" to content(AirAlertState.ACTIVE, schedule = rows("10:00-12:30")),
             "partial" to content(AirAlertState.PARTIAL), "unknown" to content(null, checked = now), "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)))
         for ((name, c) in cases) for ((variant, width, height) in listOf(
-            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56), Triple("-pixel", 68, 106), Triple("-minimum", 64, 96), Triple("-slim", 54, 84), Triple("-tiny", 40, 40))) {
+            Triple("", 200, 110), Triple("-compact", 200, 64), Triple("-narrow", 110, 40), Triple("-single", 56, 56), Triple("-pixel", 68, 106), Triple("-minimum", 62, 96), Triple("-slim", 54, 84), Triple("-tiny", 40, 40))) {
             val single = variant in listOf("-single", "-pixel", "-minimum", "-slim", "-tiny")
             val sample = if (c.tone.localAlert) c.copy(alertSince = "10:39") else c
             val view = AlertWidget.views(context, sample, variant.isNotEmpty(), variant == "-narrow",
@@ -173,12 +213,18 @@ class SurfacesTest {
             view.layout(0, 0, w, h)
             if (single) {
                 val label = view.findViewById<android.widget.TextView>(R.id.widget_state)
-                val time = view.findViewById<View>(R.id.widget_since)
+                val time = view.findViewById<android.widget.TextView>(R.id.widget_since)
+                val detail = view.findViewById<View>(R.id.widget_detail)
                 assertTrue(label.bottom <= h && view.findViewById<View>(R.id.widget_icon).top >= 0)
-                assertEquals(height >= 96 && c.tone.localAlert, time.visibility == View.VISIBLE)
-                if (time.visibility == View.VISIBLE) {
-                    assertTrue(time.bottom <= h - 5 * context.resources.displayMetrics.density)
-                    assertEquals("Since 10:39", (time as android.widget.TextView).text.toString())
+                assertTrue("$name$variant: " + label.text, label.paint.measureText(label.text.toString()) <= label.width + 1f)
+                assertEquals(height >= 84 && sample.detailLine() != null, detail.visibility == View.VISIBLE)
+                assertTrue(view.contentDescription.toString().contains("Tap to refresh"))
+                if (detail.visibility == View.VISIBLE) {
+                    assertTrue(detail.top >= label.bottom && detail.bottom <= h - 5 * context.resources.displayMetrics.density)
+                    assertEquals(sample.detailLine(height >= 96), time.text.toString())
+                    if (c.tone.localAlert) assertEquals("Since 10:39", time.text.toString())
+                    assertEquals(c.tone == Tone.CALM, view.findViewById<View>(R.id.widget_bolt).visibility == View.VISIBLE)
+                    assertTrue("$name$variant: " + time.text, time.paint.measureText(time.text.toString()) <= time.width + 1f)
                 }
             }
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

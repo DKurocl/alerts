@@ -42,6 +42,11 @@ open class AlertWidget : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) = onUpdate(context, manager, intArrayOf(id))
 
     internal companion object {
+        const val FROM_WIDGET = "ua.olex.alerts.extra.FROM_WIDGET"
+        fun openIntent(context: Context, tab: Tab): Intent =
+            Intent(context, MainActivity::class.java).putExtra("tab", tab.name).putExtra(FROM_WIDGET, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
         /** One answer per size: the launcher picks the largest layout that fits the cell it has. */
         fun sized(context: Context, content: SurfaceContent): RemoteViews =
             RemoteViews(mapOf(
@@ -57,7 +62,7 @@ open class AlertWidget : AppWidgetProvider() {
                 SizeF(40f, 40f) to views(context, content, single = true, tiny = true, artwork = artwork),
                 SizeF(54f, 54f) to views(context, content, single = true, artwork = artwork),
                 SizeF(54f, 84f) to views(context, content, single = true, tall = true, artwork = artwork),
-                SizeF(64f, 96f) to views(context, content, single = true, tall = true, roomy = true, artwork = artwork),
+                SizeF(62f, 96f) to views(context, content, single = true, tall = true, roomy = true, artwork = artwork),
             ))
         }
 
@@ -88,14 +93,14 @@ open class AlertWidget : AppWidgetProvider() {
                     Tone.CALM -> R.drawable.ic_widget_calm
                     Tone.UNKNOWN -> R.drawable.ic_widget_unknown
                 })
-                setOnClickPendingIntent(root, PendingIntent.getActivity(context, 0,
-                    Intent(context, MainActivity::class.java).putExtra("tab", Tab.NOW.name)
-                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                setOnClickPendingIntent(root, PendingIntent.getActivity(context, 211, openIntent(context, Tab.NOW),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 if (single) {
                     val dp = android.util.TypedValue.COMPLEX_UNIT_DIP
+                    val detail = content.detailLine(roomy)?.takeIf { tall }
                     val diameter = when {
-                        roomy && content.alertSince != null && content.tone.localAlert -> 42f
+                        roomy && detail != null -> 42f
+                        tall && detail != null -> 34f
                         roomy -> 48f
                         tall -> 40f
                         tiny -> 19f
@@ -105,14 +110,16 @@ open class AlertWidget : AppWidgetProvider() {
                     setViewLayoutHeight(R.id.widget_icon, diameter, dp)
                     setImageViewBitmap(R.id.widget_icon, artwork ?: homeAlertSymbol(context, content))
                     setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall) 19f else 15f, dp)
-                    setViewLayoutHeight(R.id.widget_since, if (roomy) 16f else 14f, dp)
-                    setViewLayoutMargin(R.id.widget_state, RemoteViews.MARGIN_TOP, if (tall) 4f else 1f, dp)
+                    setViewLayoutHeight(R.id.widget_detail, if (roomy) 16f else 14f, dp)
+                    setViewLayoutMargin(R.id.widget_state, RemoteViews.MARGIN_TOP, if (roomy || (tall && detail == null)) 4f else 1f, dp)
                     setTextViewText(R.id.widget_state, content.singleLabel)
-                    val since = content.alertSince?.takeIf { roomy && content.tone.localAlert }
-                    setViewVisibility(R.id.widget_since, if (since == null) android.view.View.GONE else android.view.View.VISIBLE)
-                    setTextViewText(R.id.widget_since, since?.let { "Since $it" }.orEmpty())
-                    setContentDescription(root, listOfNotNull(content.state, content.alertSince?.let { "Since $it" },
-                        content.checked.takeIf(String::isNotBlank)).joinToString(". "))
+                    val visible = android.view.View.VISIBLE
+                    val gone = android.view.View.GONE
+                    setViewVisibility(R.id.widget_detail, if (detail != null) visible else gone)
+                    setViewVisibility(R.id.widget_bolt, if (detail != null && content.tone == Tone.CALM) visible else gone)
+                    setTextViewText(R.id.widget_bolt, ua.olex.family.Glyph.BOLT.text)
+                    setTextViewText(R.id.widget_since, detail.orEmpty())
+                    setContentDescription(root, content.singleDescription)
                     return@apply
                 }
                 setInt(R.id.widget_icon, "setColorFilter", ink)
@@ -146,7 +153,7 @@ open class AlertWidget : AppWidgetProvider() {
         fun publishPreview(context: Context) {
             val prefs = context.getSharedPreferences("widget_preview", Context.MODE_PRIVATE)
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(0L)
-            val example = SurfaceContent(Tone.CALM, "No alert", "No planned outage now", "Next planned 18:00-20:00", "", "Planned 18:00")
+            val example = SurfaceContent(Tone.CALM, "No alert", "No planned outage now", "Next planned 18:00-20:00", "", "Planned 18:00", singlePower = WidgetPower("18:00", ending = false))
             val manager = AppWidgetManager.getInstance(context)
             fun publish(key: String, provider: Class<out AlertWidget>, preview: () -> RemoteViews) {
                 if (prefs.getLong(key, -1L) == version) return
