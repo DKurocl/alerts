@@ -40,10 +40,7 @@ internal class AlertNotifications(private val context: Context) {
             .setOngoing(true).setOnlyAlertOnce(true).build()
     }
 
-    /**
-     * [previous] and [current] are the home state (see [home]): ACTIVE is the owner's raion or the whole oblast, PARTIAL only other raions.
-     * [where] says which ("Khmelnytskyi raion", "Khmelnytskyi oblast"); [nearby] names the other raions under alert.
-     */
+    /** [nearby] lists affected districts outside the home district. */
     fun air(previous: AirAlertState?, current: AirAlertState, alarmStream: Boolean, where: String, nearby: List<String>,
             recentBaseline: Boolean = true, monitoring: Boolean = true, previousNearby: List<String> = nearby) {
         if (current == AirAlertState.UNKNOWN) return
@@ -67,7 +64,6 @@ internal class AlertNotifications(private val context: Context) {
         }
     }
 
-    /** A quiet notice that another raion of the oblast is under alert while the owner's is not. */
     private fun nearbyStarted(raions: List<String>, updateOnly: Boolean = false) {
         manager.createNotificationChannel(NotificationChannel(NEARBY_CHANNEL, "Alerts nearby", NotificationManager.IMPORTANCE_DEFAULT))
         val names = raions.joinToString(", ") { it.raionShort() }.ifEmpty { "another raion" }
@@ -175,7 +171,7 @@ internal class AlertNotifications(private val context: Context) {
         }
         val left = java.time.Duration.between(now, reminder.outageStart)
         if (left.isNegative || left.isZero) return
-        // The notice that the last outage has ended is old news once the next one is on its way; earlier versions kept one notice per kind.
+        // Each new outage supersedes the previous restoration notice.
         manager.cancel(POWER_BACK_ID)
         for (kind in 1..2) manager.cancel(OUTAGE_ID + kind)
         notifyIfAllowed(OUTAGE_ID, notification(channel, title, detail)
@@ -185,17 +181,13 @@ internal class AlertNotifications(private val context: Context) {
             .addExtras(android.os.Bundle().apply { putLong(EXTRA_OUTAGE_START, reminder.outageStart.toEpochMilli()) }).build())
     }
 
-    /** Removes the outage reminder once its outage has started or is no longer among the [planned] starts: it would only mislead. */
     fun outageCheck(planned: Set<java.time.Instant>, now: java.time.Instant = java.time.Instant.now()) {
         val notice = manager.activeNotifications.firstOrNull { it.id == OUTAGE_ID } ?: return
         val start = java.time.Instant.ofEpochMilli(notice.notification.extras.getLong(EXTRA_OUTAGE_START, 0L))
         if (start.toEpochMilli() == 0L || !now.isBefore(start) || start !in planned) manager.cancel(OUTAGE_ID)
     }
 
-    /**
-     * While a planned outage runs: one ongoing notice with the time left as a countdown and the outage as a progress bar. On Android 16 and later it is
-     * asked to be a Live Update, which puts the countdown in the status bar; it removes itself when the outage ends.
-     */
+    /** Request a Live Update on Android 16+ and dismiss it when the outage ends. */
     fun powerOff(start: java.time.Instant, end: java.time.Instant, now: java.time.Instant = java.time.Instant.now()) {
         val channel = "power_off"
         manager.createNotificationChannel(NotificationChannel(channel, "Scheduled outages", NotificationManager.IMPORTANCE_LOW))

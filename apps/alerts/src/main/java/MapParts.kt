@@ -81,13 +81,8 @@ internal fun levelWord(level: ua.olex.alerts.model.AirAlertLevel?): String = whe
     null -> "Alert"
 }
 
-/** "4 min ago": how old a report is, in a list row and in the card of a chosen target. */
 internal fun shortAge(at: Instant, now: Instant): String = if (at > now) at.checkedAt(now) else Duration.between(at, now).words() + " ago"
 
-/**
- * The owner's raion on top of the map, in the tone the Now card uses for the same state ([homeTone]): amber for yellow and for warnings
- * elsewhere in the oblast, green when calm, neutral when the reading is old or unknown. The symbol differs too, and the text.
- */
 /** Both sizes of the home status use the same bounded press and action label. */
 @Composable
 internal fun Modifier.openHomeMap(onMap: () -> Unit): Modifier {
@@ -215,8 +210,7 @@ internal val AirSnapshot.mapAttribution: String?
 internal val AirSnapshot.hasApiCredit: Boolean
     get() = provider == ua.olex.alerts.data.CivilProvider.BOTH || mapAttribution != null
 
-/** The picture for sharing: the map as it is now. */
-/** [alertsInUa]: alerts.in.ua's list was read with the map, so its alerts may be on it and its volunteers are credited (their terms, 7.1). */
+/** Credit alerts.in.ua when supplemental alerts were included (terms, section 7.1). */
 internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa: Boolean = false, cached: Boolean = false,
     mode: ua.olex.alerts.data.PollMode? = null): ShareCard.Map {
     val fills = buildList {

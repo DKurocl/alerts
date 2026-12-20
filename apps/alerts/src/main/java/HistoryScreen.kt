@@ -17,8 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ua.olex.alerts.data.SourceStatus
 import ua.olex.alerts.model.AlertStats
-import ua.olex.alerts.model.OutageKind
-import ua.olex.alerts.model.mergeOutages
 import ua.olex.family.EmptyState
 import ua.olex.family.FamilyDisclosure
 import androidx.compose.ui.semantics.semantics
@@ -27,7 +25,6 @@ import androidx.compose.ui.semantics.stateDescription
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
-import ua.olex.family.HeaderAction
 import ua.olex.family.PageScaffold
 import java.time.Duration
 

@@ -5,14 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import ua.olex.family.rowFeedback
-import ua.olex.family.RowPlace
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.graphics.shapes.Morph
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -66,7 +63,6 @@ import ua.olex.alerts.model.mergeOutages
 import ua.olex.alerts.model.outageZone
 import ua.olex.family.Glyph
 import ua.olex.family.Surfaces
-import ua.olex.family.Symbol
 import ua.olex.family.UiTokens
 import java.time.Duration
 import java.time.Instant
@@ -251,12 +247,7 @@ internal fun scheduleDescription(date: LocalDate, windows: List<OutageInterval>)
     }
 }
 
-/**
- * The day as 24 cells, one per hour, filled from the bottom by how much of that hour is out: a half hour fills half the cell. The strong tone
- * is a planned outage, a lighter one a possible outage, hours already over fade. Now is a line at its minute with the time on a pill over it.
- * Drag a finger along the cells (or tap) and the line follows it in steps of five minutes, the pill saying what it is then and until when;
- * the phone ticks softly at every hour and firmly where the power goes off or comes back. The cells spring in from the left.
- */
+/** Hourly fills show the fraction of each hour affected. Scrubbing snaps to five minutes. */
 @Composable
 internal fun HourCells(date: LocalDate, windows: List<OutageInterval>, now: Instant?, ink: Color, paper: Color, accent: Color, modifier: Modifier = Modifier, scrubbable: Boolean = true) {
     val haptics = rememberHaptics()

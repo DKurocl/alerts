@@ -86,7 +86,6 @@ class PollingTest {
     }
 
     @Test fun outageRemindersReplaceEachOtherAndLeaveWhenTheOutageStarts() {
-        // The owner's ask: no pile of "outage in 10 minutes" once the power is already off.
         shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         val notices = AlertNotifications(context)

@@ -49,7 +49,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -89,7 +88,6 @@ import ua.olex.family.rememberHaptics
 import java.time.Duration
 import java.time.Instant
 
-/** Ukraine with its 126 raions, coloured by alert state, that zooms and pans. No map SDK, no tiles, no network. */
 @Composable
 internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, measurer: TextMeasurer, backdrop: MapBackdrop, modifier: Modifier = Modifier, onHistory: () -> Unit = {}) {
     val context = LocalContext.current
@@ -319,11 +317,10 @@ private fun MapCard(
     val cs = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val density = LocalDensity.current.density
-    // Measure place names at the requested text size. Keep only labels that fit.
     val smallLabel = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)
     val cityLabel = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
     val map = g.map
-    // The owner's neighbourhood is named first, so a far city never takes the place of the nearest one.
+    // Give nearby labels priority when space is limited.
     val townOrder = remember(g, homeKey) { g.townsFrom(homeKey) }
     val regionNames = remember { oblastNames.entries.sortedByDescending { it.key == HOME_OBLAST } }
     var selectedTown by rememberSaveable { mutableIntStateOf(-1) }
@@ -357,24 +354,19 @@ private fun MapCard(
     val zoom = remember { Animatable(0f) }
     val zoomSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val still = ua.olex.family.LocalPowerSave.current || ua.olex.family.LocalAnimationsDisabled.current
-    // An alert is a solid colour: a pulse would redraw the whole map every frame for nothing the edge and the list do not already say.
     val pulse = MAP_ALERT_OPACITY
-    // A pan or a zoom changes only the transform. Resolve all region colours once per reading.
     val colours = backdrop.colours
-    // Ground hatching and individual hromadas are drawn below the borders, so use the full
-    // vector pass when they are present. No selection, labels or reports enter the image.
+    // Draw detailed layers below the borders, outside the cached background.
     val detailed = !detail?.hromadas.isNullOrEmpty() || !detail?.groundKinds.isNullOrEmpty()
     if (!detailed) backdrop.ViewportEffect(g, box, air, mapPreferences) {
         MapViewport(box, scale, g.clampView(box, offset, scale))
     }
-    // A cached first frame only needs the bitmap. Keep the full vector fallback
-    // for the first uncovered viewport, a new reading or a detailed layer.
+    // Defer vector preparation until a cached viewport misses.
     val land = remember(g, air, colours) {
         lazy(LazyThreadSafetyMode.NONE) { CivilLayers(g, air, colours, pulse) }
     }
     val under = air.oblastsReportingAlerts
 
-    // The country is fitted inside the card with a margin of 3 % each side; zoomed in, the map fills it and cannot be dragged away.
     fun base() = g.fit(box)
     fun clamp(o: Offset, s: Float) = g.clampView(box, o, s)
 
@@ -393,7 +385,6 @@ private fun MapCard(
         }
     }
 
-    /** A view that centres [target] with some air around it. */
     fun viewOf(target: Rect): Pair<Float, Offset> {
         val b = base()
         val s = minOf(box.width / (target.width * b), box.height / (target.height * b)).times(0.8f).coerceIn(1f, 9f)
@@ -496,14 +487,12 @@ private fun MapCard(
         if (selected.startsWith("t:") && chosenReport == null) onSelect("")
     }
 
-    /** Where it opens: around home, close enough to read, not the whole country with every name on it. */
     fun homeView() = g.homeViewport(box, homeKey).let { it.zoom to it.origin }
     var opened by rememberSaveable { mutableStateOf(false) }
 
     var request by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     LaunchedEffect(request) { request?.invoke() }
 
-    /** An oblast picked from a list: its card under the map, and the map flies to it. */
     fun chooseOblast(id: String) {
         onSelect(id)
         request = { g.oblastBounds(id)?.let { b -> val (s, off) = viewOf(b); animateTo(s, off) } }
@@ -846,9 +835,7 @@ private fun MapCard(
                     withTransform({ translate(o.x, o.y); scale(total, total, Offset.Zero) }) {
                         if (cached == null) drawCivilLand(land.value, colours, total, scale, visible)
                         val edge = 1.4.dp.toPx() / total
-                        // alerts.in.ua (with the owner's token): a hromada under alert is a disc at its centre, the raion around it stays as it is;
-                        // a hromada with no known centre tints its raion lightly. An alert that is not an air raid (shelling, street fighting) is
-                        // hatched, so it never reads as an air raid and never by colour alone.
+                        // A hromada without a known centre gets a district tint. Hatching distinguishes non-air alerts.
                         detail?.let { d ->
                             val hatchStep = 5.dp.toPx() / total; val hatchWidth = 1.dp.toPx() / total
                             for ((key, kinds) in d.groundKinds) if (kinds.isNotEmpty()) {
@@ -871,10 +858,8 @@ private fun MapCard(
                                 if (!onlyAir) hatch(disc, colours.alertEdge.copy(alpha = 0.75f), hatchStep, hatchWidth)
                             }
                         }
-                        // OCHA hromada boundaries once zoomed in, thin, only those in view.
                         if (cached == null && scale >= 5f) drawCommunityBorders(g, colours, total, visible)
                         if (cached == null) drawOblastBorders(g, colours, total, visible)
-                        // The selected area: a white halo under a dark line, like a sticker.
                         town?.let {
                             val centre = Offset(it.x, it.y)
                             drawCircle(colours.halo, 6.dp.toPx() / total, centre)
@@ -886,8 +871,7 @@ private fun MapCard(
                             drawPath(it, colours.ink, style = Stroke(width = 1.5.dp.toPx() / total, join = StrokeJoin.Round))
                         }
                     }
-                    // Cities and towns, not raions: the capitals of oblasts at the default zoom, raion capitals once zoomed, then every town a hromada is named after.
-                    // A name never sits on another or under the controls, and each has a halo so it reads on any fill.
+                    // Higher zoom levels reveal smaller settlements.
                     val tierShown = if (scale >= 9f) 3 else if (scale >= 6f) 2 else if (scale >= 1.5f) 1 else 0
                     val taken = arrayListOf(
                         Rect(0f, size.height - 64 * density, size.width, size.height),
@@ -914,17 +898,14 @@ private fun MapCard(
                         val r = (if (marker == chosenReport) 24 else 19) * density
                         taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r)
                     }
-                    // Label the overview sparingly. Towns replace region names when zoomed in.
                     if (cityLabels && tierShown == 0) for ((uid, name) in regionNames) {
                         if (uid == "31" || uid == "30") continue
                         val c = g.centres[uid] ?: continue
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
-                        // On an oblast filled by its alert the name turns white on a halo of the fill's own deep shade, as on Neptun; elsewhere it stays quiet ink.
                         val filled = air.stateOf(uid) == AirAlertState.ACTIVE
                         val ink = if (filled) Color.White else colours.ink.copy(alpha = 0.9f)
                         val halo = if (filled) androidx.compose.ui.graphics.lerp(colours.levelOf(air, uid), Color.Black, 0.62f) else colours.halo.copy(alpha = 0.85f)
                         val label = measurer.measure(name, if (filled) smallLabel.copy(fontWeight = FontWeight.SemiBold) else smallLabel, maxLines = 1)
-                        // At the centre when it is free, else just above or below it (a target or the home dot often sits on the centre), else to the side.
                         val w = label.size.width.toFloat(); val h = label.size.height.toFloat()
                         // Keep the centre inside the named region, even when a nearby label pushes it aside.
                         val rect = regionLabelBox(p, w, h) { candidate ->
@@ -945,8 +926,7 @@ private fun MapCard(
                         val big = town.tier == 1
                         val dot = if (big) 3.dp.toPx() else 2.dp.toPx()
                         val markerBounds = Rect(p, dot + labelGap)
-                        // A district dot can hide the nearby capital's dot. Retain the name at the
-                        // real town anchor, with enough clearance for both dots. Never shift a dot.
+                        // Share clearance when the home and capital dots overlap. Keep the town anchor fixed.
                         val overlapsHome = homeBounds?.overlaps(markerBounds) == true
                         if (overlapsHome) {
                             if (!big || taken.any { it.overlaps(markerBounds) }) continue
@@ -965,12 +945,11 @@ private fun MapCard(
                             drawCircle(colours.halo, dot + 1.5.dp.toPx(), p)
                             drawCircle(colours.ink, dot, p)
                         }
-                        // A halo from the same text shifted a pixel and a half every way: reliable on every renderer, unlike stroked text.
+                        // Offset copies avoid renderer differences in text strokes.
                         val spread = 1.5f * density / 2.6f
                         for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(fill, color = colours.halo, topLeft = Offset(rect.left + 3 + dx * spread, rect.top + 2 + dy * spread))
                         drawText(fill, color = colours.ink, topLeft = Offset(rect.left + 3, rect.top + 2))
                     }
-                    // The owner's place: a ring and a dot at the centre of the raion.
                     g.centres[homeKey]?.let { c ->
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
                         drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
@@ -1052,7 +1031,6 @@ private fun MapCard(
                             },
                         glyph = Glyph.VIEW_LIST)
                 }
-                // The legend (and the OCHA boundary credit) on its own in the other bottom corner, over the Sea of Azov at the overview.
                 MapButton(Glyph.INFO, "Map legend", Modifier.align(Alignment.BottomEnd).padding(12.dp)) { legend = true }
             }
         }
@@ -1063,7 +1041,6 @@ private fun MapCard(
         Column(if (scroll) pane.verticalScroll(listState) else pane, verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
             if (showChosen) androidx.compose.runtime.key("chosen") {
                 val active = chosenState == AirAlertState.ACTIVE || chosenState == AirAlertState.PARTIAL
-                // An oblast takes the dot its row in the list has (its loudest raion), so a yellow oblast is not red here.
                 val dotKey = if (!active || '/' in selected) selected else oblastLine(selected).key
                 androidx.compose.runtime.key(selected, selectedTown, selectedCommunity) {
                     if (!scroll && !still) LaunchedEffect(Unit) { selectionView.bringIntoView() }

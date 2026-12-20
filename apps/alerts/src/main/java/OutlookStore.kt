@@ -11,7 +11,6 @@ import ua.olex.alerts.model.ObservedLog
 import ua.olex.alerts.model.Outlook
 import ua.olex.alerts.model.OutlookModel
 import ua.olex.alerts.model.RiskBand
-import java.time.Instant
 import java.time.ZoneId
 
 /** The bundled model, parsed once; null if the file is damaged, in which case the outlook simply does not show. */
@@ -23,7 +22,7 @@ internal object OutlookStore {
     }
 }
 
-/** The outlook for the owner's raion from one reading. Null when the model, or the head for that raion, is missing. */
+/** Returns null if the model lacks the selected district. */
 internal fun OutlookModel.forReading(air: AirSnapshot, raion: String, zone: ZoneId = ua.olex.alerts.model.outageZone): Outlook? {
     val at = air.checkedAt.atZone(zone)
     fun alert(uid: String) = air.states[uid].let { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }

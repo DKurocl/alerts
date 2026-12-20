@@ -1,11 +1,35 @@
+# Android and Gradle
 .gradle/
+.kotlin/
 **/build/
+.idea/
+*.iml
+.externalNativeBuild/
+.cxx/
 local.properties
+*.apk
+*.aab
+*.hprof
+
+# Credentials and local configuration
 *.jks
 *.keystore
+key.properties
 google-services.json
-.kotlin/
-AGENTS.md
-CLAUDE.md
-.agents/
+.env
+.env.local
+
+# Local tooling and generated mirrors
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/pixel-apk/
+/.claude/
 __pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+Thumbs.db
+*.log
+/design-gallery.png
+/comparison/

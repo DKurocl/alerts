@@ -573,7 +573,6 @@ class GalleryTest {
         ua.olex.alerts.model.Threat("t5", now.minusSeconds(180), ua.olex.alerts.model.ThreatType.BOMB, listOf(point("Куп'янська", 37.61, 49.71, oblast = "22")), "💣 КАБи на Куп'янськ"),
         ua.olex.alerts.model.Threat("t4", now.minusSeconds(1900), ua.olex.alerts.model.ThreatType.DRONE, listOf(point("Черкащини", null, null, "24")), "🛵 БпЛА на Черкащині"),
     )
-    /** What the owner's alerts.in.ua token adds: the causes behind the gallery's alerts, an air alert on one Poltava hromada, shelling on a Sumy one. */
     private val detail = ua.olex.alerts.model.AlertDetail(now.minusSeconds(40),
         listOf(
             ua.olex.alerts.model.HromadaAlert("1043", "19/Полтавський район", "Великорублівська", 34.7772, 49.8594, setOf(ua.olex.alerts.model.AlertKind.AIR), ua.olex.alerts.model.AirAlertLevel.YELLOW, now.minusSeconds(700)),
@@ -587,7 +586,6 @@ class GalleryTest {
         ua.olex.alerts.model.GridEvent("s", now.minusSeconds(3 * 3600), ua.olex.alerts.model.GridKind.SCHEDULES, emptySet(), 0.5, 3.5, date.plusDays(1), "Information about consumption limits"),
         ua.olex.alerts.model.GridEvent("a", now.minusSeconds(5 * 3600), ua.olex.alerts.model.GridKind.ATTACK, setOf("14", "22"), null, null, null, "State of the grid"),
     )
-    /** The last week of the owner's subqueue, a little lighter than today, for the comparison on the Power page. */
     private val pastWeek = (1..7).map { d -> QueueSchedule(date.minusDays(d.toLong()), queue, ManualSchedule.parseRanges(date.minusDays(d.toLong()), if (d % 2 == 0) "06:00-09:00; 18:00-21:00" else "08:00-12:00; 16:00-18:00", OutageKind.PLANNED), now, false) }
     private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), Load.Ready(listOf(published) + others), SourceStatus.AVAILABLE, false, ReminderAccess(true, false), Load.Ready(pastWeek),
         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, date, "3") { oblastNames[it] ?: it })
@@ -597,7 +595,6 @@ class GalleryTest {
         onResetTimetable = {}, onTestAlert = {}, onDoNotDisturb = {}, onBattery = {}, onOpenUrl = openUrl)
     private val appActions = appActionsFor(actions)
 
-    /** The feed's raions for a test state: the owner's raion under alert for ACTIVE, a neighbouring one for PARTIAL, plus Kharkiv and Kyiv oblasts in alert. */
     private fun air(value: AirAlertState, others: Map<String, AirAlertState> = emptyMap(), checked: Instant = now.minusSeconds(40)): AirSnapshot {
         val base = oblastNames.keys.associateWith { AirAlertState.NO_ALERT_REPORTED }
         val raions = buildMap<String, Instant?> {
@@ -612,7 +609,7 @@ class GalleryTest {
         val levels = if (others.isEmpty()) emptyMap() else raions.keys.associateWith { if (it.startsWith("22/")) ua.olex.alerts.model.AirAlertLevel.RED else ua.olex.alerts.model.AirAlertLevel.YELLOW } +
             mapOf("16" to ua.olex.alerts.model.AirAlertLevel.RED)
         val always = if (others.isEmpty()) emptyMap() else mapOf("16" to AirAlertState.ACTIVE, "29" to AirAlertState.ACTIVE, "30" to AirAlertState.ACTIVE)
-        // In the feed an oblast is ACTIVE only when the whole oblast is; the owner's raion alone makes it PARTIAL.
+        // A single active raion makes the oblast partial.
         return AirSnapshot(base + always + others + (HOME_OBLAST to if (value == AirAlertState.ACTIVE) AirAlertState.PARTIAL else value), checked, raions, levels)
     }
 
@@ -975,10 +972,7 @@ class GalleryTest {
         }
     }
 
-    /**
-     * The bar as the app hosts it, not on its own: a tap on Map from Now must play the pill and the icon gestures. A bar drawn
-     * inside each page was replaced with the page and arrived in its end state, so nothing moved; this film and its check catch that.
-     */
+    // Verify the host keeps the same navigation bar through tab changes.
     @Test
     fun theBarMovesWhenATabIsChosenInTheApp() {
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme(dark = false) { AlertsApp(app, appActions, initialTab = Tab.NOW) } } }
@@ -1053,7 +1047,6 @@ class GalleryTest {
         }
     }
 
-    /** Frames of the page transitions: Now to Classes (a tab fading through), then Now to Settings (a page sliding in from the end). */
     @Test
     fun filmsThePageTransitions() {
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(app, appActions) } } }
@@ -1453,7 +1446,6 @@ class GalleryTest {
         clock.autoAdvance = false
         try {
             val initial = frame("closed").getPixel(x, start.center.y.toInt())
-            // Press the top row, outside the old room-only target.
             card.performTouchInput { down(androidx.compose.ui.geometry.Offset(center.x, 36.dp.toPx())) }
             clock.advanceTimeBy(280)
             val held = frame("held")
@@ -2172,7 +2164,6 @@ class GalleryTest {
 
     @Test
     fun allClearRemovesTheTargetsItCoveredAndKeepsTheChannelClock() {
-        // The owner's case: a drone reported 31 minutes ago over an oblast whose alert has since ended. It is not a target any more.
         val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), reports = ReportSnapshot(threats, now))
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
@@ -2228,7 +2219,7 @@ class GalleryTest {
 
     @Test
     fun theChosenCardKeepsOneHeightForAnAreaAndATarget() {
-        // The owner saw the list under the map jump as the card above it took one line for a raion and four for a long report.
+        // Changing selection must preserve the position of the list below the card.
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), reports = ReportSnapshot(threats, now), detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }

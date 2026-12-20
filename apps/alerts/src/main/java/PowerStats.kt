@@ -9,28 +9,21 @@ import ua.olex.alerts.model.outageZone
 import java.time.Duration
 import java.time.LocalDate
 
-/** One day of the owner's subqueue: planned time without power, the longest single outage and the longest stretch with power. */
 internal class DayOff(val date: LocalDate, val off: Duration, val longestOff: Duration, val bestOn: Duration, val intervals: List<OutageInterval>)
 
-/** One subqueue's average planned time without power per day over the same period. */
 internal class QueueHours(val queue: QueueId, val hoursPerDay: Double)
 
-/**
- * The saved schedules of a period in numbers. Planned outages as the operator published them, not a measurement of the real power.
- * [hourShare] is, for each hour of the day, the share of days the subqueue was off at that hour; [weekdayHours] the average hours off per
- * weekday (Monday first, NaN when that weekday has no data).
- */
+/** Scheduled durations. [weekdayHours] starts on Monday and uses NaN for missing days. */
 internal class PowerStats(
     val days: List<DayOff>,
     val hourShare: DoubleArray,
     val weekdayHours: DoubleArray,
     val queues: List<QueueHours>,
-    /** Subqueue averages and ranks use only these common dates. The owner's summary uses all saved days. */
+    /** Compare queues only on shared dates. Individual summaries use all saved days. */
     val comparisonDays: Int,
 ) {
     val totalOff: Duration = days.fold(Duration.ZERO) { sum, day -> sum + day.off }
     val averageOff: Duration get() = if (days.isEmpty()) Duration.ZERO else totalOff.dividedBy(days.size.toLong())
-    /** The share of the period with power, from the days that have a saved schedule. */
     private val recordedMillis = days.sumOf {
         Duration.between(it.date.atStartOfDay(outageZone), it.date.plusDays(1).atStartOfDay(outageZone)).toMillis()
     }
@@ -39,7 +32,7 @@ internal class PowerStats(
     val longestPower: DayOff? get() = days.maxByOrNull { it.bestOn }
     val worstDay: DayOff? get() = days.maxByOrNull { it.off }?.takeIf { !it.off.isZero }
     val calmestDay: DayOff? get() = days.minByOrNull { it.off }
-    /** Where the owner's subqueue stands, 1 for the least time without power; null when it is not among those with data. */
+    /** Rank 1 has the shortest planned outages. */
     fun rank(queue: QueueId): Int? {
         val mine = queues.firstOrNull { it.queue == queue } ?: return null
         return 1 + queues.count { it.hoursPerDay < mine.hoursPerDay }

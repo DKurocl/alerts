@@ -32,7 +32,7 @@ internal fun Instant.reportTime(now: Instant): String {
 }
 internal fun Instant.dayClock(): String = atZone(outageZone).format(dayClock)
 
-/** "14:02", or "yesterday 23:10"-style with the date once it is not today, so an old time is never mistaken for a fresh one. */
+/** Include the date for readings from a different day in Kyiv. */
 internal fun Instant.checkedAt(now: Instant): String =
     if (atZone(outageZone).toLocalDate() == now.atZone(outageZone).toLocalDate()) clock() else dayClock()
 

@@ -3,7 +3,6 @@ package ua.olex.alerts
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -70,7 +69,6 @@ class IconFilmTest {
     }
 }
 
-/** Frames of the Alerts bottom bar while Map is tapped, from Now: the pill opening on its spring, the old one closing, both icons moving. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w412dp-h120dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

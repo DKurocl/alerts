@@ -133,7 +133,6 @@ internal object AlertPolling {
         }
     }
 
-    /** Ukrenergo announced hourly schedules, or reports emergency outages or cuts in the owner's oblast: one notice per finding. */
     private suspend fun gridNotices(context: Context, repository: AlertsRepository, fresh: List<ua.olex.alerts.model.GridEvent>) {
         val today = java.time.LocalDate.now(outageZone)
         val notices = AlertNotifications(context)
@@ -150,12 +149,7 @@ internal object AlertPolling {
         }
     }
 
-    /**
-     * How long Live waits before the next check: 30 seconds while anything is happening near (an alert at home or in the oblasts around,
-     * or an outlook above quiet). While calm, 45 seconds; and 2 minutes when the relay's pushes back Live up (FCM confirmed the topic and
-     * the relay's heartbeat is healthy), because a change then arrives by push within seconds and the poll is only the safety net. Each
-     * check wakes the radio, which is what Live costs.
-     */
+    /** Live uses slower polling as a fallback only when the push subscription and heartbeat are healthy. */
     suspend fun pollDelay(context: Context, repository: AlertsRepository, settings: ua.olex.alerts.data.AlertSettings): Long {
         if (!settings.smartPolling) return 30_000
         val air = repository.currentAir.first() ?: return 30_000

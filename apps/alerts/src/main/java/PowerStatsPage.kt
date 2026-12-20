@@ -60,11 +60,6 @@ import java.util.Locale
 private val shortDay = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
-/**
- * Everything the saved schedules can say about the owner's subqueue: how much of the time the power was on, each day's hours, the records,
- * when in the day and the week it is usually off, and how the other subqueues did. The schedules are kept on the phone, so the page grows
- * with use; it never claims more than the operator published.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PowerStatsPage(state: ScheduleState, onChooseQueue: (() -> Unit)? = null, onBack: () -> Unit) {

@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import com.google.firebase.messaging.RemoteMessage
 import ua.olex.alerts.data.AlertsRepository
-import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.SourceStatus
 import java.time.Instant
 import java.util.concurrent.TimeUnit

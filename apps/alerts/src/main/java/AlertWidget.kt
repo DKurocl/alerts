@@ -216,10 +216,7 @@ open class AlertWidget : AppWidgetProvider() {
                 setContentDescription(root, content.description)
             }
 
-        /**
-         * The picture the widget picker shows: the real layout filled with an example, so the picker is the widget and not a stand-in. Asked once
-         * per app version (the system limits how often a preview may be set).
-         */
+        /** Android rate-limits picker preview updates, so publish once per app version. */
         fun publishPreview(context: Context) {
             val prefs = context.getSharedPreferences("widget_preview", Context.MODE_PRIVATE)
             val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(0L)

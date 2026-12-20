@@ -84,7 +84,6 @@ internal class OutageAlarms(private val context: Context) {
         reschedule()
     }
 
-    /** The one alarm for the next planned end of an outage, when the owner wants the notice. */
     private suspend fun rescheduleBack(canSchedule: Boolean) {
         val end = if (canSchedule && repository.preferences.snapshot().powerBack) ReminderPlanner.nextReturn(Instant.now(), selectedIntervals()) else null
         if (end == null) {

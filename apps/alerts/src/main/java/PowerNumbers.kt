@@ -1,16 +1,9 @@
 package ua.olex.alerts
 
-import androidx.compose.runtime.Composable
-import ua.olex.alerts.data.QueueSchedule
 import ua.olex.alerts.model.OutageInterval
 import ua.olex.alerts.model.OutageKind
-import ua.olex.alerts.model.QueueId
 import ua.olex.alerts.model.mergeOutages
 import ua.olex.alerts.model.outageZone
-import ua.olex.family.EntryIcon
-import ua.olex.family.FamilyGroup
-import ua.olex.family.FamilyRow
-import ua.olex.family.Glyph
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate

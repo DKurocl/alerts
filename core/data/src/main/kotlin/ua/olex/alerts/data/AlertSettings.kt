@@ -38,11 +38,10 @@ data class AlertSettings(
     /** Moves which weekday a Friday repeats, when the cycle is reset. */
     val fridayOffset: Int = 0,
     val classReminders: Boolean = true,
-    /** The imported timetable as the app's JSON; null while the built-in one is used. */
+    /** Null selects the built-in timetable. */
     val timetableJson: String? = null,
-    /** The raion of Khmelnytskyi oblast the owner is in; an alert in it is the full alert, one in another raion is a quiet notice. */
+    /** Home district for local alerts. */
     val raion: String = DEFAULT_RAION,
-    /** Live checks every 45 seconds while nothing is happening near, 30 otherwise; off means 30 seconds always. */
     val smartPolling: Boolean = true,
     /** An alert in any raion of the oblast sounds as the full alert, not as a quiet notice. */
     val nearbyFull: Boolean = false,
@@ -164,14 +163,14 @@ fun parseTimetable(json: String?): ua.olex.alerts.model.Timetable =
     json?.let { runCatching { ua.olex.alerts.model.Timetable(ua.olex.alerts.sources.TimetableImport.parse(it)) }.getOrNull() }
         ?: ua.olex.alerts.model.Timetable.builtIn
 
-/** Why [text] is not a usable timetable, in words for the owner; null when it is one. */
+/** Returns null for a valid timetable. */
 fun timetableError(text: String): String? = try {
     ua.olex.alerts.sources.TimetableImport.parse(text); null
 } catch (error: IllegalArgumentException) {
     error.message ?: "That timetable could not be read."
 }
 
-/** Parses [text] (the app's JSON or a timetable page) and stores it; returns a message for the owner when it cannot be used. */
+/** Accepts timetable JSON or HTML. Returns an error message if import fails. */
 suspend fun AlertPreferences.importTimetable(text: String): String? {
     val data = try {
         ua.olex.alerts.sources.TimetableImport.parse(text)

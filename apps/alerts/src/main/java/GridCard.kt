@@ -10,10 +10,7 @@ import ua.olex.family.Glyph
 import java.time.Duration
 import java.time.Instant
 
-/**
- * What Ukrenergo says about the grid, as one row, and only when the grid is in emergency or cut where the owner lives. A notice of schedules
- * or an attack elsewhere only repeats what the Power page already shows, so it stays silent.
- */
+/** Show local emergencies here. Routine schedules belong on Power. */
 internal fun gridLine(status: GridStatus, now: Instant): InfoLine? {
     if (status.level != GridLevel.EMERGENCY_HERE && status.level != GridLevel.CUTS_HERE) return null
     val ago = status.at?.let { Duration.between(it, now).coerceAtLeast(Duration.ZERO) }?.takeIf { it < Duration.ofHours(6) }?.let { " ${it.words()} ago." }.orEmpty()

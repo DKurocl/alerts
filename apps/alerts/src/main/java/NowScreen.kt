@@ -39,7 +39,6 @@ import ua.olex.family.Symbol
 import java.time.Duration
 import java.time.Instant
 
-/** The outage now and the next planned one for [queue], from every stored schedule. */
 internal fun outagesAround(rows: List<QueueSchedule>, queue: QueueId?, now: Instant): Pair<OutageInterval?, OutageInterval?> {
     if (queue == null) return null to null
     val planned = mergeOutages(rows.filter { it.queue == queue }.flatMap { it.intervals }.filter { it.kind == OutageKind.PLANNED })

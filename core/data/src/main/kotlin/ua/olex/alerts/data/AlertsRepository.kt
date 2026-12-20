@@ -139,23 +139,13 @@ class AlertsRepository private constructor(private val context: Context) {
         ua.olex.alerts.model.AlertLocations.parse(context.assets.open("regions.txt").bufferedReader().use { it.readText() })
     }
 
-    /**
-     * What the owner's alerts.in.ua token adds to the map: alerts on single hromadas, alerts that are not air raids, and the threats
-     * behind each alert. Null without a token or before the first read.
-     */
+    /** Optional alerts.in.ua details, available after the first successful read. */
     val detail: Flow<ua.olex.alerts.model.AlertDetail?> = dao.observeAir(DETAIL).map { row ->
         row?.let { runCatching { ua.olex.alerts.model.AlertDetail.of(decodeAlerts(it.payload), locations, Instant.ofEpochMilli(it.fetchedAt)) }.getOrNull() }
     }
     private var lastDetailAttempt: Instant? = null
 
-    /**
-     * Reads alerts.in.ua's full list of active alerts with the owner's token, at most every 25 seconds (5 when [force]d by a push) and only
-     * when the list changed (If-Modified-Since). Their rules: 8 to 10 requests a minute per IP at most; one read per air check keeps this
-     * phone at two a minute. A failure here never blanks the map: the public feed has already answered, and the last detail stays until it
-     * is older than the screen allows.
-     *
-     * Returns the list as it stands now, or null when it is not known to be current (no read in the last minute).
-     */
+    /** Reuse conditional responses within the freshness window. Detail failures keep the public reading intact. */
     private suspend fun readDetail(token: String, now: Instant, fresh: ua.olex.alerts.sources.ActiveAlertsFetch? = null, force: Boolean = false): List<ua.olex.alerts.model.CivilAlert>? {
         val previous = dao.air(DETAIL)
         fun current(row: AirRow?) = row?.takeIf { now.toEpochMilli() - it.fetchedAt in 0..60_000 }?.let { runCatching { decodeAlerts(it.payload) }.getOrNull() }
@@ -198,7 +188,7 @@ class AlertsRepository private constructor(private val context: Context) {
     val reports = reportState.asStateFlow()
     private var lastThreats: Instant? = null
 
-    /** Only the visible map reads public reports. Never mix providers or call the old channel parser. */
+    /** Keep public reports separate from civil alert status. */
     suspend fun refreshThreats() = reportLock.withLock {
         val now = Instant.now()
         if (lastThreats?.let { !now.isBefore(it) && now < it.plusSeconds(5) } == true) return@withLock
@@ -219,11 +209,7 @@ class AlertsRepository private constructor(private val context: Context) {
         reportState.value = next
     }
 
-    /**
-     * How the relay that sends the pushes is doing, from its health.json (written by the push loop every few seconds): [RelayHealth.alerts]
-     * when the file is under three minutes old and an alert source answered within ten, [RelayHealth.outages] when its outage watch also
-     * finished a round within fifteen. Both false when it cannot be read at all.
-     */
+    /** Missing relay health disables both push shortcuts. */
     suspend fun relayHealth(now: Instant = Instant.now()): RelayHealth = try {
         withContext(Dispatchers.IO) {
             val connection = java.net.URL(RELAY_HEALTH).openConnection() as javax.net.ssl.HttpsURLConnection
@@ -291,11 +277,7 @@ class AlertsRepository private constructor(private val context: Context) {
         alertStatus.value = SourceStatus.CHECKING
     }
 
-    /**
-     * Reads the alert map: the public feed, then (with the owner's token) alerts.in.ua's list. An alert either source reports is shown at
-     * once, and it ends when both say so, so the faster source decides when an alert starts and neither can end one early. A [force]d read
-     * (a push from the relay saying something changed) may follow the last one after 5 seconds; a poll waits 30.
-     */
+    /** Merge active alerts from the available civil sources. A push may shorten the polling delay. */
     suspend fun refreshAir(force: Boolean = false): Pair<AirSnapshot?, AirSnapshot>? = airLock.withLock {
         val now = Instant.now()
         if (lastAirAttempt?.let { now >= it && now < it.plusSeconds(if (force) 5 else 30) } == true) {
@@ -307,10 +289,9 @@ class AlertsRepository private constructor(private val context: Context) {
             lastAirAttempt = now
             android.util.Log.i("AlertsPoll", "air request")
             val previous = dao.air(CURRENT)
-            // The feed's own last answer: CURRENT also carries alerts.in.ua's alerts. Before v147 CURRENT was the feed alone.
+            // CURRENT can also contain supplemental alerts.
             val previousFeed = dao.air(PUBLIC) ?: previous
-            // The public map feed first: raions, no key, a couple of KB. Only if it fails does the owner's alerts.in.ua token step in,
-            // so a failing source never means a silent app. The fallback's own date is never kept, or the feed could answer 304 wrongly.
+            // Reusing the fallback timestamp for the public feed could cause an incorrect 304.
             var fallbackDetail: ua.olex.alerts.sources.ActiveAlertsFetch? = null
             val response = withContext(Dispatchers.IO) {
                 try {
@@ -325,7 +306,6 @@ class AlertsRepository private constructor(private val context: Context) {
                     else Reading(fresh.oblasts.mapValues { it.value.state }, fresh.raions, fresh.lastModified, fresh.oblasts.mapNotNull { (k, v) -> v.level?.let { k to it } }.toMap())
                 } catch (error: Exception) {
                     if (error is CancellationException || token == null || backoff.tokenPaused(now)) throw error
-                    // The owner's alerts.in.ua list says as much as the public feed, raions included, so the map keeps its detail.
                     val active = try {
                         air.activeDetail(token, null)
                     } catch (failure: SourceHttpException) {

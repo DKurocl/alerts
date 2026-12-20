@@ -1,8 +1,6 @@
 # Alerts: product and design spec
 
 The owner's air raid alerts and power outage schedules for Khmelnytskyi, on his Pixel 10 Pro XL.
-This file says what the app is. [PLAN.md](PLAN.md) says in what order to build it and how each
-step is proven.
 
 UI text is English. Never put U+2013 or U+2014 in any file, string or commit message; use a plain
 hyphen.

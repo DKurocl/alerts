@@ -403,7 +403,6 @@ class MainActivity : ComponentActivity() {
         if (token.length !in 1..1024 || !token.all { it in '!'..'~' }) return "That does not look like a token. Paste it exactly as alerts.in.ua gave it."
         change {
             repository.updateToken(token)
-            // A token turns on Live unless the owner already chose a mode.
             val mode = repository.preferences.snapshot().mode
             AlertPolling.applyMode(this, mode)
             AlertPolling.refresh(this, refreshSchedule = false, refreshAir = true)

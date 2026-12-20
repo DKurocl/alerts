@@ -16,7 +16,6 @@ import ua.olex.alerts.model.QueueId
 import ua.olex.alerts.model.ScheduledPower
 import ua.olex.alerts.model.outageZone
 import ua.olex.alerts.model.scheduledPowerAt
-import java.time.Duration
 import java.time.Instant
 
 internal enum class Tone { CALM, PARTIAL, YELLOW, ALERT, UNKNOWN;
@@ -78,7 +77,6 @@ internal object AlertSurfaces {
         // An answer older than its mode's validity must not look current: the grey of "unknown", as in the app.
         val stale = air?.requiresCacheLabel(now, mode, readFailed) == true
         val tone = if (stale) Tone.UNKNOWN else fresh
-        // An old answer says so in its own words, as in the app: "Last known", never a plain "No alert" that looks current.
         val state = if (regionalOnly) "Alert in the oblast" else headline
         val shown = if (stale) "Last known: " + state.replaceFirstChar { it.lowercase() } else state
         val checked = if (air != null && stale) "Checked ${air.checkedAt.checkedAt(now)}" else ""

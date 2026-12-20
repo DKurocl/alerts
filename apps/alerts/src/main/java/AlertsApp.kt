@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AirSnapshot
-import ua.olex.alerts.data.AlertSettings
 import ua.olex.alerts.data.PollMode
 import ua.olex.alerts.data.SourceStatus
 import ua.olex.family.FamilyNavBar
@@ -34,7 +33,7 @@ internal data class AppState(
     val observed: ua.olex.alerts.model.ObservedLog = ua.olex.alerts.model.ObservedLog(),
     val reports: ua.olex.alerts.data.ReportSnapshot = ua.olex.alerts.data.ReportSnapshot(),
     val battery: ua.olex.alerts.model.BatteryLog = ua.olex.alerts.model.BatteryLog(),
-    /** What the owner's alerts.in.ua token adds: hromada alerts, ground alerts, the threats behind each alert. Null without a token. */
+    /** Optional district details from alerts.in.ua. */
     val detail: ua.olex.alerts.model.AlertDetail? = null,
     val historyStatus: SourceStatus = SourceStatus.CHECKING,
     val timetableFile: ua.olex.alerts.model.TimetableData? = null,
@@ -56,7 +55,6 @@ internal class AppActions(
     val onPowerBack: (Boolean) -> Unit,
     /** Reads the NEPTUN reports via the relay (called while the map is open). */
     val onRefreshThreats: suspend () -> Unit,
-    /** The raion of the home oblast the owner is in. */
     val onRaion: (String) -> Unit,
     val onWeekShift: (Boolean) -> Unit,
     val onFridayOffset: (Int) -> Unit,

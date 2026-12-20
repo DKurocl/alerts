@@ -41,7 +41,6 @@ import ua.olex.family.EmptyState
 import ua.olex.family.FamilyGroup
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
-import ua.olex.family.GroupTitle
 import ua.olex.family.HeaderAction
 import ua.olex.family.PageScaffold
 import ua.olex.family.RowPlace
