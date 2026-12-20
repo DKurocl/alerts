@@ -1,0 +1,34 @@
+# Right-side actions in Alerts
+
+Review on 2026-12-20. The app and the shared kit are unchanged.
+
+## Reference choice
+
+[Measured] Google Maps 26.14.09.891313448 on an Android 17 emulator has adjacent Share and Close circles at the right of a dropped pin's expanded heading. They also appear in the partial sheet. This supplies a Share example with a second action beside it. The second action differs from the Alerts menu. Google Messages (Call and More), Contacts (Edit and Contact settings) and the Settings All apps page (Search and More) used bare actions here. Those examples do not establish a circle diameter.
+
+[Inferred] The Maps pair is a candidate for this style of header. It does not establish a universal Google standard or change the kit by majority vote.
+
+## Geometry
+
+[Measured] The same virtual device ran at 1344 x 2992 px and 480 dpi. All measurements below are from light mode. Pixels are read at native resolution. Circles and glyphs use half contrast relative to the adjacent flat colour. UI Automator supplies the bounds of the outer action nodes. [Computed] Divide pixels by 3 for dp. The gap is measured between the visible circles. The margin ends at the screen edge.
+
+| Quantity | Alerts v260 layout | Google Maps | Isolated Alerts preview |
+| --- | ---: | ---: | ---: |
+| Visible diameter | 144 px / 48 dp | 96 px / 32 dp | 96 px / 32 dp |
+| Action bounds | 48 x 48 dp | 48 x 48 dp | 48 x 48 dp |
+| Horizontal centres from left | 1056, 1224 px | 1092, 1236 px | 1092, 1236 px |
+| Distance between centres | 56 dp | 48 dp | 48 dp |
+| Clear gap | 8 dp | 16 dp | 16 dp |
+| Visible right margin | 16 dp | 20 dp | 20 dp |
+| Share glyph ink | 54 x 60 px | 40 x 44 px | 40 x 44 px |
+
+[Computed] Align the first button by centre, then compare the Share foreground masks inside a 60 px square at the midpoint of the local mean RGB intensity range. Intersection over union is 95.98%. The two marks occupy the same bounds. The paths and colours differ.
+
+[Code] The current HeaderAction draws a 48 dp tonal button with a 24 dp symbol. The separate local preview uses a 32 dp disc and an 18 dp family symbol centred in each 48 dp button, with a 12 dp end inset and zero additional space between hit areas. This reproduces the measured Share extent. The original Maps font size is unknown. The [Android accessibility guide](https://developer.android.com/develop/ui/compose/accessibility/api-defaults) covers the distinction between visible and interactive sizes.
+
+## Reproduction
+
+- Run `adb shell wm size` and `adb shell wm density`. In Google Maps, long press the offline map, then expand the dropped pin sheet. Capture with `adb exec-out screencap -p` and `adb exec-out uiautomator dump /dev/tty`.
+- Repeat on Now, Power and Classes with the signed Alerts v260 APK. The offline Map without a civil reading shows only More. Supply a synthetic civil reading to the unchanged v260 Map layout in a disposable debug build to expose Share. Use the same reading in the preview. No external report feed is needed.
+- [Measured] On the preview Map, `adb shell input tap 1299 168` opened More from 15 px outside the visible disc. The right edge of the action node was x = 1308 px. Back returned to Map. Also inspected the Alerts map in dark mode. Maps remained light on this device.
+- [Known gaps] Emulator only. No physical Pixel, production rollout or new release checks. The shared screenshots stay outside the public repository.
