@@ -218,7 +218,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
 }
 
 @Composable
-private fun ReportGuideContent() {
+private fun ReportGuideContent(showNotice: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -239,7 +239,7 @@ private fun ReportGuideContent() {
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         Text("Alerts does not show Neptun’s confidence ratings or the number of original sources.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-        Text(REPORT_NOTE, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+        if (showNotice) Text(REPORT_NOTE, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
     }
 }
 
@@ -711,7 +711,9 @@ private fun MapCard(
                                 leading = { ua.olex.family.EntryIcon(Glyph.HELP) },
                                 trailing = { ua.olex.family.DisclosureArrow(expanded) }) { expanded = !expanded }
                             ua.olex.family.FamilyDisclosure(expanded) {
-                                Box(Modifier.padding(16.dp)) { ReportGuideContent() }
+                                Box(Modifier.padding(16.dp)) {
+                                    ReportGuideContent(showNotice = !showReports || reports.isEmpty())
+                                }
                             }
                         }
                         if (showReports) {

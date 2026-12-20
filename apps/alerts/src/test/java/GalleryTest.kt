@@ -1730,6 +1730,7 @@ class GalleryTest {
         compose.onNodeWithText("Reading reports").performClick()
         compose.onNodeWithText("Reports grouped together").assertIsDisplayed()
         compose.onNodeWithText("Alerts does not show Neptun", substring = true).assertIsDisplayed()
+        compose.onNodeWithText(REPORT_NOTE).assertIsDisplayed()
         compose.onNodeWithContentDescription("2 reports").assertIsDisplayed()
         for (theme in listOf("light", "dark")) {
             compose.runOnIdle { dark.value = theme == "dark" }
@@ -2191,6 +2192,11 @@ class GalleryTest {
         compose.onNodeWithText("7 objects", substring = true).assertDoesNotExist()
         compose.onNodeWithText("×3", substring = true).assertIsDisplayed()
         save("neptun-list-dark.png")
+        compose.onNodeWithText("Reading reports").performClick()
+        compose.onNodeWithText("Reports grouped together").assertIsDisplayed()
+        compose.onAllNodesWithText(REPORT_NOTE, substring = true).assertCountEquals(1)
+        save("neptun-guide-dark.png")
+        compose.onNodeWithText("Reading reports").performClick()
         for (name in listOf("light", "large-font")) {
             compose.runOnIdle { variant.value = name }
             compose.waitForIdle()
