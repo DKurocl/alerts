@@ -64,7 +64,7 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 
 ## 4. Screens
 
-[Design] Now, Map, Power and Classes use compact neutral header actions. Each 18 dp symbol sits in a 32 dp circle inside a 48 dp square touch target. The targets meet edge to edge. This leaves a 16 dp visible gap between circles and 20 dp to the right edge. The back button on nested pages keeps its existing size.
+[Design] Now, Map, Power and Classes use neutral header actions. Each 22 dp symbol sits in a 40 dp circle inside a 48 dp square touch target. The targets meet edge to edge. This leaves an 8 dp visible gap between circles and 16 dp to the right edge. The back button on nested pages keeps its existing size.
 
 Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**. System Back returns to Now from another top-level destination. Settings opens from Now. Classes has a shortcut to timetable settings.
 

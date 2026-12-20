@@ -63,13 +63,13 @@ open class LosslessPartTest {
         }
         val bar = compose.onNodeWithTag("bar")
         val image = bar.captureToImage().asAndroidBitmap()
-        // On this 3 px/dp device both discs are 96 px across. Sample the centre
+        // On this 3 px/dp device both discs are 120 px across. Sample the centre
         // line across the pair, including the gap and the right margin.
         val y = image.height / 2
         val paper = image.getPixel(image.width - 1, y)
         val ink = (image.width - 342 until image.width).filter { image.getPixel(it, y) != paper }
-        val expected = (image.width - 300 until image.width - 204) +
-            (image.width - 156 until image.width - 60)
+        val expected = (image.width - 312 until image.width - 192) +
+            (image.width - 168 until image.width - 48)
         check(ink == expected) { "Unexpected header disc edges: ${ink.firstOrNull()} to ${ink.lastOrNull()}" }
         // Tap either side of the shared edge, outside both circles.
         bar.performTouchInput {

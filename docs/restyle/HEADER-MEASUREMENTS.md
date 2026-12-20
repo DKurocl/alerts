@@ -1,6 +1,6 @@
 # Right-side actions in Alerts
 
-Review on 2026-12-20 against Alerts v260. The approved preview dimensions now apply to the four root pages through the bundled family kit.
+Review on 2026-12-20 against Alerts v260. The v261 comparison below records the original reference. After trying the small size, the owner requested an intermediate size across all four root pages.
 
 ## Reference choice
 
@@ -36,3 +36,8 @@ Review on 2026-12-20 against Alerts v260. The approved preview dimensions now ap
 - [Measured] Installed the [signed v261 build](https://github.com/DKurocl/alerts/actions/runs/50640629588) over signed v260. The first install time stayed the same. On Now, Map, Power and Classes the visible circles were 96 px wide and each action had 144 x 144 px bounds. The Power and Classes Share glyphs measured 40 x 44 px. [Computed] Both shared 502 of 523 pixels in the union with the Google Maps Share mask, as in the preview.
 - [Measured] In the signed offline app, the Map menu and Power statistics opened. Tapping the left padding of More at x = 1173 px, y = 168 px opened the Map menu in dark mode at 200% font scale. The offline Map only exposed More. The CI gallery showed the pair with sample alert data.
 - [Known gaps] No physical Pixel measurement. The shared screenshots stay outside the public repository.
+
+
+## Intermediate size
+
+[Computed] The midpoint between the 48 dp disc in v260 and the 32 dp disc in v261 is 40 dp. [Design] Use a 22 dp family symbol, the same disc diameter as Back and the v261 button centres. [Computed] Adjacent 48 dp hit regions leave an 8 dp visible gap and the 12 dp inset gives a 16 dp visible right margin. This adapts the reference to the owner's preference.

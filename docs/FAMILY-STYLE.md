@@ -27,8 +27,8 @@ module; never write a second version of a row, a switch, a bar or an icon.
 
 Use `FamilyTopBar` with `PageScaffold` and a left-aligned title. Nested pages keep a 40 dp round
 Back button inside a 48 dp target. For trailing `HeaderAction` buttons, place adjacent 48 dp targets
-with a 32 dp neutral disc and an 18 dp symbol in each. A 12 dp end inset on a root page leaves
-20 dp to the visible disc, with 16 dp between discs. A separate overflow menu may be a bare icon.
+with a 40 dp neutral disc and a 22 dp symbol in each. A 12 dp end inset on a root page leaves
+16 dp to the visible disc, with 8 dp between discs. A separate overflow menu may be a bare icon.
 Keep the title style and bar height stable while scrolling. PageHost handles predictive Back. Set `android:enableOnBackInvokedCallback="true"` on the application so Android 13 to 15 deliver gesture progress and cancellation.
 Not used: large titles under the bar, centred titles, bare back arrows, different title sizes.
 

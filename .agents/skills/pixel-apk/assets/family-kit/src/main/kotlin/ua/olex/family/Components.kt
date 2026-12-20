@@ -513,13 +513,13 @@ val LocalBackHost = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 val LocalPageEnter = androidx.compose.runtime.staticCompositionLocalOf<PageEnter?> { null }
 
-/** Reserve a 48 dp target. Only the inner 32 dp disc changes shape on press. */
+/** Reserve a 48 dp target. Only the inner 40 dp disc changes shape on press. */
 @Composable
 fun HeaderAction(glyph: Glyph, description: String, onClick: () -> Unit, filled: Boolean = false) {
     val haptics = rememberHaptics()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val corner by animateDpAsState(if (pressed) 8.dp else 16.dp,
+    val corner by animateDpAsState(if (pressed) 10.dp else 20.dp,
         if (decorationOff) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "Header corner")
     Box(Modifier.size(48.dp)
         .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
@@ -527,9 +527,9 @@ fun HeaderAction(glyph: Glyph, description: String, onClick: () -> Unit, filled:
             onClick()
         }
         .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(32.dp).clip(RoundedCornerShape(corner)).background(Surfaces.control)
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(corner)).background(Surfaces.control)
             .indication(interaction, androidx.compose.material3.ripple(bounded = false)), contentAlignment = Alignment.Center) {
-            Symbol(glyph, size = 18.dp, color = MaterialTheme.colorScheme.onSurface, filled = filled)
+            Symbol(glyph, size = 22.dp, color = MaterialTheme.colorScheme.onSurface, filled = filled)
         }
     }
 }
