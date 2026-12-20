@@ -212,7 +212,7 @@ internal fun neptunRows(items: List<Threat>, now: Instant): List<MapReport> = it
     }
 
 internal fun ReportSnapshot.sourceLine(now: Instant): String {
-    val time = readAt?.checkedAt(now)
+    val time = readAt?.let { if (neptun) it.reportTime(now) else it.checkedAt(now) }
     val channels = this.channels
     return when {
         failed -> if (time == null) "Could not reach report sources" else "Update failed · Last read $time"

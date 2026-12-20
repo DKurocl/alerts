@@ -8,6 +8,19 @@ import ua.olex.alerts.model.*
 
 class MapReportsTest {
     private val now = Instant.parse("2026-12-01T09:00:00Z")
+    @Test fun detailsDistinguishSnapshotsWithinOneMinuteAndPreserveYesterday() {
+        val earlier = ReportSnapshot(readAt = now.plusSeconds(3), neptun = true)
+        val later = earlier.copy(readAt = now.plusSeconds(39))
+        val check = now.plusSeconds(44)
+        assertEquals("Report snapshot 11:00:03", earlier.sourceLine(check))
+        assertEquals("Report snapshot 11:00:39", later.sourceLine(check))
+        assertEquals("Update failed · Last read 11:00:39", later.unavailable().sourceLine(check))
+        assertEquals("11:00", check.clock())
+        val beforeMidnight = Instant.parse("2026-12-01T21:59:56Z")
+        assertEquals(beforeMidnight.dayClock(), beforeMidnight.reportTime(beforeMidnight.plusSeconds(8)))
+        assertEquals("Waiting for report sources", ReportSnapshot(neptun = true).sourceLine(check))
+    }
+
     @Test fun publishedIdsSurviveEvenAtOnePlaceAndAdvisoriesStayInTheList() {
         val sources = RelayReport(3, listOf("NEPTUN"), Confidence.UNVERIFIED, false, now, false)
         val a = Threat("a", now, ThreatType.FPV, listOf(ThreatPoint("Test", 1.0, 2.0, null, false)), "", relay = sources)

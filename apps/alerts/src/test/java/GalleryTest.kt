@@ -1946,6 +1946,7 @@ class GalleryTest {
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the source map").assertDoesNotExist()
         compose.onAllNodesWithText("Neptun", substring = true).assertCountEquals(1)
+        compose.onNodeWithText("Report snapshot 11:00:00", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("7 objects · 4 reports", substring = true).assertIsDisplayed()
         compose.onNodeWithText("3 in list only · 2 with course", substring = true).assertIsDisplayed()
         save("neptun-list-dark.png")

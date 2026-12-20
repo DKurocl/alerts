@@ -20,9 +20,16 @@ internal fun Duration.words(): String {
 }
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+private val snapshotClock = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT)
 private val dayClock = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH)
 
 internal fun Instant.clock(): String = atZone(outageZone).format(clock)
+// The source can publish several distinct snapshots in a single displayed minute.
+internal fun Instant.reportTime(now: Instant): String {
+    val stamp = atZone(outageZone)
+    return if (stamp.toLocalDate() == now.atZone(outageZone).toLocalDate()) stamp.format(snapshotClock)
+        else dayClock()
+}
 internal fun Instant.dayClock(): String = atZone(outageZone).format(dayClock)
 
 /** "14:02", or "yesterday 23:10"-style with the date once it is not today, so an old time is never mistaken for a fresh one. */
