@@ -91,7 +91,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         if (value == null) value = withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
     }
     val targetPreferences = remember(context) { context.applicationContext.getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE) }
-    var showReports by remember { mutableStateOf(targetPreferences.getBoolean("targets", true)) }
+    var showReports by remember { mutableStateOf(targetPreferences.getBoolean("targets", false)) }
     var selected by rememberSaveable { mutableStateOf("") }
     var replay by rememberSaveable { mutableStateOf(false) }
     val mapState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -106,6 +106,17 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     }
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     val homeKey = "$HOME_OBLAST/$home"
+    var updates by rememberSaveable { mutableIntStateOf(-1) }
+    if (updates >= 0) {
+        val area = remember(geometry, selected, homeKey) {
+            val map = geometry?.map
+            map?.raions?.firstOrNull { it.key == selected }
+                ?: map?.oblasts?.firstOrNull { it.key == selected }
+                ?: map?.raions?.firstOrNull { it.key == homeKey }
+        }
+        MapUpdates(area, updates, { updates = -1 }, actions.onOpenUrl, modifier)
+        return
+    }
     val stale = state.hasCachedAir
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val refreshReports by androidx.compose.runtime.rememberUpdatedState(actions.onRefreshThreats)
@@ -154,13 +165,14 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         }
         Box {
             HeaderAction(Glyph.MORE_VERT, "More options", { more = true })
-            val labels = listOfNotNull("Alert history", "Map replay", if (air != null && geometry != null) "Search places" else null)
+            val labels = listOfNotNull("Alert history", "Map replay", "Map updates", if (air != null && geometry != null) "Search places" else null)
             ua.olex.family.FamilyMenu(more, { more = false }, labels,
-                leading = { index -> ua.olex.family.EntryIcon(listOf(Glyph.INSIGHTS, Glyph.HISTORY, Glyph.SEARCH)[index]) }) { index ->
+                leading = { index -> ua.olex.family.EntryIcon(listOf(Glyph.INSIGHTS, Glyph.HISTORY, Glyph.DESCRIPTION, Glyph.SEARCH)[index]) }) { index ->
                 when (index) {
                     0 -> onHistory()
                     1 -> replay = true
-                    2 -> searchVisit++
+                    2 -> updates = 0
+                    3 -> searchVisit++
                 }
             }
         }
@@ -200,7 +212,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 showReports = !showReports
                 targetPreferences.edit { putBoolean("targets", showReports) }
             }, showDetails, { detailsOpen = it }, if (shortPage) Modifier else Modifier.weight(1f), searchVisit, { searchVisit = 0 },
-                onOpenSource = actions.onOpenUrl, airKnown = !stale, detail = detail, sideHeader = if (wide) homeStatus else null) { selected = it }
+                onOpenSource = actions.onOpenUrl, onUpdates = { updates = it }, airKnown = !stale, detail = detail, sideHeader = if (wide) homeStatus else null) { selected = it }
         }
     }
 }
@@ -314,7 +326,7 @@ private fun MapCard(
     g: MapGeometry, measurer: TextMeasurer, air: AirSnapshot, now: Instant, backdrop: MapBackdrop, homeKey: String, selected: String,
     feed: ReportSnapshot, showReports: Boolean, onToggleReports: () -> Unit,
     menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier, searchVisit: Int, onSearchHandled: () -> Unit,
-    onOpenSource: (String) -> Unit, airKnown: Boolean, detail: ua.olex.alerts.model.AlertDetail?,
+    onOpenSource: (String) -> Unit, onUpdates: (Int) -> Unit, airKnown: Boolean, detail: ua.olex.alerts.model.AlertDetail?,
     sideHeader: (@Composable () -> Unit)?, updateSelection: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -663,8 +675,8 @@ private fun MapCard(
                         }
                     } else {
                         item(key = "report-switch") {
-                            ua.olex.family.SwitchRow(RowPlace.Alone, "Show reports on map and in replay",
-                                if (showReports) reportSource else "Updates paused", showReports) { onToggleReports() }
+                            ua.olex.family.SwitchRow(RowPlace.Alone, "Reports on map and in replay",
+                                if (showReports) reportSource else "Neptun · Optional", showReports) { onToggleReports() }
                         }
                         if (showReports) {
                             val counts = ReportCounts(reports)
@@ -773,7 +785,18 @@ private fun MapCard(
     val inlineNames = !onMap && box.height < 272 * density
     val sourceTime = if (showReports && feed.neptun && feed.current(now) && airKnown) feed.readAt?.clock() else null
     val reportBar: @Composable () -> Unit = {
-        ReportShortcut(reports, if (showReports) emptyReports else null, Modifier, sourceTime, onOpenSource) {
+        if (!showReports) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f) {
+                    ua.olex.family.FamilyButton("Map updates", { onUpdates(0) }, Modifier.fillMaxWidth(), glyph = Glyph.HISTORY)
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ua.olex.family.FamilyButton("Area log", { onUpdates(0) }, Modifier.weight(1f), glyph = Glyph.HISTORY)
+                        ua.olex.family.FamilyButton("Air Force", { onUpdates(1) }, Modifier.weight(1f), glyph = Glyph.DESCRIPTION)
+                    }
+                }
+            }
+        } else ReportShortcut(reports, emptyReports, Modifier, sourceTime, onOpenSource) {
             focusSearch = false
             openReports()
         }

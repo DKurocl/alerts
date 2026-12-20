@@ -1697,7 +1697,110 @@ class GalleryTest {
         }
     }
 
+    @Test fun defaultMapShowsCivilUpdatesWithoutReportRequests() {
+        val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
+        prefs.edit(commit = true) { remove("targets") }
+        var reads = 0
+        val callbacks = appActionsFor(actions, onReports = { reads++ })
+        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), reports = ReportSnapshot(threats, now))
+        val dark = mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = dark.value) { AlertsApp(state, callbacks, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Map legend").fetchSemanticsNodes().isNotEmpty() }
+        val out = File("build/reports/ui-previews").apply { mkdirs() }
+        for (theme in listOf("light", "dark")) {
+            compose.runOnIdle { dark.value = theme == "dark" }
+            compose.mainClock.advanceTimeBy(7000)
+            compose.onNodeWithText("Area log").assertIsDisplayed()
+            compose.onNodeWithText("Air Force").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Public reports:", substring = true).assertDoesNotExist()
+            out.resolve("map-independent-$theme.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+        compose.runOnIdle { assertEquals(0, reads) }
+        compose.onNodeWithContentDescription("Alerts and reports").performClick()
+        compose.onNodeWithText("Reports").performClick()
+        compose.onNodeWithText("Neptun · Optional").assertIsDisplayed()
+        compose.onNodeWithText("Reports on map and in replay").performClick()
+        compose.onNodeWithText("Neptun · Optional").assertDoesNotExist()
+        compose.runOnIdle { check(reads > 0 && prefs.getBoolean("targets", false)) }
+    }
+
+    @Test fun civilLogSeparatesGapsAndOpensOnlyOriginalPublicPosts() {
+        val end = now.toEpochMilli()
+        val area = ua.olex.alerts.model.MapOutline("22", "Sample", "Sample", intArrayOf(), intArrayOf())
+        fun frame(first: Long, last: Long, value: String?) = ReplayFrame(end - first * 1000L, end - last * 1000L,
+            org.json.JSONObject().put("22", org.json.JSONArray().put("PARTIAL")),
+            org.json.JSONObject().apply { if (value != null) put(area.key, value) })
+        val day = ReplayDay(end - 7_200_000, end, listOf(
+            frame(7200, 4800, "CLEAR"), frame(4790, 4300, "CLEAR"), frame(4290, 4200, null),
+            frame(4190, 2900, "RED"), frame(2800, 2700, "RED"), frame(2690, 1800, "YELLOW"), frame(1790, 0, "CLEAR")))
+        val log = day.observations(area)
+        assertEquals(7, log.size)
+        assertEquals(AirAlertState.UNKNOWN, log[5].reading?.state)
+        assertEquals(null, log[3].reading)
+        assertEquals(end - 4_300_000L, log.last().last)
+        val visits = java.util.concurrent.atomic.AtomicInteger()
+        val loads = java.util.concurrent.atomic.AtomicInteger()
+        val opened = mutableListOf<String>()
+        val theme = mutableStateOf("light")
+        val out = File("build/reports/ui-previews").apply { mkdirs() }
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true, ua.olex.family.LocalAnimationsDisabled provides true,
+                LocalDensity provides Density(LocalDensity.current.density, if (theme.value == "large") 2f else 1f)) {
+                FamilyTheme(dark = theme.value == "dark") {
+                    MapUpdates(area, 0, {}, { opened += it }, history = { loads.incrementAndGet(); day }, channel = {
+                        if (visits.incrementAndGet() == 1) error("Offline")
+                        listOf("kpszsu/1", "another/2", "kpszsu/1?to=bad", "kpszsu/1", "kpszsu/0").map {
+                            ua.olex.alerts.sources.TgPost(it, now, "Sample public bulletin")
+                        }
+                    })
+                }
+            }
+        }
+        fun ready(text: String) = compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+        fun snapshot(name: String) {
+            compose.waitForIdle()
+            out.resolve("map-$name-${theme.value}.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+        ready("Observation gap")
+        assertEquals(0, visits.get())
+        for (variant in listOf("light", "dark", "large")) {
+            compose.runOnIdle { theme.value = variant }
+            snapshot("log")
+            compose.onNodeWithText("Air Force").performClick()
+            if (variant == "light") {
+                ready("Channel unavailable")
+                snapshot("offline")
+                compose.onNodeWithText("Retry").performClick()
+            }
+            ready("Sample public bulletin")
+            snapshot("bulletins")
+            compose.onNodeWithText("Sample public bulletin").performClick()
+            compose.onNodeWithText("Area log").performClick()
+        }
+        assertEquals(1, loads.get())
+        assertEquals(2, visits.get())
+        assertEquals(List(3) { "https://t.me/kpszsu/1" }, opened)
+    }
+
+    private fun enableReportFixtures() {
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
+            .edit(commit = true) { putBoolean("targets", true) }
+    }
+
     @Test fun aFailedReportRefreshClearsTheSelectionAndDoesNotClaimTheFallbackAnswered() {
+        enableReportFixtures()
         val fresh = ReportSnapshot(threats + threats, now, 6 to 4)
         val state = mutableStateOf(app.copy(air = air(AirAlertState.ACTIVE, mapOf("22" to AirAlertState.ACTIVE)), reports = fresh))
         compose.setContent {
@@ -1990,6 +2093,7 @@ class GalleryTest {
     }
 
     @Test fun stackedReportsShowHowManyMentionsCanBeMapped() {
+        enableReportFixtures()
         val first = threats.first { it.id == "t5" }
         val second = ua.olex.alerts.model.Threat("another", now.minusSeconds(100),
             ua.olex.alerts.model.ThreatType.DRONE, first.points, "Test report")
@@ -2013,6 +2117,7 @@ class GalleryTest {
     }
 
     @Test fun neptunReportsKeepAttributionAndExposeListOnlyMentions() {
+        enableReportFixtures()
         val sent = now.minusSeconds(60).toEpochMilli()
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
             "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,
@@ -2065,6 +2170,7 @@ class GalleryTest {
 
     /** Synthetic layout fixture. No live data is read or recorded by the screenshot test. */
     @Test fun groupTapReadsOnlyThoseReportsAndHandlesTheirRemoval() {
+        enableReportFixtures()
         val meta = ua.olex.alerts.model.RelayReport(null, listOf("NEPTUN"),
             ua.olex.alerts.model.Confidence.UNVERIFIED, false, now.minusSeconds(180), false)
         fun sample(id: String, type: ThreatType, angle: Double?, x: Double = 31.0) =
@@ -2109,6 +2215,7 @@ class GalleryTest {
     }
 
     @Test fun settlementLabelsShareTheMapWithSampleReports() {
+        enableReportFixtures()
         val samples = listOf(24.3 to 50.1, 26.4 to 50.0, 28.8 to 49.0, 30.0 to 50.7, 32.8 to 50.1, 35.3 to 48.6)
         val icons = listOf(ThreatType.DRONE, ThreatType.FPV, ThreatType.JET_DRONE)
         val examples = samples.mapIndexed { i, (x, y) ->
@@ -2147,6 +2254,7 @@ class GalleryTest {
     }
 
     @Test fun changingOnlyTheReportCategoryChangesTheMapItself() {
+        enableReportFixtures()
         val example = threats.first { it.id == "t5" }
         val state = mutableStateOf(app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE)),
             reports = ReportSnapshot(emptyList(), now)))
@@ -2208,6 +2316,7 @@ class GalleryTest {
 
     @Test
     fun allClearRemovesTheTargetsItCoveredAndKeepsTheChannelClock() {
+        enableReportFixtures()
         val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), reports = ReportSnapshot(threats, now))
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Alerts and reports").fetchSemanticsNodes().isNotEmpty() }
@@ -2221,6 +2330,7 @@ class GalleryTest {
 
     @Test
     fun aCivilAlertDoesNotVerifyAPost() {
+        enableReportFixtures()
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), reports = ReportSnapshot(threats, now), detail = detail)
         compose.setContent { CompositionLocalProvider(LocalInline provides true) { FamilyTheme { AlertsApp(state, appActions, initialTab = Tab.MAP) } } }
@@ -2263,6 +2373,7 @@ class GalleryTest {
 
     @Test
     fun theChosenCardKeepsOneHeightForAnAreaAndATarget() {
+        enableReportFixtures()
         // Changing selection must preserve the position of the list below the card.
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val state = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)), reports = ReportSnapshot(threats, now), detail = detail)
@@ -2288,6 +2399,7 @@ class GalleryTest {
 
     @Test
     fun relayReportsSayWhoReportedThemButNotAGuessedCount() {
+        enableReportFixtures()
         // Reports from the relay's monitoring channels: a group near Horodnia reported by five channels, one jet drone the
         // Air Force reports, and a drone that only one regional channel saw. The relay's count (four) stays off the title:
         // separate reports may describe the same event.

@@ -37,7 +37,9 @@ Follow official air alert signals. Public reports may be delayed or inaccurate. 
 | Alerts by raion | [vadimklimenko.com/map](https://vadimklimenko.com/map) | Public regional feed with conditional reads |
 | Alert details, backup and 30-day history | [alerts.in.ua API](https://devs.alerts.in.ua/) with the owner's token | A rate limit pauses requests to that provider independently of the public feed |
 | Grid | Ukrenergo's public channel preview | read at most every 20 minutes |
-| Optional reports | [NEPTUN](https://neptun.in.ua/) via the relay | The Reports switch applies to the map and replay. |
+| Area log | Alerts relay | District or regional observations from the public feed, including gaps |
+| Air Force | [Public posts](https://t.me/kpszsu) | On demand. Tap a post to open its original. |
+| Optional reports | [NEPTUN](https://neptun.in.ua/) via the relay | Off by default. The Reports switch applies to the map and replay. |
 | Outage schedule | [Khmelnytskoblenergo](https://hoe.com.ua/page/pogodinni-vidkljuchennja) | parsed from HTML, including late updates added above the schedule |
 | Boundaries and places | OCHA COD-AB Ukraine, CC BY-IGO | simplified to about half a kilometre |
 | History for the outlook | [Vadimkin's dataset](https://github.com/Vadimkin/ukrainian-air-raid-sirens-dataset) | used at build time only |

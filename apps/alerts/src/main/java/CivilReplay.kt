@@ -101,7 +101,7 @@ private fun loadReplayReports(): ReplayReports {
     } finally { connection.disconnect() }
 }
 
-private fun loadReplay(): ReplayDay {
+internal fun loadReplay(): ReplayDay {
     val connection = URL("https://92.5.67.232/civil/day.json.gz").openConnection() as HttpsURLConnection
     connection.connectTimeout = 8000
     connection.readTimeout = 12000
@@ -124,9 +124,9 @@ private fun loadReplay(): ReplayDay {
 }
 
 /** An area's state in one observation: the district's own value where the feed gives one, else its oblast's. */
-private class Area(val state: AirAlertState, val level: AirAlertLevel?)
+internal data class RecordedArea(val state: AirAlertState, val level: AirAlertLevel?)
 
-private fun ReplayFrame.area(outline: MapOutline): Area {
+internal fun ReplayFrame.area(outline: MapOutline): RecordedArea {
     val district = outline.raion != null
     val entry = oblasts.optJSONArray(outline.uid)
     val useDistrict = district && districts.has(outline.key)
@@ -147,14 +147,14 @@ private fun ReplayFrame.area(outline: MapOutline): Area {
         "YELLOW" -> AirAlertLevel.YELLOW
         else -> null
     }
-    return Area(state, level)
+    return RecordedArea(state, level)
 }
 
 /** Whether an oblast was under alert (all or part of it) in this observation. */
 private fun ReplayFrame.underAlert(uid: String): Boolean = oblasts.optJSONArray(uid)?.optString(0).let { it == "ACTIVE" || it == "PARTIAL" }
 
 // Match PublicMapHistory's continuity limit. An outage of the collector is unknown for the entire gap.
-private const val CONTINUOUS_MS = 30_000L
+internal const val CONTINUOUS_MS = 30_000L
 
 internal fun ReplayFrame.complete(): Boolean = oblastNames.keys.all { uid ->
     when (oblasts.optJSONArray(uid)?.optString(0)) {
@@ -278,13 +278,13 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
                     Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).semantics { contentDescription = "Recorded civil alert map. $described" }) {
                         val total = minOf(size.width * 0.94f / map.width, size.height * 0.94f / map.height)
                         val o = Offset((size.width - map.width * total) / 2, (size.height - map.height * total) / 2)
-                        fun fill(area: Area?): Color = when (area?.state) {
+                        fun fill(area: RecordedArea?): Color = when (area?.state) {
                             AirAlertState.ACTIVE -> colours.alertFill(area.level)
                             AirAlertState.PARTIAL -> colours.alertFill(area.level).over(colours.land, 0.55f)
                             AirAlertState.NO_ALERT_REPORTED -> colours.land
                             else -> colours.unknown
                         }
-                        fun edge(area: Area): Color = if (area.level == AirAlertLevel.YELLOW) colours.yellowEdge else colours.alertEdge
+                        fun edge(area: RecordedArea): Color = if (area.level == AirAlertLevel.YELLOW) colours.yellowEdge else colours.alertEdge
                         withTransform({ translate(o.x, o.y); scale(total, total, Offset.Zero) }) {
                             map.oblasts.forEachIndexed { i, ob -> drawPath(geometry.oblastPaths[i], if (geometry.hasRaions(ob.uid)) colours.land else fill(oblastAreas?.get(i))) }
                             val line = Stroke(width = 0.7.dp.toPx() / total, join = StrokeJoin.Round)

@@ -116,6 +116,12 @@ The statistics on the History screen come from the alerts.in.ua history when a t
 - Budget note: the limit is per IP. The relay runs on its own VM (docs/relay/SERVER.md: no WireGuard there), so its 6 requests a minute do not share the phone's budget. While the phone is on the owner's WireGuard server, the phone's requests count against that server's IP instead.
 - Terms: the token stays on the phone (entered by the owner, never in the repository or logs). Nothing is archived beyond the current list (clause 7.4 needs consent for caching that emulates the service). alerts.in.ua is credited in About; shares of the map must carry the credit too (clauses 7.1, 7.2, 8.4). Not for critical use: the app is supplementary.
 
+## Civil map updates (2026-12-20)
+
+- Area log reads the same public-feed observations as replay from our relay's civil day file. It never reads the optional publication archive. The first and last timestamps are samples in Kyiv time. Missing district data in a partial oblast stays unknown. A gap above 30 seconds (configured replay tolerance) interrupts the interval even if both sides agree.
+- Air Force opens the [public channel](https://t.me/kpszsu) listed by the [Center for Countering Disinformation](https://cpd.gov.ua/announcement/spysok-bezpechnyh-kanaliv-otrymannya-informacziyi/). On opening that tab or refreshing it, the device reads the public preview directly. Only text posts with the exact channel and a numeric post identifier are eligible. The screen links to each original. No redistribution licence is assumed. No archive, relay upload, extraction of positions, map markers or notifications from this reader.
+- The external layer is optional. An installation with no explicit Reports choice makes no map or replay request for NEPTUN. A previous explicit choice is preserved. The relay continues serving that layer for clients that request it.
+
 ## How the Android app presents channel reports
 
 Civil warnings and channel reports are separate. The app stores the civil provider with the cached reading. Older cache entries can lack that attribution. The optional reports list has its own timestamp, channel information and error state. A failed refresh clears the list. The UI also hides reports when the report snapshot is older than two minutes by the display clock or the civil reading is stale. The clock advances once a minute.
