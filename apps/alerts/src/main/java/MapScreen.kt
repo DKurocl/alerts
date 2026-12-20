@@ -453,9 +453,9 @@ private fun MapCard(
             report.id to Offset(x, y)
         }
     }
-    var groupIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var groupIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
     fun openReports(ids: List<String> = emptyList()) {
-        groupIds = ArrayList(ids)
+        groupIds = ids.toList()
         tab = 1
         setMenuOpen(true)
     }
@@ -546,7 +546,7 @@ private fun MapCard(
     var search by rememberSaveable { mutableStateOf("") }
     var focusSearch by remember { mutableStateOf(false) }
     fun openList(find: Boolean = false) {
-        groupIds = arrayListOf()
+        groupIds = emptyList()
         tab = 0
         if (!find) search = ""
         focusSearch = find
@@ -666,7 +666,7 @@ private fun MapCard(
                         }
                         reportItems(visibleReports, now) { report -> setMenuOpen(false); chooseReport(report) }
                         item(key = "group-all") {
-                            ua.olex.family.FamilyButton("All reports", { groupIds = arrayListOf() },
+                            ua.olex.family.FamilyButton("All reports", { groupIds = emptyList() },
                                 modifier = Modifier.padding(vertical = 6.dp), kind = ua.olex.family.ButtonKind.TEXT)
                         }
                         item(key = "group-note") {
