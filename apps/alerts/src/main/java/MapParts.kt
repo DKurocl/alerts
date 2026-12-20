@@ -74,21 +74,6 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.hatch(path: Path, 
     }
 }
 
-/** What a tap on the map selects: a raion ("<uid>/<name>") or an oblast without raions ("<uid>"). */
-
-internal fun AirSnapshot.stateOf(key: String): AirAlertState {
-    val uid = key.substringBefore('/')
-    val oblast = states[uid] ?: AirAlertState.UNKNOWN
-    // The feed calls an oblast ACTIVE only when all of it is under alert, so every raion of it is, whatever the raion list says.
-    if ('/' !in key || oblast == AirAlertState.ACTIVE) return oblast
-    return when (raionActive(key)) {
-        true -> AirAlertState.ACTIVE
-        false -> if (oblast == AirAlertState.UNKNOWN) oblast else AirAlertState.NO_ALERT_REPORTED
-        null -> oblast
-    }
-}
-
-
 /** Keep the level available to screen readers without repeating the colour in the row. */
 internal fun levelWord(level: ua.olex.alerts.model.AirAlertLevel?): String = when (level) {
     ua.olex.alerts.model.AirAlertLevel.RED -> "Red level alert"
@@ -230,17 +215,10 @@ internal val AirSnapshot.mapAttribution: String?
 internal val AirSnapshot.hasApiCredit: Boolean
     get() = provider == ua.olex.alerts.data.CivilProvider.BOTH || mapAttribution != null
 
-internal val AirSnapshot.oblastsReportingAlerts: Set<String>
-    get() = states.filterValues { it == AirAlertState.ACTIVE || it == AirAlertState.PARTIAL }.keys +
-        activeRaions.orEmpty().keys.map { it.substringBefore('/') }.filter { it in oblastNames }
-
-/** A national all-clear requires a reading for every region. */
-internal val AirSnapshot.hasFullCoverage: Boolean
-    get() = oblastNames.keys.all { uid -> states.getOrDefault(uid, AirAlertState.UNKNOWN) != AirAlertState.UNKNOWN }
-
 /** The picture for sharing: the map as it is now. */
 /** [alertsInUa]: alerts.in.ua's list was read with the map, so its alerts may be on it and its volunteers are credited (their terms, 7.1). */
-internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa: Boolean = false, cached: Boolean = false): ShareCard.Map {
+internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa: Boolean = false, cached: Boolean = false,
+    mode: ua.olex.alerts.data.PollMode? = null): ShareCard.Map {
     val fills = buildList {
         fun shape(o: ua.olex.alerts.model.MapOutline, state: AirAlertState, raion: Boolean) =
             ShareCard.Map.Shape(o.xs, o.ys, state, raion, air.levelOf(o.key))
@@ -253,7 +231,7 @@ internal fun mapCard(map: UkraineMap, air: AirSnapshot, now: Instant, alertsInUa
         .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))
     val count = under.size
     val provider = air.mapAttribution ?: ("Public regional feed" + if (alertsInUa || air.hasApiCredit) " and alerts.in.ua" else "")
-    val isCached = cached || Duration.between(air.checkedAt, now) !in Duration.ofMinutes(-2)..Duration.ofMinutes(4)
+    val isCached = air.requiresCacheLabel(now, mode, cached)
     val age = if (isCached) "Cached" else "Checked"
     val summary = when {
         count == 0 && !air.hasFullCoverage -> "Incomplete alert data"

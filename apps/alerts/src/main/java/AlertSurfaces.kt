@@ -30,10 +30,10 @@ internal data class WidgetPower(val time: String, val ending: Boolean) {
 /** What the tile and the widget say, built from the cache alone so neither ever waits for the network. Times are clock times: a countdown would be wrong a minute later and nothing refreshes them on a timer. */
 internal data class SurfaceContent(val tone: Tone, val state: String, val power: String, val next: String, val checked: String,
     val nextStart: String? = null, val alertSince: String? = null, val singlePower: WidgetPower? = null, val lastRead: String? = null,
-    val level: AirAlertLevel? = null, val nearbyCount: Int = 0) {
+    val level: AirAlertLevel? = null, val nearbyCount: Int = 0, val regionalOnly: Boolean = false) {
     val singleLabel: String get() = when (tone) {
         Tone.CALM -> "No alert"
-        Tone.PARTIAL -> "Nearby"
+        Tone.PARTIAL -> if (regionalOnly) "Oblast" else "Nearby"
         Tone.YELLOW -> "Yellow alert"
         Tone.ALERT -> if (level == AirAlertLevel.RED) "Red alert" else "Air alert"
         Tone.UNKNOWN -> if (checked.isBlank()) "No data" else "Unknown"
@@ -49,10 +49,10 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
         }
     }
     val singleDescription: String get() = listOfNotNull(
-        if (tone.localAlert) singleLabel else state, detailLine().takeIf { tone.localAlert || tone == Tone.PARTIAL },
+        if (tone.localAlert && !regionalOnly) singleLabel else state, detailLine().takeIf { tone.localAlert || tone == Tone.PARTIAL },
         checked.takeIf(String::isNotBlank), nextStart?.takeIf { singlePower != null },
         "Tap to refresh").joinToString(". ")
-    val widgetTitle: String get() = if (tone.localAlert) singleLabel else
+    val widgetTitle: String get() = if (tone.localAlert && !regionalOnly) singleLabel else
         state.replace("Last known: ", "Last: ").removeSuffix(" · Yellow level")
     val widgetFooter: String get() = checked.ifBlank { next }
     val compactDetail: String get() = checked.ifBlank { nextStart ?: power }
@@ -67,7 +67,8 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
 internal object AlertSurfaces {
     fun content(air: AirSnapshot?, mode: PollMode, queue: QueueId?, rows: List<QueueSchedule>, now: Instant, raion: String = ua.olex.alerts.data.DEFAULT_RAION, nearbyFull: Boolean = false, readFailed: Boolean = false): SurfaceContent {
         val value = air?.home(raion, nearbyFull)
-        val (fresh, state) = when {
+        val regionalOnly = air?.hasUnspecifiedRaion(HOME_OBLAST) == true
+        val (fresh, headline) = when {
             air == null -> Tone.UNKNOWN to "No data yet"
             value == AirAlertState.ACTIVE -> (if (air.isYellowAtHome(raion)) Tone.YELLOW else Tone.ALERT) to homeHeadline(air, raion)
             value == AirAlertState.PARTIAL -> Tone.PARTIAL to "Alert nearby"
@@ -75,9 +76,10 @@ internal object AlertSurfaces {
             else -> Tone.UNKNOWN to "Unknown"
         }
         // An answer older than its mode's validity must not look current: the grey of "unknown", as in the app.
-        val stale = air != null && (readFailed || !air.isFresh(now, mode))
+        val stale = air?.requiresCacheLabel(now, mode, readFailed) == true
         val tone = if (stale) Tone.UNKNOWN else fresh
         // An old answer says so in its own words, as in the app: "Last known", never a plain "No alert" that looks current.
+        val state = if (regionalOnly) "Alert in the oblast" else headline
         val shown = if (stale) "Last known: " + state.replaceFirstChar { it.lowercase() } else state
         val checked = if (air != null && stale) "Checked ${air.checkedAt.checkedAt(now)}" else ""
         val today = now.atZone(outageZone).toLocalDate()
@@ -92,7 +94,7 @@ internal object AlertSurfaces {
         val level = air?.levelOf("$HOME_OBLAST/$raion")?.takeIf { tone.localAlert }
         val nearbyCount = if (tone == Tone.PARTIAL) air?.homeRaions()?.count { it != raion } ?: 0 else 0
         val base = SurfaceContent(tone, shown, "Choose your subqueue", "", checked, alertSince = since,
-            lastRead = lastRead, level = level, nearbyCount = nearbyCount)
+            lastRead = lastRead, level = level, nearbyCount = nearbyCount, regionalOnly = regionalOnly)
         if (queue == null) return base
         val (current, upcoming) = outagesAround(rows, queue, now)
         val schedule = scheduledPowerAt(rows.toDays(), queue, now)

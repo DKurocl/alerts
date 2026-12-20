@@ -592,8 +592,8 @@ class GalleryTest {
     private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), Load.Ready(listOf(published) + others), SourceStatus.AVAILABLE, false, ReminderAccess(true, false), Load.Ready(pastWeek),
         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, date, "3") { oblastNames[it] ?: it })
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
-    private fun appActionsFor(schedule: ScheduleActions, onImport: (ua.olex.alerts.model.TimetableData) -> Unit = {}, onRefresh: () -> Unit = {}, openUrl: (String) -> Unit = {}) = AppActions(schedule, onRefreshAir = onRefresh, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
-        onAlarmStream = {}, onNeighbours = {}, onSmartPolling = {}, onNearbyFull = {}, onPowerBack = {}, onRaion = {}, onRefreshThreats = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = onImport, onDismissTimetable = {},
+    private fun appActionsFor(schedule: ScheduleActions, onImport: (ua.olex.alerts.model.TimetableData) -> Unit = {}, onRefresh: () -> Unit = {}, onReports: suspend () -> Unit = {}, openUrl: (String) -> Unit = {}) = AppActions(schedule, onRefreshAir = onRefresh, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
+        onAlarmStream = {}, onNeighbours = {}, onSmartPolling = {}, onNearbyFull = {}, onPowerBack = {}, onRaion = {}, onRefreshThreats = onReports, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = onImport, onDismissTimetable = {},
         onResetTimetable = {}, onTestAlert = {}, onDoNotDisturb = {}, onBattery = {}, onOpenUrl = openUrl)
     private val appActions = appActionsFor(actions)
 
@@ -1839,6 +1839,47 @@ class GalleryTest {
                     check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
             }
+        }
+    }
+
+    @Test fun regionalAlertWithoutAnyNamedRaionUsesOnlyLocalState() {
+        val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
+        val before = prefs.all["targets"] as? Boolean
+        prefs.edit(commit = true) { putBoolean("targets", false) }
+        try {
+            val reading = air(AirAlertState.PARTIAL).copy(activeRaions = emptyMap())
+            val state = mutableStateOf(app.copy(air = reading))
+            var reportReads = 0
+            val callbacks = appActionsFor(actions, onReports = { reportReads++ })
+            compose.setContent {
+                CompositionLocalProvider(LocalInline provides true) {
+                    FamilyTheme(dark = true) { AlertsApp(state.value, callbacks, initialTab = Tab.MAP) }
+                }
+            }
+            compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Map legend").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Alert in the oblast, district unknown").assertIsDisplayed()
+            compose.onNodeWithText("Alert elsewhere in the oblast").assertDoesNotExist()
+            val folder = File("build/reports/ui-previews").apply { mkdirs() }
+            fun capture(name: String) {
+                folder.resolve(name).outputStream().use {
+                    check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+            }
+            capture("map-regional-dark.png")
+            compose.runOnIdle { state.value = state.value.copy(airStatus = SourceStatus.UNAVAILABLE) }
+            compose.onNodeWithText("Last known: alert in the oblast, district unknown").assertIsDisplayed()
+            capture("map-regional-cached-dark.png")
+            compose.runOnIdle { state.value = app.copy(air = air(AirAlertState.PARTIAL)) }
+            compose.onNodeWithText("Alert elsewhere in the oblast").assertIsDisplayed()
+            compose.runOnIdle { state.value = app.copy(air = reading) }
+            compose.onAllNodesWithText("Now").onFirst().performClick()
+            compose.onNodeWithText("Alert in the oblast").assertIsDisplayed()
+            compose.onNodeWithText("District unknown", substring = true).assertIsDisplayed()
+            capture("now-regional-dark.png")
+            assertEquals(0, reportReads)
+        } finally {
+            prefs.edit(commit = true) { if (before == null) remove("targets") else putBoolean("targets", before) }
         }
     }
 

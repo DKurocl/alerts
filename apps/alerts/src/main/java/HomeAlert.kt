@@ -36,6 +36,9 @@ internal val AppState.home: AirAlertState?
 internal fun AppState.homeLook(): AlertLook? {
     val air = air ?: return null
     val raion = schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
+    if (air.hasUnspecifiedRaion(HOME_OBLAST)) {
+        return AlertLook("Alert in the oblast", "District unknown", ua.olex.family.Glyph.WARNING)
+    }
     return when (val state = air.home(raion, schedule.settings?.nearbyFull == true)) {
         // A yellow level here says so on the row itself: the owner saw the row red while the map coloured the raion amber.
         AirAlertState.ACTIVE -> AlertLook(homeHeadline(air, raion), when {
@@ -62,8 +65,7 @@ internal val SourceStatus.civilReadFailed: Boolean
     get() = this == SourceStatus.UNAVAILABLE || this == SourceStatus.UNAUTHORIZED || this == SourceStatus.RATE_LIMITED
 
 internal val AppState.hasCachedAir: Boolean
-    get() = air != null && (airStatus.civilReadFailed ||
-        !air.isFresh(schedule.now, schedule.settings?.mode ?: ua.olex.alerts.data.PollMode.PUSH))
+    get() = air?.requiresCacheLabel(schedule.now, schedule.settings?.mode, airStatus.civilReadFailed) == true
 
 /** When the owner's raion went under alert, if the feed said so. */
 internal fun AppState.raionSince(): java.time.Instant? =

@@ -46,6 +46,60 @@ class SurfacesTest {
         return MapGeometry(CivilMapGeometry.outlines(context.assets), emptyList())
     }
 
+    @Test fun partialOblastWithoutNamedRaionsDoesNotGiveAFalseAllClear() {
+        val map = geometry().map
+        val home = "3/Хмельницький район"
+        val partial = air(AirAlertState.PARTIAL)
+        for (rows in listOf(null, emptyMap<String, Instant?>(), mapOf("14/Бучанський район" to now))) {
+            val sample = partial.copy(activeRaions = rows)
+            assertEquals(AirAlertState.PARTIAL, sample.stateOf(home))
+            val card = mapCard(map, sample, now)
+            assertTrue(card.legend.any { it.partial })
+            val rings = (map.oblasts + map.raions).filter { it.uid == HOME_OBLAST }.map { it.xs }.toSet()
+            val shown = card.shapes.filter { it.xs in rings }
+            assertTrue(shown.isNotEmpty())
+            assertTrue(shown.filter { it.raion || rows == null }.all { it.state == AirAlertState.PARTIAL })
+        }
+        assertEquals(AirAlertState.NO_ALERT_REPORTED, partial.stateOf(home))
+        assertEquals(AirAlertState.ACTIVE, partial.stateOf("3/Шепетівський район"))
+        assertEquals(AirAlertState.ACTIVE, air(AirAlertState.ACTIVE).copy(activeRaions = emptyMap()).stateOf(home))
+        assertEquals(AirAlertState.UNKNOWN, air(AirAlertState.UNKNOWN).stateOf(home))
+    }
+
+    @Test fun partialWithoutANamedDistrictStaysRegionalOnTheWidget() {
+        val regional = air(AirAlertState.PARTIAL).copy(activeRaions = emptyMap())
+        fun display(sample: AirSnapshot, failed: Boolean = false) =
+            AlertSurfaces.content(sample, PollMode.LIVE, queue, emptyList(), now, readFailed = failed)
+        assertEquals("Alert in the oblast", display(regional).state)
+        assertEquals("Oblast", display(regional).singleLabel)
+        val yellow = regional.copy(activeRaions = null, levels = mapOf(HOME_OBLAST to ua.olex.alerts.model.AirAlertLevel.YELLOW))
+        assertEquals(Tone.YELLOW, display(yellow).tone)
+        assertEquals("Alert in the oblast", display(yellow).widgetTitle)
+        assertTrue(display(yellow).singleDescription.startsWith("Alert in the oblast"))
+        assertEquals("Alert nearby", display(air(AirAlertState.PARTIAL)).state)
+        assertEquals(Tone.UNKNOWN, display(regional, failed = true).tone)
+        assertEquals(Tone.UNKNOWN, display(regional.copy(checkedAt = now.minusSeconds(241))).tone)
+    }
+
+    @Test fun sharedMapAndWidgetAgreeAboutAgeAndFailedRefreshes() {
+        val map = geometry().map
+        val sample = air(AirAlertState.NO_ALERT_REPORTED).copy(states = oblastNames.keys.associateWith { AirAlertState.NO_ALERT_REPORTED })
+        for (mode in listOf(PollMode.LIVE, PollMode.SAVER)) {
+            val limit = if (mode == PollMode.SAVER) 1200L else 240L
+            for (age in listOf(-121L, -120L, 0L, 600L, limit, limit + 1)) {
+                for (failed in listOf(false, true)) {
+                    val reading = sample.copy(checkedAt = now.minusSeconds(age))
+                    val cached = failed || age !in -120L..limit
+                    val card = mapCard(map, reading, now, cached = failed, mode = mode)
+                    assertEquals(cached, card.subtitle.contains("Cached"))
+                    assertEquals(!cached, card.subtitle.startsWith("No alerts reported"))
+                    val widget = AlertSurfaces.content(reading, mode, queue, emptyList(), now, readFailed = failed)
+                    assertEquals(cached, widget.tone == Tone.UNKNOWN)
+                }
+            }
+        }
+    }
+
     @Test fun settlementNamesTryBothSidesThenAboveAndBelowWithoutMovingTheDot() {
         val anchor = Rect(90f, 90f, 110f, 110f)
         val size = IntSize(40, 12)

@@ -90,7 +90,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val stale = state.hasCachedAir
     val known = !stale && live != null && live != AirAlertState.UNKNOWN
     val local = state.air
-    val uncertainDistrict = local?.activeRaions == null && local?.states?.get(HOME_OBLAST) == AirAlertState.PARTIAL
+    val uncertainDistrict = local?.hasUnspecifiedRaion(HOME_OBLAST) == true
     val look = look(live)
     val current = when {
         uncertainDistrict -> "Alert in the oblast"

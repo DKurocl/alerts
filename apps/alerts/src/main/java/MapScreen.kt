@@ -155,7 +155,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 shareScope.launch {
                     val g = geometry ?: withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
                     actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now,
-                        alertsInUa = detail != null || air.hasApiCredit, cached = stale))
+                        alertsInUa = detail != null || air.hasApiCredit, cached = stale, mode = state.schedule.settings?.mode))
                 }
             })
         }
@@ -186,8 +186,8 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             val local = air.home(home)
             val look = look(local)
             val status = when {
+                air.hasUnspecifiedRaion(HOME_OBLAST) -> "Alert in the oblast, district unknown"
                 local == AirAlertState.PARTIAL -> "Alert elsewhere in the oblast"
-                air.activeRaions == null && air.states[HOME_OBLAST] == AirAlertState.PARTIAL -> "Alert in the oblast, district unknown"
                 local == AirAlertState.ACTIVE -> "Air alert"
                 else -> look.headline
             }
@@ -219,6 +219,7 @@ internal fun MapLegendContent(colours: MapColors) {
         for ((label, fill) in listOf(
             "Red or unspecified level" to colours.alert,
             "Yellow level" to colours.yellow,
+            "Part of an oblast" to colours.alert.over(colours.land, 0.55f),
             "No alert reported" to colours.land,
             "No data" to colours.unknown,
         )) {
