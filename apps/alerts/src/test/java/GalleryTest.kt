@@ -1715,8 +1715,7 @@ class GalleryTest {
         for (theme in listOf("light", "dark")) {
             compose.runOnIdle { dark.value = theme == "dark" }
             compose.mainClock.advanceTimeBy(7000)
-            compose.onNodeWithText("Area log").assertIsDisplayed()
-            compose.onNodeWithText("Air Force").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Area log").assertIsDisplayed()
             compose.onNodeWithContentDescription("Public reports:", substring = true).assertDoesNotExist()
             out.resolve("map-independent-$theme.png").outputStream().use {
                 check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -1725,6 +1724,7 @@ class GalleryTest {
         compose.runOnIdle { assertEquals(0, reads) }
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.onNodeWithText("Reports").performClick()
+        compose.onNodeWithText("Air Force").assertIsDisplayed()
         compose.onNodeWithText("Neptun · Optional").assertIsDisplayed()
         compose.onNodeWithText("Reports on map and in replay").performClick()
         compose.onNodeWithText("Neptun · Optional").assertDoesNotExist()

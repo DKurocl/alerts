@@ -106,6 +106,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     }
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     val homeKey = "$HOME_OBLAST/$home"
+    var detailsOpen by rememberSaveable { mutableStateOf(false) }
     var updates by rememberSaveable { mutableIntStateOf(-1) }
     if (updates >= 0) {
         val area = remember(geometry, selected, homeKey) {
@@ -133,7 +134,6 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     }
     var more by remember { mutableStateOf(false) }
     var searchVisit by remember { mutableIntStateOf(0) }
-    var detailsOpen by rememberSaveable { mutableStateOf(false) }
     val showDetails = detailsOpen && air != null && geometry != null
     val checked = air?.let {
         val time = it.checkedAt.checkedAt(state.schedule.now)
@@ -165,13 +165,13 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         }
         Box {
             HeaderAction(Glyph.MORE_VERT, "More options", { more = true })
-            val labels = listOfNotNull("Alert history", "Map replay", "Map updates", if (air != null && geometry != null) "Search places" else null)
+            val labels = listOfNotNull("Alert history", "Map replay", "Air Force", if (air != null && geometry != null) "Search places" else null)
             ua.olex.family.FamilyMenu(more, { more = false }, labels,
                 leading = { index -> ua.olex.family.EntryIcon(listOf(Glyph.INSIGHTS, Glyph.HISTORY, Glyph.DESCRIPTION, Glyph.SEARCH)[index]) }) { index ->
                 when (index) {
                     0 -> onHistory()
                     1 -> replay = true
-                    2 -> updates = 0
+                    2 -> updates = 1
                     3 -> searchVisit++
                 }
             }
@@ -678,6 +678,13 @@ private fun MapCard(
                             ua.olex.family.SwitchRow(RowPlace.Alone, "Reports on map and in replay",
                                 if (showReports) reportSource else "Neptun · Optional", showReports) { onToggleReports() }
                         }
+                        if (!showReports) {
+                            item(key = "official-reader") {
+                                FamilyRow(RowPlace.Alone, "Air Force", "Read public posts",
+                                    leading = { ua.olex.family.EntryIcon(Glyph.DESCRIPTION) },
+                                    trailing = { ua.olex.family.EntryIcon(Glyph.CHEVRON_RIGHT) }) { onUpdates(1) }
+                            }
+                        }
                         if (showReports) {
                             val counts = ReportCounts(reports)
                             item(key = "report-note") {
@@ -785,18 +792,7 @@ private fun MapCard(
     val inlineNames = !onMap && box.height < 272 * density
     val sourceTime = if (showReports && feed.neptun && feed.current(now) && airKnown) feed.readAt?.clock() else null
     val reportBar: @Composable () -> Unit = {
-        if (!showReports) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f) {
-                    ua.olex.family.FamilyButton("Map updates", { onUpdates(0) }, Modifier.fillMaxWidth(), glyph = Glyph.HISTORY)
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ua.olex.family.FamilyButton("Area log", { onUpdates(0) }, Modifier.weight(1f), glyph = Glyph.HISTORY)
-                        ua.olex.family.FamilyButton("Air Force", { onUpdates(1) }, Modifier.weight(1f), glyph = Glyph.DESCRIPTION)
-                    }
-                }
-            }
-        } else ReportShortcut(reports, emptyReports, Modifier, sourceTime, onOpenSource) {
+        if (showReports) ReportShortcut(reports, emptyReports, Modifier, sourceTime, onOpenSource) {
             focusSearch = false
             openReports()
         }
@@ -1043,6 +1039,12 @@ private fun MapCard(
                             },
                         glyph = Glyph.VIEW_LIST)
                 }
+                // Mirror the place-name control without taking another row from the canvas.
+                if (!inlineNames || box.width >= 264 * density) {
+                    MapButton(Glyph.HISTORY, "Area log", Modifier.align(Alignment.BottomEnd).padding(
+                        end = if (inlineNames) 64.dp else 12.dp,
+                        bottom = if (inlineNames) 12.dp else 64.dp)) { onUpdates(0) }
+                }
                 MapButton(Glyph.INFO, "Map legend", Modifier.align(Alignment.BottomEnd).padding(12.dp)) { legend = true }
             }
         }
@@ -1104,16 +1106,16 @@ private fun MapCard(
                 if (!constraints.hasBoundedHeight) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
                         picture(Modifier.fillMaxWidth().heightIn(min = 252.dp, max = 252.dp))
-                        reportBar()
                         readings(Modifier.fillMaxWidth(), false)
+                        reportBar()
                     }
                     return@BoxWithConstraints
                 }
                 val maxSheet = maxHeight * if (LocalDensity.current.fontScale > 1.3f) 0.56f else 0.46f
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
                     picture(Modifier.weight(1f).fillMaxWidth())
-                    reportBar()
                     if (hasReading) readings(Modifier.fillMaxWidth().heightIn(max = maxSheet), true)
+                    reportBar()
                 }
             }
         }

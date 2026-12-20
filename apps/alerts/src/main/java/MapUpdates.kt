@@ -59,8 +59,12 @@ private fun CivilObservation.caption(): String {
     val b = Instant.ofEpochMilli(last)
     return when {
         a == b -> a.dayClock()
-        a.dayClock() == b.dayClock() -> a.dayClock().substringBeforeLast(",") + ", " +
-            a.reportTime(a) + " to " + b.reportTime(a)
+        reading == null || a.dayClock() == b.dayClock() -> {
+            val date = a.dayClock().substringBeforeLast(",")
+            val endDate = b.dayClock().substringBeforeLast(",")
+            val next = if (date == endDate) "" else "$endDate, "
+            "$date, ${a.reportTime(a)} to $next${b.reportTime(b)}"
+        }
         else -> a.dayClock() + " to " + b.checkedAt(a)
     }
 }
@@ -126,7 +130,10 @@ internal fun MapUpdates(
             LazyColumn(state = if (local) localScroll else channelScroll) {
                 item {
                     if (local) {
-                        val name = area?.raion?.let { it.raionShort() + " raion" } ?: oblastNames[area?.uid]
+                        val region = oblastNames[area?.uid]
+                        val name = area?.raion?.let {
+                            listOfNotNull(it.raionShort() + " raion", region).joinToString(" · ")
+                        } ?: region
                         GroupTitle(name ?: "Area unavailable")
                         Text("Observed by Alerts relay · Kyiv time", style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
