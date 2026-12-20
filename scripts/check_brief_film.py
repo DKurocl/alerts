@@ -62,21 +62,21 @@ def check_reflow(folder):
         with Image.open(folder / f"{ms}.png") as image:
             return np.array(image.crop((x, y - 100, x + width, y + 142)).convert("RGB"), dtype=int)
 
-    # The long fixture exercises the third line. Every pixel of the title, arrow and
+    # The long fixture exercises the third line. Every pixel of the title and
     # all three lines must be final on the first ready frame, even as the agenda moves.
     ready = card(1440)
     for ms in range(992, 1344, 16):
         if not np.array_equal(ready, card(ms)):
             raise ValueError(f"{folder}: unfinished text or moving header at {ms} ms")
     change = np.abs(ready - card(976))
-    if change[:90, -48:].max() < 80 or change[-44:].max() < 80:
-        raise ValueError(f"{folder}: missing arrow or last line at handoff")
+    if change[:90, -48:].max() != 0 or change[-44:].max() < 80:
+        raise ValueError(f"{folder}: unexpected disclosure or missing last line at handoff")
 
     auto = tops[(times >= 976) & (times < 1536)]
     distance = auto[-1] - auto[0]
     if distance != 52 or np.any(np.diff(auto) < 0):
         raise ValueError(f"{folder}: incorrect travel or rebound: {auto}")
-    # Relative to the first frame with the chevron. Normalise the 2x Compose capture
+    # Relative to the first frame with the summary. Normalise the 2x Compose capture
     # to the 33 px vertical displacement in the 572 px recording.
     ms = [0, 16, 32, 49, 66, 82, 100, 116, 133, 149, 166, 182, 200, 215, 233, 249, 267]
     expected = [0, 0, 1, 2, 4, 7, 10, 13, 16, 20, 23, 26, 28, 30, 32, 33, 33]
@@ -84,14 +84,10 @@ def check_reflow(folder):
     error = np.max(np.abs(actual - expected))
     if error > 1.5:
         raise ValueError(f"{folder}: agenda timing off by {error:.2f} normalised px")
-    tap = tops[times >= 1536]
-    if tap[-1] <= auto[-1]:
-        raise ValueError(f"{folder}: tap did not expand the card")
-    overshoot = (max(tap) - tap[-1]) / (tap[-1] - auto[-1])
-    if overshoot > .025:
-        raise ValueError(f"{folder}: excessive tap overshoot {overshoot:.1%}")
+    if np.any(tops[times >= 1536] != auto[-1]):
+        raise ValueError(f"{folder}: read-only brief moved after reveal")
     print(f"{folder.name}: ready at 992 ms, travel {distance} px, no rebound, "
-          f"max reference error {error:.2f} px, tap overshoot {overshoot:.2%}")
+          f"max reference error {error:.2f} px, static after reveal")
 
 
 if __name__ == "__main__":

@@ -56,7 +56,10 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection = ReportD
 
 /** Categories, the total and the map/list split count distinct reports. */
 @Composable
-internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSpaceDp: Float, modifier: Modifier, open: () -> Unit) {
+internal fun ReportShortcut(
+    reports: List<MapReport>, emptyState: String?, topSpaceDp: Float, modifier: Modifier,
+    sourceTime: String?, onOpenSource: (String) -> Unit, open: () -> Unit,
+) {
     val types = reports.groupingBy { it.mark.threat.type }.eachCount().toSortedMap()
     val counts = reports.breakdown()
     val published = reports.firstOrNull()?.provider == true
@@ -67,7 +70,7 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
     val font = density.fontScale.coerceAtLeast(1f)
     val large = font > 1.3f
     val roomy = !large && window.height > window.width && reports.isNotEmpty()
-    val headerHeight = if (groupTotal == null) 84f else 102f
+    val headerHeight = if (sourceTime == null) 84f else 102f
     val lines = if (roomy) ((topSpaceDp - headerHeight * font) / (28f * font)).toInt().coerceIn(0, 3) else 0
     val unpinned = reports.filterNot { it.canPin }
         .sortedByDescending { published && it.direction.rotation != null }.take(lines)
@@ -76,7 +79,7 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
         contentDescription = if (types.isEmpty()) emptyState ?: "Reports off" else
             types.entries.joinToString(", ", prefix = "Public reports: ", postfix = ". $counts") { "${it.key.label} ${it.value}" } +
                 if (published) ". " + reports.courseSummary() else ""
-    }, shape = if (roomy) RoundedCornerShape(22.dp) else CircleShape,
+    }, shape = if (roomy || sourceTime != null) RoundedCornerShape(22.dp) else CircleShape,
         color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
         Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.Center) {
@@ -105,7 +108,6 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
                 Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
             }
             if (roomy) {
-                if (groupTotal != null) Text("$groupTotal objects including groups", style = MaterialTheme.typography.bodySmall)
                 Text(counts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             // A reported course belongs beside its destination, never at a made-up position.
@@ -123,6 +125,10 @@ internal fun ReportShortcut(reports: List<MapReport>, emptyState: String?, topSp
                     }
                 }
             }
+            // Keep the link at the end of the footer, away from the main tap on Reports.
+            if (sourceTime != null) ReportSourceLine(sourceTime, onOpenSource,
+                modifier = if (unpinned.isEmpty()) Modifier else Modifier.padding(top = 6.dp),
+                prefix = if (roomy && groupTotal != null) "$groupTotal objects" else null)
         }
     }
 }

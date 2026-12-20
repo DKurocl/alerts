@@ -78,8 +78,7 @@ internal fun RefreshCivilAlerts(refresh: () -> Unit) {
 }
 
 @Composable
-internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier, onMap: () -> Unit, onManageToken: () -> Unit, onAsk: () -> Unit, onNano: () -> Unit,
-    onTomorrow: () -> Unit, visible: Boolean) {
+internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composable () -> Unit, onSettings: () -> Unit, onSchedule: () -> Unit, onClasses: () -> Unit, modifier: Modifier = Modifier, onMap: () -> Unit, onManageToken: () -> Unit, onAsk: () -> Unit, visible: Boolean) {
     val settings = state.schedule.settings
     val now = state.schedule.now
     RefreshCivilAlerts(actions.onRefreshAir)
@@ -111,7 +110,10 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val symbol = if (stale) Glyph.HISTORY else if (checking && local == null) Glyph.UPDATE else look.glyph
     PageScaffold("Now", onBack = null, modifier = modifier, bottomBar = bottomBar,
         subtitle = date.format(shortDayFormat),
-        actions = { HeaderAction(Glyph.SETTINGS, "Settings", onSettings) },
+        actions = {
+            HeaderAction(Glyph.AUTO_AWESOME, "Ask Alerts", onAsk)
+            HeaderAction(Glyph.SETTINGS, "Settings", onSettings)
+        },
         onRefresh = { actions.onRefreshAir(); actions.schedule.onRefresh() },
         busy = state.schedule.refreshing || checking) {
         // The live text and its safety colour must change on the same frame.
@@ -164,12 +166,12 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         // All currently running events, or all those starting together, share first place.
         val focus = foregroundEvents(events, now)
         // Keep the live agenda visible above the optional brief during an alert, a failed
-        // reading or an ongoing event. Stable keys preserve an open brief when priorities change.
+        // reading or an ongoing event. Stable keys preserve the brief when priorities change.
         val briefFirst = calm && !stacked && focus.none { it.start <= now }
         for (brief in listOf(briefFirst, !briefFirst)) key(brief) {
             if (brief) {
                 if (settings?.showBrief != false) {
-                    DailyBriefCard(state, visible, onAsk, onNano, onSchedule, onTomorrow, onClasses)
+                    DailyBriefCard(state, visible)
                 }
             } else if (focus.isNotEmpty()) {
                 val first = focus.first()

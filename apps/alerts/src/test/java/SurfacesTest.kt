@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.widget.FrameLayout
 import android.view.View
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +44,50 @@ class SurfacesTest {
     private fun geometry(): MapGeometry {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         return MapGeometry(CivilMapGeometry.outlines(context.assets), emptyList())
+    }
+
+    @Test fun settlementNamesTryBothSidesThenAboveAndBelowWithoutMovingTheDot() {
+        val anchor = Rect(90f, 90f, 110f, 110f)
+        val size = IntSize(40, 12)
+        val occupied = mutableListOf(anchor)
+        fun next() = townLabelBox(anchor, size) { label -> occupied.none { it.overlaps(label) } }
+        val right = requireNotNull(next())
+        assertEquals(anchor.right, right.left)
+        occupied.add(right)
+        val left = requireNotNull(next())
+        assertEquals(anchor.left, left.right)
+        occupied.add(left)
+        val above = requireNotNull(next())
+        assertEquals(anchor.top, above.bottom)
+        occupied.add(above)
+        val below = requireNotNull(next())
+        assertEquals(anchor.bottom, below.top)
+        occupied.add(below)
+        assertEquals(null, next())
+    }
+
+    @Test fun mapPanningReusesOnlyACompleteUnscaledWindowOfTheSameReading() {
+        val g = geometry()
+        val reading = air(AirAlertState.ACTIVE)
+        val region = reading.activeRaions!!.keys.single()
+        for (size in listOf(IntSize(996, 1401), IntSize(996, 1670), IntSize(1500, 700), IntSize(1600, 2000))) {
+            val view = g.homeViewport(size, region)
+            val buffer = g.panWindow(view)
+            assertTrue(buffer.size.width >= size.width && buffer.size.height >= size.height)
+            assertTrue(buffer.size.width.toLong() * buffer.size.height <= MAX_MAP_PIXELS)
+            assertEquals(view.zoom, buffer.zoom)
+            val key = BackdropKey(g, reading, view, buffer)
+            assertTrue(key.matches(g, reading, view))
+            val first = view.copy(origin = buffer.origin)
+            val last = first.copy(origin = first.origin - Offset(
+                (buffer.size.width - size.width).toFloat(), (buffer.size.height - size.height).toFloat()))
+            assertTrue(key.matches(g, reading, first))
+            assertTrue(key.matches(g, reading, last))
+            assertTrue(!key.matches(g, reading, first.copy(origin = first.origin + Offset(1f, 0f))))
+            assertTrue(!key.matches(g, reading, last.copy(origin = last.origin - Offset(0f, 1f))))
+            assertTrue(!key.matches(g, reading, first.copy(zoom = view.zoom + 0.1f)))
+            assertTrue(!key.matches(g, reading.copy(activeRaions = null), last))
+        }
     }
 
     @Test fun mapBackgroundTracksPaintButIgnoresCheckTimes() {

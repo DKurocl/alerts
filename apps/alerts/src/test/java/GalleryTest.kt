@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onParent
@@ -270,7 +271,7 @@ class GalleryTest {
         compose.runOnIdle { assertEquals(listOf(date to queue), removed) }
     }
 
-    @Test fun weekStaysInPlaceAndCanJumpToCurrentWeekFromTheEnd() {
+    @Test fun weekPreservesScrollAndUsesOnlyTheDateArrows() {
         compose.setContent { FamilyTheme { AlertsApp(app, appActions, initialTab = Tab.CLASSES) } }
         compose.onNodeWithText("Week").performClick()
         compose.onNodeWithContentDescription("Next week").performClick()
@@ -280,9 +281,33 @@ class GalleryTest {
         compose.onNodeWithText("Next lecture").assertIsDisplayed()
         compose.onNodeWithText("Week").performClick()
         compose.onNodeWithText("Grade journal").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Back to this week").performClick()
+        compose.onNodeWithContentDescription("Back to this week").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Previous week").performScrollTo().performClick()
         compose.onNodeWithText("30 Nov – 4 Dec").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back to this week").assertDoesNotExist()
+    }
+
+    @Test fun classesRefreshesOnTodayAndKeepsWeekFreeOfCurrentWarnings() {
+        var reads = 0
+        val callbacks = appActionsFor(actions, onRefresh = { reads++ })
+        val model = mutableStateOf(app.copy(air = air(AirAlertState.ACTIVE)))
+        compose.setContent { FamilyTheme { AlertsApp(model.value, callbacks, initialTab = Tab.CLASSES) } }
+        compose.onNodeWithText("Air alert").assertIsDisplayed()
+        compose.runOnIdle {
+            check(reads > 0)
+            model.value = model.value.copy(airStatus = SourceStatus.UNAVAILABLE)
+        }
+        compose.onNodeWithText("Alert status unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Week").performClick()
+        compose.onNodeWithText("Alert status unavailable").assertDoesNotExist()
+        compose.runOnIdle {
+            reads = 0
+            model.value = model.value.copy(airStatus = SourceStatus.AVAILABLE)
+        }
+        compose.onNodeWithText("Air alert").assertDoesNotExist()
+        compose.onNodeWithText("Today").performClick()
+        compose.onNodeWithText("Air alert").assertIsDisplayed()
+        compose.runOnIdle { check(reads > 0) }
     }
 
     @Test fun weeklyNavigationCommitsDatesAndLessonsTogether() {
@@ -324,6 +349,25 @@ class GalleryTest {
         compose.onNodeWithText("Choose subqueue").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Power").assertIsDisplayed()
+    }
+
+    @Test fun powerResultsReplaceTheWholePeriodEvenDuringQuickReversals() {
+        val loaded = data.copy(archive = Load.Ready(archive))
+        compose.setContent { FamilyTheme { PowerStatsPage(loaded) {} } }
+        val title = compose.onNodeWithText("Time without planned outages")
+        val origin = title.fetchSemanticsNode().boundsInRoot.top
+        compose.mainClock.autoAdvance = false
+        try {
+            for ((label, days) in listOf("7 days" to 7, "All" to 43, "30 days" to 30, "7 days" to 7)) {
+                compose.onNodeWithText(label).performClick()
+                repeat(4) {
+                    compose.mainClock.advanceTimeByFrame()
+                    compose.onNodeWithText("Subqueue 1.2 · $days recorded days").assertIsDisplayed()
+                    assertEquals(origin, title.fetchSemanticsNode().boundsInRoot.top, 0f)
+                }
+            }
+        } finally { compose.mainClock.autoAdvance = true }
+        compose.onNodeWithText("7 days").assertIsSelected()
     }
 
     @Test fun powerHistoryCanReachPastTheOldThirtyDayCutoff() {
@@ -545,7 +589,7 @@ class GalleryTest {
     private val data = ScheduleState(now, settings.copy(hasToken = true, mode = PollMode.LIVE), Load.Ready(listOf(published) + others), SourceStatus.AVAILABLE, false, ReminderAccess(true, false), Load.Ready(pastWeek),
         ua.olex.alerts.model.GridAssessment.assess(gridEvents, now, date, "3") { oblastNames[it] ?: it })
     private val actions = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, {})
-    private fun appActionsFor(schedule: ScheduleActions, onImport: (ua.olex.alerts.model.TimetableData) -> Unit = {}, openUrl: (String) -> Unit = {}) = AppActions(schedule, onRefreshAir = {}, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
+    private fun appActionsFor(schedule: ScheduleActions, onImport: (ua.olex.alerts.model.TimetableData) -> Unit = {}, onRefresh: () -> Unit = {}, openUrl: (String) -> Unit = {}) = AppActions(schedule, onRefreshAir = onRefresh, onSaveToken = { null }, onRemoveToken = {}, onMode = {}, onCharge = {},
         onAlarmStream = {}, onNeighbours = {}, onSmartPolling = {}, onNearbyFull = {}, onPowerBack = {}, onRaion = {}, onRefreshThreats = {}, onWeekShift = {}, onFridayOffset = {}, onClassReminders = {}, onPickTimetable = {}, onImportTimetable = onImport, onDismissTimetable = {},
         onResetTimetable = {}, onTestAlert = {}, onDoNotDisturb = {}, onBattery = {}, onOpenUrl = openUrl)
     private val appActions = appActionsFor(actions)
@@ -626,6 +670,9 @@ class GalleryTest {
         val state = data.copy(current = Load.Ready(listOf(published)), archive = Load.Ready(listOf(saved)))
         compose.setContent { FamilyTheme { PowerStatsPage(state) {} } }
         compose.onNodeWithText("Subqueue 1.2 · 1 recorded day").assertIsDisplayed()
+        compose.onNodeWithText("Planned outages · 30 Nov").assertIsDisplayed()
+        compose.onNodeWithText("30 Nov").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Planned hours without power per day, 1 days.").assertDoesNotExist()
         compose.onNodeWithText("No dates in common.", substring = true).performScrollTo().assertIsDisplayed()
     }
 
@@ -662,7 +709,7 @@ class GalleryTest {
         compose.setContent { FamilyTheme { PowerStatsPage(state) {} } }
         compose.onNodeWithText("No records for this period").assertIsDisplayed()
         compose.onNodeWithText("Show all").performClick()
-        compose.onNodeWithText("Planned hours off per day").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("No planned outages").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun emptyJournalRefreshKeepsGradesAndCorruptRowsCanBeRemoved() {
@@ -709,12 +756,12 @@ class GalleryTest {
             air = air(AirAlertState.NO_ALERT_REPORTED, checked = overlap.minusSeconds(30)))
         val pages = listOf(
             Page("now-calm", app, "Now"),
-            Page("brief", app, "Now", openText = "Daily brief"),
+            Page("brief", app, "Now"),
             Page("brief-revised", app.copy(schedule = data.copy(current = Load.Ready(listOf(published.copy(
                 revision = ua.olex.alerts.data.ScheduleRevision(now.minusSeconds(180), listOf(published.intervals.first().copy(
                     start = published.intervals.first().start.minusSeconds(3600))) + published.intervals.drop(1))))))),
-                "Now", openText = "Daily brief"),
-            Page("brief-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE)), "Now", openText = "Daily brief"),
+                "Now"),
+            Page("brief-offline", app.copy(schedule = data.copy(source = SourceStatus.UNAVAILABLE)), "Now"),
             Page("brief-ask", app, "Ask Alerts", overlay = Overlay.ASK),
             Page("brief-answer", app, "Ask Alerts", overlay = Overlay.ASK, openText = "When can I charge?"),
             Page("brief-ai", app, "On-device AI", overlay = Overlay.NANO),
@@ -799,6 +846,8 @@ class GalleryTest {
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
             Page("power-stats-no-queue", app.copy(schedule = data.copy(settings = settings.copy(queue = null))),
                 "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
+            Page("power-stats-single", app.copy(schedule = data.copy(current = Load.Ready(listOf(published)), archive = Load.Ready(emptyList()))),
+                "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("power-stats-list", app.copy(schedule = data.copy(archive = Load.Ready(archive))), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("power-stats-reading", app.copy(schedule = data.copy(archive = Load.Loading)), "Statistics", tab = Tab.SCHEDULE, openAction = "Power statistics"),
             Page("power-stats-older", app.copy(schedule = data.copy(archive = Load.Ready(listOf(published.copy(date = date.minusDays(45), intervals = emptyList()))),
@@ -854,7 +903,8 @@ class GalleryTest {
                         if (page.name == "map-regions") {
                             compose.onNodeWithContentDescription("Alerts and reports").performClick()
                         } else {
-                            compose.onNodeWithContentDescription("Search places").performClick()
+                            compose.onNodeWithContentDescription("More options").performClick()
+                            compose.onNodeWithText("Search places").performClick()
                             val field = compose.onNode(hasSetTextAction())
                             field.performTextInput(if (page.name == "map-search") "Ки" else "zzzzq")
                             field.performImeAction()
@@ -1193,7 +1243,8 @@ class GalleryTest {
             }
             if (page == Tab.MAP) {
                 compose.onNodeWithContentDescription("Alerts and reports").performScrollTo().assertIsDisplayed()
-                compose.onNodeWithContentDescription("Search places").performClick()
+                compose.onNodeWithContentDescription("More options").performClick()
+                compose.onNodeWithText("Search places").performClick()
                 compose.onNode(hasSetTextAction()).assertIsDisplayed()
                 compose.onNode(hasSetTextAction()).performTextInput("xyzxx")
                 compose.onNodeWithText("No matching places").assertIsDisplayed()
@@ -1216,29 +1267,28 @@ class GalleryTest {
         compose.onNodeWithText("No alert reported").assertIsDisplayed()
     }
 
-    @Test fun briefEarlyTapSkipsTheSweepAndPowerSaverSettlesAnExpansion() {
+    @Test fun briefIgnoresEarlyTapsAndPowerSaverSettlesTheReveal() {
         val saving = mutableStateOf(false)
         compose.mainClock.autoAdvance = false
         compose.setContent {
             FamilyTheme {
                 CompositionLocalProvider(ua.olex.family.LocalPowerSave provides saving.value) {
-                    DailyBriefCard(app, true, {}, {}, {}, {}, {})
+                    DailyBriefCard(app, true)
                 }
             }
         }
         compose.mainClock.advanceTimeBy(128L)
         val pending = compose.onNodeWithContentDescription("Preparing daily brief", useUnmergedTree = true)
         pending.assertIsDisplayed()
-        compose.onNodeWithText("Daily brief").performClick()
+        compose.onNodeWithText("Daily brief").assertHasNoClickAction().performTouchInput { click(center) }
         compose.mainClock.advanceTimeByFrame()
-        pending.assertDoesNotExist()
+        pending.assertIsDisplayed()
         compose.runOnIdle { saving.value = true }
         repeat(3) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
-        compose.onNodeWithText("Ask Alerts").assertIsDisplayed()
-        compose.onNodeWithText("Daily brief").performClick()
-        repeat(3) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
-        compose.onNodeWithText("Ask Alerts").assertDoesNotExist()
+        pending.assertDoesNotExist()
+        compose.onNodeWithText("Daily brief").assertHasNoClickAction()
         compose.onNodeWithText("The first break to charge", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Highlight selected by Gemini Nano").assertDoesNotExist()
         compose.mainClock.autoAdvance = true
     }
 
@@ -1273,7 +1323,7 @@ class GalleryTest {
         }
         compose.setContent {
             val state = app.copy(schedule = data.copy(now = time.value, settings = settings.copy(nanoEnabled = true)))
-            FamilyTheme { DailyBriefCard(state, visible.value, {}, {}, {}, {}, {}, model) }
+            FamilyTheme { DailyBriefCard(state, visible.value, model) }
         }
         compose.runOnIdle { assertEquals(0, requests); visible.value = true }
         compose.waitForIdle()
@@ -1281,6 +1331,7 @@ class GalleryTest {
         compose.mainClock.advanceTimeBy(1400)
         compose.waitForIdle()
         compose.onNodeWithText("That includes 30 min", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Highlight selected by Gemini Nano").assertIsDisplayed()
         compose.runOnIdle { time.value = now.plusSeconds(60); visible.value = false }
         compose.runOnIdle { visible.value = true }
         compose.waitForIdle()
@@ -1391,36 +1442,17 @@ class GalleryTest {
         } finally { clock.autoAdvance = true }
     }
 
-    @Test fun briefPressFollowsTheWholeExpandingSurface() {
-        val output = File("build/reports/ui-previews").apply { mkdirs() }
-        compose.mainClock.autoAdvance = false
-        compose.setContent { FamilyTheme(dark = false) { AlertsApp(app, appActions) } }
+    @Test fun briefIsReadOnlyAndAskRemainsInTheHeader() {
+        compose.setContent { FamilyTheme { AlertsApp(app, appActions) } }
         compose.mainClock.advanceTimeBy(1500)
-        val brief = compose.onNodeWithText("Daily brief")
-        val start = brief.fetchSemanticsNode().boundsInRoot
-        fun frame(name: String): Bitmap {
-            val image = compose.onRoot().captureToImage().asAndroidBitmap()
-            output.resolve("brief-press-$name.png").outputStream().use {
-                check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
-            }
-            return image
-        }
-        brief.performTouchInput { down(center) }
-        compose.mainClock.advanceTimeBy(180)
-        frame("held")
-        brief.performTouchInput { up() }
-        compose.mainClock.advanceTimeBy(112)
-        val during = frame("opening")
+        val brief = compose.onNodeWithText("Daily brief").assertHasNoClickAction()
+        val agenda = compose.onNodeWithText("Up next in 10 min")
+        val before = agenda.fetchSemanticsNode().boundsInRoot
+        brief.performTouchInput { down(center); advanceEventTime(600); up() }
         compose.mainClock.advanceTimeBy(600)
-        val after = frame("open")
-        // Compare two blank points just inside the card, on opposite sides of its former bottom.
-        val x = (start.left + 12 * compose.density.density).toInt()
-        val y = start.bottom.toInt()
-        val gap = (6 * compose.density.density).toInt()
-        check(during.getPixel(x, y - gap) == during.getPixel(x, y + gap))
-        check(after.getPixel(x, y - gap) == after.getPixel(x, y + gap))
-        compose.onNodeWithText("Ask Alerts").assertIsDisplayed()
-        compose.mainClock.autoAdvance = true
+        assertEquals(before, agenda.fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithText("Ask Alerts").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Ask Alerts").assertIsDisplayed()
     }
 
     @Test fun briefThreeLinesLight() = captureBrief(false, threeLines = true)
@@ -1440,17 +1472,12 @@ class GalleryTest {
         val heading = compose.onNodeWithText("Daily brief", useUnmergedTree = true)
         val headerTop = heading.fetchSemanticsNode().boundsInRoot.top
         fun agendaTop() = agenda.fetchSemanticsNode().positionInRoot.y.toInt()
-        fun toggle() {
-            val node = compose.onNodeWithText("Daily brief").fetchSemanticsNode()
-            val open = node.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action
-            compose.runOnUiThread { check(open?.invoke() == true) }
-        }
         val step = if (threeLines) 16L else 32L
         val tops = mutableListOf<Int>()
         val trace = StringBuilder("time_ms,agenda_top_px\n")
         repeat((2560L / step).toInt()) {
             val time = compose.mainClock.currentTime - first
-            if (time == 1536L) toggle()
+            if (time == 1536L) heading.assertHasNoClickAction()
             if (time == 640L) loading.assertIsDisplayed()
             if (time == 1280L) {
                 loading.assertDoesNotExist()
@@ -1470,28 +1497,9 @@ class GalleryTest {
             check(auto.last() - auto.first() > 40 && auto.distinct().size >= 12) { "Expected three lines: $auto" }
             val half = (tops[1120 / 16] - auto.first()).toFloat() / (auto.last() - auto.first())
             check(half in 0.40f..0.58f && tops[1280 / 16] == auto.last()) { "Unexpected timing: $auto" }
-            val tap = tops.drop((1536 / step).toInt())
-            check(tap.zipWithNext().all { (a, b) -> a <= b }) { "Expansion rebound: $tap" }
         }
-        compose.onNodeWithText("Ask Alerts").assertIsDisplayed()
-        // A resize needs an Android layout pass between virtual frames.
-        fun move(frames: Int) = List(frames) {
-            compose.mainClock.advanceTimeByFrame()
-            agendaTop()
-        }
-        toggle()
-        val closing = move(7)
-        check(closing.last() in (auto.last() + 1) until tops.last()) { "Interrupted exit: $closing" }
-        toggle()
-        val reopening = move(48)
-        assertEquals(tops.last(), reopening.last())
-        toggle()
-        val closed = move(48)
-        assertEquals(auto.last(), closed.last())
-        folder.resolve("interruption.csv").writeText(
-            (closing + reopening + closed).mapIndexed { i, top -> "${(i + 1) * 16},$top" }
-                .joinToString("\n", prefix = "time_ms,agenda_top_px\n"))
-        compose.onNodeWithText("Ask Alerts").assertDoesNotExist()
+        check(tops.drop((1536 / step).toInt()).all { it == auto.last() })
+        compose.onNodeWithContentDescription("Ask Alerts").assertIsDisplayed()
         compose.onNode(androidx.compose.ui.test.hasText("Now") and androidx.compose.ui.test.isSelectable()).assertIsSelected()
         compose.mainClock.autoAdvance = true
     }
@@ -1556,8 +1564,7 @@ class GalleryTest {
     @Test fun briefUsesLiveSchedulesAndAcceptsAQuestionWithoutAI() {
         val state = mutableStateOf(app)
         compose.setContent { FamilyTheme { AlertsApp(state.value, appActions) } }
-        compose.onNodeWithText("Daily brief").performClick()
-        compose.onNodeWithText("Ask Alerts").performClick()
+        compose.onNodeWithContentDescription("Ask Alerts").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("When can I charge?")
         compose.onNodeWithText("Ask").performClick()
         compose.onNodeWithText("14:20 to 17:00", substring = true).assertIsDisplayed()
@@ -1577,8 +1584,7 @@ class GalleryTest {
                 FamilyTheme { AlertsApp(app, appActions) }
             }
         }
-        compose.onNodeWithText("Daily brief").performScrollTo().performClick()
-        compose.onNodeWithText("Ask Alerts").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Ask Alerts").performClick()
         compose.onNodeWithText("What changed?").performScrollTo().performClick()
         compose.onNodeWithText("Today · What changed").assertIsDisplayed()
     }
@@ -1872,33 +1878,72 @@ class GalleryTest {
             ]}""")
         val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED),
             reports = ReportSnapshot(sample.threats, now, neptun = sample.neptun))
-        compose.setContent {
-            CompositionLocalProvider(LocalInline provides true) {
-                FamilyTheme(dark = true) { AlertsApp(state, appActions, initialTab = Tab.MAP) }
-            }
-        }
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
-        compose.mainClock.advanceTimeBy(1500)
-        compose.onNodeWithText("Neptun").assertIsDisplayed()
-        compose.onNodeWithText("Reports · 4").assertIsDisplayed()
-        compose.onNodeWithText("7 objects including groups").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Est. northeast", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("2 on map · 2 in list only").assertIsDisplayed()
+        val opened = mutableListOf<String>()
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         fun save(name: String) {
             output.resolve(name).outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
+        val mapActions = appActionsFor(actions, openUrl = { opened += it })
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = true) { AlertsApp(state, mapActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        save("neptun-home-dark.png")
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        val source = compose.onNodeWithText("7 objects · Snapshot ${now.clock()} · Neptun", useUnmergedTree = true)
+        source.assertIsDisplayed()
+        compose.onNodeWithText("Reports · 4").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Est. northeast", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("2 on map · 2 in list only").assertIsDisplayed()
         save("neptun-map-dark.png")
+        source.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .91f, height * .5f)) }
+        compose.waitForIdle()
+        check(opened == listOf(NEPTUN_URL))
         compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
         compose.waitForIdle()
+        check(opened.size == 1)
         compose.onNodeWithText("2 on map · 2 in list only", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("1 report names only a destination", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the source map").assertDoesNotExist()
         compose.onAllNodesWithText("Neptun", substring = true).assertCountEquals(1)
         compose.onNodeWithText("4 reports · 3 with direction", substring = true).assertIsDisplayed()
         compose.onNodeWithText("7 objects including groups", substring = true).assertIsDisplayed()
         save("neptun-list-dark.png")
+    }
+
+    /** Synthetic layout fixture. No live data is read or recorded by the screenshot test. */
+    @Test fun settlementLabelsShareTheMapWithSampleReports() {
+        val samples = listOf(24.3 to 50.1, 26.4 to 50.0, 28.8 to 49.0, 30.0 to 50.7, 32.8 to 50.1, 35.3 to 48.6)
+        val icons = listOf(ThreatType.DRONE, ThreatType.FPV, ThreatType.JET_DRONE)
+        val examples = samples.mapIndexed { i, (x, y) ->
+            val meta = ua.olex.alerts.model.RelayReport(if (i == 3) 2 else null, listOf("NEPTUN"),
+                ua.olex.alerts.model.Confidence.UNVERIFIED, false, now, false)
+            ua.olex.alerts.model.Threat("sample-$i", now, icons[i % icons.size], listOf(point("Example", x, y)),
+                "Layout test", heading = if (i % 3 == 1) null else 45.0 * i, relay = meta)
+        }
+        val data = app.copy(air = air(AirAlertState.PARTIAL, mapOf("22" to AirAlertState.ACTIVE, "14" to AirAlertState.PARTIAL)),
+            reports = ReportSnapshot(examples, now, neptun = true))
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = true) { AlertsApp(data, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        val folder = File("build/reports/ui-previews").apply { mkdirs() }
+        fun capture(name: String) {
+            compose.waitForIdle()
+            compose.onNodeWithText("Reports · 6").assertIsDisplayed()
+            folder.resolve(name).outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        }
+        capture("map-sample-towns-dark.png")
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        capture("map-sample-country-dark.png")
     }
 
     @Test fun changingOnlyTheReportCategoryChangesTheMapItself() {
@@ -1989,6 +2034,19 @@ class GalleryTest {
         compose.onAllNodesWithText("ago · Air Force channel", substring = true).assertCountEquals(4)
         compose.onNodeWithText("31 min ago", substring = true).assertDoesNotExist()
         output.resolve("map-targets-list-light.png").outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    @Test fun mapSharesFromTheHeaderAndKeepsSearchInTheMenu() {
+        var shared: ShareCard? = null
+        val io = ScheduleActions({}, {}, { _, _, _ -> null }, { _, _ -> }, {}, {}, {}, {}, { shared = it })
+        compose.setContent { FamilyTheme { AlertsApp(app, appActionsFor(io), initialTab = Tab.MAP) } }
+        compose.onNodeWithContentDescription("Search places").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Share as a picture").performClick()
+        compose.waitUntil(10_000) { shared != null }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Search places").assertIsDisplayed()
+        compose.onNodeWithText("Share map").assertDoesNotExist()
     }
 
     @Test fun historyOpensFromMapMenuAndBackRestoresMapActions() {

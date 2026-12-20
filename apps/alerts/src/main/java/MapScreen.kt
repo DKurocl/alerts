@@ -114,7 +114,6 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val home = state.schedule.settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION
     val homeKey = "$HOME_OBLAST/$home"
     val stale = state.hasCachedAir
-    // Nothing is selected until the owner taps: the map starts as a clean picture, with no names and no card.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val refreshReports by androidx.compose.runtime.rememberUpdatedState(actions.onRefreshThreats)
     // The civil feed remains independent of the optional publication list.
@@ -151,22 +150,24 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     PageScaffold(if (showDetails) "Map details" else "Map", onBack = if (showDetails) ({ detailsOpen = false }) else null, modifier = modifier, bottomBar = bottomBar, scroll = air == null || shortPage,
         subtitle = if (expanded) null else caption, actions = {
         if (showDetails) return@PageScaffold
-        if (air != null && geometry != null) {
-            HeaderAction(Glyph.SEARCH, "Search places", { searchVisit++ })
+        if (air != null) {
+            HeaderAction(Glyph.SHARE, "Share as a picture", {
+                shareScope.launch {
+                    val g = geometry ?: withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
+                    actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now,
+                        alertsInUa = detail != null || air.hasApiCredit, cached = stale))
+                }
+            })
         }
         Box {
             HeaderAction(Glyph.MORE_VERT, "More options", { more = true })
-            val labels = listOfNotNull("Alert history", "Map replay", if (air != null) "Share map" else null)
+            val labels = listOfNotNull("Alert history", "Map replay", if (air != null && geometry != null) "Search places" else null)
             ua.olex.family.FamilyMenu(more, { more = false }, labels,
-                leading = { index -> ua.olex.family.EntryIcon(listOf(Glyph.INSIGHTS, Glyph.HISTORY, Glyph.SHARE)[index]) }) { index ->
+                leading = { index -> ua.olex.family.EntryIcon(listOf(Glyph.INSIGHTS, Glyph.HISTORY, Glyph.SEARCH)[index]) }) { index ->
                 when (index) {
                     0 -> onHistory()
                     1 -> replay = true
-                    2 -> if (air != null) shareScope.launch {
-                        val g = geometry ?: withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
-                        actions.schedule.onShareImage(mapCard(g.map, air, state.schedule.now,
-                            alertsInUa = detail != null || air.hasApiCredit, cached = stale))
-                    }
+                    2 -> searchVisit++
                 }
             }
         }
@@ -233,7 +234,7 @@ internal fun MapLegendContent(colours: MapColors) {
         Text("Reading reports", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
         Text("Each report counts once. Numbers on markers include group sizes. Tap a stack to read its reports.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-        Text("Arrows show estimated directions. A destination alone has no pin.",
+        Text("Pins show the last reported location. A destination alone has no pin. Only arrows indicate an estimated direction.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         Text(REPORT_NOTE, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
         Text("OCHA Ukraine · COD-AB · CC BY-IGO", style = MaterialTheme.typography.labelMedium,
@@ -242,35 +243,68 @@ internal fun MapLegendContent(colours: MapColors) {
 }
 
 internal class CivilLayers(g: MapGeometry, air: AirSnapshot, colours: MapColors, opacity: Float) {
-    class Area(val path: Path, val fill: Color, val edge: Color = Color.Unspecified)
+    class Area(val path: Path, val bounds: Rect, val fill: Color, val edge: Color = Color.Unspecified)
     val base = mutableListOf<Area>()
     val districts = mutableListOf<Area>()
     val alerts = mutableListOf<Area>()
 
     init {
-        fun area(path: Path, key: String, state: AirAlertState) = when (state) {
-            AirAlertState.ACTIVE -> Area(path, colours.levelOf(air, key).over(colours.land, opacity),
+        fun area(path: Path, bounds: Rect, key: String, state: AirAlertState) = when (state) {
+            AirAlertState.ACTIVE -> Area(path, bounds, colours.levelOf(air, key).over(colours.land, opacity),
                 colours.edgeOf(air, key).copy(alpha = 0.8f))
-            AirAlertState.PARTIAL -> Area(path, colours.levelOf(air, key).copy(alpha = 0.55f))
-            AirAlertState.NO_ALERT_REPORTED -> Area(path, colours.land)
-            AirAlertState.UNKNOWN -> Area(path, colours.unknown)
+            AirAlertState.PARTIAL -> Area(path, bounds, colours.levelOf(air, key).copy(alpha = 0.55f))
+            AirAlertState.NO_ALERT_REPORTED -> Area(path, bounds, colours.land)
+            AirAlertState.UNKNOWN -> Area(path, bounds, colours.unknown)
         }
         g.map.raions.forEachIndexed { i, district ->
             val key = district.key
             val state = air.stateOf(key)
             val layer = if (state == AirAlertState.ACTIVE) alerts else districts
-            layer += area(g.raionPaths[i], key, state)
+            layer += area(g.raionPaths[i], g.raionBounds[i], key, state)
         }
         g.map.oblasts.forEachIndexed { i, region ->
             val key = region.key
             val state = if (g.hasRaions(region.uid)) AirAlertState.NO_ALERT_REPORTED else air.stateOf(key)
             val path = g.oblastPaths[i]
             if (state == AirAlertState.ACTIVE) {
-                base += Area(path, colours.levelOf(air, key).copy(alpha = opacity))
-                alerts += area(path, key, state)
-            } else base += area(path, key, state)
+                base += Area(path, g.oblastBounds[i], colours.levelOf(air, key).copy(alpha = opacity))
+                alerts += area(path, g.oblastBounds[i], key, state)
+            } else base += area(path, g.oblastBounds[i], key, state)
         }
     }
+}
+
+/** A small move can resolve a collision without pushing a name into another region. */
+internal inline fun regionLabelBox(centre: Offset, width: Float, height: Float, fits: (Rect) -> Boolean): Rect? {
+    val base = Rect(centre.x - width / 2, centre.y - height / 2, centre.x + width / 2, centre.y + height / 2)
+    if (fits(base)) return base
+    for (step in 1..3) {
+        val dy = height * step * .5f
+        val dx = minOf(width * .28f, dy)
+        base.translate(0f, -dy).takeIf(fits)?.let { return it }
+        base.translate(0f, dy).takeIf(fits)?.let { return it }
+        if (step <= 2) {
+            base.translate(-dx, 0f).takeIf(fits)?.let { return it }
+            base.translate(dx, 0f).takeIf(fits)?.let { return it }
+        }
+    }
+    return null
+}
+
+/** Prefer horizontal placement. Try above and below before dropping a name near a boundary. */
+internal inline fun townLabelBox(anchor: Rect, text: IntSize, fits: (Rect) -> Boolean): Rect? {
+    val width = text.width + 6f
+    val height = text.height + 4f
+    val top = anchor.center.y - height / 2
+    val left = anchor.center.x - width / 2
+    val rightSide = Rect(anchor.right, top, anchor.right + width, top + height)
+    if (fits(rightSide)) return rightSide
+    val leftSide = Rect(anchor.left - width, top, anchor.left, top + height)
+    if (fits(leftSide)) return leftSide
+    val above = Rect(left, anchor.top - height, left + width, anchor.top)
+    if (fits(above)) return above
+    val below = Rect(left, anchor.bottom, left + width, anchor.bottom + height)
+    return below.takeIf(fits)
 }
 
 @Composable
@@ -290,6 +324,7 @@ private fun MapCard(
     val map = g.map
     // The owner's neighbourhood is named first, so a far city never takes the place of the nearest one.
     val townOrder = remember(g, homeKey) { g.townsFrom(homeKey) }
+    val regionNames = remember { oblastNames.entries.sortedByDescending { it.key == HOME_OBLAST } }
     var selectedTown by rememberSaveable { mutableIntStateOf(-1) }
     var selectedCommunity by rememberSaveable { mutableIntStateOf(-1) }
     val town = g.towns.getOrNull(selectedTown)
@@ -324,7 +359,9 @@ private fun MapCard(
     // Ground hatching and individual hromadas are drawn below the borders, so use the full
     // vector pass when they are present. No selection, labels or reports enter the image.
     val detailed = !detail?.hromadas.isNullOrEmpty() || !detail?.groundKinds.isNullOrEmpty()
-    if (!detailed) backdrop.HomeViewportEffect(g, homeKey, box, air, mapPreferences)
+    if (!detailed) backdrop.ViewportEffect(g, box, air, mapPreferences) {
+        MapViewport(box, scale, g.clampView(box, offset, scale))
+    }
     val land = remember(g, air, colours) { CivilLayers(g, air, colours, pulse) }
     val under = air.oblastsReportingAlerts
 
@@ -625,16 +662,24 @@ private fun MapCard(
                         }
                         if (showReports) {
                             item(key = "report-note") {
-                                val summary = if (reports.isEmpty()) emptyReports
-                                    else listOfNotNull(if (feed.neptun) reports.courseSummary() else null,
-                                        reports.breakdown(), REPORT_NOTE).joinToString("\n")
-                                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text(if (feed.neptun) summary else listOfNotNull(accounting, summary).joinToString("\n"),
-                                        style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f).padding(vertical = 10.dp))
-                                    if (feed.neptun) NeptunCredit(onOpenSource)
+                                val summary = androidx.compose.ui.text.buildAnnotatedString {
+                                    if (!feed.neptun && accounting != null) appendLine(accounting)
+                                    if (reports.isEmpty()) append(emptyReports) else {
+                                        if (feed.neptun) appendLine(reports.courseSummary())
+                                        append(reports.breakdown())
+                                    }
+                                    if (feed.neptun && feed.current(now) && airKnown) {
+                                        append(" · ")
+                                        appendNeptunLink(onOpenSource)
+                                        reports.locationNote()?.let { append("\n$it") }
+                                    }
+                                    if (reports.isNotEmpty()) {
+                                        append("\n")
+                                        append(if (feed.neptun) "Last reported positions may be inaccurate or delayed. Follow official air alerts." else REPORT_NOTE)
+                                    }
                                 }
+                                Text(summary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
                             }
                             reportItems(orderedReports, now) { report -> setMenuOpen(false); chooseReport(report) }
                         }
@@ -704,7 +749,7 @@ private fun MapCard(
     val onMap = sideHeader == null && airKnown && air.hasFullCoverage &&
         window.width >= 380 * density && window.height >= 700 * density && LocalDensity.current.fontScale <= 1.15f
     val reportFailure = showReports && feed.failed && airKnown
-    val showCredit = showReports && feed.neptun && feed.current(now) && airKnown
+    val sourceTime = if (showReports && feed.neptun && feed.current(now) && airKnown) feed.readAt?.clock() else null
     var creditSize by remember { mutableStateOf(IntSize.Zero) }
     val hasReading = showChosen || showWarningTypes || (homeOnly && extra.isNotEmpty()) || !onMap || reportFailure
     val picture: @Composable (Modifier) -> Unit = { pane ->
@@ -776,11 +821,14 @@ private fun MapCard(
                     }) {
                     val total = base() * scale
                     val o = clamp(offset, scale)
-                    val flat = scale < 5f && !detailed && drawContext.canvas.nativeCanvas.isHardwareAccelerated
-                    val image = if (flat) backdrop.lookup(g, air, MapViewport(box, scale, o)) else null
-                    if (image != null) drawImage(image)
+                    val flat = !detailed && drawContext.canvas.nativeCanvas.isHardwareAccelerated
+                    val cached = if (flat) backdrop.lookup(g, air, MapViewport(box, scale, o)) else null
+                    // Leave room for strokes and antialiasing at all four viewport edges.
+                    val visible = Rect(-o.x / total, -o.y / total, (box.width - o.x) / total, (box.height - o.y) / total)
+                        .inflate(3.dp.toPx() / total)
+                    if (cached != null) drawImage(cached.image, topLeft = o - cached.key.window.origin)
                     withTransform({ translate(o.x, o.y); scale(total, total, Offset.Zero) }) {
-                        if (image == null) drawCivilLand(land, colours, total, scale)
+                        if (cached == null) drawCivilLand(land, colours, total, scale, visible)
                         val edge = 1.4.dp.toPx() / total
                         // alerts.in.ua (with the owner's token): a hromada under alert is a disc at its centre, the raion around it stays as it is;
                         // a hromada with no known centre tints its raion lightly. An alert that is not an air raid (shelling, street fighting) is
@@ -808,14 +856,8 @@ private fun MapCard(
                             }
                         }
                         // OCHA hromada boundaries once zoomed in, thin, only those in view.
-                        if (scale >= 5f) {
-                            val visible = Rect(-o.x / total, -o.y / total, (box.width - o.x) / total, (box.height - o.y) / total)
-                            val stroke = Stroke(width = 0.65.dp.toPx() / total)
-                            for (community in g.hromadas) if (community.bounds.overlaps(visible)) {
-                                drawPath(community.outline, colours.ink.copy(alpha = 0.46f), style = stroke)
-                            }
-                        }
-                        if (image == null) drawOblastBorders(g, colours, total)
+                        if (cached == null && scale >= 5f) drawCommunityBorders(g, colours, total, visible)
+                        if (cached == null) drawOblastBorders(g, colours, total, visible)
                         // The selected area: a white halo under a dark line, like a sticker.
                         town?.let {
                             val centre = Offset(it.x, it.y)
@@ -834,18 +876,19 @@ private fun MapCard(
                     val taken = arrayListOf(
                         Rect(0f, size.height - 64 * density, size.width, size.height),
                     )
-                    g.centres[homeKey]?.let { c -> val r = 10 * density; val hp = Offset(c.x * total + o.x, c.y * total + o.y); taken += Rect(hp.x - r, hp.y - r, hp.x + r, hp.y + r) }
+                    val homeBounds = g.centres[homeKey]?.let { Rect(it * total + o, 10.dp.toPx()) }
                     if (badgeSize != IntSize.Zero) {
                         taken += Rect(0f, 0f, badgeSize.width + 16 * density, badgeSize.height + 16 * density)
                     }
-                    if (showCredit) {
+                    if (showWarningTypes && sourceTime != null) {
                         taken += Rect(size.width - creditSize.width - 14 * density,
                             size.height - creditSize.height - 64 * density, size.width, size.height)
                     }
                     val inset = 6.dp.toPx()
                     val labelGap = 1.5.dp.toPx()
                     fun free(rect: Rect): Boolean = rect.left >= inset && rect.right <= size.width - inset &&
-                        rect.top >= inset && rect.bottom <= size.height - inset && taken.none { it.overlaps(rect) }
+                        rect.top >= inset && rect.bottom <= size.height - inset && homeBounds?.overlaps(rect) != true &&
+                        taken.none { it.overlaps(rect) }
                     // At large text sizes, neighbouring towns can otherwise cover the selected district.
                     val protectedArea = if (fontScale > 1.3f && tierShown > 0)
                         g.bounds(selected.ifEmpty { homeKey }) else null
@@ -855,7 +898,7 @@ private fun MapCard(
                         taken += Rect(tip.x - r, tip.y - r, tip.x + r, tip.y + r)
                     }
                     // Label the overview sparingly. Towns replace region names when zoomed in.
-                    if (cityLabels && tierShown == 0) for ((uid, name) in oblastNames) {
+                    if (cityLabels && tierShown == 0) for ((uid, name) in regionNames) {
                         if (uid == "31" || uid == "30") continue
                         val c = g.centres[uid] ?: continue
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
@@ -866,36 +909,45 @@ private fun MapCard(
                         val label = measurer.measure(name, if (filled) smallLabel.copy(fontWeight = FontWeight.SemiBold) else smallLabel, maxLines = 1)
                         // At the centre when it is free, else just above or below it (a target or the home dot often sits on the centre), else to the side.
                         val w = label.size.width.toFloat(); val h = label.size.height.toFloat()
-                        val rect = listOf(Offset(0f, 0f), Offset(0f, -h), Offset(0f, h), Offset(0f, -1.6f * h), Offset(0f, 1.6f * h), Offset(w * 0.4f, 0f), Offset(-w * 0.4f, 0f))
-                            .map { d -> Rect(p.x + d.x - w / 2f, p.y + d.y - h / 2f, p.x + d.x + w / 2f, p.y + d.y + h / 2f) }
-                            .firstOrNull(::free) ?: continue
-                        taken += rect.inflate(labelGap)
-                        val spread = 1.2f * density / 2.6f
+                        // Keep the centre inside the named region, even when a nearby label pushes it aside.
+                        val rect = regionLabelBox(p, w, h) { candidate ->
+                            if (!free(candidate)) false else {
+                                val centre = (candidate.center - o) / total
+                                map.oblasts.any { it.uid == uid && it.contains(centre.x, centre.y) }
+                            }
+                        } ?: continue
+                        taken += rect.inflate(3.dp.toPx())
+                        val spread = 0.8.dp.toPx()
                         for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(label, color = halo, topLeft = Offset(rect.left + dx * spread, rect.top + dy * spread))
                         drawText(label, color = ink, topLeft = rect.topLeft)
                     }
-                    if (cityLabels) for (town in townOrder) {
+                    if (cityLabels && tierShown > 0) for (town in townOrder) {
                         if (town.tier > tierShown) break
                         val p = Offset(town.x * total + o.x, town.y * total + o.y)
                         if (p.x < 8 || p.y < 8 || p.x > size.width - 8 || p.y > size.height - 8) continue
                         val big = town.tier == 1
                         val dot = if (big) 3.dp.toPx() else 2.dp.toPx()
                         val markerBounds = Rect(p, dot + labelGap)
-                        if (!free(markerBounds)) continue
+                        // A district dot can hide the nearby capital's dot. Retain the name at the
+                        // real town anchor, with enough clearance for both dots. Never shift a dot.
+                        val overlapsHome = homeBounds?.overlaps(markerBounds) == true
+                        if (overlapsHome) {
+                            if (!big || taken.any { it.overlaps(markerBounds) }) continue
+                        } else if (!free(markerBounds)) continue
                         val fill = measurer.measure(town.name, if (big) cityLabel else smallLabel, maxLines = 1)
-                        // To the right of the dot, or to the left when the name would run off the map.
-                        val right = Rect(p.x + dot + 2, p.y - fill.size.height / 2f - 2, p.x + dot + 2 + fill.size.width + 6, p.y + fill.size.height / 2f + 2)
-                        val left = Rect(p.x - dot - 2 - fill.size.width - 6, right.top, p.x - dot - 2, right.bottom)
                         val avoid = protectedArea?.takeUnless { it.contains(Offset(town.x, town.y)) }
                             ?.let { Rect(it.topLeft * total + o, it.bottomRight * total + o) }
-                        val rect = when {
-                            free(right) && avoid?.overlaps(right) != true -> right
-                            free(left) && avoid?.overlaps(left) != true -> left
-                            else -> continue
-                        }
+                        val anchor = if (overlapsHome) Rect(
+                            minOf(markerBounds.left, homeBounds.left), minOf(markerBounds.top, homeBounds.top),
+                            maxOf(markerBounds.right, homeBounds.right), maxOf(markerBounds.bottom, homeBounds.bottom),
+                        ) else markerBounds
+                        val rect = townLabelBox(anchor, fill.size) { free(it) && avoid?.overlaps(it) != true } ?: continue
                         taken += markerBounds
                         taken += rect.inflate(labelGap)
-                        drawCircle(colours.halo, dot + 1.5.dp.toPx(), p); drawCircle(colours.ink, dot, p)
+                        if (!overlapsHome) {
+                            drawCircle(colours.halo, dot + 1.5.dp.toPx(), p)
+                            drawCircle(colours.ink, dot, p)
+                        }
                         // A halo from the same text shifted a pixel and a half every way: reliable on every renderer, unlike stroked text.
                         val spread = 1.5f * density / 2.6f
                         for (dx in -1..1) for (dy in -1..1) if (dx != 0 || dy != 0) drawText(fill, color = colours.halo, topLeft = Offset(rect.left + 3 + dx * spread, rect.top + 2 + dy * spread))
@@ -947,14 +999,17 @@ private fun MapCard(
                 } else {
                     val topSpaceDp = (box.height - map.height * zoomFactor) / (2 * density)
                     ReportShortcut(reports, if (showReports) emptyReports else null, topSpaceDp,
-                        Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it }) {
+                        Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it },
+                        sourceTime, onOpenSource) {
                         focusSearch = false
                         openReports()
                     }
                 }
-                if (showCredit) {
-                    NeptunCredit(onOpenSource, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 60.dp)
-                        .onSizeChanged { creditSize = it }.background(colours.water, RoundedCornerShape(10.dp)))
+                // The warning badge replaces the reports card. Keep its source distinct from the civil alert.
+                if (showWarningTypes && sourceTime != null) {
+                    ReportSourceLine(sourceTime, onOpenSource, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 64.dp)
+                        .onSizeChanged { creditSize = it }.background(colours.water, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 6.dp, vertical = 4.dp))
                 }
                 Box(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                     MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {

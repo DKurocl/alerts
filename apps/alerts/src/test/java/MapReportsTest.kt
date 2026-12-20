@@ -23,7 +23,9 @@ class MapReportsTest {
         assertEquals(1L, reportRows(listOf(report("legacy"))).single().units)
         assertTrue(rows.last().title.contains("Advisory"))
         assertFalse(rows.first().caption(now).contains("NEPTUN"))
-        assertTrue(ReportSnapshot(readAt = now, neptun = true).sourceLine(now).startsWith("Updated "))
+        assertTrue(ReportSnapshot(readAt = now, neptun = true).sourceLine(now).startsWith("Report snapshot "))
+        assertTrue(rows.first().summary(now).startsWith("Last reported position"))
+        assertTrue(rows.last().summary(now).startsWith("Advisory only"))
     }
 
     @Test fun aGroupWithACourseAndNoPointKeepsItsArrowAndStaysInTheList() {
@@ -39,10 +41,29 @@ class MapReportsTest {
         val rows = neptunRows(sample.threats, now)
         assertTrue(rows.none { it.canPin })
         assertEquals("3 in list only", rows.breakdown())
+        assertEquals("1 report names only a destination.", rows.locationNote())
+        assertEquals("1 destination only", rows.take(1).breakdown())
+        assertTrue(rows[0].summary(now).startsWith("Destination only"))
+        assertTrue(rows[1].summary(now).startsWith("Area only"))
+        assertTrue(rows[2].summary(now).startsWith("Advisory only"))
+        assertNull(listOf(rows.last()).locationNote())
         assertEquals("3 reports · 1 with direction\n6 objects including groups", rows.courseSummary())
         assertEquals(ReportDirection.NORTH, rows.first().direction)
         assertTrue(rows.first().caption(now).contains("Est. north"))
         assertTrue(rows.drop(1).all { it.direction == ReportDirection.UNKNOWN })
+    }
+
+    @Test fun destinationsExplainTheDifferenceBetweenTheReportListAndTheMap() {
+        val meta = RelayReport(null, listOf("NEPTUN"), Confidence.UNVERIFIED, false, now, false)
+        val place = ThreatPoint("Example", 1.0, 2.0, null, false)
+        val destination = ThreatPoint("Example", null, null, null, false, role = PointRole.TO)
+        val items = listOf(place, destination, destination).mapIndexed { i, point ->
+            Threat("$i", now, ThreatType.DRONE, listOf(point), "", relay = meta)
+        }
+        val rows = neptunRows(items, now)
+        assertEquals("1 on map · 2 destinations only", rows.breakdown())
+        assertNull(rows.locationNote())
+        assertEquals("2 destinations only", rows.drop(1).breakdown())
     }
 
     @Test fun theSameElevenPublicationsCanDescribeTwelveObjects() {

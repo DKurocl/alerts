@@ -2,6 +2,7 @@ package ua.olex.alerts
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import ua.olex.family.rowFeedback
@@ -127,6 +128,24 @@ internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Col
             if (onMap != null) ua.olex.family.Symbol(Glyph.CHEVRON_RIGHT, color = ink)
         }
     }
+}
+
+/** Keep the publication time and its source together. Only the name opens the provider. */
+@Composable
+internal fun ReportSourceLine(time: String, onOpenSource: (String) -> Unit, modifier: Modifier = Modifier, prefix: String? = null) {
+    val credit = androidx.compose.ui.text.buildAnnotatedString {
+        if (prefix != null) append("$prefix · ")
+        append("Snapshot $time · ")
+        appendNeptunLink(onOpenSource)
+    }
+    Text(credit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+}
+
+internal fun androidx.compose.ui.text.AnnotatedString.Builder.appendNeptunLink(onOpenSource: (String) -> Unit) {
+    val style = androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+    withLink(androidx.compose.ui.text.LinkAnnotation.Url(NEPTUN_URL, androidx.compose.ui.text.TextLinkStyles(style)) {
+        onOpenSource(NEPTUN_URL)
+    }) { append("Neptun") }
 }
 
 /** Visible credit required by https://neptun.in.ua/api-terms. The touch target is larger than the text. */

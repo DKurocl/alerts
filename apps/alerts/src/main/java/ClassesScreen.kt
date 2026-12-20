@@ -107,6 +107,7 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         mutableIntStateOf(java.time.temporal.ChronoUnit.WEEKS.between(today.with(DayOfWeek.MONDAY), inTerm.with(DayOfWeek.MONDAY)).toInt())
     }
     val monday = today.with(DayOfWeek.MONDAY).plusWeeks(weekIndex.toLong())
+    if (view == 0) RefreshCivilAlerts(actions.onRefreshAir)
     val inWeek = timetable.weekDays(monday)
     val upcoming = timetable.upcoming(now, shift, offset)
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
@@ -115,9 +116,6 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
     PageScaffold("Classes", onBack = null, scroll = false,
         subtitle = if (view == 1) null else listOfNotNull(today.format(shortDayFormat), weekLabel.takeUnless { large }).joinToString(" · "),
         modifier = modifier.periodSwipe(view, 1) { view = it }, bottomBar = bottomBar, actions = {
-        if (view == 1 && weekIndex != 0 && timetable.inTerm(today)) {
-            HeaderAction(Glyph.RESTORE, "Back to this week", { weekIndex = 0 })
-        }
         HeaderAction(Glyph.SHARE, "Share as a picture", {
             actions.schedule.onShareImage(if (view == 0) classesCard(timetable, listOf(today), shift, offset, "Classes today")
                 else classesCard(timetable, inWeek.filter(timetable::inTerm).ifEmpty { inWeek }, shift, offset, if (weekIndex == 0) "Classes this week" else "Weekly timetable"))
@@ -127,11 +125,18 @@ internal fun ClassesScreen(state: AppState, actions: AppActions, bottomBar: @Com
         ConnectedChoice(listOf("Today", "Week"), view, { view = it }, Modifier.fillMaxWidth())
         SchedulePanel(view, day) { shown ->
             val local = state.air?.home(settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION)
-            if (local == AirAlertState.ACTIVE) state.homeTone(local)?.let { tone ->
+            if (shown == 0 && local == AirAlertState.ACTIVE) {
+                val tone = state.homeTone(local)
                 val area = if (state.air.states[HOME_OBLAST] == AirAlertState.ACTIVE) "Whole oblast"
                     else if (state.air.activeRaions == null) "District unknown" else "Your raion"
-                HomeStatus("Air alert", "$area · Checked ${state.air.checkedAt.checkedAt(now)}",
-                    Glyph.WARNING, tone.paper, tone.ink, tone.accent)
+                val checked = state.air.checkedAt.checkedAt(now)
+                if (tone != null) {
+                    HomeStatus("Air alert", "$area · Checked $checked", Glyph.WARNING, tone.paper, tone.ink, tone.accent)
+                } else {
+                    val colors = MaterialTheme.colorScheme
+                    HomeStatus("Alert status unavailable", "Last report at $checked · Air alert",
+                        Glyph.HISTORY, colors.surfaceContainerHigh, colors.onSurface, colors.onSurfaceVariant)
+                }
             }
             val queue = settings?.queue
             val noteOf: (ClassSlot) -> String? = { slot -> powerNoteFor(state.schedule, queue, slot) }
@@ -287,7 +292,6 @@ internal fun EarlierToday(date: LocalDate, rows: List<@Composable (RowPlace) -> 
 private fun Week(timetable: Timetable, monday: LocalDate, today: LocalDate, now: Instant, shift: Boolean, offset: Int, weekIndex: Int, onWeek: (Int) -> Unit, note: (ClassSlot) -> String?) {
     val first = timetable.termStart.with(DayOfWeek.MONDAY)
     val last = timetable.termEnd.with(DayOfWeek.MONDAY)
-    val here = today.with(DayOfWeek.MONDAY)
     val friday = monday.plusDays(4)
     val range = if (monday.month == friday.month) "${monday.dayOfMonth}–${friday.format(shortDate)}"
         else "${monday.format(shortDate)} – ${friday.format(shortDate)}"
@@ -298,8 +302,10 @@ private fun Week(timetable: Timetable, monday: LocalDate, today: LocalDate, now:
         FilledTonalIconButton(onClick = { haptics.tick(); onWeek(weekIndex - 1) }, enabled = canBack, shapes = IconButtonDefaults.shapes(),
             modifier = Modifier.size(48.dp).semantics { contentDescription = "Previous week" }) { Symbol(Glyph.CHEVRON_LEFT) }
         ua.olex.family.ChoiceContent(weekIndex, Modifier.weight(1f).clipToBounds(), gap = 0.dp) {
-            Text(range, style = MaterialTheme.typography.titleMedium)
-            Text(timetable.week(monday, shift).word() + if (monday == here) ", this week" else if (monday == here.plusWeeks(1)) ", next week" else "",
+            val center = androidx.compose.ui.text.style.TextAlign.Center
+            Text(range, Modifier.fillMaxWidth(), textAlign = center,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+            Text(timetable.week(monday, shift).word(), Modifier.fillMaxWidth(), textAlign = center,
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         FilledTonalIconButton(onClick = { haptics.tick(); onWeek(weekIndex + 1) }, enabled = canForward, shapes = IconButtonDefaults.shapes(),

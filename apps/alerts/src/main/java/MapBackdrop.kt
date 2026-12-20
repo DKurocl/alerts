@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
@@ -30,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 import ua.olex.alerts.data.AirSnapshot
 
@@ -61,56 +63,101 @@ internal fun MapGeometry.homeViewport(box: IntSize, homeKey: String): MapViewpor
 private fun AirSnapshot.sameMapPaint(other: AirSnapshot): Boolean =
     this === other || (states == other.states && levels == other.levels && activeRaions?.keys == other.activeRaions?.keys)
 
-internal class BackdropKey(private val geometry: MapGeometry, private val air: AirSnapshot, private val view: MapViewport) {
-    fun matches(g: MapGeometry, reading: AirSnapshot, viewport: MapViewport) =
-        geometry === g && view == viewport && air.sameMapPaint(reading)
+internal const val MAX_MAP_PIXELS = 3_200_000
+
+/** Spend any spare pixels on the area a finger can reveal at the same zoom.
+ * Padding is integral so the home view uses exactly the original pixel grid. */
+internal fun MapGeometry.panWindow(view: MapViewport): MapViewport {
+    val (w, h) = view.size
+    if (w <= 0 || h <= 0 || w.toLong() * h > MAX_MAP_PIXELS) return view
+    val scale = fit(view.size) * view.zoom
+    val extraHeight = kotlin.math.ceil(map.height * scale - h).toInt().coerceIn(0, minOf(h / 3, MAX_MAP_PIXELS / w - h))
+    val height = h + extraHeight
+    val extraWidth = kotlin.math.ceil(map.width * scale - w).toInt().coerceIn(0, minOf(w * 5 / 4, MAX_MAP_PIXELS / height - w))
+    fun before(origin: Float, length: Float, window: Int, extra: Int): Float {
+        val available = kotlin.math.ceil(-origin).toInt().coerceIn(0, extra)
+        val after = kotlin.math.ceil(length + origin - window).toInt().coerceIn(0, extra)
+        return minOf(available, maxOf(extra / 2, extra - after)).toFloat()
+    }
+    val padding = Offset(before(view.origin.x, map.width * scale, w, extraWidth),
+        before(view.origin.y, map.height * scale, h, extraHeight))
+    return MapViewport(IntSize(w + extraWidth, height), view.zoom, view.origin + padding)
 }
 
-internal fun DrawScope.drawCivilLand(land: CivilLayers, colours: MapColors, total: Float, zoom: Float) {
-    land.base.forEach { drawPath(it.path, it.fill) }
+internal class BackdropKey(
+    private val geometry: MapGeometry, private val air: AirSnapshot, private val view: MapViewport,
+    val window: MapViewport = view,
+) {
+    fun matches(g: MapGeometry, reading: AirSnapshot, viewport: MapViewport): Boolean {
+        if (geometry !== g || view.size != viewport.size || view.zoom != viewport.zoom || !air.sameMapPaint(reading)) return false
+        val offset = viewport.origin - window.origin
+        return offset.x <= 0f && offset.y <= 0f && -offset.x <= window.size.width - view.size.width &&
+            -offset.y <= window.size.height - view.size.height
+    }
+}
+
+internal fun DrawScope.drawCivilLand(land: CivilLayers, colours: MapColors, total: Float, zoom: Float, visible: Rect? = null) {
+    land.base.forEach { if (visible == null || it.bounds.overlaps(visible)) drawPath(it.path, it.fill) }
     val seam = 0.3f + 0.7f * ((zoom - 1f) / 2.5f).coerceIn(0f, 1f)
     val line = colours.raionLine.copy(alpha = colours.raionLine.alpha * seam)
     val seamStroke = Stroke(width = 0.7.dp.toPx() / total, join = StrokeJoin.Round)
     land.districts.forEach {
+        if (visible != null && !it.bounds.overlaps(visible)) return@forEach
         drawPath(it.path, it.fill)
         drawPath(it.path, line, style = seamStroke)
     }
     // Paint the outlines together before filling neighbours, to avoid seams.
     val edgeStroke = Stroke(width = 1.4.dp.toPx() / total * 2, join = StrokeJoin.Round)
-    land.alerts.forEach { drawPath(it.path, it.edge, style = edgeStroke) }
-    land.alerts.forEach { drawPath(it.path, it.fill) }
+    land.alerts.forEach { if (visible == null || it.bounds.overlaps(visible)) drawPath(it.path, it.edge, style = edgeStroke) }
+    land.alerts.forEach { if (visible == null || it.bounds.overlaps(visible)) drawPath(it.path, it.fill) }
 }
 
-internal fun DrawScope.drawOblastBorders(g: MapGeometry, colours: MapColors, total: Float) {
+internal fun DrawScope.drawOblastBorders(g: MapGeometry, colours: MapColors, total: Float, visible: Rect? = null) {
     val border = Stroke(width = 1.05.dp.toPx() / total, join = StrokeJoin.Round)
     val ink = colours.oblastLine.copy(alpha = 0.75f)
-    g.oblastPaths.forEach { drawPath(it, ink, style = border) }
+    g.oblastPaths.forEachIndexed { i, path ->
+        if (visible == null || g.oblastBounds[i].overlaps(visible)) drawPath(path, ink, style = border)
+    }
 }
 
-/** One native-resolution home view per composition. All interactive overlays stay live.
+internal fun DrawScope.drawCommunityBorders(g: MapGeometry, colours: MapColors, total: Float, visible: Rect) {
+    val stroke = Stroke(width = 0.65.dp.toPx() / total)
+    val ink = colours.ink.copy(alpha = 0.46f)
+    for (community in g.hromadas) if (community.bounds.overlaps(visible)) {
+        drawPath(community.outline, ink, style = stroke)
+    }
+}
+
+/** One native-resolution window per composition. All interactive overlays stay live.
  * There is no scale-to-fit, no stale fallback and no disk image. */
 internal class MapBackdrop(val colours: MapColors, private val density: Float) {
-    private class Entry(val key: BackdropKey, val image: ImageBitmap)
+    class Entry(val key: BackdropKey, val image: ImageBitmap)
     private var entry: Entry? = null
     var visited = false
 
-    fun lookup(g: MapGeometry, air: AirSnapshot, view: MapViewport): ImageBitmap? =
-        entry?.takeIf { it.key.matches(g, air, view) }?.image
+    fun lookup(g: MapGeometry, air: AirSnapshot, view: MapViewport): Entry? =
+        entry?.takeIf { it.key.matches(g, air, view) }
 
     suspend fun prepare(g: MapGeometry, air: AirSnapshot, view: MapViewport) {
         // Bound the single RGBA buffer to 12.8 MB. Large windows keep their full vector detail.
         val (w, h) = view.size
-        if (w <= 0 || h <= 0 || w.toLong() * h > 3_200_000 || view.zoom >= 5f || lookup(g, air, view) != null) return
+        if (w <= 0 || h <= 0 || w.toLong() * h > MAX_MAP_PIXELS || view.zoom <= 1f || lookup(g, air, view) != null) return
         // Record the same vector commands with the same transform on the UI thread.
         // Only the immutable recording crosses threads. Never block a frame on rasterisation.
         val total = g.fit(view.size) * view.zoom
+        val window = g.panWindow(view)
         val picture = Picture()
-        val canvas = Canvas(picture.beginRecording(w, h))
-        CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, canvas, Size(w.toFloat(), h.toFloat())) {
+        val canvas = Canvas(picture.beginRecording(window.size.width, window.size.height))
+        val pixels = Size(window.size.width.toFloat(), window.size.height.toFloat())
+        CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, canvas, pixels) {
             drawRect(colours.water)
-            withTransform({ translate(view.origin.x, view.origin.y); scale(total, total, Offset.Zero) }) {
-                drawCivilLand(CivilLayers(g, air, colours, MAP_ALERT_OPACITY), colours, total, view.zoom)
-                drawOblastBorders(g, colours, total)
+            withTransform({ translate(window.origin.x, window.origin.y); scale(total, total, Offset.Zero) }) {
+                val visible = Rect(-window.origin.x / total, -window.origin.y / total,
+                    (pixels.width - window.origin.x) / total, (pixels.height - window.origin.y) / total)
+                    .inflate(3.dp.toPx() / total)
+                drawCivilLand(CivilLayers(g, air, colours, MAP_ALERT_OPACITY), colours, total, view.zoom, visible)
+                if (view.zoom >= 5f) drawCommunityBorders(g, colours, total, visible)
+                drawOblastBorders(g, colours, total, visible)
             }
         }
         picture.endRecording()
@@ -121,7 +168,7 @@ internal class MapBackdrop(val colours: MapColors, private val density: Float) {
                 null // A hardware allocation may fail. The vector route is always available.
             }
         }
-        if (image != null) entry = Entry(BackdropKey(g, air, view), image)
+        if (image != null) entry = Entry(BackdropKey(g, air, view, window), image)
     }
 }
 
@@ -143,40 +190,48 @@ internal fun rememberMapBackdrop(state: AppState, onNow: Boolean): MapBackdrop {
     val context = LocalContext.current.applicationContext
     val latest = rememberUpdatedState(state)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val enabled = onNow && canPrepareBackdrop()
+    val enabled = onNow && state.air != null && state.schedule.settings != null && canPrepareBackdrop()
     LaunchedEffect(cache, enabled) {
         if (!enabled || cache.visited) return@LaunchedEffect
-        // Let the launch transition and the first local reads finish. Exiting Now cancels this work.
-        delay(850)
+        // Start after Now has a snapshot and can draw. Leaving Now cancels the preparation.
+        androidx.compose.runtime.withFrameNanos { }
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
-        val air = latest.value.air ?: return@LaunchedEffect
-        val g = CivilMapGeometry.cached ?: return@LaunchedEffect
-        val home = latest.value.schedule.settings?.raion ?: return@LaunchedEffect
         val pixels = withContext(Dispatchers.IO) {
             context.getSharedPreferences("civil-map", Context.MODE_PRIVATE).getLong(HOME_VIEW_SIZE, 0L)
         }
         if (pixels == 0L) return@LaunchedEffect
         val box = IntSize((pixels shr 32).toInt(), pixels.toInt())
         if (box.width <= 0 || box.height <= 0) return@LaunchedEffect
+        val home = latest.value.schedule.settings?.raion ?: return@LaunchedEffect
         val key = "$HOME_OBLAST/$home"
-        withContext(Dispatchers.Default) { g.townsFrom(key) }
+        // MainActivity starts the same synchronized loader after first draw. Join it off the UI thread.
+        val g = withContext(Dispatchers.Default) {
+            CivilMapGeometry.load(context.assets).also { it.townsFrom(key) }
+        }
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
+        val air = latest.value.air ?: return@LaunchedEffect
         cache.prepare(g, air, g.homeViewport(box, key))
     }
     return cache
 }
 
 @Composable
-internal fun MapBackdrop.HomeViewportEffect(g: MapGeometry, home: String, box: IntSize, air: AirSnapshot, prefs: SharedPreferences) {
+internal fun MapBackdrop.ViewportEffect(
+    g: MapGeometry, box: IntSize, air: AirSnapshot, prefs: SharedPreferences, viewport: () -> MapViewport,
+) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val enabled = canPrepareBackdrop()
-    LaunchedEffect(this, g, home, box, air, enabled) {
+    val currentView = rememberUpdatedState(viewport)
+    LaunchedEffect(this, g, box, air, enabled) {
         visited = true
         if (!enabled || box.width <= 0 || box.height <= 0) return@LaunchedEffect
         val pixels = (box.width.toLong() shl 32) or box.height.toLong()
         if (prefs.getLong(HOME_VIEW_SIZE, 0L) != pixels) prefs.edit { putLong(HOME_VIEW_SIZE, pixels) }
-        val view = g.homeViewport(box, home)
-        if (lookup(g, air, view) == null) {
-            delay(500)
+        // A gesture only moves the existing image or uses vectors. Replace the single
+        // buffer once the new view has settled, cancelling work on the next gesture.
+        androidx.compose.runtime.snapshotFlow { currentView.value() }.collectLatest { view ->
+            if (view.zoom <= 1f || lookup(g, air, view) != null) return@collectLatest
+            delay(400)
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) prepare(g, air, view)
         }
     }

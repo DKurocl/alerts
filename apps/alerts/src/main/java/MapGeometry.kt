@@ -105,6 +105,9 @@ internal class MapGeometry(val map: UkraineMap, val hromadas: List<Hromada>, tow
 
     val oblastPaths = map.oblasts.map { it.path() }
     val raionPaths = map.raions.map { it.path() }
+    // Per-ring bounds include islands. The centroid lookup below only keeps the largest ring.
+    val oblastBounds = oblastPaths.map { it.getBounds() }
+    val raionBounds = raionPaths.map { it.getBounds() }
     // Some districts have several rings. Keep every part and reuse it across selection and repaint.
     private val pathsByKey = buildMap<String, MutableList<Path>> {
         map.oblasts.forEachIndexed { i, area -> getOrPut(area.key) { mutableListOf() }.add(oblastPaths[i]) }

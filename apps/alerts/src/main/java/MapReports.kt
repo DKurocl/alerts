@@ -65,7 +65,14 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
     }
 
     fun summary(now: Instant): String {
-        return listOfNotNull("Unverified position", direction.description.takeUnless { direction == ReportDirection.UNKNOWN },
+        val location = when {
+            !provider -> "Unverified position"
+            mark.threat.relay?.advisory == true -> "Advisory only"
+            mark.at.role == PointRole.TO -> "Destination only"
+            !canPin -> "Area only"
+            else -> "Last reported position"
+        }
+        return listOfNotNull(location, direction.description.takeUnless { direction == ReportDirection.UNKNOWN },
             shortAge(mark.threat.at, now)).joinToString(" · ")
     }
 
@@ -111,11 +118,25 @@ internal fun placeMentions(items: List<Threat>): List<Threat> = items
 internal fun List<MapReport>.breakdown(): String {
     val pinned = count { it.canPin }
     if (firstOrNull()?.provider != true) return reportBreakdown(size.toLong(), pinned.toLong())
-    return when (pinned) {
-        size -> "$size on map"
-        0 -> "$size in list only"
-        else -> "$pinned on map · ${size - pinned} in list only"
+    if (pinned == size) return "$size on map"
+    val missing = size - pinned
+    val reason = when {
+        destinationCount() != missing -> "$missing in list only"
+        missing == 1 -> "1 destination only"
+        else -> "$missing destinations only"
     }
+    return if (pinned == 0) reason else "$pinned on map · $reason"
+}
+
+private fun List<MapReport>.destinationCount() = count {
+    it.mark.at.role == PointRole.TO && it.mark.threat.relay?.advisory != true
+}
+
+/** The compact count already says "destinations only" when all unpinned rows are destinations. */
+internal fun List<MapReport>.locationNote(): String? {
+    val destinations = destinationCount()
+    if (destinations == 0 || destinations == count { !it.canPin }) return null
+    return if (destinations == 1) "1 report names only a destination." else "$destinations reports name only a destination."
 }
 
 // Each publication contributes once, even when it reports a group. The count of
@@ -197,7 +218,7 @@ internal fun ReportSnapshot.sourceLine(now: Instant): String {
         failed -> if (time == null) "Could not reach report sources" else "Update failed · Last read $time"
         time == null -> "Waiting for report sources"
         !current(now) -> "Out of date · Last read $time"
-        neptun -> "Updated $time"
+        neptun -> "Report snapshot $time"
         channels != null -> "${channels.second} of ${channels.first} monitoring channels · $time"
         else -> "Air Force channel read $time · Relay unavailable"
     }

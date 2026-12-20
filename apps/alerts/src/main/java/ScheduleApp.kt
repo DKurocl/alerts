@@ -310,15 +310,16 @@ private fun EditSchedule(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     supportingText = { Text(error ?: "Enter a range like 08:00–10:00 or paste a schedule.") })
             }
+
+            ua.olex.family.FamilyButton("Save schedule",
+                onClick = {
+                    error = onSave(if (shown == 1) "No outages" else input)
+                    if (error == null) { focus.clearFocus(); onBack() }
+                },
+                modifier = Modifier.fillMaxWidth(), enabled = shown == 1 || input.isNotBlank(),
+                kind = ua.olex.family.ButtonKind.PRIMARY,
+            )
         }
-        ua.olex.family.FamilyButton("Save schedule",
-            onClick = {
-                error = onSave(if (noOutages) "No outages" else input)
-                if (error == null) { focus.clearFocus(); onBack() }
-            },
-            modifier = Modifier.fillMaxWidth(), enabled = noOutages || input.isNotBlank(),
-            kind = ua.olex.family.ButtonKind.PRIMARY,
-        )
     }
 }
 

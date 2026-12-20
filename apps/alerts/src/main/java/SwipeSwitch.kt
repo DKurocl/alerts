@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.dp
@@ -52,9 +53,10 @@ internal fun Modifier.periodSwipe(period: Int, last: Int, choose: (Int) -> Unit)
 
 /** Keep the selector in place. Each new period starts at its summary, and only the viewport moves. */
 @Composable
-internal fun ColumnScope.PeriodResults(period: Int, content: @Composable ColumnScope.() -> Unit) {
-    ChoiceContent(period, Modifier.weight(1f).fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+internal fun ColumnScope.PeriodResults(period: Int, retainContent: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    ChoiceContent(period, Modifier.weight(1f).fillMaxWidth().clipToBounds(), retainContent = retainContent) {
+        val scroll = androidx.compose.runtime.key(period) { rememberScrollState() }
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
@@ -63,7 +65,7 @@ internal fun ColumnScope.PeriodResults(period: Int, content: @Composable ColumnS
 @Composable
 internal fun ColumnScope.SchedulePanel(index: Int, scrollKey: Any, content: @Composable ColumnScope.(Int) -> Unit) {
     val panels = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    ChoiceContent(index, Modifier.weight(1f).fillMaxWidth()) { shown ->
+    ChoiceContent(index, Modifier.weight(1f).fillMaxWidth().clipToBounds()) { shown ->
         panels.SaveableStateProvider(shown) {
             val scroll = androidx.compose.runtime.key(scrollKey) { rememberScrollState() }
             Column(Modifier.fillMaxWidth().verticalScroll(scroll),
@@ -75,7 +77,7 @@ internal fun ColumnScope.SchedulePanel(index: Int, scrollKey: Any, content: @Com
 /** Long histories expose the same first group and the same next action. Never truncate the archive. */
 @Composable
 internal fun <T> HistoryRows(title: String, entries: List<T>, row: @Composable (ua.olex.family.RowPlace, T) -> Unit) {
-    var limit by rememberSaveable { mutableIntStateOf(7) }
+    var limit by rememberSaveable(entries) { mutableIntStateOf(7) }
     ua.olex.family.FamilyGroup(title, entries.take(limit).map { entry -> { place -> row(place, entry) } })
     if (limit < entries.size) {
         ua.olex.family.FamilyButton("Show more · $limit of ${entries.size}", { limit += 14 }, Modifier.fillMaxWidth())

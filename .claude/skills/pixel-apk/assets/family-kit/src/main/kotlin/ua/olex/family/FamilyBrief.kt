@@ -68,14 +68,15 @@ fun <T : Enum<T>> rememberBriefTopic(
 @Composable
 fun FamilyBrief(
     title: String, text: String, revealKey: String, pending: Boolean, visible: Boolean,
-    source: String, modelPicked: Boolean, onNano: () -> Unit, modifier: Modifier = Modifier,
+    source: String, modelPicked: Boolean, onNano: (() -> Unit)? = null, modifier: Modifier = Modifier,
     askLabel: String? = null, onAsk: (() -> Unit)? = null, contextLine: String? = null,
-    detailsContent: @Composable ColumnScope.() -> Unit,
+    detailsContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val still = decorationOff
     var shown by rememberSaveable { mutableStateOf<String?>(null) }
-    var expanded by rememberSaveable(revealKey) { mutableStateOf(false) }
+    val expandable = detailsContent != null
+    var expanded by rememberSaveable(revealKey, expandable) { mutableStateOf(false) }
     LaunchedEffect(revealKey, visible, lifecycle, still) {
         if (visible && shown != revealKey) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (shown != revealKey && !still) delay(FamilyMotion.summaryPass.toLong())
@@ -93,14 +94,15 @@ fun FamilyBrief(
     val paper = if (colors.surface.luminance() > .5f) colors.surfaceContainerLowest else Surfaces.card
     Column(modifier.fillMaxWidth().padding(top = 8.dp).summaryReflow(details, animate = visible)) {
         Surface(color = paper, shape = shape, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.rowFeedback(press)) {
-                Column(Modifier.fillMaxWidth().semantics {
+            Column(if (expandable) Modifier.rowFeedback(press) else Modifier) {
+                val header = if (!expandable) Modifier else Modifier.semantics {
                     stateDescription = if (expanded) "Expanded" else "Collapsed"
                 }.clickable(interactionSource = press, indication = null, onClickLabel = if (expanded) "Collapse brief" else "Expand brief") {
                     haptics.tick()
                     expanded = !expanded
                     shown = revealKey
-                }.padding(start = 20.dp, end = 20.dp, top = 19.dp, bottom = 15.dp),
+                }
+                Column(Modifier.fillMaxWidth().then(header).padding(start = 20.dp, end = 20.dp, top = 19.dp, bottom = 15.dp),
                     verticalArrangement = Arrangement.spacedBy(if (loading) 10.dp else 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(24.dp)) {
@@ -111,13 +113,18 @@ fun FamilyBrief(
                             }
                         }
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        if (!loading) DisclosureArrow(expanded)
+                        if (expandable && !loading) DisclosureArrow(expanded)
                     }
                     if (loading) SummaryLines("Preparing ${title.lowercase()}", animate = visible)
-                    else Text(text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(
-                        letterSpacing = 0.sp))
+                    else {
+                        Text(text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp))
+                        if (!expandable && modelPicked) {
+                            Text("Highlight selected by Gemini Nano", style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant)
+                        }
+                    }
                 }
-                details.SummaryDetails(animate = visible) {
+                if (expandable) details.SummaryDetails(animate = visible) {
                     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!contextLine.isNullOrBlank()) Text(contextLine, style = MaterialTheme.typography.bodyMedium)
@@ -125,13 +132,13 @@ fun FamilyBrief(
                             style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (onAsk != null && askLabel != null) FamilyButton(askLabel, onAsk, glyph = Glyph.SEARCH)
-                            FamilyButton("On-device AI", onNano, kind = ButtonKind.TEXT)
+                            if (onNano != null) FamilyButton("On-device AI", onNano, kind = ButtonKind.TEXT)
                         }
                     }
                 }
             }
         }
-        details.SummaryDetails(animate = visible) {
+        if (detailsContent != null) details.SummaryDetails(animate = visible) {
             Column(Modifier.padding(top = UiTokens.rowGap), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap),
                 content = detailsContent)
         }

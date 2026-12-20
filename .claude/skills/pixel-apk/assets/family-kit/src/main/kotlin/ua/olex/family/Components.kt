@@ -484,7 +484,7 @@ fun PageScaffold(
  */
 @Composable
 fun ChoiceContent(index: Int, modifier: Modifier = Modifier, gap: androidx.compose.ui.unit.Dp = 8.dp,
-    content: @Composable ColumnScope.(Int) -> Unit) {
+    retainContent: Boolean = false, content: @Composable ColumnScope.(Int) -> Unit) {
     val still = decorationOff
     val previous = remember { androidx.compose.runtime.mutableIntStateOf(index) }
     val shift = remember(index, still) {
@@ -500,7 +500,8 @@ fun ChoiceContent(index: Int, modifier: Modifier = Modifier, gap: androidx.compo
         translationX = size.width * shift.value * (if (rtl) -1f else 1f) / 8f
         alpha = 1f - kotlin.math.abs(shift.value) * .32f
     }, verticalArrangement = Arrangement.spacedBy(gap)) {
-        key(index) { content(index) }
+        // A chart can reuse the same nodes across periods. Editors and tabs normally own separate state.
+        if (retainContent) content(index) else key(index) { content(index) }
     }
 }
 

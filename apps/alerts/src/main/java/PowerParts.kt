@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ua.olex.alerts.model.OutageInterval
 import ua.olex.alerts.model.OutageKind
 import ua.olex.alerts.model.QueueId
@@ -500,23 +501,20 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
     val available = byQueue.values.count { it != null }
     val cs = MaterialTheme.colorScheme
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    val column = 44.dp * fontScale.coerceIn(1f, 1.65f)
+    val column = 40.dp * fontScale.coerceIn(1f, 1.65f)
     val haptic = rememberHaptics()
     // Keep edits and the day switch above this list. No expanding panel or automatic scroll.
     ua.olex.family.GroupTitle("All subqueues")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
         val hint = when {
             available == 0 -> "No schedules available for this day"
-            selected == null -> "Tap a subqueue to use it"
-            else -> "Outage times"
+            selected == null && onPick != null -> "Tap a subqueue to use it"
+            available < byQueue.size -> "$available of ${byQueue.size} available"
+            else -> null
         }
-        val status = if (available in 1 until byQueue.size) " · $available of ${byQueue.size} available" else ""
-        Text(hint + status, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+        if (hint != null) Text(hint, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
             style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
         if (available == 0) return@Column
-        if (available > 1) {
-            HourAxis(Modifier.padding(start = 16.dp + column, end = 16.dp, bottom = 4.dp), date = date)
-        }
         byQueue.entries.forEachIndexed { index, (queue, windows) ->
             val mine = selected == queue
             val manual = state.rows.any { it.date == date && it.queue == queue && it.manual }
@@ -545,28 +543,30 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
                     .clearAndSetSemantics { contentDescription = description }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    // Keep the selected queue's hours on the same baseline as its neighbours.
-                    val alongside = mine && fontScale <= 1.3f
                     Column(Modifier.width(column)) {
-                        Text(queue.toString(), style = MaterialTheme.typography.titleMedium, color = if (mine) ink else cs.primary)
-                        if (alongside) Text("Yours", style = MaterialTheme.typography.labelMedium, color = ink)
+                        Text(queue.toString(), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                            color = if (mine) ink else cs.primary)
+                        if (mine) Symbol(Glyph.CHECK_CIRCLE, size = 18.dp, color = ink)
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        val caption = if (alongside) "Manual".takeIf { manual } else detail.takeIf { it.isNotEmpty() }
-                        if (caption != null) Text(caption, style = MaterialTheme.typography.labelMedium, color = secondary)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (message != null) {
                             Text(message, style = MaterialTheme.typography.bodyMedium, color = secondary)
                         } else {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                parts.forEachIndexed { i, text ->
-                                    Text(text, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                                        color = if (times[i].first == OutageKind.POSSIBLE) secondary else ink)
+                            // Each interval stays together. The possible label belongs to its own time,
+                            // without displacing any of the other columns.
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                times.forEach { (kind, range) ->
+                                    Column {
+                                        Text(range.replace('-', '–'), style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFeatureSettings = "tnum", letterSpacing = 0.sp), color = ink)
+                                        if (kind == OutageKind.POSSIBLE) Text("Possible",
+                                            style = MaterialTheme.typography.labelMedium, color = secondary)
+                                    }
                                 }
                             }
-                            DayBar(date, windows.orEmpty(), null, 6.dp, colors = if (mine)
-                                BarColors(ink.copy(alpha = .14f), ink, ink.copy(alpha = .45f), ink) else BarColors.theme())
                         }
+                        if (manual) Text("Manual", style = MaterialTheme.typography.labelMedium, color = secondary)
                     }
                 }
             }

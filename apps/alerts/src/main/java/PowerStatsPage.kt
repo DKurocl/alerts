@@ -66,13 +66,23 @@ internal fun PowerStatsPage(state: ScheduleState, onChooseQueue: (() -> Unit)? =
     val today = state.now.atZone(outageZone).toLocalDate()
     var period by rememberSaveable { mutableIntStateOf(1) }
     val rows = remember(state.past, state.rows) { state.past + state.rows }
-    val stats = remember(rows, queue, period, today) {
-        queue?.let { powerStats(rows, it, listOf<Long?>(6, 29, null)[period]?.let { days -> today.minusDays(days) }, today) }
+    // Keep the selected result synchronous, then prepare the other periods off the UI thread.
+    // PUBLICATION lets a quick tap proceed without waiting on a background lock.
+    val periods = remember(rows, queue, today) {
+        listOf(today.minusDays(6), today.minusDays(29), null).map { from ->
+            lazy(LazyThreadSafetyMode.PUBLICATION) { queue?.let { powerStats(rows, it, from, today) } }
+        }
+    }
+    val stats = periods[period].value
+    androidx.compose.runtime.LaunchedEffect(periods) {
+        for (result in periods) if (!result.isInitialized()) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { result.value }
+        }
     }
     val first = remember(rows, queue, today) { rows.filter { it.queue == queue && it.date <= today }.minOfOrNull { it.date } }
     PageScaffold("Statistics", onBack, modifier = Modifier.periodSwipe(period, 2) { period = it }, scroll = false) {
         ConnectedChoice(listOf("7 days", "30 days", "All"), period, { period = it }, Modifier.fillMaxWidth())
-        PeriodResults(period) {
+        PeriodResults(period, retainContent = true) {
             if (queue == null) {
                 EmptyState(Glyph.BOLT, "No subqueue selected", "Choose one to see its outage history.",
                     action = if (onChooseQueue != null) "Choose subqueue" else null, onAction = onChooseQueue)
@@ -85,19 +95,34 @@ internal fun PowerStatsPage(state: ScheduleState, onChooseQueue: (() -> Unit)? =
                 return@PeriodResults
             }
             PowerShareCard(stats, queue)
-            GroupTitle(if (stats.days.size > 31) "Planned hours off · Last 31 recorded days" else "Planned hours off per day")
-            BarsCard(
-                values = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 },
-                highlight = stats.days.takeLast(31).indexOfFirst { it.date == today },
-                height = 120.dp, unit = "h",
-                from = stats.days.takeLast(31).first().date.format(shortDate), to = stats.days.last().date.format(shortDate),
-                description = "Planned hours without power per day, ${stats.days.takeLast(31).size} days.",
-                average = stats.days.takeLast(31).map { it.off.toMinutes() / 60.0 }.average(),
-            )
+            val single = stats.days.singleOrNull()
+            if (single != null) {
+                GroupTitle("Planned outages · ${single.date.format(shortDate)}")
+                CardColumn {
+                    val times = single.intervals.joinToString(" · ") { it.label(single.date).replace('-', '–') }
+                    Text(times.ifEmpty { "No planned outages" }, style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurface)
+                    if (single.intervals.isNotEmpty()) {
+                        DayBar(single.date, single.intervals, null, 12.dp)
+                        HourAxis(date = single.date)
+                    }
+                }
+            } else {
+                GroupTitle(if (stats.days.size > 31) "Planned hours off · Last 31 recorded days" else "Planned hours off per day")
+                val days = remember(stats) { stats.days.takeLast(31) }
+                val hours = remember(days) { days.map { it.off.toMinutes() / 60.0 } }
+                BarsCard(
+                    values = hours, highlight = days.indexOfFirst { it.date == today },
+                    height = 120.dp, unit = "h",
+                    from = days.first().date.format(shortDate), to = days.last().date.format(shortDate),
+                    description = "Planned hours without power per day, ${days.size} days.",
+                    average = hours.average(),
+                )
+            }
             FamilyGroup("Records", records(stats))
             GroupTitle("Outages by hour")
             HourCard(stats.hourShare)
-            val outages = stats.days.asReversed().filter { it.intervals.isNotEmpty() }
+            val outages = remember(stats) { stats.days.asReversed().filter { it.intervals.isNotEmpty() } }
             if (outages.isNotEmpty()) HistoryRows("Planned power outages", outages) { place, day ->
                 val total = day.off.words()
                 val times = day.intervals.joinToString(" · ") { it.label(day.date).replace('-', '\u2011') }
@@ -135,7 +160,8 @@ private fun PowerShareCard(stats: PowerStats, queue: QueueId) {
             Text("Time without planned outages", style = MaterialTheme.typography.titleMedium, color = card.ink)
             Text("$percent%", style = MaterialTheme.typography.displayLargeEmphasized.copy(fontFeatureSettings = "tnum"), color = card.ink)
             Text("Subqueue $queue · $days", style = MaterialTheme.typography.titleSmall, color = card.ink)
-            Text("Planned outages · ${stats.totalOff.compact().keepTogether()} total · ${stats.averageOff.compact().keepTogether()}/day",
+            val average = if (stats.days.size > 1) " · ${stats.averageOff.compact().keepTogether()}/day" else ""
+            Text("Planned outages · ${stats.totalOff.compact().keepTogether()} total$average",
                 style = MaterialTheme.typography.bodyMedium, color = card.ink)
         }
     }

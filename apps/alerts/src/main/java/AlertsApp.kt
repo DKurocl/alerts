@@ -192,7 +192,6 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                                     Tab.NOW -> NowScreen(state, actions, none, { open(Overlay.SETTINGS) },
                                         { visit(Tab.SCHEDULE) }, { visit(Tab.CLASSES) }, onMap = { visit(Tab.MAP) },
                                         onManageToken = { open(Overlay.TOKEN) }, onAsk = { open(Overlay.ASK) },
-                                        onNano = { open(Overlay.NANO) }, onTomorrow = { visit(Tab.SCHEDULE, 1) },
                                         visible = overlay == null)
                                     Tab.CLASSES -> ClassesScreen(state, actions, none, { open(Overlay.TIMETABLE) }, { open(Overlay.JOURNAL) })
                                     Tab.MAP -> MapScreen(state, actions, none, mapLabels, mapBackdrop, onHistory = { open(Overlay.HISTORY) })
