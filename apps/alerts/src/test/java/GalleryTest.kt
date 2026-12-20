@@ -1698,6 +1698,64 @@ class GalleryTest {
         }
     }
 
+    @Test fun reportLayerCanBeEnabledFromTheMapAndExplainsOffscreenAndListOnlyData() {
+        val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
+        prefs.edit(commit = true) { remove("targets") }
+        val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,
+            "targets":[
+                {"id":"area","type":"DRONE","place":"Region","region":true,"updated":${now.toEpochMilli()},"sources":["NEPTUN"]},
+                {"id":"point","type":"DRONE","place":"Example","lat":49.0,"lon":36.0,"updated":${now.toEpochMilli()},"sources":["NEPTUN"]}
+            ]}""")
+        val full = ReportSnapshot(sample.threats, now, neptun = true)
+        val state = mutableStateOf(app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), reports = full))
+        var reads = 0
+        val callbacks = appActionsFor(actions, onReports = { reads++ })
+        val variant = mutableStateOf("light")
+        compose.setContent {
+            val scale = if (variant.value == "large-font") 2f else 1f
+            CompositionLocalProvider(LocalInline provides true, LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                FamilyTheme(dark = variant.value == "dark") { AlertsApp(state.value, callbacks, initialTab = Tab.MAP) }
+            }
+        }
+        fun save(name: String) {
+            val out = File("build/reports/ui-previews").apply { mkdirs() }
+            out.resolve("map-reports-$name.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Enable Neptun reports").fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { assertEquals(0, reads) }
+        compose.onNodeWithContentDescription("Enable Neptun reports").assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.runOnIdle { check(reads > 0 && prefs.getBoolean("targets", false)) }
+        for (mode in listOf("dark", "large-font", "light")) {
+            compose.runOnIdle { variant.value = mode }
+            compose.onNodeWithText("Outside view", substring = true, useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Show Ukraine").assertIsDisplayed()
+            save("outside-$mode")
+        }
+        compose.onNodeWithText("Show Ukraine").performClick()
+        compose.mainClock.advanceTimeBy(1500)
+        compose.onNodeWithContentDescription("Zoom to my area").assertIsDisplayed()
+        compose.onNodeWithText("Show Ukraine").assertDoesNotExist()
+        compose.onNodeWithText("2 reports").assertIsDisplayed()
+        compose.runOnIdle { state.value = state.value.copy(reports = full.copy(items = full.items.take(1))) }
+        compose.onNodeWithText("List only", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Show Ukraine").assertDoesNotExist()
+        save("list-only-light")
+        compose.runOnIdle { state.value = state.value.copy(reports = full.copy(items = emptyList())) }
+        compose.onNodeWithText("No reports to display").assertIsDisplayed()
+        compose.onNodeWithText("List only", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(reports = full.unavailable()) }
+        compose.onNodeWithText("Reports unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Show Ukraine").assertDoesNotExist()
+        compose.onNodeWithText("Reports unavailable").performClick()
+        compose.onNodeWithText("Reports on map and in replay").performClick()
+        compose.runOnIdle { check(!prefs.getBoolean("targets", true)) }
+    }
+
     @Test fun defaultMapShowsCivilUpdatesWithoutReportRequests() {
         val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)

@@ -108,7 +108,7 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection? = null) 
 @Composable
 internal fun ReportShortcut(
     reports: List<MapReport>, emptyState: String?, modifier: Modifier,
-    sourceTime: String?, onOpenSource: (String) -> Unit, open: () -> Unit,
+    sourceTime: String?, onOpenSource: (String) -> Unit, showCountry: (() -> Unit)?, open: () -> Unit,
 ) {
     val counts = remember(reports) { ReportCounts(reports) }
     val types = counts.types
@@ -118,6 +118,9 @@ internal fun ReportShortcut(
     val roomy = font <= 1.15f && width in 380f..600f && counts.total < 1000L
     val haptics = ua.olex.family.rememberHaptics()
     val scheme = MaterialTheme.colorScheme
+    val countryAction: @Composable () -> Unit = {
+        if (showCountry != null) ua.olex.family.FamilyButton("Show Ukraine", showCountry, kind = ua.olex.family.ButtonKind.TEXT)
+    }
     Surface(onClick = { haptics.tick(); open() }, modifier = modifier.fillMaxWidth().semantics {
         contentDescription = if (types.isEmpty()) emptyState ?: "Reports off" else
             types.entries.joinToString(", ", prefix = "Public reports: ", postfix = ". ${counts.breakdown}") { "${it.key.label} ${it.value}" } +
@@ -129,7 +132,12 @@ internal fun ReportShortcut(
                 Text(if (counts.published) counts.title else "Reports", style = MaterialTheme.typography.titleMedium)
                 when {
                     sourceTime != null -> ReportSourceLine(sourceTime, onOpenSource,
-                        mapped = counts.mapped.takeIf { it < counts.total })
+                        status = when {
+                            showCountry != null -> "Outside view"
+                            counts.total > 0 && counts.mapped == 0L -> "List only"
+                            counts.mapped < counts.total -> "${counts.mapped} on map"
+                            else -> null
+                        })
                     types.isNotEmpty() -> Text(counts.breakdown, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     else -> Text(emptyState ?: "Reports off", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                 }
@@ -140,8 +148,11 @@ internal fun ReportShortcut(
                     Text(reports.first().placeLabel, style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
+                if (!roomy) countryAction()
             }
-            if (types.isNotEmpty() && roomy) {
+            if (roomy && showCountry != null) {
+                countryAction()
+            } else if (types.isNotEmpty() && roomy) {
                 val visible = remember(counts) { types.entries.sortedByDescending { it.value }.take(2) }
                 for ((type, count) in visible) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

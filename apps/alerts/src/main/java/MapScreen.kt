@@ -822,10 +822,23 @@ private fun MapCard(
     // Short maps have the list below the map, leaving a spare slot next to recenter.
     val inlineNames = !onMap && box.height < 272 * density
     val sourceTime = if (showReports && feed.neptun && feed.current(now) && airKnown) feed.readAt?.clock() else null
+    // The existing Reports tab stays reachable when the canvas is very short or has warnings.
+    val offerOnMap = !showReports && !showWarningTypes && box.width >= 240 * density && box.height >= 196 * density
+    var offerSize by remember(offerOnMap) { mutableStateOf(IntSize.Zero) }
+    fun showCountry() {
+        onSelect("")
+        request = { animateTo(1f, clamp(Offset.Zero, 1f)) }
+    }
     val reportBar: @Composable () -> Unit = {
-        if (showReports) ReportShortcut(reports, emptyReports, Modifier, sourceTime, onOpenSource) {
-            focusSearch = false
-            openReports()
+        if (showReports) {
+            // Test the anchors actually drawn on the canvas. List-only entries have no anchor.
+            val outside = scale > 1f && box.width > 0 && box.height > 0 && stacks.isNotEmpty() &&
+                allReportsOutside(stacks, pins, zoomFactor, clamp(offset, scale), box)
+            ReportShortcut(reports, emptyReports, Modifier, sourceTime, onOpenSource,
+                showCountry = if (outside) ::showCountry else null) {
+                focusSearch = false
+                openReports()
+            }
         }
     }
     val hasReading = showChosen || showWarningTypes || (homeOnly && extra.isNotEmpty()) || !onMap
@@ -952,6 +965,9 @@ private fun MapCard(
                     )
                     if (!inlineNames) taken += Rect(0f, size.height - 116 * density, 64 * density, size.height)
                     val homeBounds = g.centres[homeKey]?.let { Rect(it * total + o, 10.dp.toPx()) }
+                    if (offerSize != IntSize.Zero) {
+                        taken += Rect(size.width - offerSize.width - 16 * density, 0f, size.width, offerSize.height + 16 * density)
+                    }
                     if (badgeSize != IntSize.Zero) {
                         taken += Rect(0f, 0f, badgeSize.width + 16 * density, badgeSize.height + 16 * density)
                     }
@@ -1045,14 +1061,21 @@ private fun MapCard(
                     CivilWarningBadge(causesHere, districtSpecific,
                         Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it })
                 }
+                if (offerOnMap) {
+                    ua.olex.family.FamilyButton("Neptun", onToggleReports,
+                        Modifier.align(Alignment.TopEnd).padding(12.dp).onSizeChanged { offerSize = it }
+                            .semantics { contentDescription = "Enable Neptun reports" }, glyph = Glyph.ADD)
+                }
                 PlaceNamesToggle(cityLabels, setCityLabels,
                     Modifier.align(Alignment.BottomStart).padding(
                         start = if (inlineNames) 64.dp else 12.dp,
                         bottom = if (inlineNames) 12.dp else 64.dp))
                 Box(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                     MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {
-                        onSelect("")
-                        request = { if (scale > 1.5f) animateTo(1f, clamp(Offset.Zero, 1f)) else homeView().let { (s, off) -> animateTo(s, off) } }
+                        if (scale > 1.5f) showCountry() else {
+                            onSelect("")
+                            request = { homeView().let { (s, off) -> animateTo(s, off) } }
+                        }
                     }
                 }
                 if (onMap) {
@@ -1171,6 +1194,13 @@ internal fun reportStacks(ids: List<String>, pins: Map<String, Offset>, scale: F
         if (same == null) groups.add(mutableListOf(id)) else same.add(id)
     }
     return groups
+}
+
+private fun allReportsOutside(
+    stacks: List<ReportStack>, pins: Map<String, Offset>, scale: Float, origin: Offset, box: IntSize,
+): Boolean = stacks.none { stack ->
+    val centre = pins.getValue(stack.first.id) * scale + origin
+    centre.x >= 0f && centre.x < box.width && centre.y >= 0f && centre.y < box.height
 }
 
 /** Hit the closest drawn group, never the union of two overlapping touch areas. */

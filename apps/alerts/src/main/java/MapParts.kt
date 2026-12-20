@@ -113,10 +113,10 @@ internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Col
 /** Keep the publication time and its source together. Only the name opens the provider. */
 @Composable
 internal fun ReportSourceLine(
-    time: String, onOpenSource: (String) -> Unit, modifier: Modifier = Modifier, mapped: Long? = null,
+    time: String, onOpenSource: (String) -> Unit, modifier: Modifier = Modifier, status: String? = null,
 ) {
     val credit = androidx.compose.ui.text.buildAnnotatedString {
-        if (mapped != null) append("$mapped on map · ")
+        if (status != null) append("$status · ")
         append("$time · ")
         appendNeptunLink(onOpenSource)
     }
