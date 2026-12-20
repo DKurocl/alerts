@@ -298,6 +298,28 @@ class SurfacesTest {
         }
     }
 
+    @Test fun homeWidgetReapplyClearsAnOldClockAndRestoresOtherStates() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun tile(sample: SurfaceContent) = AlertWidget.views(context, sample, single = true, tall = true, roomy = true)
+        val warning = content(AirAlertState.ACTIVE).copy(alertSince = "07:42")
+        val view = tile(warning).apply(context, FrameLayout(context))
+        val primary = view.findViewById<android.widget.TextView>(R.id.widget_state)
+        val secondary = view.findViewById<View>(R.id.widget_detail)
+        assertEquals("07:42", primary.text.toString())
+        tile(warning.copy(alertSince = null)).reapply(context, view)
+        assertEquals(View.GONE, primary.visibility)
+        assertTrue(primary.text.isEmpty())
+        assertEquals(View.GONE, secondary.visibility)
+        tile(content(AirAlertState.NO_ALERT_REPORTED)).reapply(context, view)
+        assertEquals(View.VISIBLE, secondary.visibility)
+        assertEquals(View.VISIBLE, view.findViewById<View>(R.id.widget_bolt).visibility)
+        tile(content(null)).reapply(context, view)
+        assertEquals(View.VISIBLE, primary.visibility)
+        assertEquals("No data", primary.text.toString())
+        assertEquals(View.GONE, secondary.visibility)
+        assertEquals(View.GONE, view.findViewById<View>(R.id.widget_bolt).visibility)
+    }
+
     @Test fun reusingLauncherViewsRestoresNormalTextAndInsets() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val old = content(AirAlertState.ACTIVE)
@@ -315,6 +337,46 @@ class SurfacesTest {
                 val text = current.findViewById<android.widget.TextView>(id)
                 assertEquals(reference.findViewById<android.widget.TextView>(id).currentTextColor, text.currentTextColor)
             }
+        }
+    }
+
+    // Fixed 1x1 cell in the owner's launcher. The screenshot is 1150 by 2560;
+    // match its visible bounds in pixels, independently of the other host fallback tests.
+    @Test @Config(qualifiers = "w448dp-h998dp-night-411dpi")
+    fun pixelHomeCellMatchesTheTallLauncherReference() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val folder = File("build/reports/ui-previews").apply { mkdirs() }
+        val density = context.resources.displayMetrics.density
+        val width = 175
+        val height = 273
+        assertTrue(kotlin.math.abs(width / density - 68f) < 1f)
+        assertTrue(kotlin.math.abs(height / density - 106f) < 1f)
+        val active = content(AirAlertState.ACTIVE).copy(alertSince = "02:48")
+        val calm = content(AirAlertState.NO_ALERT_REPORTED)
+        val samples = mapOf(
+            "yellow" to active.copy(tone = Tone.YELLOW),
+            "red" to active.copy(level = ua.olex.alerts.model.AirAlertLevel.RED),
+            "untimed" to active.copy(alertSince = null),
+            "calm" to calm,
+            "ending" to content(AirAlertState.NO_ALERT_REPORTED, schedule = rows("10:00-12:30")),
+            "stale" to content(AirAlertState.NO_ALERT_REPORTED, checked = now.minusSeconds(7200)),
+            "partial" to content(AirAlertState.PARTIAL),
+            "unknown" to content(null),
+        )
+        for ((key, sample) in samples) {
+            val view = AlertWidget.views(context, sample, single = true, tall = true, roomy = true)
+                .apply(context, FrameLayout(context))
+            view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, width, height)
+            val visible = listOf(R.id.widget_icon, R.id.widget_state, R.id.widget_detail)
+                .map { view.findViewById<View>(it) }.filter { it.visibility == View.VISIBLE }
+            assertTrue(visible.zipWithNext().all { (a, b) -> a.bottom <= b.top })
+            assertTrue(kotlin.math.abs(visible.first().top + visible.last().bottom - height) <= 1)
+            if (sample.tone.localAlert) assertEquals(if (sample.alertSince == null) 1 else 2, visible.size)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            folder.resolve("pixel-1x1-$key.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
     }
 
@@ -366,18 +428,28 @@ class SurfacesTest {
                 val label = view.findViewById<android.widget.TextView>(R.id.widget_state)
                 val time = view.findViewById<android.widget.TextView>(R.id.widget_since)
                 val detail = view.findViewById<View>(R.id.widget_detail)
-                assertTrue(label.bottom <= h && view.findViewById<View>(R.id.widget_icon).top >= 0)
-                if (width == height) {
-                    assertTrue(label.left >= 6 * context.resources.displayMetrics.density)
-                    if (sample.tone.localAlert) assertEquals(sample.tinyLabel, label.text.toString())
+                val icon = view.findViewById<View>(R.id.widget_icon)
+                assertTrue(icon.top >= 0 && icon.bottom <= h)
+                val iconOnly = variant == "-tiny"
+                val powerOnly = height >= 72 && sample.tone == Tone.CALM && sample.singlePower != null
+                assertEquals(!iconOnly && !powerOnly, label.visibility == View.VISIBLE)
+                if (iconOnly) {
+                    assertTrue(kotlin.math.abs(h - icon.top - icon.bottom) <= 1)
+                } else if (!powerOnly) {
+                    assertTrue(label.top >= icon.bottom && label.bottom <= h)
+                    if (width == height) assertTrue(label.left >= 6 * context.resources.displayMetrics.density)
+                    assertEquals(if (sample.tone.localAlert) "10:39" else sample.singleLabel, label.text.toString())
+                    assertTrue("$name$variant: " + label.text, label.paint.measureText(label.text.toString()) <= label.width + 1f)
                 }
-                assertTrue("$name$variant: " + label.text, label.paint.measureText(label.text.toString()) <= label.width + 1f)
-                assertEquals(height >= 72 && sample.detailLine() != null, detail.visibility == View.VISIBLE)
+                if (sample.tone.localAlert) {
+                    assertTrue(view.contentDescription.toString().contains(sample.singleLabel))
+                    assertTrue(view.contentDescription.toString().contains("Since 10:39"))
+                }
+                assertEquals(height >= 72 && !sample.tone.localAlert && sample.detailLine() != null, detail.visibility == View.VISIBLE)
                 assertTrue(view.contentDescription.toString().contains("Tap to refresh"))
                 if (detail.visibility == View.VISIBLE) {
-                    assertTrue(detail.top >= label.bottom && detail.bottom <= h - 5 * context.resources.displayMetrics.density)
+                    assertTrue(detail.top >= (if (powerOnly) icon.bottom else label.bottom) && detail.bottom <= h - 5 * context.resources.displayMetrics.density)
                     assertEquals(sample.detailLine(), time.text.toString())
-                    if (c.tone.localAlert) assertEquals("Since 10:39", time.text.toString())
                     val bolt = view.findViewById<android.widget.ImageView>(R.id.widget_bolt)
                     assertEquals(c.tone == Tone.CALM, bolt.visibility == View.VISIBLE)
                     if (c.tone == Tone.CALM) assertTrue(bolt.drawable != null)

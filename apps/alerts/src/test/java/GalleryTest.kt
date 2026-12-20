@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onParent
@@ -745,6 +748,39 @@ class GalleryTest {
         compose.onNodeWithText("Remove").performClick()
         compose.onNodeWithText("Sign in").assertIsDisplayed()
         check(!store.contains("Logic") && options.getBoolean("refresh-paused", false))
+    }
+
+    @Test fun allSubqueuesKeepTheirTimesAndChoiceAtBothTextSizes() {
+        val folder = File("build/reports/ui-previews").apply { mkdirs() }
+        val scale = mutableStateOf(1f)
+        val selection = mutableStateOf<QueueId?>(queue)
+        compose.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, scale.value)) {
+                FamilyTheme(dark = scale.value == 1f) {
+                    androidx.compose.material3.Surface {
+                        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(
+                            androidx.compose.foundation.rememberScrollState())) {
+                            AllQueues(data, date, selection.value) { selection.value = it }
+                        }
+                    }
+                }
+            }
+        }
+        for (size in listOf(1f, 2f)) {
+            compose.runOnIdle { scale.value = size }
+            compose.onNodeWithText("All subqueues").performScrollTo()
+            compose.onNodeWithText("* Possible").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Subqueue 1.2. Yours", substring = true).assertIsDisplayed()
+            compose.waitForIdle()
+            val name = if (size == 1f) "queues-dark" else "queues-large"
+            folder.resolve("$name.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+            compose.onNodeWithText("6.2", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithContentDescription("Subqueue 6.2.", substring = true).performClick()
+        compose.runOnIdle { assertEquals(QueueId(6, 2), selection.value) }
     }
 
     @Test
@@ -1894,11 +1930,10 @@ class GalleryTest {
         save("neptun-home-dark.png")
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500)
-        val source = compose.onNodeWithText("7 objects · Snapshot ${now.clock()} · Neptun", useUnmergedTree = true)
+        val source = compose.onNodeWithText("4 on map · ${now.clock()} · Neptun", useUnmergedTree = true)
         source.assertIsDisplayed()
-        compose.onNodeWithText("Reports · 4").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Est. northeast", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("2 on map · 2 in list only").assertIsDisplayed()
+        compose.onNodeWithText("7 objects").assertIsDisplayed()
+        compose.onNodeWithText("Toward Example", substring = true, useUnmergedTree = true).assertDoesNotExist()
         save("neptun-map-dark.png")
         source.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .91f, height * .5f)) }
         compose.waitForIdle()
@@ -1906,13 +1941,13 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
         compose.waitForIdle()
         check(opened.size == 1)
-        compose.onNodeWithText("2 on map · 2 in list only", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("1 report names only a destination", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("4 on map · 4 with course", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("2 objects have a destination only", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the source map").assertDoesNotExist()
         compose.onAllNodesWithText("Neptun", substring = true).assertCountEquals(1)
-        compose.onNodeWithText("4 reports · 3 with direction", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("7 objects including groups", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("7 objects · 4 reports", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("3 in list only · 2 with course", substring = true).assertIsDisplayed()
         save("neptun-list-dark.png")
     }
 
@@ -1937,12 +1972,21 @@ class GalleryTest {
         val folder = File("build/reports/ui-previews").apply { mkdirs() }
         fun capture(name: String) {
             compose.waitForIdle()
-            compose.onNodeWithText("Reports · 6").assertIsDisplayed()
+            compose.onNodeWithText("7 objects").assertIsDisplayed()
             folder.resolve(name).outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
+        val names = compose.onNodeWithContentDescription("Place names")
+        names.assertIsOn().assertIsDisplayed()
         capture("map-sample-towns-dark.png")
+        names.performClick().assertIsOff()
+        compose.mainClock.advanceTimeBy(650)
+        capture("map-hidden-towns-dark.png")
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500)
+        names.assertIsOff()
+        capture("map-hidden-country-dark.png")
+        names.performClick().assertIsOn()
+        compose.mainClock.advanceTimeBy(650)
         capture("map-sample-country-dark.png")
     }
 

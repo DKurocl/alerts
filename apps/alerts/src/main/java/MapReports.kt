@@ -115,38 +115,38 @@ internal fun placeMentions(items: List<Threat>): List<Threat> = items
         }
     }
 
-internal fun List<MapReport>.breakdown(): String {
-    val pinned = count { it.canPin }
-    if (firstOrNull()?.provider != true) return reportBreakdown(size.toLong(), pinned.toLong())
-    if (pinned == size) return "$size on map"
-    val missing = size - pinned
-    val reason = when {
-        destinationCount() != missing -> "$missing in list only"
-        missing == 1 -> "1 destination only"
-        else -> "$missing destinations only"
+/** Only the source row count is in reports. Categories, map and course totals share
+ * the same unit as the group badges. A course and a map position are independent. */
+internal class ReportCounts(reports: List<MapReport>) {
+    val published = reports.firstOrNull()?.provider == true
+    val types = reports.groupingBy { it.mark.threat.type }.fold(0L) { sum, item -> sum + item.units }.toSortedMap()
+    val total = types.values.sum()
+    val mapped = reports.sumOf { if (it.canPin) it.units else 0L }
+    val directed = reports.sumOf { if (it.direction.rotation != null) it.units else 0L }
+    private val mappedWithCourse = reports.sumOf { if (it.canPin && it.direction.rotation != null) it.units else 0L }
+    private val destinations = reports.sumOf {
+        if (it.mark.at.role == PointRole.TO && it.mark.threat.relay?.advisory != true) it.units else 0L
     }
-    return if (pinned == 0) reason else "$pinned on map · $reason"
-}
-
-private fun List<MapReport>.destinationCount() = count {
-    it.mark.at.role == PointRole.TO && it.mark.threat.relay?.advisory != true
-}
-
-/** The compact count already says "destinations only" when all unpinned rows are destinations. */
-internal fun List<MapReport>.locationNote(): String? {
-    val destinations = destinationCount()
-    if (destinations == 0 || destinations == count { !it.canPin }) return null
-    return if (destinations == 1) "1 report names only a destination." else "$destinations reports name only a destination."
-}
-
-// Each publication contributes once, even when it reports a group. The count of
-// objects refers to reported group sizes and cannot be used as a report count.
-internal fun List<MapReport>.courseSummary(): String {
-    val objects = sumOf { it.units }
-    val directed = count { it.direction.rotation != null }
-    val label = if (size == 1) "1 report" else "$size reports"
-    val groups = if (objects > size) "\n$objects objects including groups" else ""
-    return "$label · $directed with direction$groups"
+    val title = if (total == 1L) "1 object" else "$total objects"
+    private val reportLabel = if (reports.size == 1) "1 report" else "${reports.size} reports"
+    val breakdown = when {
+        !published -> reportBreakdown(total, mapped)
+        mapped == total -> "$mapped on map"
+        else -> listOfNotNull(
+            "$mapped on map".takeIf { mapped > 0 },
+            "${total - mapped} in list only"
+        ).joinToString(" · ")
+    }
+    val header = "$title · $reportLabel"
+    val summary = "$header\n$directed with course · ${total - directed} without"
+    val courseBreakdown = if (mapped == total || mapped == 0L) "$breakdown · $directed with course" else
+        "$mapped on map · $mappedWithCourse with course\n" +
+            "${total - mapped} in list only · ${directed - mappedWithCourse} with course"
+    val locationNote = when (destinations) {
+        0L -> null
+        1L -> "1 object has a destination only."
+        else -> "$destinations objects have a destination only."
+    }
 }
 
 internal fun reportBreakdown(total: Long, mapped: Long): String = when {

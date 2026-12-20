@@ -104,7 +104,17 @@ open class AlertWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(root, openFromWidget(context, Tab.NOW))
                 if (single) {
                     val dp = android.util.TypedValue.COMPLEX_UNIT_DIP
-                    val detail = content.detailLine()?.takeIf { tall }
+                    // Local warning colour and glyph already identify the level. Reserve the
+                    // single text line for a known start time and keep the full reading in TalkBack.
+                    val local = content.tone.localAlert
+                    val timeOnly = local && !tiny && content.alertSince != null
+                    val detail = content.detailLine()?.takeIf { tall && !local }
+                    val power = detail != null && content.tone == Tone.CALM
+                    val text = when {
+                        timeOnly -> content.alertSince
+                        tiny || local || power -> null
+                        else -> content.singleLabel
+                    }
                     val surface = when (content.tone) {
                         Tone.ALERT -> R.color.single_alert_surface
                         Tone.YELLOW -> R.color.single_yellow_surface
@@ -127,29 +137,41 @@ open class AlertWidget : AppWidgetProvider() {
                     setColor(R.id.widget_state, "setTextColor", label)
                     setColor(R.id.widget_since, "setTextColor", time)
                     val diameter = when {
+                        tiny -> 26f
+                        text == null && !power -> if (roomy) 48f else if (tall) 42f else 36f
+                        timeOnly || power -> when {
+                            roomy -> 44f
+                            shortCell -> 30f
+                            tall -> 36f
+                            else -> 24f
+                        }
                         roomy -> if (detail != null) 36f else 42f
                         shortCell -> if (detail != null) 24f else 30f
                         tall -> if (detail != null) 30f else 36f
-                        tiny -> 16f
                         else -> 22f
                     }
                     setViewLayoutWidth(R.id.widget_icon, diameter, dp)
                     setViewLayoutHeight(R.id.widget_icon, diameter, dp)
                     setImageViewBitmap(R.id.widget_icon, artwork ?: homeAlertSymbol(context, content))
                     setColor(R.id.widget_icon, "setColorFilter", content.symbolColor)
-                    setViewLayoutHeight(R.id.widget_state, if (tiny) 11f else if (tall && !shortCell) 18f else 15f, dp)
-                    setViewLayoutHeight(R.id.widget_detail, if (roomy) 16f else 14f, dp)
-                    setViewLayoutWidth(R.id.widget_bolt, if (roomy) 10f else 8f, dp)
+                    val labelHeight = when {
+                        timeOnly && roomy -> 21f
+                        tall && !shortCell -> 18f
+                        else -> 15f
+                    }
+                    setViewLayoutHeight(R.id.widget_state, labelHeight, dp)
+                    setViewLayoutHeight(R.id.widget_detail, if (power && roomy) 19f else if (roomy) 16f else 14f, dp)
+                    setViewLayoutMargin(R.id.widget_detail, RemoteViews.MARGIN_TOP, if (power) 4f else 0f, dp)
+                    setViewLayoutWidth(R.id.widget_bolt, if (roomy) 12f else 9f, dp)
                     setViewLayoutMargin(R.id.widget_state, RemoteViews.MARGIN_TOP, if (roomy) 4f else if (tall) 2f else 0f, dp)
                     // Small square cells are nearly circular. Keep the label inside the lower arc.
                     val inset = ((if (tall) 4 else if (tiny) 6 else 8) * context.resources.displayMetrics.density).toInt()
                     setViewPadding(root, inset, 0, inset, 0)
-                    val short = tiny || (!tall && content.tone.localAlert)
-                    setTextViewText(R.id.widget_state, if (short) content.tinyLabel else content.singleLabel)
                     val visible = android.view.View.VISIBLE
                     val gone = android.view.View.GONE
+                    setTextViewText(R.id.widget_state, text.orEmpty())
+                    setViewVisibility(R.id.widget_state, if (text != null) visible else gone)
                     setViewVisibility(R.id.widget_detail, if (detail != null) visible else gone)
-                    val power = detail != null && content.tone == Tone.CALM
                     setViewVisibility(R.id.widget_bolt, if (power) visible else gone)
                     if (power) {
                         setImageViewBitmap(R.id.widget_bolt,

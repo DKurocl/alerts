@@ -38,12 +38,6 @@ internal data class SurfaceContent(val tone: Tone, val state: String, val power:
         Tone.ALERT -> if (level == AirAlertLevel.RED) "Red alert" else "Air alert"
         Tone.UNKNOWN -> if (checked.isBlank()) "No data" else "Unknown"
     }
-    val tinyLabel: String get() = when (tone) {
-        Tone.YELLOW -> "Yellow"
-        Tone.ALERT -> if (level == AirAlertLevel.RED) "Red" else "Alert"
-        Tone.UNKNOWN -> "No data"
-        else -> singleLabel
-    }
     fun detailLine(): String? = when (tone) {
         Tone.ALERT, Tone.YELLOW -> alertSince?.let { "Since $it" }
         Tone.CALM -> singlePower?.label

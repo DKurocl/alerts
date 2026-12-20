@@ -232,9 +232,9 @@ internal fun MapLegendContent(colours: MapColors) {
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant)
         Text("Reading reports", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-        Text("Each report counts once. Numbers on markers include group sizes. Tap a stack to read its reports.",
+        Text("Counts include group sizes. Tap a group to read its reports.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-        Text("Pins show the last reported location. A destination alone has no pin. Only arrows indicate an estimated direction.",
+        Text("A pin needs a reported location. A destination alone stays in the list. An outline means no single course is shown.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         Text(REPORT_NOTE, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
         Text("OCHA Ukraine · COD-AB · CC BY-IGO", style = MaterialTheme.typography.labelMedium,
@@ -344,7 +344,11 @@ private fun MapCard(
     var scale by rememberSaveable { mutableFloatStateOf(1f) }
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val mapPreferences = remember(appContext) { appContext.getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE) }
-    var cityLabels by remember { mutableStateOf(mapPreferences.getBoolean("cities", true)) }
+    var cityLabels by remember(mapPreferences) { mutableStateOf(mapPreferences.getBoolean("cities", true)) }
+    val setCityLabels: (Boolean) -> Unit = { enabled ->
+        cityLabels = enabled
+        mapPreferences.edit { putBoolean("cities", enabled) }
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var offset by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver(
         save = { listOf(it.x, it.y) }, restore = { Offset(it[0], it[1]) }
@@ -654,10 +658,7 @@ private fun MapCard(
                         }
                         item(key = "place-names") {
                             ua.olex.family.GroupTitle("Map options")
-                            ua.olex.family.SwitchRow(RowPlace.Alone, "Place names", "Oblasts, then towns as you zoom in", cityLabels) { enabled ->
-                                cityLabels = enabled
-                                mapPreferences.edit { putBoolean("cities", enabled) }
-                            }
+                            ua.olex.family.SwitchRow(RowPlace.Alone, "Place names", null, cityLabels, onChange = setCityLabels)
                         }
                     } else {
                         item(key = "report-switch") {
@@ -667,15 +668,18 @@ private fun MapCard(
                         if (showReports) {
                             item(key = "report-note") {
                                 val summary = androidx.compose.ui.text.buildAnnotatedString {
+                                    val counts = ReportCounts(reports)
                                     if (!feed.neptun && accounting != null) appendLine(accounting)
                                     if (reports.isEmpty()) append(emptyReports) else {
-                                        if (feed.neptun) appendLine(reports.courseSummary())
-                                        append(reports.breakdown())
+                                        if (feed.neptun) {
+                                            appendLine(counts.header)
+                                            append(counts.courseBreakdown)
+                                        } else append(counts.breakdown)
                                     }
                                     if (feed.neptun && feed.current(now) && airKnown) {
                                         append(" · ")
                                         appendNeptunLink(onOpenSource)
-                                        reports.locationNote()?.let { append("\n$it") }
+                                        counts.locationNote?.let { append("\n$it") }
                                     }
                                     if (reports.isNotEmpty()) {
                                         append("\n")
@@ -752,6 +756,8 @@ private fun MapCard(
     // Keep qualifications in a full reading. Only a fresh, complete result fits in the map controls.
     val onMap = sideHeader == null && airKnown && air.hasFullCoverage &&
         window.width >= 380 * density && window.height >= 700 * density && LocalDensity.current.fontScale <= 1.15f
+    // Short maps have the list below the map, leaving a spare slot next to recenter.
+    val inlineNames = !onMap && box.height < 272 * density
     val reportFailure = showReports && feed.failed && airKnown
     val sourceTime = if (showReports && feed.neptun && feed.current(now) && airKnown) feed.readAt?.clock() else null
     var creditSize by remember { mutableStateOf(IntSize.Zero) }
@@ -880,6 +886,7 @@ private fun MapCard(
                     val taken = arrayListOf(
                         Rect(0f, size.height - 64 * density, size.width, size.height),
                     )
+                    if (!inlineNames) taken += Rect(0f, size.height - 116 * density, 64 * density, size.height)
                     val homeBounds = g.centres[homeKey]?.let { Rect(it * total + o, 10.dp.toPx()) }
                     if (badgeSize != IntSize.Zero) {
                         taken += Rect(0f, 0f, badgeSize.width + 16 * density, badgeSize.height + 16 * density)
@@ -981,7 +988,11 @@ private fun MapCard(
                                 drawPath(directionTip, colours.halo, style = Stroke(5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                                 drawPath(directionTip, ink, style = Stroke(2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                             }
-                            drawPath(shape, ink)
+                            // A stock upright silhouette must not read as a known northbound course.
+                            if (marker.provider && rotation == null) {
+                                drawPath(shape, colours.halo)
+                                drawPath(shape, ink, style = Stroke(width = 1.65f, join = StrokeJoin.Round))
+                            } else drawPath(shape, ink)
                         }
                         val units = stack.sumOf { markerById.getValue(it).units }
                         if (units > 1L) {
@@ -1015,6 +1026,10 @@ private fun MapCard(
                         .onSizeChanged { creditSize = it }.background(colours.water, RoundedCornerShape(10.dp))
                         .padding(horizontal = 6.dp, vertical = 4.dp))
                 }
+                PlaceNamesToggle(cityLabels, setCityLabels,
+                    Modifier.align(Alignment.BottomStart).padding(
+                        start = if (inlineNames) 64.dp else 12.dp,
+                        bottom = if (inlineNames) 12.dp else 64.dp))
                 Box(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                     MapButton(if (scale > 1.5f) Glyph.FULLSCREEN else Glyph.LOCATION_ON, if (scale > 1.5f) "Show all of Ukraine" else "Zoom to my area") {
                         onSelect("")

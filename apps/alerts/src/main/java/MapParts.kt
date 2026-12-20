@@ -132,10 +132,12 @@ internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Col
 
 /** Keep the publication time and its source together. Only the name opens the provider. */
 @Composable
-internal fun ReportSourceLine(time: String, onOpenSource: (String) -> Unit, modifier: Modifier = Modifier, prefix: String? = null) {
+internal fun ReportSourceLine(
+    time: String, onOpenSource: (String) -> Unit, modifier: Modifier = Modifier, mapped: Long? = null,
+) {
     val credit = androidx.compose.ui.text.buildAnnotatedString {
-        if (prefix != null) append("$prefix · ")
-        append("Snapshot $time · ")
+        if (mapped != null) append("$mapped on map · ")
+        append("$time · ")
         appendNeptunLink(onOpenSource)
     }
     Text(credit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
@@ -202,6 +204,20 @@ internal fun MapButton(glyph: Glyph, description: String, modifier: Modifier = M
             contentColor = MaterialTheme.colorScheme.onSurface),
         modifier = modifier.size(48.dp).semantics { contentDescription = description },
     ) { ua.olex.family.Symbol(glyph) }
+}
+
+@Composable
+internal fun PlaceNamesToggle(enabled: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val haptics = ua.olex.family.rememberHaptics()
+    val cs = MaterialTheme.colorScheme
+    androidx.compose.material3.FilledTonalIconToggleButton(
+        checked = enabled,
+        onCheckedChange = { haptics.toggle(it); onChange(it) },
+        modifier = modifier.size(48.dp).semantics { contentDescription = "Place names" },
+        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconToggleButtonColors(
+            containerColor = cs.surface.copy(alpha = 0.96f), contentColor = cs.onSurface,
+            checkedContainerColor = cs.primaryContainer, checkedContentColor = cs.onPrimaryContainer),
+    ) { ua.olex.family.Symbol(Glyph.TEXT_FIELDS) }
 }
 
 internal const val ALERTS_IN_UA_MAP = "https://alerts.in.ua"

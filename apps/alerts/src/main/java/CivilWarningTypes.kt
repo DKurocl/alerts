@@ -54,31 +54,29 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection = ReportD
     Symbol(drawable = type.reportDrawable ?: return, modifier = modifier, size = 22.dp)
 }
 
-/** Categories, the total and the map/list split count distinct reports. */
 @Composable
 internal fun ReportShortcut(
     reports: List<MapReport>, emptyState: String?, topSpaceDp: Float, modifier: Modifier,
     sourceTime: String?, onOpenSource: (String) -> Unit, open: () -> Unit,
 ) {
-    val types = reports.groupingBy { it.mark.threat.type }.eachCount().toSortedMap()
-    val counts = reports.breakdown()
-    val published = reports.firstOrNull()?.provider == true
-    val total = reports.size
-    val groupTotal = if (published) reports.sumOf { it.units }.takeIf { it > total } else null
+    val counts = androidx.compose.runtime.remember(reports) { ReportCounts(reports) }
+    val types = counts.types
+    val published = counts.published
+    val total = counts.total
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val density = androidx.compose.ui.platform.LocalDensity.current
     val font = density.fontScale.coerceAtLeast(1f)
     val large = font > 1.3f
     val roomy = !large && window.height > window.width && reports.isNotEmpty()
-    val headerHeight = if (sourceTime == null) 84f else 102f
-    val lines = if (roomy) ((topSpaceDp - headerHeight * font) / (28f * font)).toInt().coerceIn(0, 3) else 0
-    val unpinned = reports.filterNot { it.canPin }
-        .sortedByDescending { published && it.direction.rotation != null }.take(lines)
+    // A fixed two-line card for provider snapshots. List-only places are available in
+    // the report sheet so a zoom cannot grow a place list over the map.
+    val lines = if (!published && roomy) ((topSpaceDp - 84f * font) / (28f * font)).toInt().coerceIn(0, 3) else 0
+    val unpinned = if (lines == 0) emptyList() else reports.filterNot { it.canPin }.take(lines)
     val haptics = ua.olex.family.rememberHaptics()
     Surface(onClick = { haptics.tick(); open() }, modifier = modifier.semantics {
         contentDescription = if (types.isEmpty()) emptyState ?: "Reports off" else
-            types.entries.joinToString(", ", prefix = "Public reports: ", postfix = ". $counts") { "${it.key.label} ${it.value}" } +
-                if (published) ". " + reports.courseSummary() else ""
+            types.entries.joinToString(", ", prefix = "Public reports: ", postfix = ". ${counts.breakdown}") { "${it.key.label} ${it.value}" } +
+                if (published) ". " + counts.summary else ""
     }, shape = if (roomy || sourceTime != null) RoundedCornerShape(22.dp) else CircleShape,
         color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
         Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -86,49 +84,47 @@ internal fun ReportShortcut(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(when {
                     emptyState == null -> "Reports off"
-                    groupTotal != null && !roomy -> "$total reports · $groupTotal objects"
-                    published || (!roomy && reports.isNotEmpty()) -> "Reports · $total"
+                    published -> counts.title
+                    !roomy && reports.isNotEmpty() -> "Reports · $total"
                     else -> "Reports"
                 }, style = MaterialTheme.typography.labelLarge)
                 if (roomy) {
                     val available = window.width / (density.density * font)
                     val limit = when {
                         published && (available < 340 || total >= 1000) -> 1
-                        available < 390 || total >= 100 -> 2
+                        available < 390 || total >= 100 && types.size > 3 -> 2
                         else -> 3
                     }
-                    types.entries.sortedByDescending { it.value }.take(limit).forEach { (type, count) ->
+                    val visible = types.entries.sortedByDescending { it.value }.take(limit)
+                    visible.forEach { (type, count) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ReportSymbol(type)
                             Text(count.toString(), style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    if (types.size > limit) Text("+${types.size - limit}", style = MaterialTheme.typography.labelMedium)
+                    if (types.size > limit) {
+                        val remaining = total - visible.sumOf { it.value }
+                        Text("+$remaining", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
                 Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
             }
-            if (roomy) {
-                Text(counts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (roomy && !published) {
+                Text(counts.breakdown, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            // A reported course belongs beside its destination, never at a made-up position.
             for (item in unpinned) {
                 Row(Modifier.padding(top = 6.dp).widthIn(max = 246.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReportSymbol(item.mark.threat.type, if (published) ReportDirection.UNKNOWN else item.direction)
+                    ReportSymbol(item.mark.threat.type, item.direction)
                     val group = if (item.units > 1L) "×${item.units} " else ""
                     Text(group + item.placeLabel, modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (published) item.direction.rotation?.let { course ->
-                        Symbol(ua.olex.family.Glyph.ARROW_UPWARD, size = 20.dp,
-                            modifier = Modifier.rotate(course).semantics { contentDescription = item.direction.description })
-                    }
                 }
             }
             // Keep the link at the end of the footer, away from the main tap on Reports.
             if (sourceTime != null) ReportSourceLine(sourceTime, onOpenSource,
-                modifier = if (unpinned.isEmpty()) Modifier else Modifier.padding(top = 6.dp),
-                prefix = if (roomy && groupTotal != null) "$groupTotal objects" else null)
+                mapped = counts.mapped.takeIf { roomy && it < total })
         }
     }
 }

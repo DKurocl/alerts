@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -501,14 +502,22 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
     val available = byQueue.values.count { it != null }
     val cs = MaterialTheme.colorScheme
     val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    val column = 40.dp * fontScale.coerceIn(1f, 1.65f)
+    val numberWidth = 40.dp * fontScale.coerceIn(1f, 1.75f)
+    val hasPossible = remember(byQueue) {
+        byQueue.values.any { day -> day?.any { it.kind == OutageKind.POSSIBLE } == true }
+    }
+    val clockStyle = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", letterSpacing = 0.sp)
     val haptic = rememberHaptics()
     // Keep edits and the day switch above this list. No expanding panel or automatic scroll.
-    ua.olex.family.GroupTitle("All subqueues")
+    Row(Modifier.fillMaxWidth()) {
+        ua.olex.family.GroupTitle("All subqueues", Modifier.weight(1f))
+        if (hasPossible) Text("* Possible", style = MaterialTheme.typography.labelLarge, color = cs.primary,
+            modifier = Modifier.padding(end = 16.dp).paddingFromBaseline(
+                top = UiTokens.sectionBaselineFromTop, bottom = UiTokens.sectionBaselineToGroup))
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(UiTokens.rowGap)) {
         val hint = when {
             available == 0 -> "No schedules available for this day"
-            selected == null && onPick != null -> "Tap a subqueue to use it"
             available < byQueue.size -> "$available of ${byQueue.size} available"
             else -> null
         }
@@ -535,33 +544,35 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
             val top = if (index == 0) outer else inner
             val bottom = if (index == byQueue.size - 1) outer else inner
             val shape = RoundedCornerShape(top, top, bottom, bottom)
-            val paper = if (mine) cs.primaryContainer else Surfaces.card
-            val ink = if (mine) cs.onPrimaryContainer else cs.onSurface
+            val paper = if (mine) cs.secondaryContainer else Surfaces.card
+            val ink = if (mine) cs.onSecondaryContainer else cs.onSurface
             val secondary = if (mine) ink else cs.onSurfaceVariant
             val content: @Composable () -> Unit = {
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .clearAndSetSemantics { contentDescription = description }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.width(column)) {
-                        Text(queue.toString(), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                            color = if (mine) ink else cs.primary)
-                        if (mine) Symbol(Glyph.CHECK_CIRCLE, size = 18.dp, color = ink)
+                    // Keep the chosen number on the same baseline as all its neighbours.
+                    Box(Modifier.width(numberWidth), contentAlignment = Alignment.Center) {
+                        Text(queue.toString(),
+                            modifier = Modifier.background(if (mine) cs.primary else Color.Transparent,
+                                androidx.compose.foundation.shape.CircleShape).padding(horizontal = 7.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                            color = if (mine) cs.onPrimary else cs.primary)
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (message != null) {
                             Text(message, style = MaterialTheme.typography.bodyMedium, color = secondary)
                         } else {
-                            // Each interval stays together. The possible label belongs to its own time,
-                            // without displacing any of the other columns.
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // A reserved suffix keeps all clocks aligned, including a possible outage.
+                            FlowRow(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 times.forEach { (kind, range) ->
-                                    Column {
-                                        Text(range.replace('-', '–'), style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontFeatureSettings = "tnum", letterSpacing = 0.sp), color = ink)
-                                        if (kind == OutageKind.POSSIBLE) Text("Possible",
-                                            style = MaterialTheme.typography.labelMedium, color = secondary)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(range.replace('-', '\u2013'), style = clockStyle, color = ink)
+                                        Box(Modifier.width(10.dp * fontScale)) {
+                                            if (kind == OutageKind.POSSIBLE) Text("*",
+                                                style = MaterialTheme.typography.labelMedium, color = if (mine) ink else cs.primary)
+                                        }
                                     }
                                 }
                             }

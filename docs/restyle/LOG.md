@@ -1,5 +1,14 @@
 # Alerts restyle
 
+## Alerts home widget reference
+
+The owner's Pixel launcher has one fixed, portrait 1x1 cell. Use the tall
+68 × 106 dp preview for design reviews. The 1150 × 2560 home screenshot
+shows a footprint of approximately 175 × 273 px. This measures the shared
+image. Its pixel dimensions are not a hardware density measurement.
+Keep the widget non-resizable. Smaller host layouts are compatibility checks.
+Review the actual RemoteViews in the pixel-1x1 captures from SurfacesTest.
+
 - 2026-12-14 Home alert 1x1. Separate launcher provider, shared cached reading, status words and symbols, accessible check time, no periodic refresh. Clarify scheduled switches on the larger widgets and tile. Known gaps pending signed emulator and CI gallery.
 
 - 2026-12-14 Power, Classes, Settings and statistics. Pin the power day switch, prioritize upcoming changes, fold elapsed rows, show recorded days and the active comparison mode, and separate historical patterns. Known gaps pending gallery and interaction runs.
