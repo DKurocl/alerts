@@ -1878,6 +1878,84 @@ class GalleryTest {
         assertEquals(listOf("Sample", "Toward Sample", "Area: Sample"), replay.at(1000L).map { it.place })
     }
 
+    @Test fun homeDotFollowsTheFingerInBothAxesAndReturnsAfterOppositeDrags() {
+        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED))
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = true) { AlertsApp(state, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        val map = compose.onNodeWithContentDescription("Map of Ukraine by raion.", substring = true)
+        fun frame() = map.captureToImage().asAndroidBitmap()
+        val first = frame()
+        val cx = first.width / 2
+        val cy = first.height / 2
+        val homeColour = first.getPixel(cx, cy)
+        fun checkHome(x: Int, y: Int) {
+            val bitmap = frame()
+            // Home is the central filled dot with a white ring at this fixture's 2x density.
+            check(bitmap.getPixel(x, y) == homeColour && bitmap.getPixel(x + 10, y) == android.graphics.Color.WHITE &&
+                bitmap.getPixel(x, y - 10) == android.graphics.Color.WHITE) { "Expected home at ($x, $y)" }
+        }
+        checkHome(cx, cy)
+        map.performTouchInput { click(center); advanceEventTime(80); click(center) }
+        compose.mainClock.advanceTimeBy(500)
+        check(!first.sameAs(frame())) { "Double tap did not zoom" }
+        checkHome(cx, cy)
+        fun drag(x: Int, y: Int) {
+            map.performTouchInput {
+                down(center)
+                moveBy(androidx.compose.ui.geometry.Offset(x.toFloat(), y.toFloat()))
+                up()
+            }
+            compose.mainClock.advanceTimeBy(80)
+        }
+        drag(72, 0)
+        checkHome(cx + 72, cy)
+        drag(0, -64)
+        checkHome(cx + 72, cy - 64)
+        drag(-72, 0)
+        checkHome(cx, cy - 64)
+        drag(0, 64)
+        checkHome(cx, cy)
+    }
+
+    @Test fun touchingTheMapStopsAutomaticZoomBeforeDragging() {
+        val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED))
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = true) { AlertsApp(state, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        val map = compose.onNodeWithContentDescription("Map of Ukraine by raion.", substring = true)
+        fun centre(): Bitmap {
+            val image = map.captureToImage().asAndroidBitmap()
+            return Bitmap.createBitmap(image, image.width / 4, image.height / 4, image.width / 2, image.height / 2)
+        }
+        val start = centre()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+            compose.mainClock.advanceTimeBy(80)
+            val moving = centre()
+            check(!moving.sameAs(start)) { "Zoom never started" }
+            map.performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(32)
+            val held = centre()
+            check(moving.sameAs(held)) { "Zoom advanced after touch down" }
+            compose.mainClock.advanceTimeBy(700)
+            check(held.sameAs(centre())) { "Map continued moving under a stationary finger" }
+            map.performTouchInput { cancel() }
+            compose.mainClock.advanceTimeBy(350)
+            check(held.sameAs(centre())) { "Cancelled gesture restarted the zoom" }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun stackedReportsShowHowManyMentionsCanBeMapped() {
         val first = threats.first { it.id == "t5" }
         val second = ua.olex.alerts.model.Threat("another", now.minusSeconds(100),

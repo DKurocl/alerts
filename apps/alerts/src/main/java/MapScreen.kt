@@ -806,6 +806,11 @@ private fun MapCard(
                     }
                     .pointerInput(map) {
                         detectTapGestures(
+                            // Drop a queued move and stop any active one before touch slop or tap timeout.
+                            onPress = {
+                                request = null
+                                zoom.stop()
+                            },
                             onDoubleTap = { tap ->
                                 request = null
                                 val o = clamp(offset, scale)
