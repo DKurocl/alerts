@@ -41,3 +41,6 @@ Review on 2026-12-20 against Alerts v260. The v261 comparison below records the 
 ## Intermediate size
 
 [Computed] The midpoint between the 48 dp disc in v260 and the 32 dp disc in v261 is 40 dp. [Design] Use a 22 dp family symbol, the same disc diameter as Back and the v261 button centres. [Computed] Adjacent 48 dp hit regions leave an 8 dp visible gap and the 12 dp inset gives a 16 dp visible right margin. This adapts the reference to the owner's preference.
+
+
+[Measured] The owner-signed v262 APK was installed over v261 on the Android 17 emulator using adb install -r. At 480 dpi the eight visible discs across Now, Map, Power and Classes were each 120 px wide. The UI Automator action rectangles were 144 x 144 px. The Share foreground measured 49 x 54 px on Power and Classes. [Computed] These correspond to a 40 dp disc and 48 dp action at the tested density. The 24 px gap and 48 px margin correspond to 8 dp and 16 dp. No measurement was taken on a physical Pixel for this build.
