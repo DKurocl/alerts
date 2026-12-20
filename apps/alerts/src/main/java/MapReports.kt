@@ -65,10 +65,7 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
 
     fun caption(now: Instant) = byline(now) + " · " + course
 
-    private val course get() = when (direction) {
-        ReportDirection.UNKNOWN -> "No course"
-        else -> direction.description
-    }
+    private val course get() = direction.description
 
     fun summary(now: Instant): String {
         val location = when {
@@ -90,6 +87,7 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
             else -> Unit
         }
         if (sourceRows > 1) add("$sourceRows similar reports grouped. Showing the latest source.")
+        if (provider) add(statedSize?.let { "Reported group size · $it" } ?: "Group size not specified.")
         if (mark.at.role == PointRole.TO) add("Current position unknown.")
         add(if (provider) "Unverified report. Follow official air alerts." else "Place mentioned in a post. Position unverified.")
         if (!provider && sources.isNotEmpty()) add(sources.joinToString(", ", limit = 4))
@@ -163,7 +161,8 @@ internal class ReportCounts(reports: List<MapReport>) {
     }
     val header = when {
         !published -> title
-        statedTotal != null -> "$title · Reported total $statedTotal"
+        statedTotal != null && reports.size == 1 -> "$title · Group size $statedTotal"
+        statedTotal != null -> "$title · Sum of sizes $statedTotal"
         missing == reports.size -> "$title · Count unspecified"
         else -> "$title · $missing without a count"
     }

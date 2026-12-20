@@ -112,7 +112,7 @@ class MapReportsTest {
         assertEquals(3L, counts.directed)
         assertNull(counts.statedTotal)
         assertEquals(2L, rows.first().statedSize)
-        assertEquals("1 report · Reported total 2\n1 with course · 0 without", ReportCounts(rows.take(1)).summary)
+        assertEquals("1 report · Group size 2\n1 with course · 0 without", ReportCounts(rows.take(1)).summary)
         assertEquals("1 report · Count unspecified\n1 with course · 0 without", ReportCounts(rows.drop(1).take(1)).summary)
     }
 
@@ -134,6 +134,8 @@ class MapReportsTest {
         }
         val allKnown = neptunRows(listOf(row("x", Int.MAX_VALUE), row("y", Int.MAX_VALUE)), now)
         assertEquals(2L * Int.MAX_VALUE, ReportCounts(allKnown).statedTotal)
+        assertEquals("2 reports · Sum of sizes 4294967294", ReportCounts(allKnown).header)
+        assertTrue(allKnown.first().details(now).contains("Reported group size · 2147483647"))
         assertEquals("2", ReportStack(allKnown).countLabel)
     }
 
@@ -292,7 +294,8 @@ class MapReportsTest {
         assertFalse(row.canPin)
         assertTrue(row.details(now).contains("Updated 10:58:00"))
         assertTrue(row.caption(now).contains("2 min ago"))
-        assertTrue(row.summary(now).contains("No course"))
+        assertTrue(row.summary(now).contains("Direction unknown"))
+        assertTrue(row.details(now).contains("Group size not specified."))
     }
 
     @Test fun onlyAnExplicitLocalityCanBePinnedAndSimilarNamesStaySeparate() {

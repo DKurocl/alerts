@@ -218,6 +218,32 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
 }
 
 @Composable
+private fun ReportGuideContent() {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PublicationBadgeSample()
+            Text("Reports grouped together", style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("× marks a size stated in one report. Reports may describe the same event.",
+            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ReportSymbol(ua.olex.alerts.model.ThreatType.DRONE, ReportDirection.EAST)
+            Text("Arrow · Approximate direction", style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ReportSymbol(ua.olex.alerts.model.ThreatType.DRONE, ReportDirection.UNKNOWN)
+            Text("Outline · No agreed direction", style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("A missing marker does not confirm an outcome.",
+            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        Text("Alerts does not show Neptun’s confidence ratings or the number of original sources.",
+            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        Text(REPORT_NOTE, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+    }
+}
+
+@Composable
 internal fun MapLegendContent(colours: MapColors) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -238,19 +264,7 @@ internal fun MapLegendContent(colours: MapColors) {
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant)
         Text("Reading reports", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ReportSymbol(ua.olex.alerts.model.ThreatType.DRONE, ReportDirection.EAST)
-            Text("Arrow · Approximate reported direction", style = MaterialTheme.typography.bodyMedium)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ReportSymbol(ua.olex.alerts.model.ThreatType.DRONE, ReportDirection.UNKNOWN)
-            Text("Outline · No single direction", style = MaterialTheme.typography.bodyMedium)
-        }
-        Text("Numbers count reports. Tap to read them. × shows a size given by the source.",
-            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-        Text("Destinations stay in the list. A missing marker does not confirm an outcome.",
-            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-        Text(REPORT_NOTE, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+        ReportGuideContent()
         Text("OCHA Ukraine · COD-AB · CC BY-IGO", style = MaterialTheme.typography.labelMedium,
             color = scheme.onSurfaceVariant)
     }
@@ -470,6 +484,11 @@ private fun MapCard(
             ReportStack(ids.map(markerById::getValue))
         }
     }
+    val badgeType = MaterialTheme.typography.labelSmall
+    val badgeLabels = remember(stacks) { stacks.filter { it.reportCount > 1 }.map { it.countLabel }.toSet() }
+    val badges = remember(measurer, badgeType, badgeLabels) {
+        badgeLabels.associateWith { PublicationBadge(measurer, it, badgeType) }
+    }
     val currentStacks by androidx.compose.runtime.rememberUpdatedState(stacks)
     val reportPins by androidx.compose.runtime.rememberUpdatedState(pins)
     val shapes = mutableMapOf<Int, Path>()
@@ -649,10 +668,10 @@ private fun MapCard(
                         item(key = "group-title") {
                             val headline = when {
                                 reports.isEmpty() -> emptyReports
-                                visibleReports.isEmpty() -> "Group no longer on the map"
+                                visibleReports.isEmpty() -> "Reports no longer shown"
                                 else -> ReportCounts(visibleReports).header
                             }
-                            ua.olex.family.GroupTitle("Selected group")
+                            ua.olex.family.GroupTitle("Grouped reports")
                             Text(headline, style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                             Text(androidx.compose.ui.text.buildAnnotatedString {
@@ -683,6 +702,16 @@ private fun MapCard(
                                 FamilyRow(RowPlace.Alone, "Air Force", "Read public posts",
                                     leading = { ua.olex.family.EntryIcon(Glyph.DESCRIPTION) },
                                     trailing = { ua.olex.family.EntryIcon(Glyph.CHEVRON_RIGHT) }) { onUpdates(1) }
+                            }
+                        }
+                        item(key = "report-guide") {
+                            var expanded by rememberSaveable { mutableStateOf(false) }
+                            FamilyRow(RowPlace.Alone, "Reading reports", null,
+                                modifier = Modifier.semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+                                leading = { ua.olex.family.EntryIcon(Glyph.HELP) },
+                                trailing = { ua.olex.family.DisclosureArrow(expanded) }) { expanded = !expanded }
+                            ua.olex.family.FamilyDisclosure(expanded) {
+                                Box(Modifier.padding(16.dp)) { ReportGuideContent() }
                             }
                         }
                         if (showReports) {
@@ -1001,17 +1030,12 @@ private fun MapCard(
                         val shape = stack.commonType?.reportDrawable?.let(shapes::get)
                         drawReportMark(shape, centre, side, stack.direction, ink, colours.halo)
                         if (stack.reportCount > 1) {
-                            val label = measurer.measure(stack.countLabel,
-                                TextStyle(color = cs.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold))
-                            val radius = maxOf((if (shape == null) 10 else 8) * density,
-                                label.size.width / 2f + 3.dp.toPx(), label.size.height / 2f + 1.dp.toPx())
-                            // Mixed categories share a neutral number, never the first row's silhouette.
+                            // A document badge counts publications, including possible duplicates.
                             val heading = stack.direction.rotation
                             val above = heading != null && heading in 90f..180f
                             val dot = if (shape == null) centre else centre + Offset(side * .55f, side * (if (above) -.55f else .55f))
-                            drawCircle(colours.halo, radius + (if (chosen) 3f else 1.5f) * density, dot)
-                            drawCircle(cs.primary, radius, dot)
-                            drawText(label, topLeft = dot - Offset(label.size.width / 2f, label.size.height / 2f))
+                            badges.getValue(stack.countLabel).draw(this, dot, cs.primary, cs.onPrimary, colours.halo,
+                                (if (chosen) 3f else 1.5f) * density)
                         }
                     }
                 }

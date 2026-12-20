@@ -30,6 +30,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performImeAction
@@ -1726,6 +1727,20 @@ class GalleryTest {
         compose.onNodeWithText("Reports").performClick()
         compose.onNodeWithText("Air Force").assertIsDisplayed()
         compose.onNodeWithText("Neptun · Optional").assertIsDisplayed()
+        compose.onNodeWithText("Reading reports").performClick()
+        compose.onNodeWithText("Reports grouped together").assertIsDisplayed()
+        compose.onNodeWithText("Alerts does not show Neptun", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("2 reports").assertIsDisplayed()
+        for (theme in listOf("light", "dark")) {
+            compose.runOnIdle { dark.value = theme == "dark" }
+            compose.waitForIdle()
+            out.resolve("map-guide-$theme.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+        compose.runOnIdle { assertEquals(0, reads) }
+        compose.onNodeWithText("Reading reports").performClick()
+        compose.onNodeWithText("Reports grouped together").assertDoesNotExist()
         compose.onNodeWithText("Reports on map and in replay").performClick()
         compose.onNodeWithText("Neptun · Optional").assertDoesNotExist()
         compose.runOnIdle { check(reads > 0 && prefs.getBoolean("targets", false)) }
@@ -2136,9 +2151,11 @@ class GalleryTest {
             output.resolve(name).outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
         val mapActions = appActionsFor(actions, openUrl = { opened += it })
+        val variant = mutableStateOf("dark")
         compose.setContent {
-            CompositionLocalProvider(LocalInline provides true) {
-                FamilyTheme(dark = true) { AlertsApp(state, mapActions, initialTab = Tab.MAP) }
+            val scale = if (variant.value == "large-font") 2f else 1f
+            CompositionLocalProvider(LocalInline provides true, LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                FamilyTheme(dark = variant.value == "dark") { AlertsApp(state, mapActions, initialTab = Tab.MAP) }
             }
         }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
@@ -2151,6 +2168,12 @@ class GalleryTest {
         compose.onNodeWithText("4 reports").assertIsDisplayed()
         compose.onNodeWithText("Toward Example", substring = true, useUnmergedTree = true).assertDoesNotExist()
         save("neptun-map-dark.png")
+        for (name in listOf("light", "large-font", "dark")) {
+            compose.runOnIdle { variant.value = name }
+            compose.waitForIdle()
+            compose.onNodeWithText("4 reports").assertIsDisplayed()
+            if (name != "dark") save("neptun-map-$name.png")
+        }
         source.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .91f, height * .5f)) }
         compose.waitForIdle()
         check(opened == listOf(NEPTUN_URL))
@@ -2158,7 +2181,7 @@ class GalleryTest {
         compose.waitForIdle()
         check(opened.size == 1)
         compose.onNodeWithText("2 on map · 2 with course", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("1 report gives only a destination", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Direction unknown", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the source map").assertDoesNotExist()
         compose.onAllNodesWithText("Neptun", substring = true).assertCountEquals(1)
@@ -2168,6 +2191,20 @@ class GalleryTest {
         compose.onNodeWithText("7 objects", substring = true).assertDoesNotExist()
         compose.onNodeWithText("×3", substring = true).assertIsDisplayed()
         save("neptun-list-dark.png")
+        for (name in listOf("light", "large-font")) {
+            compose.runOnIdle { variant.value = name }
+            compose.waitForIdle()
+            compose.onNodeWithText("4 reports · 2 without a count", substring = true).assertIsDisplayed()
+            save("neptun-list-$name.png")
+        }
+        compose.onNodeWithText("Reading reports").performClick()
+        compose.onNodeWithText("Reports grouped together").performScrollTo().assertIsDisplayed()
+        save("map-guide-large-font.png")
+        compose.onNodeWithText("Reading reports").performScrollTo().performClick()
+        val note = androidx.compose.ui.test.hasText("1 report gives only a destination", substring = true)
+        compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(note)
+        compose.onNode(note).assertIsDisplayed()
+        assertEquals(listOf(NEPTUN_URL), opened)
     }
 
     /** Synthetic layout fixture. No live data is read or recorded by the screenshot test. */
@@ -2201,7 +2238,7 @@ class GalleryTest {
         }
         compose.mainClock.advanceTimeBy(500)
         compose.waitForIdle()
-        compose.onNodeWithText("Selected group").assertIsDisplayed()
+        compose.onNodeWithText("Grouped reports").assertIsDisplayed()
         compose.onNodeWithText("2 min ago · Est. east").assertIsDisplayed()
         compose.onNodeWithText("2 min ago · Est. west").assertIsDisplayed()
         compose.onNodeWithText("Unrelated", substring = true).assertDoesNotExist()
@@ -2210,7 +2247,7 @@ class GalleryTest {
             check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
         compose.runOnIdle { state.value = state.value.copy(reports = ReportSnapshot(rows.takeLast(1), now, neptun = true)) }
-        compose.onNodeWithText("Group no longer on the map").assertIsDisplayed()
+        compose.onNodeWithText("Reports no longer shown").assertIsDisplayed()
         compose.onNodeWithText("Unrelated", substring = true).assertDoesNotExist()
         compose.onNodeWithText("All reports").performClick()
         compose.onNodeWithText("Unrelated", substring = true).assertIsDisplayed()
