@@ -42,6 +42,7 @@ import ua.olex.family.FamilyNavBar
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import ua.olex.family.GroupTitle
+import ua.olex.family.FamilyTopBar
 import ua.olex.family.HeaderAction
 import ua.olex.family.MotionGlyph
 import ua.olex.family.MotionSymbol
@@ -125,8 +126,10 @@ fun ScreensPage(verdict: Verdict) {
 private fun HomeMock() {
     var chip by remember { mutableIntStateOf(0) }; var tab by remember { mutableIntStateOf(0) }
     Column {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Text("Home", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp)))
-            HeaderAction(Glyph.SETTINGS, "Settings", {}) }
+        FamilyTopBar("Home", onBack = null, actions = {
+            HeaderAction(Glyph.SHARE, "Share", {})
+            HeaderAction(Glyph.MORE_VERT, "More options", {})
+        })
         LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val labels = listOf("For you" to MotionGlyph.SMART, "Energize" to MotionGlyph.ENERGY, "Relax" to MotionGlyph.RELAX, "Party" to MotionGlyph.PARTY, "Sad" to MotionGlyph.RAIN)
             items(labels.size) { i -> FamilyChip(labels[i].first, chip == i, { chip = i }, motion = labels[i].second) } }

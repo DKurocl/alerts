@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -49,8 +50,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ShortNavigationBar
@@ -355,13 +354,13 @@ fun FamilyGroup(title: String?, rows: List<@Composable (RowPlace) -> Unit>, modi
 
 /**
  * The one top bar of every page in every owner app: left-aligned 22 sp title, as Clock names its tabs and Settings its pages,
- * a round tonal back button (none on a root page), actions in the same tonal circles and an optional
+ * a round tonal back button (none on a root page), compact tonal actions and an optional
  * [overflow] that may be bare. Same height, sizes and tones everywhere; it never changes size while
  * the page scrolls. System Back works through Predictive Back (the page's own BackHandler).
  */
 @Composable
 fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, overflow: (() -> Unit)? = null, subtitle: String? = null) {
-    Row(modifier.fillMaxWidth().padding(start = if (onBack == null) 24.dp else 20.dp, end = UiTokens.pageGutter)
+    Row(modifier.fillMaxWidth().padding(start = if (onBack == null) 24.dp else 20.dp, end = if (onBack == null) 12.dp else UiTokens.pageGutter)
         .heightIn(min = if (onBack == null) 64.dp else 56.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (onBack != null) {
@@ -383,7 +382,7 @@ fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modi
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+        Row(verticalAlignment = Alignment.CenterVertically, content = actions)
         if (overflow != null) androidx.compose.material3.IconButton(onClick = overflow, modifier = Modifier.size(48.dp).semantics { contentDescription = "More options" }) { Symbol(Glyph.MORE_VERT) }
     }
 }
@@ -514,12 +513,25 @@ val LocalBackHost = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 val LocalPageEnter = androidx.compose.runtime.staticCompositionLocalOf<PageEnter?> { null }
 
-/** A top bar action: a 48 dp tonal circle that rounds toward a square while pressed. */
+/** Reserve a 48 dp target. Only the inner 32 dp disc changes shape on press. */
 @Composable
 fun HeaderAction(glyph: Glyph, description: String, onClick: () -> Unit, filled: Boolean = false) {
     val haptics = rememberHaptics()
-    FilledTonalIconButton(onClick = { haptics.tick(); onClick() }, shapes = IconButtonDefaults.shapes(),
-        modifier = Modifier.size(48.dp).semantics { contentDescription = description }) { Symbol(glyph, filled = filled) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val corner by animateDpAsState(if (pressed) 8.dp else 16.dp,
+        if (decorationOff) snap() else MaterialTheme.motionScheme.fastSpatialSpec(), label = "Header corner")
+    Box(Modifier.size(48.dp)
+        .clickable(interactionSource = interaction, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+            haptics.tick()
+            onClick()
+        }
+        .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(corner)).background(Surfaces.control)
+            .indication(interaction, androidx.compose.material3.ripple(bounded = false)), contentAlignment = Alignment.Center) {
+            Symbol(glyph, size = 18.dp, color = MaterialTheme.colorScheme.onSurface, filled = filled)
+        }
+    }
 }
 
 /** A number whose digits roll when they change, each on its own, on the fast spatial spring. */

@@ -1,6 +1,6 @@
 # Right-side actions in Alerts
 
-Review on 2026-12-20. The app and the shared kit are unchanged.
+Review on 2026-12-20 against Alerts v260. The approved preview dimensions now apply to the four root pages through the bundled family kit.
 
 ## Reference choice
 
@@ -31,4 +31,6 @@ Review on 2026-12-20. The app and the shared kit are unchanged.
 - Run `adb shell wm size` and `adb shell wm density`. In Google Maps, long press the offline map, then expand the dropped pin sheet. Capture with `adb exec-out screencap -p` and `adb exec-out uiautomator dump /dev/tty`.
 - Repeat on Now, Power and Classes with the signed Alerts v260 APK. The offline Map without a civil reading shows only More. Supply a synthetic civil reading to the unchanged v260 Map layout in a disposable debug build to expose Share. Use the same reading in the preview. No external report feed is needed.
 - [Measured] On the preview Map, `adb shell input tap 1299 168` opened More from 15 px outside the visible disc. The right edge of the action node was x = 1308 px. Back returned to Map. Also inspected the Alerts map in dark mode. Maps remained light on this device.
-- [Known gaps] Emulator only. No physical Pixel, production rollout or new release checks. The shared screenshots stay outside the public repository.
+- [Code] The bundled Design Lab Home sample uses the same header. The kit test `LosslessPartTest.headerActionsKeepFullTargetsAroundCompactDiscs` checks the disc edges, hit areas and taps across the gap in both palettes.
+- [Measured] The integrated debug APK on the same emulator exposed 48 dp action bounds. Taps 5 dp outside the visible Settings and More discs opened the intended pages or menu.
+- [Known gaps] No physical Pixel measurement. The shared screenshots stay outside the public repository.

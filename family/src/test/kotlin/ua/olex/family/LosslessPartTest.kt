@@ -49,6 +49,37 @@ open class LosslessPartTest {
         out.resolve("$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
+    @Test fun headerActionsKeepFullTargetsAroundCompactDiscs() {
+        val clicks = mutableListOf<String>()
+        capture("header-actions", hasTestTag("bar")) {
+            FamilyTopBar("Map", null, Modifier.testTag("bar"), actions = {
+                HeaderAction(Glyph.SHARE, "Share", { clicks += "share" })
+                HeaderAction(Glyph.MORE_VERT, "More options", { clicks += "more" })
+            })
+        }
+        for (label in listOf("Share", "More options")) {
+            compose.onNodeWithContentDescription(label).assertHasClickAction()
+                .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+        }
+        val bar = compose.onNodeWithTag("bar")
+        val image = bar.captureToImage().asAndroidBitmap()
+        // On this 3 px/dp device both discs are 96 px across. Sample the centre
+        // line across the pair, including the gap and the right margin.
+        val y = image.height / 2
+        val paper = image.getPixel(image.width - 1, y)
+        val ink = (image.width - 342 until image.width).filter { image.getPixel(it, y) != paper }
+        val expected = (image.width - 300 until image.width - 204) +
+            (image.width - 156 until image.width - 60)
+        check(ink == expected) { "Unexpected header disc edges: ${ink.firstOrNull()} to ${ink.lastOrNull()}" }
+        // Tap either side of the shared edge, outside both circles.
+        bar.performTouchInput {
+            val edge = width - 60.dp.toPx()
+            click(center.copy(x = edge - 3.dp.toPx()))
+            click(center.copy(x = edge + 3.dp.toPx()))
+        }
+        compose.runOnIdle { check(clicks == listOf("share", "more")) }
+    }
+
     @Test fun switches() = capture("switch", hasTestTag("part")) {
         Row(Modifier.testTag("part"), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             PixelSwitch(true); PixelSwitch(false)

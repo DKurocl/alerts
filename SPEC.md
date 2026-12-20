@@ -64,6 +64,8 @@ Settings; the cost of each mode is measured in M6 and shown next to it in Settin
 
 ## 4. Screens
 
+[Design] Now, Map, Power and Classes use compact neutral header actions. Each 18 dp symbol sits in a 32 dp circle inside a 48 dp square touch target. The targets meet edge to edge. This leaves a 16 dp visible gap between circles and 20 dp to the right edge. The back button on nested pages keeps its existing size.
+
 Bottom destinations in order: **Now**, **Map**, **Power**, **Classes**. System Back returns to Now from another top-level destination. Settings opens from Now. Classes has a shortcut to timetable settings.
 
 Local reads distinguish loading, failure and a successful empty result. Settings load before a home raion is shown. Now can show the home status during a schedule read. Power, its statistics and Alert history wait for their respective data and offer Retry on a first-read failure. A failed subscription after a successful read keeps its last value and offers a retry. A disconnected local civil alert subscription marks the last status as cached until a new reading arrives. Returning to the activity and the local-day observer share the three-minute automatic schedule refresh interval. A new Kyiv calendar day gets a fresh check.
