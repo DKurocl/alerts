@@ -12,7 +12,7 @@ Review on 2026-12-20 against Alerts v260. The approved preview dimensions now ap
 
 [Measured] The same virtual device ran at 1344 x 2992 px and 480 dpi. All measurements below are from light mode. Pixels are read at native resolution. Circles and glyphs use half contrast relative to the adjacent flat colour. UI Automator supplies the bounds of the outer action nodes. [Computed] Divide pixels by 3 for dp. The gap is measured between the visible circles. The margin ends at the screen edge.
 
-| Quantity | Alerts v260 layout | Google Maps | Isolated Alerts preview |
+| Quantity | Alerts v260 layout | Google Maps | Alerts v261 signed |
 | --- | ---: | ---: | ---: |
 | Visible diameter | 144 px / 48 dp | 96 px / 32 dp | 96 px / 32 dp |
 | Action bounds | 48 x 48 dp | 48 x 48 dp | 48 x 48 dp |
@@ -24,7 +24,7 @@ Review on 2026-12-20 against Alerts v260. The approved preview dimensions now ap
 
 [Computed] Align the first button by centre, then compare the Share foreground masks inside a 60 px square at the midpoint of the local mean RGB intensity range. Intersection over union is 95.98%. The two marks occupy the same bounds. The paths and colours differ.
 
-[Code] The current HeaderAction draws a 48 dp tonal button with a 24 dp symbol. The separate local preview uses a 32 dp disc and an 18 dp family symbol centred in each 48 dp button, with a 12 dp end inset and zero additional space between hit areas. This reproduces the measured Share extent. The original Maps font size is unknown. The [Android accessibility guide](https://developer.android.com/develop/ui/compose/accessibility/api-defaults) covers the distinction between visible and interactive sizes.
+[Code] In v260 HeaderAction drew a 48 dp tonal button with a 24 dp symbol. The signed v261 build uses a 32 dp disc and an 18 dp family symbol centred in each 48 dp button, with a 12 dp end inset and zero additional space between hit areas. This reproduces the measured Share extent. The original Maps font size is unknown. The [Android accessibility guide](https://developer.android.com/develop/ui/compose/accessibility/api-defaults) covers the distinction between visible and interactive sizes.
 
 ## Reproduction
 
@@ -33,4 +33,6 @@ Review on 2026-12-20 against Alerts v260. The approved preview dimensions now ap
 - [Measured] On the preview Map, `adb shell input tap 1299 168` opened More from 15 px outside the visible disc. The right edge of the action node was x = 1308 px. Back returned to Map. Also inspected the Alerts map in dark mode. Maps remained light on this device.
 - [Code] The bundled Design Lab Home sample uses the same header. The kit test `LosslessPartTest.headerActionsKeepFullTargetsAroundCompactDiscs` checks the disc edges, hit areas and taps across the gap in both palettes.
 - [Measured] The integrated debug APK on the same emulator exposed 48 dp action bounds. Taps 5 dp outside the visible Settings and More discs opened the intended pages or menu.
+- [Measured] Installed the [signed v261 build](https://github.com/DKurocl/alerts/actions/runs/50640629588) over signed v260. The first install time stayed the same. On Now, Map, Power and Classes the visible circles were 96 px wide and each action had 144 x 144 px bounds. The Power and Classes Share glyphs measured 40 x 44 px. [Computed] Both shared 502 of 523 pixels in the union with the Google Maps Share mask, as in the preview.
+- [Measured] In the signed offline app, the Map menu and Power statistics opened. Tapping the left padding of More at x = 1173 px, y = 168 px opened the Map menu in dark mode at 200% font scale. The offline Map only exposed More. The CI gallery showed the pair with sample alert data.
 - [Known gaps] No physical Pixel measurement. The shared screenshots stay outside the public repository.
