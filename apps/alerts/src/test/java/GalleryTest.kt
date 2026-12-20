@@ -2064,6 +2064,50 @@ class GalleryTest {
     }
 
     /** Synthetic layout fixture. No live data is read or recorded by the screenshot test. */
+    @Test fun groupTapReadsOnlyThoseReportsAndHandlesTheirRemoval() {
+        val meta = ua.olex.alerts.model.RelayReport(null, listOf("NEPTUN"),
+            ua.olex.alerts.model.Confidence.UNVERIFIED, false, now.minusSeconds(180), false)
+        fun sample(id: String, type: ThreatType, angle: Double?, x: Double = 31.0) =
+            ua.olex.alerts.model.Threat(id, now.minusSeconds(120), type,
+                listOf(point(if (x == 31.0) "Sample" else "Unrelated", x, 49.0)), "", heading = angle, relay = meta)
+        val rows = listOf(sample("1", ThreatType.DRONE, 90.0), sample("2", ThreatType.FPV, 270.0),
+            sample("3", ThreatType.RECON, null, 24.0))
+        val state = mutableStateOf(app.copy(air = air(AirAlertState.NO_ALERT_REPORTED),
+            reports = ReportSnapshot(rows, now, neptun = true)))
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true, ua.olex.family.LocalAnimationsDisabled provides true) {
+                FamilyTheme(dark = true) { AlertsApp(state.value, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show all of Ukraine").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+        compose.mainClock.advanceTimeBy(650)
+        compose.waitForIdle()
+        val map = compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true)
+        val g = requireNotNull(CivilMapGeometry.cached)
+        val (x, y) = g.map.project(31.0, 49.0)
+        map.performTouchInput {
+            val size = androidx.compose.ui.unit.IntSize(width, height)
+            click(g.clampView(size, androidx.compose.ui.geometry.Offset.Zero, 1f) +
+                androidx.compose.ui.geometry.Offset(x, y) * g.fit(size))
+        }
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        compose.onNodeWithText("Selected group").assertIsDisplayed()
+        compose.onNodeWithText("2 min ago · Est. east").assertIsDisplayed()
+        compose.onNodeWithText("2 min ago · Est. west").assertIsDisplayed()
+        compose.onNodeWithText("Unrelated", substring = true).assertDoesNotExist()
+        val output = File("build/reports/ui-previews").apply { mkdirs() }
+        output.resolve("map-selected-group-dark.png").outputStream().use {
+            check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        compose.runOnIdle { state.value = state.value.copy(reports = ReportSnapshot(rows.takeLast(1), now, neptun = true)) }
+        compose.onNodeWithText("Group no longer on the map").assertIsDisplayed()
+        compose.onNodeWithText("Unrelated", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("All reports").performClick()
+        compose.onNodeWithText("Unrelated", substring = true).assertIsDisplayed()
+    }
+
     @Test fun settlementLabelsShareTheMapWithSampleReports() {
         val samples = listOf(24.3 to 50.1, 26.4 to 50.0, 28.8 to 49.0, 30.0 to 50.7, 32.8 to 50.1, 35.3 to 48.6)
         val icons = listOf(ThreatType.DRONE, ThreatType.FPV, ThreatType.JET_DRONE)

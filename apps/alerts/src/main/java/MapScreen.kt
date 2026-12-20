@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -56,10 +55,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.VectorPath
-import androidx.compose.ui.graphics.vector.toPath
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -231,9 +226,17 @@ internal fun MapLegendContent(colours: MapColors) {
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         androidx.compose.material3.HorizontalDivider(color = scheme.outlineVariant)
         Text("Reading reports", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
-        Text("Counts include group sizes. Tap a group to read its reports.",
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ReportSymbol(ua.olex.alerts.model.ThreatType.DRONE, ReportDirection.EAST)
+            Text("Arrow · Approximate reported direction", style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ReportSymbol(ua.olex.alerts.model.ThreatType.DRONE, ReportDirection.UNKNOWN)
+            Text("Outline · No single direction", style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("Numbers include group sizes. Tap a number to see its reports.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-        Text("A pin needs a reported location. A destination alone stays in the list. An outline means no single course is shown.",
+        Text("Destinations stay in the list. A missing marker does not confirm an outcome.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         Text(REPORT_NOTE, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
         Text("OCHA Ukraine · COD-AB · CC BY-IGO", style = MaterialTheme.typography.labelMedium,
@@ -438,50 +441,29 @@ private fun MapCard(
             report.id to Offset(x, y)
         }
     }
-    val reportPins by androidx.compose.runtime.rememberUpdatedState(pins)
-    var nearbyPosts by remember { mutableStateOf(emptySet<String>()) }
-    fun openReports(first: Set<String> = emptySet()) {
-        nearbyPosts = first
+    var groupIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    fun openReports(ids: List<String> = emptyList()) {
+        groupIds = ArrayList(ids)
         tab = 1
         setMenuOpen(true)
     }
     val currentSelection by androidx.compose.runtime.rememberUpdatedState(selected)
     val chosenReport = reports.firstOrNull { selected == "t:" + it.id }
-    // Load each distinct silhouette once, outside the canvas pan and zoom loop.
-    val markers = remember(reports, pins, chosenReport) {
-        reports.filter { it.id in pins }.sortedByDescending { it == chosenReport }
-    }
-    // Panning translates the whole layer. Only a scale change can separate two symbols.
+    // Selection does not reorder the map or change what the stack represents.
+    val markers = remember(reports, pins) { reports.filter { it.id in pins } }
+    val markerById = remember(markers) { markers.associateBy { it.id } }
     val zoomFactor = base() * scale
     val stacks = remember(markers, zoomFactor, density) {
-        reportStacks(markers.map { it.id }, pins, zoomFactor, density)
-    }
-    val markerById = remember(markers) { markers.associateBy { it.id } }
-    // A stack is a visual overlap, not a single report. Only share an arrow when all agree.
-    val stackDirections = remember(stacks, markerById) {
-        stacks.associate { ids ->
-            ids.first() to ReportDirection.ofGroup(ids.map { markerById.getValue(it).direction })
+        reportStacks(markers.map { it.id }, pins, zoomFactor, density).map { ids ->
+            ReportStack(ids.map(markerById::getValue))
         }
     }
     val currentStacks by androidx.compose.runtime.rememberUpdatedState(stacks)
+    val reportPins by androidx.compose.runtime.rememberUpdatedState(pins)
     val shapes = mutableMapOf<Int, Path>()
-    // North and an unreported direction would otherwise look identical.
-    val directionTip = remember {
-        Path().apply {
-            moveTo(6.5f, -1f)
-            lineTo(12f, -6f)
-            lineTo(17.5f, -1f)
-        }
-    }
     for (marker in markers) {
         val drawable = marker.mark.threat.type.reportDrawable ?: continue
-        if (drawable in shapes) continue
-        val vector = ImageVector.vectorResource(drawable)
-        shapes[drawable] = remember(vector) {
-            // The shared 24 x 24 warning vectors each contain one filled path.
-            val shape = vector.root[0] as VectorPath
-            shape.pathData.toPath().apply { fillType = shape.pathFillType }
-        }
+        if (drawable !in shapes) shapes[drawable] = reportShape(drawable)
     }
     LaunchedEffect(selected, chosenReport) {
         if (selected.startsWith("t:") && chosenReport == null) onSelect("")
@@ -552,7 +534,7 @@ private fun MapCard(
     var search by rememberSaveable { mutableStateOf("") }
     var focusSearch by remember { mutableStateOf(false) }
     fun openList(find: Boolean = false) {
-        nearbyPosts = emptySet()
+        groupIds = arrayListOf()
         tab = 0
         if (!find) search = ""
         focusSearch = find
@@ -568,10 +550,11 @@ private fun MapCard(
     val regionList = androidx.compose.foundation.lazy.rememberLazyListState()
     val searchList = androidx.compose.runtime.key(search.trim()) { androidx.compose.foundation.lazy.rememberLazyListState() }
     val alertList = if (search.isBlank()) regionList else searchList
-    val reportList = androidx.compose.runtime.key(nearbyPosts) { androidx.compose.foundation.lazy.rememberLazyListState() }
-    val orderedReports = remember(reports, nearbyPosts) {
-        if (nearbyPosts.isEmpty()) reports else reports.sortedByDescending { it.id in nearbyPosts }
-    }
+    val allRows = androidx.compose.foundation.lazy.rememberLazyListState()
+    val groupList = androidx.compose.runtime.key(groupIds) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    val inGroup = groupIds.isNotEmpty()
+    val reportList = if (inGroup) groupList else allRows
+    val visibleReports = remember(reports, groupIds) { groupRows(reports, groupIds) }
     val detailsContent: @Composable () -> Unit = {
         val sorted = under.sortedBy { oblastNames[it] }
         val places = remember(g) {
@@ -650,36 +633,76 @@ private fun MapCard(
                             ua.olex.family.GroupTitle("Map options")
                             ua.olex.family.SwitchRow(RowPlace.Alone, "Place names", null, cityLabels, onChange = setCityLabels)
                         }
+                    } else if (inGroup && showReports) {
+                        item(key = "group-title") {
+                            val headline = when {
+                                reports.isEmpty() -> emptyReports
+                                visibleReports.isEmpty() -> "Group no longer on the map"
+                                else -> ReportCounts(visibleReports).header
+                            }
+                            ua.olex.family.GroupTitle("Selected group")
+                            Text(headline, style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                            Text(androidx.compose.ui.text.buildAnnotatedString {
+                                append(reportSource)
+                                if (feed.neptun && feed.current(now) && airKnown) {
+                                    append(" · ")
+                                    appendNeptunLink(onOpenSource)
+                                }
+                            }, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                        }
+                        reportItems(visibleReports, now) { report -> setMenuOpen(false); chooseReport(report) }
+                        item(key = "group-all") {
+                            ua.olex.family.FamilyButton("All reports", { groupIds = arrayListOf() },
+                                modifier = Modifier.padding(vertical = 6.dp), kind = ua.olex.family.ButtonKind.TEXT)
+                        }
+                        item(key = "group-note") {
+                            Text(REPORT_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp))
+                        }
                     } else {
                         item(key = "report-switch") {
                             ua.olex.family.SwitchRow(RowPlace.Alone, "Show reports on map and in replay",
                                 if (showReports) reportSource else "Updates paused", showReports) { onToggleReports() }
                         }
                         if (showReports) {
+                            val counts = ReportCounts(reports)
                             item(key = "report-note") {
                                 val summary = androidx.compose.ui.text.buildAnnotatedString {
-                                    val counts = ReportCounts(reports)
                                     if (!feed.neptun && accounting != null) appendLine(accounting)
-                                    if (reports.isEmpty()) append(emptyReports) else {
-                                        if (feed.neptun) {
-                                            appendLine(counts.header)
-                                            append(counts.courseBreakdown)
-                                        } else append(counts.breakdown)
+                                    when {
+                                        reports.isEmpty() -> append(emptyReports)
+                                        feed.neptun -> append(counts.header)
+                                        else -> append(counts.breakdown)
                                     }
                                     if (feed.neptun && feed.current(now) && airKnown) {
                                         append(" · ")
                                         appendNeptunLink(onOpenSource)
-                                        counts.locationNote?.let { append("\n$it") }
                                     }
-                                    if (reports.isNotEmpty()) {
-                                        append("\n")
-                                        append(if (feed.neptun) "Last reported positions may be inaccurate or delayed. Follow official air alerts." else REPORT_NOTE)
-                                    }
+                                    if (reports.isNotEmpty()) append("\n$REPORT_NOTE")
                                 }
                                 Text(summary, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp))
                             }
-                            reportItems(orderedReports, now) { report -> setMenuOpen(false); chooseReport(report) }
+                            val pick: (MapReport) -> Unit = { report -> setMenuOpen(false); chooseReport(report) }
+                            if (feed.neptun) {
+                                val (placed, unplaced) = reports.partition { it.canPin }
+                                if (placed.isNotEmpty()) {
+                                    item(key = "pinned-title") { ua.olex.family.GroupTitle(counts.onMapTitle) }
+                                    reportItems(placed, now, pick)
+                                }
+                                if (unplaced.isNotEmpty()) {
+                                    item(key = "list-title") { ua.olex.family.GroupTitle(counts.listTitle) }
+                                    reportItems(unplaced, now, pick)
+                                    counts.locationNote?.let { note ->
+                                        item(key = "destination-note") {
+                                            Text(note, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                        }
+                                    }
+                                }
+                            } else reportItems(reports, now, pick)
                         }
                     }
                 }
@@ -748,10 +771,14 @@ private fun MapCard(
         window.width >= 380 * density && window.height >= 700 * density && LocalDensity.current.fontScale <= 1.15f
     // Short maps have the list below the map, leaving a spare slot next to recenter.
     val inlineNames = !onMap && box.height < 272 * density
-    val reportFailure = showReports && feed.failed && airKnown
     val sourceTime = if (showReports && feed.neptun && feed.current(now) && airKnown) feed.readAt?.clock() else null
-    var creditSize by remember { mutableStateOf(IntSize.Zero) }
-    val hasReading = showChosen || showWarningTypes || (homeOnly && extra.isNotEmpty()) || !onMap || reportFailure
+    val reportBar: @Composable () -> Unit = {
+        ReportShortcut(reports, if (showReports) emptyReports else null, Modifier, sourceTime, onOpenSource) {
+            focusSearch = false
+            openReports()
+        }
+    }
+    val hasReading = showChosen || showWarningTypes || (homeOnly && extra.isNotEmpty()) || !onMap
     val picture: @Composable (Modifier) -> Unit = { pane ->
         Surface(color = colours.water, shape = RoundedCornerShape(UiTokens.outerCorner), modifier = pane) {
             Box(Modifier.fillMaxSize()) {
@@ -809,13 +836,10 @@ private fun MapCard(
                             },
                             onTap = { tap ->
                                 val o = clamp(offset, scale); val total = base() * scale
-                                val hits = currentStacks.filter { stack ->
-                                    val pin = reportPins[stack.first()] ?: return@filter false
-                                    (pin * total + o - tap).getDistance() < 24 * density
-                                }.flatten()
-                                if (hits.isNotEmpty()) {
-                                    if (hits.size > 1) openReports(hits.toSet())
-                                    else onSelect(if (currentSelection == "t:" + hits.first()) "" else "t:" + hits.first())
+                                val hitGroup = nearestReportStack(currentStacks, reportPins, total, o, tap, density)
+                                if (hitGroup != null) {
+                                    if (hitGroup.ids.size > 1) openReports(hitGroup.ids)
+                                    else onSelect(if (currentSelection == "t:" + hitGroup.first.id) "" else "t:" + hitGroup.first.id)
                                 } else {
                                     val hit = map.at((tap.x - o.x) / total, (tap.y - o.y) / total)
                                     onSelect(if (hit == null || hit.key == currentSelection) "" else hit.key)
@@ -880,10 +904,6 @@ private fun MapCard(
                     val homeBounds = g.centres[homeKey]?.let { Rect(it * total + o, 10.dp.toPx()) }
                     if (badgeSize != IntSize.Zero) {
                         taken += Rect(0f, 0f, badgeSize.width + 16 * density, badgeSize.height + 16 * density)
-                    }
-                    if (showWarningTypes && sourceTime != null) {
-                        taken += Rect(size.width - creditSize.width - 14 * density,
-                            size.height - creditSize.height - 64 * density, size.width, size.height)
                     }
                     val inset = 6.dp.toPx()
                     val labelGap = 1.5.dp.toPx()
@@ -954,40 +974,23 @@ private fun MapCard(
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
                         drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
                     }
-                    // Overlap and explicit groups contribute to one badge, without adding extra positions.
                     for (stack in stacks.asReversed()) {
-                        val marker = markerById.getValue(stack.first())
-                        val shape = shapes[marker.mark.threat.type.reportDrawable ?: continue] ?: continue
-                        val centre = pins.getValue(marker.id) * total + o
-                        val chosen = marker == chosenReport
+                        val centre = pins.getValue(stack.first.id) * total + o
+                        val chosen = chosenReport != null && chosenReport.id in stack.ids
                         val side = (if (chosen) 28 else 22) * density
-                        val rotation = if (chosen) marker.direction.rotation else stackDirections.getValue(marker.id).rotation
                         val ink = if (chosen) cs.primary else colours.ink
-                        withTransform({
-                            translate(centre.x - side / 2, centre.y - side / 2)
-                            scale(side / 24f, side / 24f, Offset.Zero)
-                            if (rotation != null) rotate(rotation, Offset(12f, 12f))
-                        }) {
-                            drawPath(shape, colours.halo, style = Stroke(width = 3f, join = StrokeJoin.Round))
-                            if (rotation != null) {
-                                drawPath(directionTip, colours.halo, style = Stroke(5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                                drawPath(directionTip, ink, style = Stroke(2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                            }
-                            // A stock upright silhouette must not read as a known northbound course.
-                            if (marker.provider && rotation == null) {
-                                drawPath(shape, colours.halo)
-                                drawPath(shape, ink, style = Stroke(width = 1.65f, join = StrokeJoin.Round))
-                            } else drawPath(shape, ink)
-                        }
-                        val units = stack.sumOf { markerById.getValue(it).units }
-                        if (units > 1L) {
-                            val label = measurer.measure(if (units > 99L) "99+" else units.toString(),
+                        val shape = stack.commonType?.reportDrawable?.let(shapes::get)
+                        drawReportMark(shape, centre, side, stack.direction, ink, colours.halo)
+                        if (stack.units > 1L) {
+                            val label = measurer.measure(stack.countLabel,
                                 TextStyle(color = cs.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold))
-                            val radius = maxOf(8.dp.toPx(), label.size.width / 2f + 3.dp.toPx(), label.size.height / 2f + 1.dp.toPx())
-                            // Keep the number away from the tip on east/southeast/south symbols.
-                            val above = rotation != null && rotation in 90f..180f
-                            val dot = centre + Offset(side * .55f, side * (if (above) -.55f else .55f))
-                            drawCircle(colours.halo, radius + 1.5.dp.toPx(), dot)
+                            val radius = maxOf((if (shape == null) 10 else 8) * density,
+                                label.size.width / 2f + 3.dp.toPx(), label.size.height / 2f + 1.dp.toPx())
+                            // Mixed categories share a neutral number, never the first row's silhouette.
+                            val heading = stack.direction.rotation
+                            val above = heading != null && heading in 90f..180f
+                            val dot = if (shape == null) centre else centre + Offset(side * .55f, side * (if (above) -.55f else .55f))
+                            drawCircle(colours.halo, radius + (if (chosen) 3f else 1.5f) * density, dot)
                             drawCircle(cs.primary, radius, dot)
                             drawText(label, topLeft = dot - Offset(label.size.width / 2f, label.size.height / 2f))
                         }
@@ -996,20 +999,6 @@ private fun MapCard(
                 if (showWarningTypes) {
                     CivilWarningBadge(causesHere, districtSpecific,
                         Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it })
-                } else {
-                    val topSpaceDp = (box.height - map.height * zoomFactor) / (2 * density)
-                    ReportShortcut(reports, if (showReports) emptyReports else null, topSpaceDp,
-                        Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it },
-                        sourceTime, onOpenSource) {
-                        focusSearch = false
-                        openReports()
-                    }
-                }
-                // The warning badge replaces the reports card. Keep its source distinct from the civil alert.
-                if (showWarningTypes && sourceTime != null) {
-                    ReportSourceLine(sourceTime, onOpenSource, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 64.dp)
-                        .onSizeChanged { creditSize = it }.background(colours.water, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 6.dp, vertical = 4.dp))
                 }
                 PlaceNamesToggle(cityLabels, setCityLabels,
                     Modifier.align(Alignment.BottomStart).padding(
@@ -1076,23 +1065,23 @@ private fun MapCard(
                     trailing = { ua.olex.family.EntryIcon(Glyph.CHEVRON_RIGHT) },
                     leading = { ua.olex.family.EntryIcon(Glyph.VIEW_LIST) }) { openList() }
             }
-            if (reportFailure) androidx.compose.runtime.key("report-failure") {
-                Text(emptyReports, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            }
         }
     }
     val overview: @Composable () -> Unit = {
         if (sideHeader != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
                 picture(Modifier.weight(1f).fillMaxHeight())
-                readings(Modifier.weight(1f).fillMaxHeight(), true)
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
+                    reportBar()
+                    readings(Modifier.weight(1f).fillMaxWidth(), true)
+                }
             }
         } else {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 if (!constraints.hasBoundedHeight) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
                         picture(Modifier.fillMaxWidth().heightIn(min = 252.dp, max = 252.dp))
+                        reportBar()
                         readings(Modifier.fillMaxWidth(), false)
                     }
                     return@BoxWithConstraints
@@ -1100,6 +1089,7 @@ private fun MapCard(
                 val maxSheet = maxHeight * if (LocalDensity.current.fontScale > 1.3f) 0.56f else 0.46f
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(UiTokens.sectionTitleGap)) {
                     picture(Modifier.weight(1f).fillMaxWidth())
+                    reportBar()
                     if (hasReading) readings(Modifier.fillMaxWidth().heightIn(max = maxSheet), true)
                 }
             }
@@ -1130,6 +1120,23 @@ internal fun reportStacks(ids: List<String>, pins: Map<String, Offset>, scale: F
         if (same == null) groups.add(mutableListOf(id)) else same.add(id)
     }
     return groups
+}
+
+/** Hit the closest drawn group, never the union of two overlapping touch areas. */
+internal fun nearestReportStack(
+    stacks: List<ReportStack>, pins: Map<String, Offset>, scale: Float, origin: Offset, tap: Offset, density: Float,
+): ReportStack? {
+    var best = 24f * density
+    var result: ReportStack? = null
+    for (stack in stacks) {
+        val pin = pins[stack.first.id] ?: continue
+        val distance = (pin * scale + origin - tap).getDistance()
+        if (distance < best) {
+            best = distance
+            result = stack
+        }
+    }
+    return result
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.reportItems(

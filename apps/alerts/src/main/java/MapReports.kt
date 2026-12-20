@@ -43,52 +43,75 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
     private val group = if (units > 1L) " ×$units" else ""
     val title = "${mark.threat.type.label}$group · $placeLabel"
     val id get() = mark.threat.id
-    val canPin = mark.at.role == PointRole.AT && !mark.at.from && mark.at.uid == null &&
+    val canPin = data?.advisory != true && mark.at.role == PointRole.AT && !mark.at.from && mark.at.uid == null &&
         mark.at.lon?.let { it in -180.0..180.0 } == true && mark.at.lat?.let { it in -90.0..90.0 } == true
     private val sources = mark.threat.relay?.sources.orEmpty().map { it.trim().removePrefix("@") }
         .filter(String::isNotBlank).distinctBy { it.lowercase() }
 
+    private fun age(now: Instant) =
+        if (mark.threat.at > now.plusSeconds(120)) "Time uncertain" else shortAge(mark.threat.at, now)
+
     fun byline(now: Instant): String {
+        val age = age(now)
         val source = when {
-            provider -> return shortAge(mark.threat.at, now)
+            provider -> return age
             mark.threat.relay == null -> "Air Force channel"
             sources.isEmpty() -> "Public channels"
             sources.size == 1 -> "1 channel"
             else -> "${sources.size} channels"
         }
-        return shortAge(mark.threat.at, now) + " · " + source
+        return "$age · $source"
     }
 
-    fun caption(now: Instant) = when {
-        provider && direction == ReportDirection.UNKNOWN -> byline(now) + " · No course"
-        else -> byline(now) + " · " + direction.description
+    fun caption(now: Instant) = byline(now) + " · " + course
+
+    private val course get() = when (direction) {
+        ReportDirection.UNKNOWN -> "No course"
+        else -> direction.description
     }
 
     fun summary(now: Instant): String {
         val location = when {
-            !provider -> "Unverified position"
             mark.threat.relay?.advisory == true -> "Advisory only"
+            !provider -> "Unverified position"
             mark.at.role == PointRole.TO -> "Destination only"
             !canPin -> "Area only"
             else -> "Last reported position"
         }
-        return listOfNotNull(location, direction.description.takeUnless { direction == ReportDirection.UNKNOWN },
-            shortAge(mark.threat.at, now)).joinToString(" · ")
+        return listOfNotNull(location, course.takeUnless { direction == ReportDirection.UNKNOWN && !provider }, age(now)).joinToString(" · ")
     }
 
     fun details(now: Instant): String = buildList {
-        add(byline(now))
-        add(when (direction) {
-            ReportDirection.MIXED -> "Reports disagree on direction."
-            ReportDirection.UNKNOWN -> "No direction in the latest report."
-            else -> "Approximate direction: " + direction.label.lowercase()
-        })
+        val stamp = mark.threat.at.reportTime(now)
+        add(if (provider) "Neptun · Updated $stamp" else "Reported $stamp · " + byline(now).substringAfter(" · "))
+        when (direction) {
+            ReportDirection.MIXED -> add("Reports disagree on direction.")
+            ReportDirection.UNKNOWN -> add("No direction in the latest report.")
+            else -> Unit
+        }
         if (sourceRows > 1) add("$sourceRows similar reports grouped. Showing the latest source.")
-        if (provider && mark.at.role == PointRole.TO) add("Destination only. Current position unknown.")
+        if (mark.at.role == PointRole.TO) add("Current position unknown.")
         add(if (provider) "Unverified report. Follow official air alerts." else "Place mentioned in a post. Position unverified.")
         if (!provider && sources.isNotEmpty()) add(sources.joinToString(", ", limit = 4))
         mark.threat.text.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
     }.joinToString("\n")
+}
+
+/** A number covers the entire stack. Choosing a row never changes what that number means. */
+internal class ReportStack(val reports: List<MapReport>) {
+    val first = reports.first()
+    val ids = reports.map { it.id }
+    val units = reports.sumOf { it.units }
+    val commonType = first.mark.threat.type.takeIf { type -> reports.all { it.mark.threat.type == type } }
+    val direction = ReportDirection.ofGroup(reports.map { it.direction })
+    val countLabel = if (units > 99L) "99+" else units.toString()
+}
+
+/** Retain the group the reader opened. A refresh can remove rows, never insert unrelated ones. */
+internal fun groupRows(reports: List<MapReport>, ids: List<String>): List<MapReport> {
+    if (ids.isEmpty()) return reports
+    val byId = reports.associateBy { it.id }
+    return ids.mapNotNull { byId[it]?.takeIf { item -> item.canPin } }
 }
 
 internal data class ReportKey(
@@ -139,9 +162,10 @@ internal class ReportCounts(reports: List<MapReport>) {
     }
     val header = "$title · $reportLabel"
     val summary = "$header\n$directed with course · ${total - directed} without"
+    val onMapTitle = "$mapped on map · $mappedWithCourse with course"
+    val listTitle = "${total - mapped} in list only · ${directed - mappedWithCourse} with course"
     val courseBreakdown = if (mapped == total || mapped == 0L) "$breakdown · $directed with course" else
-        "$mapped on map · $mappedWithCourse with course\n" +
-            "${total - mapped} in list only · ${directed - mappedWithCourse} with course"
+        "$onMapTitle\n$listTitle"
     val locationNote = when (destinations) {
         0L -> null
         1L -> "1 object has a destination only."
@@ -197,6 +221,7 @@ internal const val REPORT_NOTE = "Positions are unverified and may be delayed. F
 
 /** Each active publication already has an identity. Do not merge by town or reinterpret it as a civil alert. */
 internal fun neptunRows(items: List<Threat>, now: Instant): List<MapReport> = items
+    .filter { it.id.isNotBlank() && it.id != "relay:" }
     .sortedByDescending { it.at }.distinctBy { it.id }.mapNotNull { item ->
         val point = item.points.singleOrNull() ?: return@mapNotNull null
         val place = Translit.latin(point.name).trim().ifEmpty { "Location unspecified" }

@@ -231,6 +231,47 @@ class MapReportsTest {
         assertEquals(ReportDirection.MIXED, ReportDirection.ofGroup(listOf(east, west)))
     }
 
+    @Test fun sharedNumberNeverInheritsACategoryOrCourseFromTheSelectedRow() {
+        val rows = reportRows(listOf(report("a", angle = 90.0),
+            report("b", angle = 270.0, type = ThreatType.FPV), report("c", place = "Other")))
+        val pair = groupRows(rows, listOf("a", "b"))
+        for (order in listOf(pair, pair.reversed())) {
+            val group = ReportStack(order)
+            assertNull(group.commonType)
+            assertEquals(ReportDirection.MIXED, group.direction)
+            assertEquals("2", group.countLabel)
+        }
+        assertEquals(listOf("b"), groupRows(rows.drop(1), listOf("a", "b")).map { it.id })
+        assertTrue(groupRows(rows.drop(2), listOf("a", "b")).isEmpty())
+        assertEquals(rows, groupRows(rows, emptyList()))
+    }
+
+    @Test fun nearbyTouchAreasChooseOneVisibleNumberAtAnyScale() {
+        val first = ReportStack(reportRows(listOf(report("a"))))
+        val second = ReportStack(reportRows(listOf(report("b"))))
+        val pos = androidx.compose.ui.geometry.Offset(30f, 20f)
+        val pins = mapOf("a" to androidx.compose.ui.geometry.Offset.Zero, "b" to pos)
+        val groups = listOf(first, second)
+        fun tap(x: Float) = nearestReportStack(groups, pins, 2f, pos,
+            androidx.compose.ui.geometry.Offset(x, 40f), 2f)
+        assertSame(first, tap(53f))
+        assertSame(second, tap(67f))
+        assertNull(tap(200f))
+    }
+
+    @Test fun anAdvisoryIsNeverAPinAndMalformedKeysCannotShareASelection() {
+        val data = RelayReport(null, listOf("NEPTUN"), Confidence.UNVERIFIED, false, now, false, advisory = true)
+        val items = listOf("", "relay:", "notice").map { id ->
+            Threat(id, now.minusSeconds(120), ThreatType.DRONE, listOf(ThreatPoint("Sample", 1.0, 2.0, null, false)),
+                "", relay = data)
+        }
+        val row = neptunRows(items, now).single()
+        assertFalse(row.canPin)
+        assertTrue(row.details(now).contains("Updated 10:58:00"))
+        assertTrue(row.caption(now).contains("2 min ago"))
+        assertTrue(row.summary(now).contains("No course"))
+    }
+
     @Test fun onlyAnExplicitLocalityCanBePinnedAndSimilarNamesStaySeparate() {
         val rows = reportRows(listOf(report("a"), report("a"), report("b", lon = 1.0),
             report("c", type = ThreatType.JET_DRONE), report("d", role = PointRole.TO),

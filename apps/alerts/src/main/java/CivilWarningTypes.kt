@@ -3,7 +3,6 @@ package ua.olex.alerts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
@@ -14,8 +13,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.vector.toPath
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,91 +53,113 @@ internal val ThreatType.reportDrawable: Int?
     }
 
 @Composable
-internal fun ReportSymbol(type: ThreatType, direction: ReportDirection = ReportDirection.UNKNOWN) {
-    val heading = direction.rotation
-    val ink = androidx.compose.material3.LocalContentColor.current
-    val modifier = if (heading == null) Modifier else Modifier.rotate(heading).drawWithContent {
-        drawContent()
-        val tip = androidx.compose.ui.geometry.Offset(size.width / 2f, -5.dp.toPx())
-        val delta = androidx.compose.ui.geometry.Offset(5.dp.toPx(), 4.dp.toPx())
-        val cap = androidx.compose.ui.graphics.StrokeCap.Round
-        drawLine(ink, tip, tip + delta, 1.8.dp.toPx(), cap)
-        drawLine(ink, tip, tip + delta.copy(x = -delta.x), 1.8.dp.toPx(), cap)
+internal fun reportShape(drawable: Int): Path {
+    val vector = ImageVector.vectorResource(drawable)
+    return remember(vector) {
+        val path = vector.root[0] as VectorPath
+        path.pathData.toPath().apply { fillType = path.pathFillType }
     }
-    Symbol(drawable = type.reportDrawable ?: return, modifier = modifier, size = 22.dp)
+}
+
+// The same authored symbol in the list, selected row, legend, replay and live canvas.
+// The published compass sector has a chevron. An upright outline has no implied course.
+internal fun DrawScope.drawReportMark(
+    shape: Path?, centre: Offset, side: Float, direction: ReportDirection, ink: Color, paper: Color,
+) {
+    val heading = direction.rotation
+    withTransform({
+        translate(centre.x - side / 2, centre.y - side / 2)
+        scale(side / 24f, side / 24f, Offset.Zero)
+        if (heading != null) rotate(heading, Offset(12f, 12f))
+    }) {
+        if (shape != null) {
+            drawPath(shape, paper, style = Stroke(width = 3.4f, join = StrokeJoin.Round))
+            if (heading == null) {
+                drawPath(shape, paper)
+                drawPath(shape, ink, style = Stroke(width = 1.6f, join = StrokeJoin.Round))
+            } else drawPath(shape, ink)
+        }
+        if (heading != null) {
+            val tip = Offset(12f, -6f)
+            fun chevron(color: Color, width: Float) {
+                drawLine(color, tip, Offset(6.5f, -1f), width, StrokeCap.Round)
+                drawLine(color, tip, Offset(17.5f, -1f), width, StrokeCap.Round)
+            }
+            chevron(paper, 5f)
+            chevron(ink, 2.5f)
+        }
+    }
 }
 
 @Composable
+internal fun ReportSymbol(type: ThreatType, direction: ReportDirection? = null) {
+    val drawable = type.reportDrawable ?: return
+    if (direction == null) {
+        Symbol(drawable = drawable, size = 22.dp)
+        return
+    }
+    val shape = reportShape(drawable)
+    val ink = androidx.compose.material3.LocalContentColor.current
+    val paper = ua.olex.family.Surfaces.card
+    Canvas(Modifier.size(32.dp)) { drawReportMark(shape, center, 21.dp.toPx(), direction, ink, paper) }
+}
+
+/** Fixed report entry outside the map. Groups, source time and individual reports have different units. */
+@Composable
 internal fun ReportShortcut(
-    reports: List<MapReport>, emptyState: String?, topSpaceDp: Float, modifier: Modifier,
+    reports: List<MapReport>, emptyState: String?, modifier: Modifier,
     sourceTime: String?, onOpenSource: (String) -> Unit, open: () -> Unit,
 ) {
-    val counts = androidx.compose.runtime.remember(reports) { ReportCounts(reports) }
+    val counts = remember(reports) { ReportCounts(reports) }
     val types = counts.types
-    val published = counts.published
-    val total = counts.total
-    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val font = density.fontScale.coerceAtLeast(1f)
-    val large = font > 1.3f
-    val roomy = !large && window.height > window.width && reports.isNotEmpty()
-    // A fixed two-line card for provider snapshots. List-only places are available in
-    // the report sheet so a zoom cannot grow a place list over the map.
-    val lines = if (!published && roomy) ((topSpaceDp - 84f * font) / (28f * font)).toInt().coerceIn(0, 3) else 0
-    val unpinned = if (lines == 0) emptyList() else reports.filterNot { it.canPin }.take(lines)
+    val font = density.fontScale
+    val width = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width / density.density
+    val roomy = font <= 1.15f && width in 380f..600f && counts.total < 1000L
     val haptics = ua.olex.family.rememberHaptics()
-    Surface(onClick = { haptics.tick(); open() }, modifier = modifier.semantics {
+    val scheme = MaterialTheme.colorScheme
+    Surface(onClick = { haptics.tick(); open() }, modifier = modifier.fillMaxWidth().semantics {
         contentDescription = if (types.isEmpty()) emptyState ?: "Reports off" else
             types.entries.joinToString(", ", prefix = "Public reports: ", postfix = ". ${counts.breakdown}") { "${it.key.label} ${it.value}" } +
-                if (published) ". " + counts.summary else ""
-    }, shape = if (roomy || sourceTime != null) RoundedCornerShape(22.dp) else CircleShape,
-        color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-        Column(Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(when {
-                    emptyState == null -> "Reports off"
-                    published -> counts.title
-                    !roomy && reports.isNotEmpty() -> "Reports · $total"
-                    else -> "Reports"
-                }, style = MaterialTheme.typography.labelLarge)
-                if (roomy) {
-                    val available = window.width / (density.density * font)
-                    val limit = when {
-                        published && (available < 340 || total >= 1000) -> 1
-                        available < 390 || total >= 100 && types.size > 3 -> 2
-                        else -> 3
-                    }
-                    val visible = types.entries.sortedByDescending { it.value }.take(limit)
-                    visible.forEach { (type, count) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ReportSymbol(type)
-                            Text(count.toString(), style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    if (types.size > limit) {
-                        val remaining = total - visible.sumOf { it.value }
-                        Text("+$remaining", style = MaterialTheme.typography.labelMedium)
+                if (counts.published) ". " + counts.summary else ""
+    }, shape = RoundedCornerShape(ua.olex.family.UiTokens.rowOuterCorner), color = ua.olex.family.Surfaces.card) {
+        Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Reports", style = MaterialTheme.typography.titleMedium)
+                    if (counts.published && font <= 1.3f) {
+                        Text(counts.title, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                     }
                 }
-                Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 18.dp)
-            }
-            if (roomy && !published) {
-                Text(counts.breakdown, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            for (item in unpinned) {
-                Row(Modifier.padding(top = 6.dp).widthIn(max = 246.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReportSymbol(item.mark.threat.type, item.direction)
-                    val group = if (item.units > 1L) "×${item.units} " else ""
-                    Text(group + item.placeLabel, modifier = Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (counts.published && font > 1.3f) Text(counts.title, style = MaterialTheme.typography.bodyMedium)
+                when {
+                    sourceTime != null -> ReportSourceLine(sourceTime, onOpenSource,
+                        mapped = counts.mapped.takeIf { it < counts.total })
+                    types.isNotEmpty() -> Text(counts.breakdown, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                    else -> Text(emptyState ?: "Reports off", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                }
+                if (types.isEmpty() && sourceTime != null && emptyState != null) {
+                    Text(emptyState, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                }
+                if (roomy && !counts.published && counts.mapped == 0L && reports.isNotEmpty()) {
+                    Text(reports.first().placeLabel, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
-            // Keep the link at the end of the footer, away from the main tap on Reports.
-            if (sourceTime != null) ReportSourceLine(sourceTime, onOpenSource,
-                mapped = counts.mapped.takeIf { roomy && it < total })
+            if (types.isNotEmpty() && roomy) {
+                val visible = remember(counts) { types.entries.sortedByDescending { it.value }.take(2) }
+                for ((type, count) in visible) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ReportSymbol(type)
+                        Text(count.toString(), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                if (types.size > visible.size) {
+                    Text("+${counts.total - visible.sumOf { it.value }}", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Symbol(ua.olex.family.Glyph.CHEVRON_RIGHT, size = 20.dp)
         }
     }
 }
