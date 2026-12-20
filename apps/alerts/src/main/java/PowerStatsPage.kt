@@ -27,7 +27,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +53,7 @@ import ua.olex.family.PageScaffold
 import ua.olex.family.Surfaces
 import ua.olex.family.UiTokens
 import java.time.Duration
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -63,16 +69,12 @@ private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 @Composable
 internal fun PowerStatsPage(state: ScheduleState, onChooseQueue: (() -> Unit)? = null, onBack: () -> Unit) {
     val queue = state.settings?.queue
-    val today = state.now.atZone(outageZone).toLocalDate()
+    val today = remember(state.now) { state.now.atZone(outageZone).toLocalDate() }
     var period by rememberSaveable { mutableIntStateOf(1) }
     val rows = remember(state.past, state.rows) { state.past + state.rows }
     // Keep the selected result synchronous, then prepare the other periods off the UI thread.
     // PUBLICATION lets a quick tap proceed without waiting on a background lock.
-    val periods = remember(rows, queue, today) {
-        listOf(today.minusDays(6), today.minusDays(29), null).map { from ->
-            lazy(LazyThreadSafetyMode.PUBLICATION) { queue?.let { powerStats(rows, it, from, today) } }
-        }
-    }
+    val periods = remember(rows, queue, today) { powerPeriods(rows, queue, today) }
     val stats = periods[period].value
     androidx.compose.runtime.LaunchedEffect(periods) {
         for (result in periods) if (!result.isInitialized()) {
@@ -94,57 +96,63 @@ internal fun PowerStatsPage(state: ScheduleState, onChooseQueue: (() -> Unit)? =
                 else EmptyState(Glyph.INSIGHTS, "Nothing saved yet", "Statistics appear after the first saved schedule.")
                 return@PeriodResults
             }
-            PowerShareCard(stats, queue)
-            val single = stats.days.singleOrNull()
-            if (single != null) {
-                GroupTitle("Planned outages · ${single.date.format(shortDate)}")
-                CardColumn {
-                    val times = single.intervals.joinToString(" · ") { it.label(single.date).replace('-', '–') }
-                    Text(times.ifEmpty { "No planned outages" }, style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurface)
-                    if (single.intervals.isNotEmpty()) {
-                        DayBar(single.date, single.intervals, null, 12.dp)
-                        HourAxis(date = single.date)
-                    }
-                }
-            } else {
-                GroupTitle(if (stats.days.size > 31) "Planned hours off · Last 31 recorded days" else "Planned hours off per day")
-                val days = remember(stats) { stats.days.takeLast(31) }
-                val hours = remember(days) { days.map { it.off.toMinutes() / 60.0 } }
-                BarsCard(
-                    values = hours, highlight = days.indexOfFirst { it.date == today },
-                    height = 120.dp, unit = "h",
-                    from = days.first().date.format(shortDate), to = days.last().date.format(shortDate),
-                    description = "Planned hours without power per day, ${days.size} days.",
-                    average = hours.average(),
-                )
-            }
-            FamilyGroup("Records", records(stats))
-            GroupTitle("Outages by hour")
-            HourCard(stats.hourShare)
-            val outages = remember(stats) { stats.days.asReversed().filter { it.intervals.isNotEmpty() } }
-            if (outages.isNotEmpty()) HistoryRows("Planned power outages", outages) { place, day ->
-                val total = day.off.words()
-                val times = day.intervals.joinToString(" · ") { it.label(day.date).replace('-', '\u2011') }
-                val large = stackedAgenda()
-                val label = day.date.format(if (day.date.year == today.year) dayFormat else longDate)
-                FamilyRow(place, label, if (large) "$times\n$total" else times,
-                    trailing = if (large) null else ({ Text(total.keepTogether(), style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant) }))
-            }
-            GroupTitle("Average hours off by weekday")
-            WeekdayCard(stats.weekdayHours)
-            if (stats.queues.size != 1) {
-                GroupTitle("Planned hours off by subqueue")
-                QueuesCard(stats, queue)
-            }
-            Text(
-                "Khmelnytskoblenergo schedules saved on this phone" + (first?.let { " since ${it.format(shortDate)}" } ?: "") +
-                    ". Actual outages may differ.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            PeriodCharts(stats, queue, today, first)
         }
     }
+}
+
+// Keep the charts independent of the selector, scroll position and slide animation.
+@Composable
+private fun PeriodCharts(stats: PowerStats, queue: QueueId, today: LocalDate, first: LocalDate?) {
+    PowerShareCard(stats, queue)
+    val single = stats.days.singleOrNull()
+    if (single != null) {
+        GroupTitle("Planned outages · ${single.date.format(shortDate)}")
+        CardColumn {
+            val times = single.intervals.joinToString(" · ") { it.label(single.date).replace('-', '–') }
+            Text(times.ifEmpty { "No planned outages" }, style = MaterialTheme.typography.bodyMedium.copy(
+                fontFeatureSettings = "tnum"), color = MaterialTheme.colorScheme.onSurface)
+            if (single.intervals.isNotEmpty()) {
+                DayBar(single.date, single.intervals, null, 12.dp)
+                HourAxis(date = single.date)
+            }
+        }
+    } else {
+        GroupTitle(if (stats.days.size > 31) "Planned hours off · Last 31 recorded days" else "Planned hours off per day")
+        val days = remember(stats) { stats.days.takeLast(31) }
+        val hours = remember(days) { days.map { it.off.toMinutes() / 60.0 } }
+        BarsCard(
+            values = hours, highlight = days.indexOfFirst { it.date == today },
+            height = 120.dp, unit = "h",
+            from = days.first().date.format(shortDate), to = days.last().date.format(shortDate),
+            description = "Planned hours without power per day, ${days.size} days.",
+            average = hours.average(),
+        )
+    }
+    FamilyGroup("Records", records(stats))
+    GroupTitle("Outages by hour")
+    HourCard(stats.hourShare)
+    val outages = remember(stats) { stats.days.asReversed().filter { it.intervals.isNotEmpty() } }
+    if (outages.isNotEmpty()) HistoryRows("Planned power outages", outages) { place, day ->
+        val total = day.off.words()
+        val times = day.intervals.joinToString(" · ") { it.label(day.date).replace('-', '\u2011') }
+        val large = stackedAgenda()
+        val label = day.date.format(if (day.date.year == today.year) dayFormat else longDate)
+        FamilyRow(place, label, if (large) "$times\n$total" else times,
+            trailing = if (large) null else ({ Text(total.keepTogether(), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant) }))
+    }
+    GroupTitle("Average hours off by weekday")
+    WeekdayCard(stats.weekdayHours)
+    if (stats.queues.size != 1) {
+        GroupTitle("Planned hours off by subqueue")
+        QueuesCard(stats, queue)
+    }
+    Text(
+        "Khmelnytskoblenergo schedules saved on this phone" + (first?.let { " since ${it.format(shortDate)}" } ?: "") +
+            ". Actual outages may differ.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 /** The one number the page is about, in the strong colour of the theme. */
@@ -202,16 +210,12 @@ private fun BarsCard(values: List<Double>, highlight: Int, height: Dp, unit: Str
                 Text("Avg ${valueLabel(average)}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             }
         }
-        Row(Modifier.fillMaxWidth().height(height).semantics { contentDescription = description }
-            .drawWithContent {
-                drawContent()
-                if (average != null && average > 0) {
-                    val y = size.height * (1f - (average / peak).toFloat().coerceIn(0f, 1f))
-                    drawLine(cs.onSurface.copy(alpha = 0.7f), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = dash)
-                }
-            }, horizontalArrangement = Arrangement.spacedBy(if (values.size > 20) 2.dp else 4.dp), verticalAlignment = Alignment.Bottom) {
-            values.forEachIndexed { i, value ->
-                Bar(value / peak, if (i == highlight) cs.primary else cs.primary.copy(alpha = 0.45f), Modifier.weight(1f))
+        Canvas(Modifier.fillMaxWidth().height(height).semantics { contentDescription = description }) {
+            plotBars(values.size, if (values.size > 20) 2.dp else 4.dp, cs.primary,
+                fraction = { values[it] / peak }, highlighted = { it == highlight })
+            if (average != null && average > 0) {
+                val y = size.height * (1f - (average / peak).toFloat().coerceIn(0f, 1f))
+                drawLine(cs.onSurface.copy(alpha = 0.7f), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(), pathEffect = dash)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -221,10 +225,38 @@ private fun BarsCard(values: List<Double>, highlight: Int, height: Dp, unit: Str
     }
 }
 
+private val barShape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)
+
+/** Match Row's equal weights, including the rounding remainder on the leading columns.
+ * These bars have no individual actions. Draw the series in one node with its chart description. */
+private inline fun DrawScope.plotBars(
+    count: Int, gap: Dp, color: Color, fraction: (Int) -> Double, highlighted: (Int) -> Boolean,
+) {
+    if (count == 0) return
+    val spacing = gap.roundToPx()
+    val available = (size.width.roundToInt() - spacing * (count - 1)).coerceAtLeast(0)
+    val unit = (available.toFloat() / count).roundToInt()
+    var extra = available - unit * count
+    var start = 0
+    val muted = color.copy(alpha = .45f)
+    for (i in 0 until count) {
+        val adjustment = extra.compareTo(0)
+        extra -= adjustment
+        val width = unit + adjustment
+        val height = (size.height * fraction(i).toFloat().coerceIn(0f, 1f)).roundToInt()
+        if (height > 0 && width > 0) {
+            val x = if (layoutDirection == LayoutDirection.Rtl) size.width - start - width else start.toFloat()
+            val outline = barShape.createOutline(Size(width.toFloat(), height.toFloat()), layoutDirection, this)
+            translate(x, size.height - height) { drawOutline(outline, if (highlighted(i)) color else muted) }
+        }
+        start += width + spacing
+    }
+}
+
 @Composable
 private fun Bar(fraction: Double, color: Color, modifier: Modifier) {
     // A partially grown bar would contradict the recorded value and the average line.
-    Box(modifier.fillMaxHeight(fraction.toFloat().coerceIn(0f, 1f)).background(color, RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 2.dp, bottomEnd = 2.dp)))
+    Box(modifier.fillMaxHeight(fraction.toFloat().coerceIn(0f, 1f)).background(color, barShape))
 }
 
 @Composable
@@ -234,9 +266,9 @@ private fun HourCard(share: DoubleArray) {
     CardColumn {
         Text(if (share[worst] <= 0.0) "No outages in this period" else "%02d:00 to %02d:00 · %d%% of days".format(worst, worst + 1, Math.round(share[worst] * 100)),
             style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth().height(80.dp).semantics { contentDescription = "Share of days with a scheduled outage in each hour." },
-            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-            share.forEach { value -> Bar(value, if (value == share[worst] && value > 0) cs.primary else cs.primary.copy(alpha = 0.45f), Modifier.weight(1f)) }
+        Canvas(Modifier.fillMaxWidth().height(80.dp).semantics { contentDescription = "Share of days with a scheduled outage in each hour." }) {
+            plotBars(share.size, 2.dp, cs.primary, fraction = { share[it] },
+                highlighted = { share[it] == share[worst] && share[it] > 0 })
         }
         HourAxis()
     }

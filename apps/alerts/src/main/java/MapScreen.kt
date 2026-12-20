@@ -362,7 +362,11 @@ private fun MapCard(
     if (!detailed) backdrop.ViewportEffect(g, box, air, mapPreferences) {
         MapViewport(box, scale, g.clampView(box, offset, scale))
     }
-    val land = remember(g, air, colours) { CivilLayers(g, air, colours, pulse) }
+    // A cached first frame only needs the bitmap. Keep the full vector fallback
+    // for the first uncovered viewport, a new reading or a detailed layer.
+    val land = remember(g, air, colours) {
+        lazy(LazyThreadSafetyMode.NONE) { CivilLayers(g, air, colours, pulse) }
+    }
     val under = air.oblastsReportingAlerts
 
     // The country is fitted inside the card with a margin of 3 % each side; zoomed in, the map fills it and cannot be dragged away.
@@ -828,7 +832,7 @@ private fun MapCard(
                         .inflate(3.dp.toPx() / total)
                     if (cached != null) drawImage(cached.image, topLeft = o - cached.key.window.origin)
                     withTransform({ translate(o.x, o.y); scale(total, total, Offset.Zero) }) {
-                        if (cached == null) drawCivilLand(land, colours, total, scale, visible)
+                        if (cached == null) drawCivilLand(land.value, colours, total, scale, visible)
                         val edge = 1.4.dp.toPx() / total
                         // alerts.in.ua (with the owner's token): a hromada under alert is a disc at its centre, the raion around it stays as it is;
                         // a hromada with no known centre tints its raion lightly. An alert that is not an air raid (shelling, street fighting) is

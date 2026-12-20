@@ -99,8 +99,8 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     val shortLabels = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width <
         density.density * density.fontScale * 184f
     // Keep the map background and bounded text layouts across visits.
-    val mapBackdrop = rememberMapBackdrop(state, tab == Tab.NOW.ordinal && overlay == null)
     val mapLabels = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 128)
+    val mapBackdrop = rememberMapBackdrop(state, tab == Tab.NOW.ordinal && overlay == null, mapLabels)
     val items = androidx.compose.runtime.remember(shortLabels) { alertsNavItems(shortLabels) }
     androidx.activity.compose.BackHandler(enabled = overlay == null && tab != Tab.NOW.ordinal) { savedTab = Tab.NOW.ordinal }
     val palette = androidx.compose.material3.MaterialTheme.colorScheme

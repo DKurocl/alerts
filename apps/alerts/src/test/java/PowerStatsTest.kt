@@ -20,6 +20,26 @@ class PowerStatsTest {
     private fun row(date: LocalDate, queue: QueueId, ranges: String) =
         QueueSchedule(date, queue, ManualSchedule.parseRanges(date, ranges, OutageKind.PLANNED), saved, false)
 
+    @Test fun shortHistoriesReuseResultsWithoutMixingComparisonGroups() {
+        val recent = row(today, mine, "08:00-12:00")
+        val one = powerPeriods(listOf(recent), mine, today)
+        assertTrue(one[0] === one[1] && one[1] === one[2])
+        assertTrue(one.none { it.isInitialized() })
+        val withOlderQueue = powerPeriods(listOf(recent, row(today.minusDays(8), other, "08:00-09:00")), mine, today)
+        assertTrue(withOlderQueue[1] === withOlderQueue[2])
+        assertEquals(1, withOlderQueue[0].value!!.queues.size)
+        assertTrue(withOlderQueue[1].value!!.queues.isEmpty())
+    }
+
+    @Test fun periodIndexPreservesBoundariesAndMostRecentSchedule() {
+        val archive = (0L..59L).map { row(today.minusDays(it), mine, "08:00-12:00") } +
+            row(today, mine, "08:00-09:00").copy(fetchedAt = saved.plusSeconds(5))
+        val periods = powerPeriods(archive, mine, today)
+        assertEquals(listOf(7, 30, 60), periods.map { it.value!!.days.size })
+        assertEquals(listOf(25L, 117L, 237L), periods.map { it.value!!.totalOff.toHours() })
+        assertTrue(powerPeriods(archive, null, today).all { it.value == null })
+    }
+
     @Test fun addsUpTheHoursAndShareOfPower() {
         val rows = listOf(row(today.minusDays(1), mine, "08:00-12:00"), row(today, mine, "08:00-12:00; 16:00-20:00"))
         val stats = powerStats(rows, mine, null, today)!!

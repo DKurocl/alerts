@@ -50,8 +50,29 @@ internal class PowerStats(
  * Statistics of [queue] over the days from [from] (null: from the first saved day) through [through], and of every subqueue over the
  * same days. A night outage that runs over midnight counts on both days it touches. Null when no day of [queue] is saved in the period.
  */
-internal fun powerStats(rows: List<QueueSchedule>, queue: QueueId, from: LocalDate?, through: LocalDate): PowerStats? {
-    val latest = rows.groupBy { it.date to it.queue }.mapValues { (_, same) -> same.maxBy { it.fetchedAt } }
+internal fun powerStats(rows: List<QueueSchedule>, queue: QueueId, from: LocalDate?, through: LocalDate): PowerStats? =
+    summarizeSchedules(latestSchedules(rows), queue, from, through)
+
+private fun latestSchedules(rows: List<QueueSchedule>) =
+    rows.groupBy { it.date to it.queue }.mapValues { (_, same) -> same.maxBy { it.fetchedAt } }
+
+// A period can start before any saved data. Use the same result in that case, but
+// check all subqueues so that a different comparison group cannot be lost.
+internal fun powerPeriods(rows: List<QueueSchedule>, queue: QueueId?, today: LocalDate): List<Lazy<PowerStats?>> {
+    val latest = latestSchedules(rows)
+    val earliest = latest.keys.minOfOrNull { it.first }
+    val periods = mutableMapOf<LocalDate?, Lazy<PowerStats?>>()
+    return listOf(today.minusDays(6), today.minusDays(29), null).map { start ->
+        val from = start?.takeIf { earliest != null && it > earliest }
+        periods.getOrPut(from) {
+            lazy(LazyThreadSafetyMode.PUBLICATION) { queue?.let { summarizeSchedules(latest, it, from, today) } }
+        }
+    }
+}
+
+private fun summarizeSchedules(
+    latest: Map<Pair<LocalDate, QueueId>, QueueSchedule>, queue: QueueId, from: LocalDate?, through: LocalDate,
+): PowerStats? {
     fun planned(date: LocalDate, q: QueueId): List<OutageInterval>? {
         val row = latest[date to q] ?: return null
         val midnight = date.atStartOfDay(outageZone).toInstant()

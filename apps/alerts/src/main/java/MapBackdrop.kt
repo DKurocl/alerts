@@ -25,7 +25,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -163,7 +166,7 @@ internal class MapBackdrop(val colours: MapColors, private val density: Float) {
         picture.endRecording()
         val image = withContext(Dispatchers.Default) {
             try {
-                Bitmap.createBitmap(picture).asImageBitmap()
+                Bitmap.createBitmap(picture).also { it.prepareToDraw() }.asImageBitmap()
             } catch (_: RuntimeException) {
                 null // A hardware allocation may fail. The vector route is always available.
             }
@@ -183,21 +186,23 @@ private fun canPrepareBackdrop(): Boolean {
 }
 
 @Composable
-internal fun rememberMapBackdrop(state: AppState, onNow: Boolean): MapBackdrop {
+internal fun rememberMapBackdrop(state: AppState, onNow: Boolean, labels: TextMeasurer): MapBackdrop {
     val scheme = androidx.compose.material3.MaterialTheme.colorScheme
     val density = LocalDensity.current.density
+    val type = androidx.compose.material3.MaterialTheme.typography
     val cache = remember(scheme, density) { MapBackdrop(MapColors(scheme), density) }
     val context = LocalContext.current.applicationContext
     val latest = rememberUpdatedState(state)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val enabled = onNow && state.air != null && state.schedule.settings != null && canPrepareBackdrop()
-    LaunchedEffect(cache, enabled) {
+    LaunchedEffect(cache, enabled, labels, type) {
         if (!enabled || cache.visited) return@LaunchedEffect
         // Start after Now has a snapshot and can draw. Leaving Now cancels the preparation.
         androidx.compose.runtime.withFrameNanos { }
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
-        val pixels = withContext(Dispatchers.IO) {
-            context.getSharedPreferences("civil-map", Context.MODE_PRIVATE).getLong(HOME_VIEW_SIZE, 0L)
+        val (pixels, showCities) = withContext(Dispatchers.IO) {
+            val prefs = context.getSharedPreferences("civil-map", Context.MODE_PRIVATE)
+            prefs.getLong(HOME_VIEW_SIZE, 0L) to prefs.getBoolean("cities", true)
         }
         if (pixels == 0L) return@LaunchedEffect
         val box = IntSize((pixels shr 32).toInt(), pixels.toInt())
@@ -210,7 +215,21 @@ internal fun rememberMapBackdrop(state: AppState, onNow: Boolean): MapBackdrop {
         }
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
         val air = latest.value.air ?: return@LaunchedEffect
-        cache.prepare(g, air, g.homeViewport(box, key))
+        val view = g.homeViewport(box, key)
+        cache.prepare(g, air, view)
+        if (!showCities || view.zoom < 1.5f || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
+        // Warm only the capital labels in the initial viewport. Placement and
+        // collision checks always use current canvas bounds when the map opens.
+        val style = type.labelMedium.copy(letterSpacing = 0.sp, fontWeight = FontWeight.SemiBold)
+        val scale = g.fit(box) * view.zoom
+        for (town in g.townsFrom(key)) {
+            if (town.tier > 1) break
+            val x = town.x * scale + view.origin.x
+            val y = town.y * scale + view.origin.y
+            if (x in 8f..box.width - 8f && y in 8f..box.height - 8f) {
+                labels.measure(town.name, style, maxLines = 1)
+            }
+        }
     }
     return cache
 }
