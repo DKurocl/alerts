@@ -126,13 +126,7 @@ internal fun ReportShortcut(
         Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Reports", style = MaterialTheme.typography.titleMedium)
-                    if (counts.published && font <= 1.3f) {
-                        Text(counts.title, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                    }
-                }
-                if (counts.published && font > 1.3f) Text(counts.title, style = MaterialTheme.typography.bodyMedium)
+                Text(if (counts.published) counts.title else "Reports", style = MaterialTheme.typography.titleMedium)
                 when {
                     sourceTime != null -> ReportSourceLine(sourceTime, onOpenSource,
                         mapped = counts.mapped.takeIf { it < counts.total })

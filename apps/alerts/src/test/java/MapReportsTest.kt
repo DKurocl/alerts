@@ -31,9 +31,9 @@ class MapReportsTest {
         assertEquals(listOf("a", "b", "z"), rows.map { it.id })
         assertEquals(2, rows.count { it.canPin })
         assertTrue(rows.first().title.contains("×3"))
-        assertEquals("6 on map · 1 in list only", ReportCounts(rows).breakdown)
-        assertEquals("7 objects · 3 reports\n0 with course · 7 without", ReportCounts(rows).summary)
-        assertEquals(1L, reportRows(listOf(report("legacy"))).single().units)
+        assertEquals("2 on map · 1 in list only", ReportCounts(rows).breakdown)
+        assertEquals("3 reports · 1 without a count\n0 with course · 3 without", ReportCounts(rows).summary)
+        assertNull(reportRows(listOf(report("legacy"))).single().statedSize)
         assertTrue(rows.last().title.contains("Advisory"))
         assertFalse(rows.first().caption(now).contains("NEPTUN"))
         assertTrue(ReportSnapshot(readAt = now, neptun = true).sourceLine(now).startsWith("Report snapshot "))
@@ -53,14 +53,14 @@ class MapReportsTest {
             ]}""")
         val rows = neptunRows(sample.threats, now)
         assertTrue(rows.none { it.canPin })
-        assertEquals("6 in list only", ReportCounts(rows).breakdown)
-        assertEquals("4 objects have a destination only.", ReportCounts(rows).locationNote)
-        assertEquals("4 in list only", ReportCounts(rows.take(1)).breakdown)
+        assertEquals("3 in list only", ReportCounts(rows).breakdown)
+        assertEquals("1 report gives only a destination.", ReportCounts(rows).locationNote)
+        assertEquals("1 in list only", ReportCounts(rows.take(1)).breakdown)
         assertTrue(rows[0].summary(now).startsWith("Destination only"))
         assertTrue(rows[1].summary(now).startsWith("Area only"))
         assertTrue(rows[2].summary(now).startsWith("Advisory only"))
         assertNull(ReportCounts(listOf(rows.last())).locationNote)
-        assertEquals("6 objects · 3 reports\n4 with course · 2 without", ReportCounts(rows).summary)
+        assertEquals("3 reports · 2 without a count\n1 with course · 2 without", ReportCounts(rows).summary)
         assertEquals(ReportDirection.NORTH, rows.first().direction)
         assertTrue(rows.first().caption(now).contains("Est. north"))
         assertTrue(rows.drop(1).all { it.direction == ReportDirection.UNKNOWN })
@@ -75,7 +75,7 @@ class MapReportsTest {
         }
         val rows = neptunRows(items, now)
         assertEquals("1 on map · 2 in list only", ReportCounts(rows).breakdown)
-        assertEquals("2 objects have a destination only.", ReportCounts(rows).locationNote)
+        assertEquals("2 reports give only a destination.", ReportCounts(rows).locationNote)
         assertEquals("2 in list only", ReportCounts(rows.drop(1)).breakdown)
     }
 
@@ -89,29 +89,52 @@ class MapReportsTest {
                 listOf(place), "", relay = meta)
         }
         val counts = ReportCounts(neptunRows(items + items.last(), now))
-        assertEquals(118L, counts.total)
-        assertEquals(mapOf(ThreatType.DRONE to 117L, ThreatType.BOMB to 1L), counts.types)
-        assertEquals("48 on map · 70 in list only", counts.breakdown)
+        assertEquals(118L, counts.statedTotal)
+        assertEquals(70L, counts.total)
+        assertEquals(mapOf(ThreatType.DRONE to 69L, ThreatType.BOMB to 1L), counts.types)
+        assertEquals("24 on map · 46 in list only", counts.breakdown)
         assertEquals(0L, counts.directed)
-        assertEquals("48 on map · 0 with course\n70 in list only · 0 with course", counts.courseBreakdown)
+        assertEquals("24 on map · 0 with course\n46 in list only · 0 with course", counts.courseBreakdown)
     }
 
-    @Test fun theSameElevenPublicationsCanDescribeTwelveObjects() {
+    @Test fun unknownGroupSizesDoNotInventTenExtraObjects() {
         val items = List(11) { i ->
             val meta = RelayReport(if (i == 0) 2 else null, listOf("NEPTUN"), Confidence.UNVERIFIED, false, now, false)
             Threat("sample-$i", now, ThreatType.DRONE, listOf(ThreatPoint("Example", 1.0, 2.0, null, false)), "",
                 heading = if (i < 3) 0.0 else null, relay = meta)
         }
         val rows = neptunRows(items + items.first(), now)
-        assertEquals("12 objects · 11 reports\n4 with course · 8 without", ReportCounts(rows).summary)
-        assertEquals("12 on map", ReportCounts(rows).breakdown)
+        assertEquals("11 reports · 10 without a count\n3 with course · 8 without", ReportCounts(rows).summary)
+        assertEquals("11 on map", ReportCounts(rows).breakdown)
         val counts = ReportCounts(rows)
-        assertEquals(mapOf(ThreatType.DRONE to 12L), counts.types)
-        assertEquals(12L, counts.mapped)
-        assertEquals(4L, counts.directed)
-        assertEquals(12L, rows.sumOf { it.units })
-        assertEquals("2 objects · 1 report\n2 with course · 0 without", ReportCounts(rows.take(1)).summary)
-        assertEquals("1 object · 1 report\n1 with course · 0 without", ReportCounts(rows.drop(1).take(1)).summary)
+        assertEquals(mapOf(ThreatType.DRONE to 11L), counts.types)
+        assertEquals(11L, counts.mapped)
+        assertEquals(3L, counts.directed)
+        assertNull(counts.statedTotal)
+        assertEquals(2L, rows.first().statedSize)
+        assertEquals("1 report · Reported total 2\n1 with course · 0 without", ReportCounts(rows.take(1)).summary)
+        assertEquals("1 report · Count unspecified\n1 with course · 0 without", ReportCounts(rows.drop(1).take(1)).summary)
+    }
+
+    @Test fun missingZeroExplicitOneAndLargeValuesRemainDifferentAcrossRefreshes() {
+        fun row(id: String, size: Int?, secondsAgo: Long = 0) =
+            Threat(id, now.minusSeconds(secondsAgo), ThreatType.DRONE,
+                listOf(ThreatPoint("Sample", 1.0, 2.0, null, false)), "",
+                relay = RelayReport(size, listOf("NEPTUN"), Confidence.UNVERIFIED, false, now, false))
+        val items = listOf(row("a", null), row("b", 0), row("c", 1), row("d", -5), row("a", 7, 1))
+        for (order in listOf(items, items.reversed(), items + items)) {
+            val rows = neptunRows(order, now)
+            val summary = ReportCounts(rows)
+            assertEquals(4L, summary.total)
+            assertEquals("4", ReportStack(rows).countLabel)
+            assertEquals("4 reports · 3 without a count", summary.header)
+            assertEquals(1, rows.count { it.title.contains("×1") })
+            assertEquals(1L, rows.mapNotNull { it.statedSize }.single())
+            assertNull(summary.statedTotal)
+        }
+        val allKnown = neptunRows(listOf(row("x", Int.MAX_VALUE), row("y", Int.MAX_VALUE)), now)
+        assertEquals(2L * Int.MAX_VALUE, ReportCounts(allKnown).statedTotal)
+        assertEquals("2", ReportStack(allKnown).countLabel)
     }
 
     private fun report(

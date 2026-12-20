@@ -246,7 +246,7 @@ internal fun MapLegendContent(colours: MapColors) {
             ReportSymbol(ua.olex.alerts.model.ThreatType.DRONE, ReportDirection.UNKNOWN)
             Text("Outline · No single direction", style = MaterialTheme.typography.bodyMedium)
         }
-        Text("Numbers include group sizes. Tap a number to see its reports.",
+        Text("Numbers count reports. Tap to read them. × shows a size given by the source.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         Text("Destinations stay in the list. A missing marker does not confirm an outcome.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
@@ -1000,7 +1000,7 @@ private fun MapCard(
                         val ink = if (chosen) cs.primary else colours.ink
                         val shape = stack.commonType?.reportDrawable?.let(shapes::get)
                         drawReportMark(shape, centre, side, stack.direction, ink, colours.halo)
-                        if (stack.units > 1L) {
+                        if (stack.reportCount > 1) {
                             val label = measurer.measure(stack.countLabel,
                                 TextStyle(color = cs.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold))
                             val radius = maxOf((if (shape == null) 10 else 8) * density,

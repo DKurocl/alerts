@@ -2146,9 +2146,9 @@ class GalleryTest {
         save("neptun-home-dark.png")
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500)
-        val source = compose.onNodeWithText("4 on map · ${now.clock()} · Neptun", useUnmergedTree = true)
+        val source = compose.onNodeWithText("2 on map · ${now.clock()} · Neptun", useUnmergedTree = true)
         source.assertIsDisplayed()
-        compose.onNodeWithText("7 objects").assertIsDisplayed()
+        compose.onNodeWithText("4 reports").assertIsDisplayed()
         compose.onNodeWithText("Toward Example", substring = true, useUnmergedTree = true).assertDoesNotExist()
         save("neptun-map-dark.png")
         source.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .91f, height * .5f)) }
@@ -2157,14 +2157,16 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
         compose.waitForIdle()
         check(opened.size == 1)
-        compose.onNodeWithText("4 on map · 4 with course", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("2 objects have a destination only", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("2 on map · 2 with course", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("1 report gives only a destination", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the source map").assertDoesNotExist()
         compose.onAllNodesWithText("Neptun", substring = true).assertCountEquals(1)
         compose.onNodeWithText("Report snapshot 11:00:00", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("7 objects · 4 reports", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("3 in list only · 2 with course", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("4 reports · 2 without a count", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("2 in list only · 1 with course", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("7 objects", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("×3", substring = true).assertIsDisplayed()
         save("neptun-list-dark.png")
     }
 
@@ -2235,7 +2237,7 @@ class GalleryTest {
         val folder = File("build/reports/ui-previews").apply { mkdirs() }
         fun capture(name: String) {
             compose.waitForIdle()
-            compose.onNodeWithText("7 objects").assertIsDisplayed()
+            compose.onNodeWithText("6 reports").assertIsDisplayed()
             folder.resolve(name).outputStream().use { check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
         val names = compose.onNodeWithContentDescription("Place names")

@@ -38,9 +38,9 @@ internal enum class ReportDirection(val label: String, val rotation: Float?) {
 internal class MapReport(val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val sourceRows: Int) {
     private val data = mark.threat.relay
     val provider = data?.sources == listOf("NEPTUN")
-    // NEPTUN reports group sizes. A missing or zero size means one mention. Never count reposts.
-    val units = if (provider) data?.count?.takeIf { it > 0 }?.toLong() ?: 1L else 1L
-    private val group = if (units > 1L) " ×$units" else ""
+    // An omitted or zero size is unspecified. It never adds an invented object.
+    val statedSize = data?.count?.takeIf { provider && it > 0 }?.toLong()
+    private val group = statedSize?.let { " ×$it" }.orEmpty()
     val title = "${mark.threat.type.label}$group · $placeLabel"
     val id get() = mark.threat.id
     val canPin = data?.advisory != true && mark.at.role == PointRole.AT && !mark.at.from && mark.at.uid == null &&
@@ -101,10 +101,10 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
 internal class ReportStack(val reports: List<MapReport>) {
     val first = reports.first()
     val ids = reports.map { it.id }
-    val units = reports.sumOf { it.units }
+    val reportCount = reports.size
     val commonType = first.mark.threat.type.takeIf { type -> reports.all { it.mark.threat.type == type } }
     val direction = ReportDirection.ofGroup(reports.map { it.direction })
-    val countLabel = if (units > 99L) "99+" else units.toString()
+    val countLabel = if (reportCount > 99) "99+" else reportCount.toString()
 }
 
 /** Retain the group the reader opened. A refresh can remove rows, never insert unrelated ones. */
@@ -138,20 +138,21 @@ internal fun placeMentions(items: List<Threat>): List<Threat> = items
         }
     }
 
-/** Only the source row count is in reports. Categories, map and course totals share
- * the same unit as the group badges. A course and a map position are independent. */
+/** Counts in the category strip, lists and map badges all use publications.
+ * A source size describes one report. Even a complete sum may include duplicates. */
 internal class ReportCounts(reports: List<MapReport>) {
     val published = reports.firstOrNull()?.provider == true
-    val types = reports.groupingBy { it.mark.threat.type }.fold(0L) { sum, item -> sum + item.units }.toSortedMap()
-    val total = types.values.sum()
-    val mapped = reports.sumOf { if (it.canPin) it.units else 0L }
-    val directed = reports.sumOf { if (it.direction.rotation != null) it.units else 0L }
-    private val mappedWithCourse = reports.sumOf { if (it.canPin && it.direction.rotation != null) it.units else 0L }
-    private val destinations = reports.sumOf {
-        if (it.mark.at.role == PointRole.TO && it.mark.threat.relay?.advisory != true) it.units else 0L
+    val types = reports.groupingBy { it.mark.threat.type }.eachCount().mapValues { it.value.toLong() }.toSortedMap()
+    val total = reports.size.toLong()
+    val mapped = reports.count { it.canPin }.toLong()
+    val directed = reports.count { it.direction.rotation != null }.toLong()
+    private val mappedWithCourse = reports.count { it.canPin && it.direction.rotation != null }.toLong()
+    private val destinations = reports.count {
+        it.mark.at.role == PointRole.TO && it.mark.threat.relay?.advisory != true
     }
-    val title = if (total == 1L) "1 object" else "$total objects"
-    private val reportLabel = if (reports.size == 1) "1 report" else "${reports.size} reports"
+    val title = if (total == 1L) "1 report" else "$total reports"
+    private val missing = reports.count { it.statedSize == null }
+    val statedTotal = if (published && missing == 0) reports.sumOf { requireNotNull(it.statedSize) } else null
     val breakdown = when {
         !published -> reportBreakdown(total, mapped)
         mapped == total -> "$mapped on map"
@@ -160,16 +161,21 @@ internal class ReportCounts(reports: List<MapReport>) {
             "${total - mapped} in list only"
         ).joinToString(" · ")
     }
-    val header = "$title · $reportLabel"
+    val header = when {
+        !published -> title
+        statedTotal != null -> "$title · Reported total $statedTotal"
+        missing == reports.size -> "$title · Count unspecified"
+        else -> "$title · $missing without a count"
+    }
     val summary = "$header\n$directed with course · ${total - directed} without"
     val onMapTitle = "$mapped on map · $mappedWithCourse with course"
     val listTitle = "${total - mapped} in list only · ${directed - mappedWithCourse} with course"
     val courseBreakdown = if (mapped == total || mapped == 0L) "$breakdown · $directed with course" else
         "$onMapTitle\n$listTitle"
     val locationNote = when (destinations) {
-        0L -> null
-        1L -> "1 object has a destination only."
-        else -> "$destinations objects have a destination only."
+        0 -> null
+        1 -> "1 report gives only a destination."
+        else -> "$destinations reports give only a destination."
     }
 }
 
