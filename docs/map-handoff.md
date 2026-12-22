@@ -57,6 +57,12 @@ Estimate closer to the next reported place than the last fix: about 93% of cases
 - The extra jet leaps are catch-ups, not errors: per jet mark-minute the leap rate is the same (3.06% before, 3.10% after). Leaps from a place under 15 minutes old fell 322 to 291; those from a place 15 to 30 minutes old rose 92 to 226, which is the drone a split used to show as a new mark. Letting a jet estimate fly 20 minutes instead of 12 cut leaps only 818 to 808 and was dropped.
 - Single-channel jet tracks with one place on the night to Dec 21 are now 15 of 156 drawn (9 alone, 5 near another jet, 1 near another type), so they are not the remaining gap either. The remaining 1.38 times on jet drones (156 drawn, Air Force 113) has no cause found in the data; cutting it further without a reference would only fit the count.
 
+## Read pace (branch map/split-tracks)
+
+- Regional channels and aggregators were read every 40 and 60 seconds whatever they did. Now a channel that posted in the last 15 minutes is read every 30 s, a quiet one every 40 s while all channels together posted 30 times in the last 10 minutes, and every 3 minutes otherwise (`ReadPace` in relay/src/main/kotlin/Targets.kt). The Air Force and the intelligence channels stay at 15 s, NEPTUN at 5 s.
+- Simulated on the 60 recorded hours with the real post times (26 489 posts): reads 453 thousand to 508 thousand (+12%), half of all posts read within 15 s instead of 21, nine in ten within 29 s instead of 39, the first post of a channel after 15 quiet minutes as before (median 21 s, 90% 40 s). Rejected: a pace without the busy floor read such first posts in 54 s instead of 22.
+- Not simulated: Telegram's own lag before a post shows in the preview, and the relay reading one channel at a time, so live delays (34 to 56 s measured on 2026-12-22) stay longer than these numbers. A live run with the new pace is the check.
+
 ## Open problems
 
 1. Night to Dec 21: still 1.44 times the Air Force count. The rest are mostly single-channel, one-place jet tracks on the front side; whether the summary counts those is not known.
