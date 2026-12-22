@@ -41,7 +41,7 @@ object RelayTargets {
             val region = o.get("region")?.asBoolean == true || advisory || lat == null || lon == null || (neptun && !fused && approaching)
             val hasDirection = !region || (neptun && approaching && !advisory)
             val role = if (approaching) PointRole.TO else PointRole.AT
-            val here = if (region) ThreatPoint(place, null, null, oblast, false, role = role) else ThreatPoint(place, lon, lat, null, false, role = role)
+            val here = if (region) ThreatPoint(place, null, null, oblast, false, role = role) else ThreatPoint(place, lon, lat, null, false, role = role, oblast = oblast)
             val to = o.getAsJsonObject("to")?.let { d -> ThreatPoint(d.req("name").asString, d.req("lon").asDouble, d.req("lat").asDouble, null, false, role = PointRole.TO) }
             val trail = o.getAsJsonArray("trail")?.map { p -> p.asJsonArray.let { it[1].asDouble to it[0].asDouble } }.orEmpty()
             val estimate = o.getAsJsonArray("est")?.takeIf { !region && it.size() == 2 }
