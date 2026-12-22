@@ -2,7 +2,7 @@ name: Render targets
 
 # On a change to this file on the map branch. Draws the busiest minute of a recorded night (apps/alerts/src/test/resources/targets,
 # targets and places only, no post text) on the app's map in both themes, with the oblasts the targets are in under alert, and
-# prints the pictures for review. Publishes nothing.
+# prints the pictures for review. Publishes nothing. Also runs the map report tests.
 on:
   push:
     branches: [map/targets-fusion]

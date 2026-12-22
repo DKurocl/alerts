@@ -502,7 +502,8 @@ private fun MapCard(
     val markerById = remember(markers) { markers.associateBy { it.id } }
     val zoomFactor = base() * scale
     val stacks = remember(markers, zoomFactor, density) {
-        reportStacks(markers.map { it.id }, pins, zoomFactor, density).map { ids ->
+        // Tracked marks are 24 dp wide: closer than that they overlap, and a recorded busy night (66 targets) drew badges on top of each other.
+        reportStacks(markers.map { it.id }, pins, zoomFactor, density, if (tracked) 26f else 18f).map { ids ->
             ReportStack(ids.map(markerById::getValue))
         }
     }
@@ -1067,14 +1068,18 @@ private fun MapCard(
                     if (tracked) {
                         val dotted = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(1.2f * density, 3.2f * density))
                         val dashed = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f * density, 4f * density))
+                        // On a busy night routes cross into a tangle (a recorded night had 42 marks drawn at once): past 12 marks, only the
+                        // chosen target shows where it came from and where it heads.
+                        val busy = markers.size > 12
                         for (report in markers) {
                             val (trail, toward) = routes[report.id] ?: continue
                             val centre = pins.getValue(report.id) * total + o
                             val chosen = chosenReport?.id == report.id
+                            val full = chosen || !busy
                             val a = report.alpha(now) * (if (chosen) 1f else 0.9f)
                             val line = (if (chosen) cs.primary else colours.ink).copy(alpha = a)
                             val points = trail.map { it * total + o }
-                            if (points.size >= 2) {
+                            if (full && points.size >= 2) {
                                 val path = Path()
                                 points.forEachIndexed { k, p -> if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
                                 drawPath(path, colours.halo.copy(alpha = a * 0.7f), style = Stroke(3.2f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round))
@@ -1084,7 +1089,7 @@ private fun MapCard(
                                 drawLine(line.copy(alpha = a * 0.6f), last, centre, 1.4f * density, pathEffect = dashed)
                                 drawCircle(line.copy(alpha = a * 0.6f), 2f * density, last)
                             }
-                            toward?.let { t ->
+                            toward?.takeIf { full }?.let { t ->
                                 val tp = t * total + o
                                 if ((tp - centre).getDistance() > 14 * density) {
                                     drawLine(line.copy(alpha = a * 0.55f), centre, tp, 1.4f * density, pathEffect = dashed)
@@ -1239,9 +1244,9 @@ private fun MapCard(
 private val cardGap = UiTokens.sectionTitleGap - UiTokens.rowGap
 
 /** Each anchor is a reported locality. Do not average positions or spread them apart. */
-internal fun reportStacks(ids: List<String>, pins: Map<String, Offset>, scale: Float, density: Float): List<List<String>> {
+internal fun reportStacks(ids: List<String>, pins: Map<String, Offset>, scale: Float, density: Float, radiusDp: Float = 18f): List<List<String>> {
     val groups = mutableListOf<MutableList<String>>()
-    val radius = 18f * density
+    val radius = radiusDp * density
     ids.forEach { id ->
         val point = pins.getValue(id)
         val same = groups.firstOrNull { (pins.getValue(it.first()) - point).getDistance() * scale < radius }
