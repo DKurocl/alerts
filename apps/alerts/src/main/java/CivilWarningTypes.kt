@@ -65,8 +65,10 @@ internal fun reportShape(drawable: Int): Path {
 // The published compass sector has a chevron. An upright outline has no implied course.
 internal fun DrawScope.drawReportMark(
     shape: Path?, centre: Offset, side: Float, direction: ReportDirection, ink: Color, paper: Color,
+    /** The exact course of a tracked target; a publication turns only to its broad direction. */
+    rotation: Float? = direction.rotation,
 ) {
-    val heading = direction.rotation
+    val heading = rotation
     withTransform({
         translate(centre.x - side / 2, centre.y - side / 2)
         scale(side / 24f, side / 24f, Offset.Zero)

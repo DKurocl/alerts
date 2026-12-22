@@ -37,14 +37,46 @@ internal enum class ReportDirection(val label: String, val rotation: Float?) {
 /** The reader sees a mention in a publication. No number of reposts verifies a position or count. */
 internal class MapReport(val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val sourceRows: Int) {
     private val data = mark.threat.relay
-    val provider = data?.sources == listOf("NEPTUN")
+    /** A target the relay followed across the channels and NEPTUN: one object with a route, not one publication. */
+    val fused = data?.fused == true
+    val provider = !fused && data?.sources == listOf("NEPTUN")
     // An omitted or zero size is unspecified. It never adds an invented object.
-    val statedSize = data?.count?.takeIf { provider && it > 0 }?.toLong()
+    val statedSize = data?.count?.takeIf { (provider || fused) && it > 0 }?.toLong()
     private val group = statedSize?.let { " ×$it" }.orEmpty()
     val title = "${mark.threat.type.label}$group · $placeLabel"
     val id get() = mark.threat.id
-    val canPin = data?.advisory != true && mark.at.role == PointRole.AT && !mark.at.from && mark.at.uid == null &&
-        mark.at.lon?.let { it in -180.0..180.0 } == true && mark.at.lat?.let { it in -90.0..90.0 } == true
+    private val placed = mark.at.lon?.let { it in -180.0..180.0 } == true && mark.at.lat?.let { it in -90.0..90.0 } == true
+    /**
+     * Where the mark goes (lon, lat). A fused target sits where the relay estimates it is by now, else at its last reported place; one
+     * that only heads somewhere sits at the last place it was reported at. A publication sits only at a reported place.
+     */
+    val pin: Pair<Double, Double>? = when {
+        data?.advisory == true -> null
+        fused -> data?.estimate
+            ?: (if (mark.at.role == PointRole.AT && mark.at.uid == null && placed) requireNotNull(mark.at.lon) to requireNotNull(mark.at.lat) else null)
+            ?: data?.trail?.lastOrNull()?.takeIf { mark.at.role == PointRole.TO }
+        mark.at.role == PointRole.AT && !mark.at.from && mark.at.uid == null && placed -> requireNotNull(mark.at.lon) to requireNotNull(mark.at.lat)
+        else -> null
+    }
+    val canPin = pin != null
+    /** Where a fused target heads (lon, lat): the place it is said to approach, or the place named ahead of it. */
+    val toward: Pair<Double, Double>? = if (!fused) null else when {
+        mark.at.role == PointRole.TO && placed -> requireNotNull(mark.at.lon) to requireNotNull(mark.at.lat)
+        else -> data?.toward
+    }
+    /** The exact course of a fused target, degrees from north; publications keep the broad [direction]. */
+    val heading: Float? = if (fused) mark.threat.heading?.takeIf { it in 0.0..360.0 }?.toFloat() else direction.rotation
+    val estimated = fused && data?.estimate != null
+
+    /** How strongly the map draws it: surer targets darker, older ones fading toward the end of their kind's life. */
+    fun alpha(now: Instant): Float {
+        if (!fused) return 1f
+        val sure = when (mark.confidence) { Confidence.CONFIRMED -> 1f; Confidence.LIKELY -> 0.85f; Confidence.UNVERIFIED -> 0.55f }
+        val life = mark.threat.type.minutes.coerceAtLeast(4) * 60f
+        val age = java.time.Duration.between(mark.threat.at, now).seconds.coerceAtLeast(0).toFloat()
+        val fade = if (age <= life / 2) 1f else (1f - (age - life / 2) / (life / 2) * 0.65f).coerceIn(0.35f, 1f)
+        return sure * fade
+    }
     private val sources = mark.threat.relay?.sources.orEmpty().map { it.trim().removePrefix("@") }
         .filter(String::isNotBlank).distinctBy { it.lowercase() }
 
@@ -55,6 +87,8 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
         val age = age(now)
         val source = when {
             provider -> return age
+            fused && sources.size == 1 -> "1 source"
+            fused -> "${sources.size} sources"
             mark.threat.relay == null -> "Air Force channel"
             sources.isEmpty() -> "Public channels"
             sources.size == 1 -> "1 channel"
@@ -70,6 +104,10 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
     fun summary(now: Instant): String {
         val location = when {
             mark.threat.relay?.advisory == true -> "Advisory only"
+            fused && estimated -> "Estimated position"
+            fused && canPin && mark.at.role == PointRole.TO -> "Last reported position · Heading to place"
+            fused && canPin -> "Last reported position"
+            fused -> "Area only"
             !provider -> "Unverified position"
             mark.at.role == PointRole.TO -> "Destination only"
             !canPin -> "Area only"
@@ -81,6 +119,16 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
     fun details(now: Instant): String = buildList {
         val stamp = mark.threat.at.reportTime(now)
         add(if (provider) "Neptun · Updated $stamp" else "Reported $stamp · " + byline(now).substringAfter(" · "))
+        if (fused) {
+            data?.trail?.size?.takeIf { it >= 2 }?.let { add("Route · $it reported places") }
+            if (estimated) add("Marker moved along its course since the last report.")
+            add(statedSize?.let { "Group size · $it" } ?: "Group size not specified.")
+            add(when (mark.confidence) {
+                Confidence.CONFIRMED -> "Confirmed by the Air Force or several sources."
+                Confidence.LIKELY -> "Reported by one reliable source."
+                Confidence.UNVERIFIED -> "Weakly reported."
+            })
+        }
         when (direction) {
             ReportDirection.MIXED -> add("Reports disagree on direction.")
             ReportDirection.UNKNOWN -> add("No direction in the latest report.")
@@ -88,8 +136,11 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
         }
         if (sourceRows > 1) add("$sourceRows similar reports grouped. Showing the latest source.")
         if (provider) add(statedSize?.let { "Reported group size · $it" } ?: "Group size not specified.")
-        if (mark.at.role == PointRole.TO) add("Current position unknown.")
-        add(if (provider) "Unverified report. Follow official air alerts." else "Place mentioned in a post. Position unverified.")
+        if (mark.at.role == PointRole.TO && !canPin) add("Current position unknown.")
+        add(when {
+            provider || fused -> "Unverified report. Follow official air alerts."
+            else -> "Place mentioned in a post. Position unverified."
+        })
         if (!provider && sources.isNotEmpty()) add(sources.joinToString(", ", limit = 4))
         mark.threat.text.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
     }.joinToString("\n")
@@ -103,6 +154,14 @@ internal class ReportStack(val reports: List<MapReport>) {
     val commonType = first.mark.threat.type.takeIf { type -> reports.all { it.mark.threat.type == type } }
     val direction = ReportDirection.ofGroup(reports.map { it.direction })
     val countLabel = if (reportCount > 99) "99+" else reportCount.toString()
+    /** One fused target is drawn turned to its own course; a stack of several keeps the agreed direction. */
+    val heading: Float? = if (reportCount == 1 && first.fused) first.heading else direction.rotation
+    /** The badge: how many marks share the spot, or a single fused target's stated group size. */
+    val badge: String? = when {
+        reportCount > 1 -> countLabel
+        first.fused -> first.statedSize?.takeIf { it > 1 }?.let { if (it > 99) "×99+" else "×$it" }
+        else -> null
+    }
 }
 
 /** Retain the group the reader opened. A refresh can remove rows, never insert unrelated ones. */
@@ -148,7 +207,12 @@ internal class ReportCounts(reports: List<MapReport>) {
     private val destinations = reports.count {
         it.mark.at.role == PointRole.TO && it.mark.threat.relay?.advisory != true
     }
-    val title = if (total == 1L) "1 report" else "$total reports"
+    private val tracked = reports.firstOrNull()?.fused == true
+    val title = when {
+        tracked -> if (total == 1L) "1 target" else "$total targets"
+        total == 1L -> "1 report"
+        else -> "$total reports"
+    }
     private val missing = reports.count { it.statedSize == null }
     val statedTotal = if (published && missing == 0) reports.sumOf { requireNotNull(it.statedSize) } else null
     val breakdown = when {
@@ -241,6 +305,30 @@ internal fun neptunRows(items: List<Threat>, now: Instant): List<MapReport> = it
         MapReport(mark, label, ReportDirection.from(item.heading), 1)
     }
 
+/**
+ * The relay's own tracks (targets.json version 3): one row per target, at its estimated or last reported place, with its exact course.
+ * The relay already fused the channels and NEPTUN and weighed them, so nothing here merges or drops what it kept, except advisories off the map.
+ */
+internal fun fusedRows(items: List<Threat>, now: Instant): List<MapReport> = items
+    .filter { it.id.isNotBlank() && it.relay?.fused == true }
+    .sortedByDescending { it.at }.distinctBy { it.id }.mapNotNull { item ->
+        val point = item.points.firstOrNull() ?: return@mapNotNull null
+        val data = item.relay ?: return@mapNotNull null
+        val name = point.uid?.let(::regionName) ?: Translit.latin(point.name).trim().ifEmpty { "Location unspecified" }
+        val label = when {
+            data.advisory -> "Advisory · $name"
+            point.role == PointRole.TO -> "Toward $name"
+            point.lon == null || point.lat == null -> "Area · $name"
+            else -> name
+        }
+        val destination = item.points.getOrNull(1)?.takeIf { it.role == PointRole.TO }
+        val mark = TargetMark(item, point, point.role == PointRole.TO, destination, null,
+            java.time.Duration.between(item.at, now), data.confidence, emptySet(), 0.0, 1f)
+        MapReport(mark, label, ReportDirection.from(item.heading), 1)
+    }
+    // Surer and newer first, so a list and a stack lead with what matters.
+    .sortedWith(compareBy<MapReport> { it.mark.confidence.ordinal }.thenByDescending { it.mark.threat.at })
+
 internal fun ReportSnapshot.sourceLine(now: Instant): String {
     val time = readAt?.let { if (neptun) it.reportTime(now) else it.checkedAt(now) }
     val channels = this.channels
@@ -248,6 +336,7 @@ internal fun ReportSnapshot.sourceLine(now: Instant): String {
         failed -> if (time == null) "Could not reach report sources" else "Update failed · Last read $time"
         time == null -> "Waiting for report sources"
         !current(now) -> "Out of date · Last read $time"
+        items.any { it.relay?.fused == true } -> "Tracked from public channels · $time"
         neptun -> "Report snapshot $time"
         channels != null -> "${channels.second} of ${channels.first} monitoring channels · $time"
         else -> "Air Force channel read $time · Relay unavailable"

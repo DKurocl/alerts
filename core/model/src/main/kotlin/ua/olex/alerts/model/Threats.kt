@@ -47,6 +47,12 @@ class RelayReport(
     val count: Int?, val sources: List<String>, val confidence: Confidence, val official: Boolean,
     val firstSeen: Instant, val kindGuessed: Boolean, val trail: List<Pair<Double, Double>> = emptyList(),
     val advisory: Boolean = false,
+    /** Where the relay estimates it is by now (lon, lat), from its last place, its way and its speed; null when its way is unknown. */
+    val estimate: Pair<Double, Double>? = null,
+    /** True for a target the relay followed across several sources (targets.json version 3), not a single publication. */
+    val fused: Boolean = false,
+    /** Where it heads (lon, lat) when a report named a place ahead of it. */
+    val toward: Pair<Double, Double>? = null,
 )
 
 /**

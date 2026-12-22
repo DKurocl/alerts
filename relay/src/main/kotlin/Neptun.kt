@@ -4,20 +4,21 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import ua.olex.alerts.model.ThreatType
-import java.io.File
 import java.net.URI
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.time.Duration
 import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 
 // https://neptun.in.ua/developers and https://neptun.in.ua/api-terms
-// One shared public snapshot. No interpolation, cross-source merging or civil alert changes.
+// The terms ask for a visible link next to the data and REST reads no more often than every 5 seconds. They allow
+// commercial and non-commercial use and say nothing against combining the data with other sources.
+// Records with areaOnly are never drawn as points, and their motion is never extrapolated (developers page).
 internal object Neptun {
     private const val LIMIT = 2 * 1024 * 1024
 
-    fun fetch(): JsonObject {
+    fun fetch(): JsonObject = snapshot(fetchBody(), Instant.now())
+
+    fun fetchBody(): String {
         val connection = URI.create("https://neptun.in.ua/api/v1/threats").toURL().openConnection() as HttpsURLConnection
         try {
             connection.instanceFollowRedirects = false
@@ -29,7 +30,7 @@ internal object Neptun {
             check(connection.responseCode == 200) { "NEPTUN HTTP ${connection.responseCode}" }
             val bytes = connection.inputStream.use { it.readNBytes(LIMIT + 1) }
             require(bytes.size <= LIMIT)
-            return snapshot(bytes.toString(Charsets.UTF_8), Instant.now())
+            return bytes.toString(Charsets.UTF_8)
         } finally {
             connection.disconnect()
         }
@@ -37,6 +38,91 @@ internal object Neptun {
 
     private fun JsonObject.text(key: String) = get(key)?.takeUnless { it.isJsonNull }?.asString?.trim()?.ifBlank { null }
     private fun JsonObject.flag(key: String) = get(key)?.takeUnless { it.isJsonNull }?.asBoolean == true
+
+    /** One NEPTUN track with a reported point, as a report for the relay's own tracker. */
+    internal class Track(
+        val key: String, val type: ThreatType?, val lat: Double, val lon: Double, val at: Instant,
+        val heading: Double?, val speedKmh: Double?, val count: Int?, val place: String,
+    )
+
+    /** What one snapshot gives the tracker: tracks with points, region-only rows as the feed writes them, and every active track id. */
+    internal class Read(val time: Instant, val tracks: List<Track>, val areas: List<JsonObject>, val active: Set<String>)
+
+    private fun typeOf(name: String?): ThreatType? = when (name) {
+        "uav" -> ThreatType.DRONE
+        "jet", "jet_uav", "uav_jet" -> ThreatType.JET_DRONE
+        "recon" -> ThreatType.RECON
+        "fpv" -> ThreatType.FPV
+        "missile" -> ThreatType.MISSILE
+        "ballistic" -> ThreatType.BALLISTIC
+        "kab" -> ThreatType.BOMB
+        "mig31k", "aircraft" -> ThreatType.AIRCRAFT
+        else -> null
+    }
+
+    private fun JsonObject.time(key: String): Instant? = text(key)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    /**
+     * Reads a snapshot for the tracker. A point is the place NEPTUN confirmed at confirmedAt (its dead-reckoning anchor), with the measured
+     * velocity when it gives one. Region-only rows, advisories and destinations keep no point and no extrapolated motion.
+     */
+    internal fun read(body: String, now: Instant): Read {
+        val input = JsonParser.parseString(body).asJsonObject
+        val time = Instant.parse(input.get("serverTime").asString)
+        require(Duration.between(time, now).seconds in -30..90)
+        val newest = linkedMapOf<String, JsonObject>()
+        for (element in input.getAsJsonArray("threats")) {
+            val item = element.asJsonObject
+            val id = item.text("id")?.takeIf { it.length <= 180 } ?: continue
+            if (item.text("status") != "active") continue
+            val updated = item.time("updatedAt") ?: continue
+            if (updated > time.plusSeconds(60)) continue
+            val before = newest[id]?.time("updatedAt")
+            if (before == null || updated > before) newest[id] = item
+        }
+        val tracks = ArrayList<Track>()
+        val areas = ArrayList<JsonObject>()
+        for ((id, item) in newest) {
+            val type = typeOf(item.text("type"))
+            val area = item.flag("areaOnly")
+            val advisory = item.flag("advisory")
+            val destination = !area && !advisory && item.flag("destination")
+            val lat = item.text("lat")?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 }
+            val lon = item.text("lon")?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 }
+            val point = !area && !destination && !advisory && lat != null && lon != null && !(lat == 0.0 && lon == 0.0)
+            val updated = requireNotNull(item.time("updatedAt"))
+            val name = ((if (area) null else item.text("locality") ?: item.text("district")) ?: item.text("region") ?: "Location unspecified").take(160)
+            val count = item.text("count")?.toIntOrNull()?.takeIf { it > 0 }
+            val velocity = item.get("velocity")?.takeIf { it.isJsonObject }?.asJsonObject
+            val speed = velocity?.text("speedKmh")?.toDoubleOrNull()?.takeIf { it in 1.0..1500.0 }
+            val bearing = velocity?.text("bearingDeg")?.toDoubleOrNull()?.takeIf { it in 0.0..360.0 }
+            val confident = item.text("confidenceLevel") in setOf("medium", "high")
+            val heading = item.text("heading")?.toDoubleOrNull()?.takeIf { it in 0.0..360.0 }
+            if (point) {
+                val anchor = (item.time("confirmedAt") ?: updated).takeIf { it <= time.plusSeconds(60) } ?: updated
+                tracks += Track("neptun:$id", type, requireNotNull(lat), requireNotNull(lon), anchor,
+                    bearing ?: heading?.takeIf { confident }, speed, count, name)
+            } else areas += JsonObject().apply {
+                addProperty("id", "neptun:$id")
+                addProperty("type", (type ?: ThreatType.UNCLASSIFIED).name)
+                addProperty("guessed", type == null)
+                addProperty("place", name)
+                addProperty("updated", updated.toEpochMilli())
+                addProperty("first", updated.toEpochMilli())
+                addProperty("approaching", destination)
+                addProperty("advisory", advisory)
+                addProperty("region", true)
+                // A course toward a place is not a position there.
+                if (destination && confident) heading?.let { addProperty("heading", it) }
+                count?.let { addProperty("count", it) }
+                addProperty("confidence", "LOW")
+                addProperty("official", false)
+                add("sources", JsonArray().apply { add("NEPTUN") })
+                add("trail", JsonArray())
+            }
+        }
+        return Read(time, tracks, areas, newest.keys.map { "neptun:$it" }.toSet())
+    }
 
     internal fun snapshot(body: String, now: Instant): JsonObject {
         val input = JsonParser.parseString(body).asJsonObject
@@ -105,41 +191,5 @@ internal object Neptun {
             addProperty("answering", 1)
             add("targets", JsonArray().apply { rows.values.forEach { add(it) } })
         }
-    }
-}
-
-internal fun collectTargets(output: File, probe: Boolean) {
-    if (probe) {
-        val feed = Neptun.fetch()
-        val decoded = ua.olex.alerts.sources.RelayTargets.parse(feed.toString())
-        check(decoded.threats.size == feed.getAsJsonArray("targets").size())
-        println("NEPTUN snapshot and app schema verified")
-        return
-    }
-    OutageWatch(File(output.parentFile, "outages.json")).start()
-    val archive = ReplayRecord(File(output.parentFile, "targets-day.json.gz"))
-    var delay = 5000L
-    var previous = runCatching {
-        val old = JsonParser.parseString(output.readText()).asJsonObject
-        if (old.get("version").asInt == 2) old.get("generated").asLong else 0L
-    }.getOrDefault(0L)
-    while (true) {
-        try {
-            val feed = Neptun.fetch()
-            val time = feed.get("generated").asLong
-            if (time > previous) {
-                val temp = File(output.parentFile, "." + output.name + ".tmp")
-                temp.writeText(feed.toString())
-                Files.move(temp.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                previous = time
-                archive.recordPublic(Instant.ofEpochMilli(time), feed.getAsJsonArray("targets"))
-            }
-            delay = 5000L
-        } catch (error: Exception) {
-            // A failed read must never advance the public timestamp or create a false empty frame.
-            System.err.println("NEPTUN update failed: " + error.javaClass.simpleName)
-            delay = (delay * 2).coerceAtMost(60000L)
-        }
-        Thread.sleep(delay)
     }
 }

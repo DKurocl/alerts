@@ -36,6 +36,10 @@ class FusedTarget(
     val official: Boolean,
     /** The places it was reported at, oldest first: (lat, lon, when). */
     val trail: List<Triple<Double, Double, Instant>>,
+    /** Where it can be by now (lat, lon): flown on from its last place along its way at its speed; null when nothing says where it goes. */
+    val estimate: Pair<Double, Double>? = null,
+    /** The speed a provider measured, km/h; null when only the kind's usual speed is known. */
+    val speedKmh: Double? = null,
 )
 
 /** How sure the fused picture is of a target: the Air Force or several independent channels; one good channel; a hint. */
@@ -70,6 +74,10 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         /** Where the newest report on its way said it heads. */
         var destination: Point? = null
         var heading: Double? = null
+        /** Provider track ids that follow this target ("neptun:trk_1a2b"). */
+        val keys = HashSet<String>()
+        /** The speed a provider measured, km/h. */
+        var speedKmh: Double? = null
         val reports = ArrayList<Contribution>()
         /** The posts that placed it, with where: two lines of one post at two places are two targets. */
         val posts = HashMap<String, Point>()
@@ -104,6 +112,9 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
 
     private fun speedOf(type: ThreatType): Double = when (type) { ThreatType.BALLISTIC, ThreatType.BOMB, ThreatType.AIRCRAFT -> 250.0; else -> type.kmh.toDouble() }
 
+    /** A measured speed wins over the kind's usual one, within what the kind can fly. */
+    private fun speedOf(t: Track): Double = t.speedKmh?.takeIf { it > 0 && t.type in MOVING }?.coerceAtMost(speedOf(t.type) * 1.5) ?: speedOf(t.type)
+
     /**
      * Where the target can be at [at]: its last place, flown on towards where it heads (or along its heading) at its kind's speed, for at most
      * 20 minutes and never past the place it heads to; the place it heads to when no report placed it yet.
@@ -111,7 +122,7 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
     private fun predicted(t: Track, at: Instant): Pair<Double, Double> {
         val fix = t.lastFix ?: return t.destination!!.let { it.lat to it.lon }
         val minutes = (Duration.between(fix.at, at).toMillis() / 60_000.0).coerceIn(0.0, 20.0)
-        val reach = speedOf(t.type) * minutes / 60.0
+        val reach = speedOf(t) * minutes / 60.0
         val dest = t.destination?.takeIf { it.at >= fix.at }
         if (dest != null) {
             val total = Gazetteer.km(fix.lon, fix.lat, dest.lon, dest.lat)
@@ -131,6 +142,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
     private fun fit(t: Track, place: Point, origin: Point?, heading: Double?, r: Report): Pair<Double, Boolean>? {
         val life = Duration.ofMinutes(lifeOf(t.type))
         if (Duration.between(t.updated, r.at) > life || !compatible(t.type, t.typed, r.type)) return null
+        // Two tracks a provider keeps apart stay apart.
+        if (r.key != null && t.keys.any { it != r.key && it.substringBefore(':') == r.key.substringBefore(':') }) return null
         if (t.posts[postOf(r)]?.let { Gazetteer.km(it.lon, it.lat, place.lon, place.lat) > POST_KM } == true) return null
         val wide = place.region || t.shown.region
         val gate = if (wide) 150.0 else SAME_KM
@@ -160,7 +173,7 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
             val minutes = Duration.between(fix.at, r.at).toMillis() / 60_000.0
             if (minutes in 0.0..15.0) {
                 val d = Gazetteer.km(fix.lon, fix.lat, place.lon, place.lat)
-                if (d <= 90) costs += (maxOf(0.0, d - speedOf(t.type) * minutes / 60.0) + 15.0) to false
+                if (d <= 90) costs += (maxOf(0.0, d - speedOf(t) * minutes / 60.0) + 15.0) to false
             }
         }
         // A report's own heading that points another way makes the fit worse.
@@ -174,8 +187,10 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         val place = pointOf(p, r.at) ?: return
         val origin = r.threat.points.firstOrNull { it.role == PointRole.FROM && it.lat != null && it !== p }?.let { pointOf(it, r.at) }
         val ahead = r.threat.points.drop(r.threat.points.indexOf(p) + 1).firstOrNull { it.role == PointRole.TO && it.lat != null }?.let { pointOf(it, r.at) }
-        val fits = tracks.mapNotNull { t -> fit(t, place, origin, r.threat.heading, r)?.let { t to it } }
-        val chosen = fits.minByOrNull { it.second.first }
+        // A provider's later report of its own track is that track, however far it moved.
+        val keyed = r.key?.let { k -> tracks.firstOrNull { k in it.keys && Duration.between(it.updated, r.at) <= Duration.ofMinutes(lifeOf(it.type)) } }
+        val chosen = if (keyed != null) keyed to (0.0 to false)
+            else tracks.mapNotNull { t -> fit(t, place, origin, r.threat.heading, r)?.let { t to it } }.minByOrNull { it.second.first }
         val track = chosen?.first ?: Track("f" + (++serial), r.type ?: ThreatType.DRONE, r.type != null, r.at).also { tracks += it; stats.created++ }
         val late = chosen?.second?.second == true
         if (!track.typed && r.type != null) { track.type = r.type; track.typed = true }
@@ -202,6 +217,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
             }
             if (chosen != null) stats.moved++
         }
+        r.key?.let { track.keys += it }
+        if (!late) r.speedKmh?.let { track.speedKmh = it }
         r.threat.heading?.let { track.heading = it }
         if (track.heading == null || r.threat.heading == null) headingOf(track)?.let { track.heading = it }
         track.reports += Contribution(r.channel.name, r.channel.kind, r.fingerprint, r.at)
@@ -255,6 +272,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         if (!compatible(a.type, a.typed, b.type, b.typed)) return false
         if (Duration.between(a.updated, now) > Duration.ofMinutes(10) || Duration.between(b.updated, now) > Duration.ofMinutes(10)) return false
         if (a.shown.region || b.shown.region) return false
+        // A provider that keeps two tracks apart knows they are two.
+        if (a.keys.any { ka -> b.keys.any { kb -> ka != kb && ka.substringBefore(':') == kb.substringBefore(':') } }) return false
         val pa = predicted(a, now); val pb = predicted(b, now)
         if (km(pa, pb.first, pb.second) > TOGETHER_KM) return false
         val da = a.destination; val db = b.destination
@@ -276,6 +295,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         if (other.first < into.first) into.first = other.first
         into.reports += other.reports
         into.posts.putAll(other.posts)
+        into.keys += other.keys
+        if (into.speedKmh == null) into.speedKmh = other.speedKmh
         // Two groups now flying together add up; two descriptions of one group keep the larger count.
         if (distinct) into.count = (into.count ?: 1) + (other.count ?: 1)
         else if ((other.count ?: 0) > (into.count ?: 0)) { into.count = other.count; into.countWeight = other.countWeight }
@@ -289,6 +310,29 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
      */
     fun standDown(s: ua.olex.alerts.model.StandDown) {
         tracks.removeAll { t -> t.type in s.types && t.updated < s.at && (s.oblasts.isEmpty() || t.shown.oblast == null || t.shown.oblast in s.oblasts) }
+    }
+
+    /**
+     * A provider no longer lists some of its tracks ([active] are those it still does, under the prefix of [provider], such as "neptun").
+     * A target only that provider has spoken of in the last quarter of an hour ends with its track; one the channels still report stays.
+     */
+    fun forget(provider: String, active: Set<String>, now: Instant) {
+        tracks.removeAll { t ->
+            val mine = t.keys.filter { it.substringBefore(':') == provider }
+            mine.isNotEmpty() && mine.none { it in active } &&
+                t.reports.none { it.kind != SourceKind.PROVIDER && Duration.between(it.at, now) <= WINDOW }
+        }
+    }
+
+    /** Where it can be by now, when its way is known and its last place is a few minutes old: never for what does not fly across the map. */
+    private fun estimate(t: Track, now: Instant): Pair<Double, Double>? {
+        val fix = t.lastFix ?: return null
+        if (fix.region || t.type !in MOVING) return null
+        if (t.heading == null && t.destination?.takeIf { it.at >= fix.at } == null) return null
+        val minutes = Duration.between(fix.at, now).toMillis() / 60_000.0
+        if (minutes < 0.5 || minutes > 12) return null
+        val p = predicted(t, now)
+        return p.takeIf { km(it, fix.lat, fix.lon) >= 2 }
     }
 
     /** What the map should show at [now]: every target still alive and reported strongly enough. */
@@ -307,7 +351,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
             val destination = t.destination?.takeIf { !shown.approaching }?.let { ThreatPoint(it.name, it.lon, it.lat, it.oblast, false, role = PointRole.TO) }
             FusedTarget(t.id, t.type, !t.typed, t.count, shown.lat, shown.lon, shown.name, shown.approaching, shown.region, shown.oblast, t.heading, destination,
                 t.first, t.updated, recent.keys.sorted(), score, recent.values.any { it.kind == SourceKind.OFFICIAL },
-                t.fixes.filter { !it.region }.map { Triple(it.lat, it.lon, it.at) })
+                t.fixes.filter { !it.region }.map { Triple(it.lat, it.lon, it.at) },
+                estimate(t, now), t.speedKmh)
         }.sortedByDescending { it.updated }
     }
 
@@ -325,6 +370,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         /** The route kept per target. */
         private const val MAX_ROUTE = 40
         private val DRONES = setOf(ThreatType.DRONE, ThreatType.JET_DRONE, ThreatType.RECON)
+        /** What flies across the map at its own speed, so its place can be estimated between reports. */
+        private val MOVING = setOf(ThreatType.DRONE, ThreatType.JET_DRONE, ThreatType.RECON, ThreatType.MISSILE)
         /** The sources that count toward a target's weight are those of the last quarter of an hour. */
         val WINDOW: Duration = Duration.ofMinutes(15)
         /** Below this a target is a hint, not shown: one aggregator alone (0.5). */
