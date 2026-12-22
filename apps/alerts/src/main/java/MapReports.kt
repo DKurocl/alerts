@@ -164,7 +164,8 @@ internal class MapReport(
             provider || fused -> "Unverified report. Follow official air alerts."
             else -> "Place mentioned in a post. Position unverified."
         })
-        if (!provider && sources.isNotEmpty()) add(sources.joinToString(", ", limit = 4))
+        // Channel names only: NEPTUN is credited in About (see AboutPage), not on the map.
+        sources.filter { it != "NEPTUN" }.takeIf { !provider && it.isNotEmpty() }?.let { add(it.joinToString(", ", limit = 4)) }
         mark.threat.text.trim().takeIf { it.isNotEmpty() }?.let { add(it) }
     }.joinToString("\n")
 }

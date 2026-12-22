@@ -65,6 +65,9 @@ class MapReportsTest {
         assertTrue(jet.estimated)
         assertTrue(jet.title.contains("×3"))
         assertTrue(jet.summary(now).startsWith("Estimated position"))
+        // The card names the channels; NEPTUN is credited in About, never on the map, and a NEPTUN-only target names nobody.
+        assertTrue(jet.details(now).contains("kpszsu"))
+        rows.forEach { assertFalse(it.details(now).contains("NEPTUN", ignoreCase = true)) }
         assertEquals("×3", ReportStack(listOf(jet)).badge)
         // Where a jet drone reported minutes ago may be: the circle that held three of four next reports on a recorded night.
         assertEquals(14.0, jet.uncertaintyKm(java.time.Instant.ofEpochMilli(1).plusSeconds(120)))
