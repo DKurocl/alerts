@@ -24,12 +24,21 @@ class PushCoverTest {
         val t = 5_000_000L
         assertFalse(retryCivilRefresh(true, 0, t, t))
         assertTrue(retryCivilRefresh(false, 0, t, t + 1_000))
-        assertTrue(retryCivilRefresh(false, 1, t, t + 16_000))
-        assertFalse(retryCivilRefresh(false, 2, t, t + 46_000))
-        assertFalse(retryCivilRefresh(false, 0, t, t + 121_000))
+        assertTrue(retryCivilRefresh(false, 1, t, t + 11_000))
+        assertTrue("the feed may lag a minute or more", retryCivilRefresh(false, 4, t, t + 101_000))
+        assertFalse("five retries at most", retryCivilRefresh(false, 5, t, t + 151_000))
+        assertTrue(retryCivilRefresh(false, 0, t, t + 179_000))
+        assertFalse("three minutes after the relay saw it", retryCivilRefresh(false, 0, t, t + 181_000))
         assertFalse(retryCivilRefresh(false, 0, 0L, t))
         assertTrue(retryCivilRefresh(null, 0, t, t))
         assertFalse(retryCivilRefresh(null, 4, t, t))
+    }
+
+    @Test fun pushModeComparesWithItsOwnFifteenMinuteReadings() {
+        assertEquals(ua.olex.alerts.data.PollMode.SAVER, AlertPolling.baselineMode(ua.olex.alerts.data.PollMode.PUSH))
+        assertEquals(ua.olex.alerts.data.PollMode.LIVE, AlertPolling.baselineMode(ua.olex.alerts.data.PollMode.LIVE))
+        assertEquals(ua.olex.alerts.data.PollMode.SAVER, AlertPolling.baselineMode(ua.olex.alerts.data.PollMode.SAVER))
+        assertEquals(ua.olex.alerts.data.PollMode.OFF, AlertPolling.baselineMode(ua.olex.alerts.data.PollMode.OFF))
     }
 
     @Test fun liveSlowsDownOnlyWhenCalmAndBackedByPush() = runBlocking {

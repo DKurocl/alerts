@@ -55,7 +55,9 @@ def send_targets(session, record):
     told = json.loads(record.read_text()) if record.exists() else {}
     messages, updated = target_push.due(feed, told, int(time.time() * 1000))
     for data in messages:
-        message = {"topic": TOPIC, "data": data, "android": {"priority": "high", "ttl": "300s"}}
+        # Normal priority: the phone takes no action on target_near yet (CivilPush.kt passes only civil and outage refreshes on). FCM
+        # lowers an app's high priority messages when they keep ending without a notification, and civil_refresh must stay high.
+        message = {"topic": TOPIC, "data": data, "android": {"priority": "normal", "ttl": "300s"}}
         response = session.post(URL, json={"message": message}, timeout=12)
         response.raise_for_status()
     save_changed(record, told, updated)

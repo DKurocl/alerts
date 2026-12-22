@@ -56,6 +56,22 @@ class CivilRefresh(unittest.TestCase):
             self.assertEqual("5", cursor.read_text())
 
 
+class TargetHints(unittest.TestCase):
+    def test_target_near_goes_at_normal_priority(self):
+        # The phone does nothing with target_near yet; high priority pushes that end without a notification get the app's
+        # high priority lowered by FCM, civil_refresh included.
+        with tempfile.TemporaryDirectory() as folder:
+            feed = pathlib.Path(folder) / "targets.json"
+            feed.write_text("{}")
+            session = Mock()
+            with patch.object(civil_push, "TARGETS", feed), \
+                    patch.object(civil_push.target_push, "due", return_value=([{"kind": "target_near", "id": "t1"}], {"t1": [10, 1]})):
+                civil_push.send_targets(session, pathlib.Path(folder) / "told.json")
+            message = session.post.call_args.kwargs["json"]["message"]
+            self.assertEqual("target_near", message["data"]["kind"])
+            self.assertEqual("normal", message["android"]["priority"])
+
+
 class IndependentRetries(unittest.TestCase):
     def setUp(self):
         self.loop = civil_push.PushLoop(Mock(), Mock())
