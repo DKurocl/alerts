@@ -34,9 +34,10 @@ jobs:
       - name: Draw the busy night
         env:
           MEASURED_TARGETS: ${{ github.workspace }}/apps/alerts/src/test/resources/targets/busy-night.json
-        run: ./gradlew :app:testDebugUnitTest --tests '*GalleryTest.measuredTargetsRender' --tests '*MapReportsTest*' --max-workers=1
+          QUIET_TARGETS: ${{ github.workspace }}/apps/alerts/src/test/resources/targets/quiet-night.json
+        run: ./gradlew :app:testDebugUnitTest --tests '*GalleryTest.measuredTargetsRender' --tests '*GalleryTest.quietTargetsRender' --tests '*MapReportsTest*' --max-workers=1
       - name: Print the pictures
         run: |
-          for f in apps/alerts/build/reports/ui-previews/measured-*.png; do
+          for f in apps/alerts/build/reports/ui-previews/measured-*.png apps/alerts/build/reports/ui-previews/quiet-*.png; do
             echo "BEGIN-PNG $(basename "$f")"; base64 -w 0 "$f"; echo; echo "END-PNG"
           done

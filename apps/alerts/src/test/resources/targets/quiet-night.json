@@ -1,0 +1,330 @@
+{
+ "version": 3,
+ "generated": 1764493200000,
+ "channels": 92,
+ "answering": 20,
+ "targets": [
+  {
+   "id": "f787",
+   "type": "DRONE",
+   "guessed": false,
+   "lat": 49.894,
+   "lon": 28.594,
+   "place": "Бердичів",
+   "approaching": true,
+   "region": false,
+   "oblast": "10",
+   "first": 1764493124000,
+   "updated": 1764493127000,
+   "confidence": "MEDIUM",
+   "official": false,
+   "sources": [
+    "kudy_letyt",
+    "rozvidkaneba"
+   ],
+   "trail": []
+  },
+  {
+   "id": "f758",
+   "type": "DRONE",
+   "guessed": false,
+   "lat": 50.3723,
+   "lon": 27.9865,
+   "place": "Довбиш",
+   "approaching": false,
+   "region": false,
+   "oblast": "10",
+   "heading": 250,
+   "to": {
+    "name": "Баранівка",
+    "lat": 50.2954,
+    "lon": 27.6621
+   },
+   "est": [
+    50.334,
+    27.825
+   ],
+   "first": 1764492550000,
+   "updated": 1764493127000,
+   "confidence": "HIGH",
+   "official": false,
+   "sources": [
+    "Nablydatel_Dozor",
+    "kudy_letyt",
+    "monikppy",
+    "rozvidkaneba"
+   ],
+   "trail": [
+    [
+     50.3723,
+     27.9865,
+     1764492941000
+    ]
+   ]
+  },
+  {
+   "id": "f769",
+   "type": "JET_DRONE",
+   "guessed": false,
+   "count": 1,
+   "lat": 48.9695,
+   "lon": 28.8371,
+   "place": "Немирів",
+   "approaching": false,
+   "region": false,
+   "oblast": "4",
+   "first": 1764492709000,
+   "updated": 1764492966000,
+   "confidence": "HIGH",
+   "official": true,
+   "sources": [
+    "eRadarrua",
+    "kpszsu",
+    "vin_info_ppo"
+   ],
+   "trail": [
+    [
+     48.9695,
+     28.8371,
+     1764492794000
+    ]
+   ]
+  },
+  {
+   "id": "f777",
+   "type": "DRONE",
+   "guessed": false,
+   "count": 3,
+   "lat": 49.4892,
+   "lon": 29.268,
+   "place": "Погребище",
+   "approaching": true,
+   "region": false,
+   "oblast": "4",
+   "first": 1764492941000,
+   "updated": 1764493127000,
+   "confidence": "HIGH",
+   "official": false,
+   "sources": [
+    "kudy_letyt",
+    "monikppy",
+    "rozvidkaneba",
+    "vin_info_ppo"
+   ],
+   "trail": []
+  },
+  {
+   "id": "f757",
+   "type": "DRONE",
+   "guessed": false,
+   "lat": 50.4712,
+   "lon": 28.8253,
+   "place": "Головино",
+   "approaching": false,
+   "region": false,
+   "oblast": "10",
+   "heading": 89,
+   "to": {
+    "name": "Наливайківка",
+    "lat": 50.4849,
+    "lon": 29.7207
+   },
+   "est": [
+    50.472,
+    28.876
+   ],
+   "first": 1764492550000,
+   "updated": 1764493127000,
+   "confidence": "HIGH",
+   "official": false,
+   "sources": [
+    "Nablydatel_Dozor",
+    "khmlv",
+    "kudy_letyt",
+    "rozvidkaneba"
+   ],
+   "trail": [
+    [
+     50.4712,
+     28.8253,
+     1764493124000
+    ]
+   ]
+  },
+  {
+   "id": "f756",
+   "type": "DRONE",
+   "guessed": false,
+   "lat": 50.3215,
+   "lon": 29.0564,
+   "place": "Коростишів",
+   "approaching": true,
+   "region": false,
+   "oblast": "10",
+   "first": 1764492550000,
+   "updated": 1764492574000,
+   "confidence": "HIGH",
+   "official": false,
+   "sources": [
+    "Nablydatel_Dozor",
+    "rozvidkaneba"
+   ],
+   "trail": []
+  },
+  {
+   "id": "f697",
+   "type": "AIRCRAFT",
+   "guessed": false,
+   "count": 1,
+   "lat": 48.8095,
+   "lon": 29.3924,
+   "place": "Гайсин",
+   "approaching": true,
+   "region": false,
+   "oblast": "4",
+   "first": 1764491116000,
+   "updated": 1764492500000,
+   "confidence": "MEDIUM",
+   "official": false,
+   "sources": [
+    "vin_info_ppo"
+   ],
+   "trail": []
+  },
+  {
+   "id": "f755",
+   "type": "DRONE",
+   "guessed": false,
+   "count": 1,
+   "lat": 49.3732,
+   "lon": 29.6784,
+   "place": "Тетіїв",
+   "approaching": false,
+   "region": false,
+   "oblast": "14",
+   "heading": 225,
+   "to": {
+    "name": "Шпиків",
+    "lat": 48.7887,
+    "lon": 28.5654
+   },
+   "est": [
+    49.3498,
+    29.6339
+   ],
+   "first": 1764492550000,
+   "updated": 1764493112000,
+   "confidence": "HIGH",
+   "official": false,
+   "sources": [
+    "Nablydatel_Dozor",
+    "monikppy",
+    "rozvidkaneba",
+    "vin_info_ppo"
+   ],
+   "trail": [
+    [
+     49.524,
+     29.9128,
+     1764492941000
+    ],
+    [
+     49.3732,
+     29.6784,
+     1764493112000
+    ]
+   ]
+  },
+  {
+   "id": "f657",
+   "type": "DRONE",
+   "guessed": false,
+   "count": 1,
+   "lat": 49.7308,
+   "lon": 29.664,
+   "place": "Сквира",
+   "approaching": false,
+   "region": false,
+   "oblast": "14",
+   "heading": 255,
+   "to": {
+    "name": "Бердичів",
+    "lat": 49.894,
+    "lon": 28.594
+   },
+   "est": [
+    49.8011,
+    29.2029
+   ],
+   "first": 1764490237000,
+   "updated": 1764492574000,
+   "confidence": "HIGH",
+   "official": false,
+   "sources": [
+    "Nablydatel_Dozor",
+    "rozvidkaneba",
+    "vin_info_ppo"
+   ],
+   "trail": [
+    [
+     49.6897,
+     30.4763,
+     1764490570000
+    ],
+    [
+     49.8202,
+     30.4219,
+     1764491125000
+    ],
+    [
+     49.8056,
+     30.1093,
+     1764491543000
+    ],
+    [
+     49.7308,
+     29.664,
+     1764492113000
+    ]
+   ]
+  },
+  {
+   "id": "f775",
+   "type": "DRONE",
+   "guessed": false,
+   "count": 2,
+   "lat": 50.8282,
+   "lon": 28.9464,
+   "place": "Чоповичі",
+   "approaching": false,
+   "region": false,
+   "oblast": "10",
+   "heading": 242,
+   "to": {
+    "name": "Іршанськ",
+    "lat": 50.7508,
+    "lon": 28.7131
+   },
+   "est": [
+    50.8132,
+    28.9012
+   ],
+   "first": 1764492941000,
+   "updated": 1764493127000,
+   "confidence": "MEDIUM",
+   "official": false,
+   "sources": [
+    "kudy_letyt",
+    "monikppy",
+    "rozvidkaneba"
+   ],
+   "trail": [
+    [
+     50.8282,
+     28.9464,
+     1764493124000
+    ]
+   ]
+  }
+ ]
+}

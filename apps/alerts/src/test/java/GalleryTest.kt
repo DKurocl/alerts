@@ -1801,8 +1801,12 @@ class GalleryTest {
     }
 
     /** Only in the measure-targets workflow: draws a real fused snapshot (MEASURED_TARGETS) around home and across Ukraine. */
-    @Test fun measuredTargetsRender() {
-        val path = System.getenv("MEASURED_TARGETS")
+    @Test fun measuredTargetsRender() = renderTargets(System.getenv("MEASURED_TARGETS"), "measured")
+
+    // A quieter minute (the ten targets nearest home) where every mark is drawn with its route and uncertainty circle.
+    @Test fun quietTargetsRender() = renderTargets(System.getenv("QUIET_TARGETS"), "quiet")
+
+    private fun renderTargets(path: String?, prefix: String) {
         org.junit.Assume.assumeTrue(path != null && File(path).isFile)
         val feed = ua.olex.alerts.sources.RelayTargets.parse(File(path!!).readText())
         androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -1819,7 +1823,7 @@ class GalleryTest {
         }
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Map legend").fetchSemanticsNodes().isNotEmpty() }
         val out = File("build/reports/ui-previews").apply { mkdirs() }
-        fun save(name: String) = out.resolve("measured-$name.png").outputStream().use {
+        fun save(name: String) = out.resolve("$prefix-$name.png").outputStream().use {
             check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
         }
         for (theme in listOf("light", "dark")) {
