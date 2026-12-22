@@ -6,7 +6,7 @@ name: Measure targets
 on:
   push:
     branches: [map/targets-fusion]
-    paths: ['.github/workflows/measure-targets.yml', 'scripts/measure_targets.py']
+    paths: ['.github/workflows/measure-targets.yml']
   workflow_dispatch:
     inputs:
       minutes:
@@ -36,6 +36,16 @@ jobs:
         env:
           JAVA_OPTS: -Xmx256m
         run: relay/build/install/relay/bin/relay measure-targets "$RUNNER_TEMP/measure" "${{ inputs.minutes || '25' }}"
+      - name: Print the recorded corpus, encrypted for the owner's measuring key
+        # Post texts stay private: only the holder of the private half of scripts/measure-key.pub.pem can read them.
+        run: |
+          gzip -9 -c "$RUNNER_TEMP/measure/corpus.jsonl" > "$RUNNER_TEMP/corpus.gz"
+          openssl rand -out "$RUNNER_TEMP/k" 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass "file:$RUNNER_TEMP/k" -in "$RUNNER_TEMP/corpus.gz" -out "$RUNNER_TEMP/corpus.enc"
+          openssl pkeyutl -encrypt -pubin -inkey scripts/measure-key.pub.pem -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/k" -out "$RUNNER_TEMP/k.enc"
+          rm -f "$RUNNER_TEMP/k"
+          echo "BEGIN-KEY"; base64 -w 0 "$RUNNER_TEMP/k.enc"; echo; echo "END-KEY"
+          echo "BEGIN-CORPUS"; base64 -w 0 "$RUNNER_TEMP/corpus.enc"; echo; echo "END-CORPUS"
       - name: Compare with NEPTUN
         run: python3 scripts/measure_targets.py "$RUNNER_TEMP/measure" "$RUNNER_TEMP/render.json"
       - uses: android-actions/setup-android@v3
@@ -57,6 +67,7 @@ jobs:
         with:
           name: targets-measurement
           path: |
-            ${{ runner.temp }}/measure/
+            ${{ runner.temp }}/measure/snap-*.json
+            ${{ runner.temp }}/measure/delays.txt
             ${{ runner.temp }}/render.json
             apps/alerts/build/reports/ui-previews/measured-*.png

@@ -166,23 +166,66 @@ internal fun collectTargets(output: File, probe: Boolean) {
 }
 
 /**
- * relay measure-targets DIR MINUTES: the same reading as [collectTargets] for MINUTES, with two trackers side by side: one fed by the
- * channels alone (to compare independently with NEPTUN) and one fed by the channels and NEPTUN (what the phone gets). Every minute it
- * writes DIR/snap-EPOCH.json with both pictures and NEPTUN's raw snapshot; DIR/delays.txt has, for every report read after a channel's
- * first page, the channel, its kind, the seconds from the post to the relay reading it and the seconds to the next picture.
- * Nothing is written for the phone and nothing is pushed. scripts/measure_targets.py reads the result.
+ * The relay's two pictures for measurements: one tracker fed by the channels alone (to compare independently with NEPTUN) and one fed by
+ * the channels and NEPTUN (what the phone gets). Live reads ([measureTargets]) and a recorded corpus ([replayTargets]) feed it the same
+ * way, so a change to the tracker can be checked on recorded nights in seconds.
+ */
+internal class Picture(private val gazetteer: Gazetteer, private val villages: Gazetteer, val channels: List<MonitorChannel>) {
+    val channelsOnly = Tracker(gazetteer)
+    val fused = Tracker(gazetteer)
+    val neptun = NeptunState()
+    private val fed = HashSet<String>()
+    private val posts = HashMap<String, LinkedHashMap<String, TgPost>>()
+    private val answered = HashMap<String, Instant>()
+    var lastBody: String? = null
+
+    /** A channel's new posts read at [now]: returns the reports that went to the trackers. */
+    fun channel(channel: MonitorChannel, fresh: List<TgPost>, now: Instant): List<Report> {
+        val held = posts.getOrPut(channel.name) { LinkedHashMap() }
+        for (post in fresh) held[post.id] = post
+        held.values.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(90) }
+        answered[channel.name] = now
+        if (channel.kind == SourceKind.OFFICIAL) ua.olex.alerts.sources.ThreatParser.standDowns(fresh).forEach { channelsOnly.standDown(it); fused.standDown(it) }
+        if (fresh.isEmpty()) return emptyList()
+        val reports = MonitorParser.readAll(held.values.toList(), channel, gazetteer, villages)
+            .filter { Duration.between(it.at, now) <= Duration.ofMinutes(40) && fed.add(channel.name + "/" + it.threat.id) }
+        reports.forEach { channelsOnly.add(it); fused.add(it) }
+        return reports
+    }
+
+    fun neptun(body: String, now: Instant) {
+        neptun.apply(Neptun.read(body, now), fused, now)
+        lastBody = body
+    }
+
+    private fun answering(now: Instant) = answered.values.count { Duration.between(it, now) <= Duration.ofMinutes(3) }
+
+    fun snap(now: Instant): JsonObject = JsonObject().apply {
+        val live = neptun.current(now)
+        addProperty("t", now.toEpochMilli())
+        add("fused", com.google.gson.JsonParser.parseString(json(fused.snapshot(now), channels.size + 1, answering(now) + (if (live) 1 else 0), now,
+            if (live) neptun.areas else emptyList(), live)))
+        add("channels", com.google.gson.JsonParser.parseString(json(channelsOnly.snapshot(now), channels.size, answering(now), now)))
+        lastBody?.let { add("neptun", com.google.gson.JsonParser.parseString(it)) }
+    }
+}
+
+/**
+ * relay measure-targets DIR MINUTES: the same reading as [collectTargets] for MINUTES into a [Picture]. Every minute it writes
+ * DIR/snap-EPOCH.json with both pictures and NEPTUN's raw snapshot; DIR/delays.txt has, for every report read after a channel's first
+ * page, the channel, its kind and the seconds from the post to the relay reading it; DIR/corpus.jsonl records every read (channel posts
+ * and NEPTUN bodies with the time they were read) for [replayTargets]. Nothing is written for the phone and nothing is pushed.
+ * scripts/measure_targets.py reads the result.
  */
 internal fun measureTargets(dir: File, minutes: Long) {
     dir.mkdirs()
     val gazetteer = places("places.txt")
     val villages = places("villages.txt")
     val states = monitorChannels().map(::ChannelState)
-    val channelsOnly = Tracker(gazetteer)
-    val fused = Tracker(gazetteer)
-    val neptun = NeptunState()
-    val fed = HashSet<String>()
+    val picture = Picture(gazetteer, villages, states.map { it.channel })
+    val neptun = picture.neptun
     val delays = File(dir, "delays.txt").bufferedWriter()
-    var lastBody: String? = null
+    val corpus = File(dir, "corpus.jsonl").bufferedWriter()
     var snapped = Instant.EPOCH
     var pauseUntil = Instant.EPOCH
     val end = Instant.now().plusSeconds(minutes * 60)
@@ -191,8 +234,8 @@ internal fun measureTargets(dir: File, minutes: Long) {
             try {
                 val now = Instant.now()
                 val body = Neptun.fetchBody()
-                neptun.apply(Neptun.read(body, now), fused, now)
-                lastBody = body
+                picture.neptun(body, now)
+                corpus.write(JsonObject().apply { addProperty("t", now.toEpochMilli()); addProperty("n", body) }.toString() + "\n")
                 neptun.failures = 0
             } catch (e: Exception) {
                 neptun.failures++
@@ -203,16 +246,9 @@ internal fun measureTargets(dir: File, minutes: Long) {
         val now0 = Instant.now()
         if (Duration.between(snapped, now0) >= Duration.ofSeconds(60)) {
             snapped = now0
-            val snap = JsonObject()
-            snap.addProperty("t", now0.toEpochMilli())
-            snap.add("fused", com.google.gson.JsonParser.parseString(json(fused.snapshot(now0), states.size + 1, answering(states, neptun, now0), now0,
-                if (neptun.current(now0)) neptun.areas else emptyList(), neptun.current(now0))))
-            snap.add("channels", com.google.gson.JsonParser.parseString(json(channelsOnly.snapshot(now0), states.size, answering(states, NeptunState(), now0), now0)))
-            lastBody?.let { snap.add("neptun", com.google.gson.JsonParser.parseString(it)) }
-            File(dir, "snap-" + now0.toEpochMilli() + ".json").writeText(snap.toString())
-            delays.flush()
-            println("snapshot " + now0 + ": fused " + fused.snapshot(now0).size + ", channels " + channelsOnly.snapshot(now0).size +
-                ", answering " + answering(states, neptun, now0) + " of " + (states.size + 1))
+            File(dir, "snap-" + now0.toEpochMilli() + ".json").writeText(picture.snap(now0).toString())
+            delays.flush(); corpus.flush()
+            println("snapshot " + now0 + ": fused " + picture.fused.snapshot(now0).size + ", channels " + picture.channelsOnly.snapshot(now0).size)
         }
         val state = states.minBy { it.next }
         val due = minOf(state.next, neptun.next)
@@ -223,19 +259,13 @@ internal fun measureTargets(dir: File, minutes: Long) {
         try {
             val fresh = state.reader.since(state.newest)
             val now = Instant.now()
-            for (post in fresh) state.posts[post.id] = post
             fresh.mapNotNull { it.id.substringAfterLast('/').toLongOrNull() }.maxOrNull()?.let { state.newest = maxOf(state.newest ?: 0, it) }
-            state.posts.values.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(90) }
-            if (state.channel.kind == SourceKind.OFFICIAL) ua.olex.alerts.sources.ThreatParser.standDowns(fresh).forEach {
-                channelsOnly.standDown(it); fused.standDown(it)
-            }
-            if (fresh.isNotEmpty()) {
-                MonitorParser.readAll(state.posts.values.toList(), state.channel, gazetteer, villages)
-                    .filter { Duration.between(it.at, now) <= Duration.ofMinutes(40) && fed.add(state.channel.name + "/" + it.threat.id) }
-                    .forEach { r ->
-                        channelsOnly.add(r); fused.add(r)
-                        if (!first) delays.write(state.channel.name + " " + state.channel.kind + " " + Duration.between(r.at, now).seconds + "\n")
-                    }
+            corpus.write(JsonObject().apply {
+                addProperty("t", now.toEpochMilli()); addProperty("c", state.channel.name)
+                add("p", JsonArray().apply { fresh.forEach { p -> add(JsonArray().apply { add(p.id); add(p.at.toEpochMilli()); add(p.text) }) } })
+            }.toString() + "\n")
+            for (r in picture.channel(state.channel, fresh, now)) {
+                if (!first) delays.write(state.channel.name + " " + state.channel.kind + " " + Duration.between(r.at, now).seconds + "\n")
             }
             state.failures = 0
             state.answered = now
@@ -248,8 +278,36 @@ internal fun measureTargets(dir: File, minutes: Long) {
         val backoff = if (state.failures == 0) 0L else minOf(600L, intervalOf(state.channel.kind) * (1L shl minOf(state.failures, 4)))
         state.next = Instant.now().plusSeconds(intervalOf(state.channel.kind) + backoff).plusMillis(Random.nextLong(2000))
     }
-    delays.close()
-    println("tracker channels-only " + channelsOnly.stats + ", fused " + fused.stats)
+    delays.close(); corpus.close()
+    println("tracker channels-only " + picture.channelsOnly.stats + ", fused " + picture.fused.stats)
+}
+
+/**
+ * relay replay-targets CORPUS DIR: feeds a corpus.jsonl that [measureTargets] recorded into a fresh [Picture] in the order it was read,
+ * on the recorded clock, and writes the same minute snapshots to DIR. A night of reading replays in seconds.
+ */
+internal fun replayTargets(corpus: File, dir: File) {
+    dir.mkdirs()
+    val picture = Picture(places("places.txt"), places("villages.txt"), monitorChannels())
+    val byName = picture.channels.associateBy { it.name }
+    var snapped: Instant? = null
+    corpus.useLines { lines ->
+        for (line in lines) {
+            if (line.isBlank()) continue
+            val o = com.google.gson.JsonParser.parseString(line).asJsonObject
+            val now = Instant.ofEpochMilli(o.get("t").asLong)
+            if (snapped == null) snapped = now
+            while (Duration.between(snapped, now) >= Duration.ofSeconds(60)) {
+                snapped = snapped!!.plusSeconds(60)
+                File(dir, "snap-" + snapped!!.toEpochMilli() + ".json").writeText(picture.snap(snapped!!).toString())
+            }
+            o.get("n")?.let { runCatching { picture.neptun(it.asString, now) } }
+            val channel = o.get("c")?.asString?.let(byName::get) ?: continue
+            val posts = o.getAsJsonArray("p").map { p -> p.asJsonArray.let { TgPost(it[0].asString, Instant.ofEpochMilli(it[1].asLong), it[2].asString) } }
+            picture.channel(channel, posts, now)
+        }
+    }
+    println("replayed: channels-only " + picture.channelsOnly.stats + ", fused " + picture.fused.stats)
 }
 
 /**
