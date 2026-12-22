@@ -118,4 +118,23 @@ class TrackerStabilityTest {
         t.add(at(b, 2, ThreatType.JET_DRONE, 60, ThreatPoint("Town", 37.0, 48.9, null, false, oblast = "22")))
         assertEquals(2, t.snapshot(t0.plusSeconds(90)).size)
     }
+
+    @Test fun anOblastWidePostNeitherMovesNorKeepsAliveATargetPlacedAtATown() {
+        // As over the Kharkiv oblast on 2026-12-19: "drones over the oblast" every few minutes kept a mark at a town it had left.
+        val t = Tracker(Gazetteer(listOf(ua.olex.alerts.model.Place("Centre", 36.49, 49.69, "22"))))
+        t.add(at(a, 1, ThreatType.DRONE, 0, ThreatPoint("Town", 36.55, 48.86, null, false, oblast = "22")))
+        for (k in 1..5) t.add(at(b, 1 + k, ThreatType.DRONE, k * 600L, ThreatPoint("Oblast", null, null, "22", false)))
+        val shown = t.snapshot(t0.plusSeconds(3000))
+        // The town mark ended with its life (40 minutes for a drone): no shown target still carries the town on its route.
+        assertTrue(shown.none { it.trail.isNotEmpty() })
+    }
+
+    @Test fun aPostAboutWhereATargetHeadsDoesNotJoinATargetLastPlacedLongAgo() {
+        // As on 2026-12-19: a drone placed once and then twenty minutes of "heading to Dnipro" posts from every channel.
+        val tracker = Tracker()
+        tracker.add(at(a, 1, ThreatType.DRONE, 0, from(49.718, 36.934), to(48.531, 34.876)))
+        tracker.add(at(b, 2, ThreatType.DRONE, 1200, to(48.466, 35.007)))
+        // The old mark is not kept on the map by the new post: what is shown is a target known only by where it heads.
+        assertTrue(tracker.snapshot(t0.plusSeconds(1210)).none { it.trail.isNotEmpty() })
+    }
 }

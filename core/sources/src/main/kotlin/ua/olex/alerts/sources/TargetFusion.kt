@@ -63,6 +63,8 @@ fun FusedTarget.confidence(): FusedConfidence = when {
 class Tracker(private val gazetteer: Gazetteer? = null) {
     /** Each decision in words, for the offline replay that checks the tracker against recorded posts; null in the relay. */
     var trace: ((String) -> Unit)? = null
+    private var lastWhy = ""
+    private var why = ""
     /** A place a report put the target at ([approaching] false), or the place a report said it heads to ([approaching] true). */
     private class Point(val lat: Double, val lon: Double, val at: Instant, val approaching: Boolean, val region: Boolean, val name: String, val oblast: String? = null)
 
@@ -126,6 +128,9 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
      */
     private fun predicted(t: Track, at: Instant): Pair<Double, Double> {
         val fix = t.lastFix ?: return t.destination!!.let { it.lat to it.lon }
+        // Guided bombs fall where they are dropped: measured on a recorded night (2026-12-19), flying a bomb on along its course put the
+        // next bomb at the same town 4 km away out of reach, and the map showed two marks at one place.
+        if (t.type == ThreatType.BOMB) return fix.lat to fix.lon
         val minutes = (Duration.between(fix.at, at).toMillis() / 60_000.0).coerceIn(0.0, 20.0)
         val reach = speedOf(t) * minutes / 60.0
         val dest = t.destination?.takeIf { it.at >= fix.at }
@@ -152,36 +157,49 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         if (t.posts[postOf(r)]?.let { Gazetteer.km(it.lon, it.lat, place.lon, place.lat) > POST_KM } == true) return null
         // A target last placed only by an oblast-wide post may be anywhere in that oblast, but not in another one. Measured on live data
         // (2026-12-22): a drone near Zaporizhzhia, said to head to the Donetsk oblast, took a town in the Kharkiv oblast 130 km away.
-        val wide = place.region || (t.shown.region && (place.oblast == null || t.shown.oblast == null || place.oblast == t.shown.oblast))
+        // Measured on a recorded night (2026-12-19): a target with an oblast-wide place took every post within 150 km of the oblast's
+        // middle, and one mark carried drones across the Kharkiv and Dnipro oblasts for four hours. So an oblast-wide post fits a target
+        // placed in that oblast, and a target placed at a town keeps the usual reach from its town.
+        val town = t.fixes.lastOrNull { !it.region }
+        val wide = if (place.region) town?.oblast == null || place.oblast == null || town.oblast == place.oblast
+            else town == null && t.shown.region && (place.oblast == null || t.shown.oblast == null || place.oblast == t.shown.oblast)
+        if (place.region && !wide) return null
         // Guided bombs fall near where they are dropped: reports of bombs at two towns are two bombs, not one flying between them.
         val gate = if (wide) 150.0 else if (t.type == ThreatType.BOMB) BOMB_KM else SAME_KM
         val now = predicted(t, r.at)
         val costs = ArrayList<Pair<Double, Boolean>>()
+        val labels = ArrayList<String>()
+        fun cost(km: Double, late: Boolean, label: String) { costs += km to late; labels += label }
         if (!place.approaching) {
-            costs += km(now, place.lat, place.lon) to false
+            cost(km(now, place.lat, place.lon), false, "near")
             // A channel that posts late puts it where it already was: a source, not a step back.
             t.fixes.filter { Duration.between(it.at, r.at) <= LATE }.dropLast(1).forEach { f ->
-                costs += Gazetteer.km(f.lon, f.lat, place.lon, place.lat) to true
+                cost(Gazetteer.km(f.lon, f.lat, place.lon, place.lat), true, "passed")
             }
-            t.destination?.let { d -> costs += Gazetteer.km(d.lon, d.lat, place.lon, place.lat) to false }
+            t.destination?.let { d -> cost(Gazetteer.km(d.lon, d.lat, place.lon, place.lat), false, "at-destination") }
         } else {
-            t.destination?.let { d -> costs += Gazetteer.km(d.lon, d.lat, place.lon, place.lat) to false }
+            // Where a target heads says nothing of which target it is once its last place is old. Measured on a recorded night (2026-12-19):
+            // a drone last placed 20 to 120 minutes earlier took every "heading to Dnipro" post of the night, and its mark stayed at that
+            // place for two hours. Such posts go to a target placed recently, or to one known only by where it heads.
+            val stale = t.lastFix?.let { Duration.between(it.at, r.at) > WINDOW } == true
+            if (stale) return null
+            t.destination?.let { d -> cost(Gazetteer.km(d.lon, d.lat, place.lon, place.lat), false, "same-destination") }
             // Heading to where it already is: a channel a step behind.
-            costs += (km(now, place.lat, place.lon) + 5) to false
+            cost(km(now, place.lat, place.lon) + 5, false, "heading-to-here")
             // A new place it heads to that lies ahead on its way.
             val bearingTo = bearing(now.first, now.second, place.lat, place.lon)
             val along = t.heading ?: t.destination?.let { d -> bearing(now.first, now.second, d.lat, d.lon) }
             if (bearingTo != null && along != null && angle(bearingTo, along) <= 45 && km(now, place.lat, place.lon) <= 150)
-                costs += (20.0 + angle(bearingTo, along) / 3) to false
+                cost(20.0 + angle(bearingTo, along) / 3, false, "ahead")
         }
-        origin?.let { o -> costs += km(now, o.lat, o.lon) to false; t.lastFix?.let { f -> costs += Gazetteer.km(f.lon, f.lat, o.lon, o.lat) to false } }
+        origin?.let { o -> cost(km(now, o.lat, o.lon), false, "origin-near"); t.lastFix?.let { f -> cost(Gazetteer.km(f.lon, f.lat, o.lon, o.lat), false, "origin-at-fix") } }
         // No way known yet: it may have flown anywhere within its reach since its last place, at a cost for the guess.
         val fix = t.lastFix
         if (fix != null && t.heading == null && t.destination == null && !wide) {
             val minutes = Duration.between(fix.at, r.at).toMillis() / 60_000.0
             if (minutes in 0.0..15.0) {
                 val d = Gazetteer.km(fix.lon, fix.lat, place.lon, place.lat)
-                if (d <= 90) costs += (maxOf(0.0, d - speedOf(t) * minutes / 60.0) + 15.0) to false
+                if (d <= 90) cost(maxOf(0.0, d - speedOf(t) * minutes / 60.0) + 15.0, false, "reach")
             }
         }
         // A report's own heading that points another way makes the fit worse.
@@ -193,13 +211,15 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         // A town behind the way it flies, well back from its last town, is another target (or a place it passed, which a late post confirms).
         // Measured on live data (2026-12-22): a drone flying from Zaporizhzhia to Dnipro, last placed by an oblast-wide post, took a new
         // drone at Orikhiv 40 minutes later, and its mark turned around and flew east.
-        val town = t.fixes.lastOrNull { !it.region }
         // The way it was last said to fly: towards the newest place it heads to, else its course.
         val way = town?.let { f -> t.destination?.takeIf { it.at >= f.at && !it.region }?.let { d -> bearing(f.lat, f.lon, d.lat, d.lon) } } ?: t.heading
         val behind = !place.approaching && !place.region && town != null && way != null &&
             Gazetteer.km(town.lon, town.lat, place.lon, place.lat) > 20 &&
             bearing(town.lat, town.lon, place.lat, place.lon)?.let { angle(it, way) > 120 } == true
-        val best = costs.filter { (reachable && !behind) || it.second }.minByOrNull { it.first } ?: return null
+        val allowed = costs.indices.filter { (reachable && !behind) || costs[it].second }
+        val pick = allowed.minByOrNull { costs[it].first } ?: return null
+        val best = costs[pick]
+        if (trace != null) lastWhy = labels[pick] + (if (wide) " wide" else "")
         return if (best.first + penalty <= gate) (best.first + penalty) to best.second else null
     }
 
@@ -211,7 +231,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         // A provider's later report of its own track is that track, however far it moved.
         val keyed = r.key?.let { k -> tracks.firstOrNull { k in it.keys && Duration.between(it.updated, r.at) <= Duration.ofMinutes(lifeOf(it.type)) } }
         val chosen = if (keyed != null) keyed to (0.0 to false)
-            else tracks.mapNotNull { t -> fit(t, place, origin, r.threat.heading, r)?.let { t to it } }.minByOrNull { it.second.first }
+            else tracks.mapNotNull { t -> fit(t, place, origin, r.threat.heading, r)?.let { t to (it to lastWhy) } }.minByOrNull { it.second.first.first }
+                ?.let { (t, fw) -> why = fw.second; t to fw.first }
         val headingBefore = chosen?.first?.heading
         val track = chosen?.first ?: Track("f" + (++serial), r.type ?: ThreatType.DRONE, r.type != null, r.at).also { tracks += it; stats.created++ }
         val late = chosen?.second?.second == true
@@ -223,7 +244,12 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
                     // A new place ahead: the old one, if it can be there by now, was on the way.
                     track.destination?.let { old ->
                         // Not an oblast: its centre is no place the target passed.
-                        if (!old.region && Gazetteer.km(old.lon, old.lat, place.lon, place.lat) > 15 && km(predicted(track, r.at), old.lat, old.lon) <= SAME_KM)
+                        // And only where it can have flown since its last place: measured on a recorded night (2026-12-19), a guessed pass
+                        // put a drone 28 km on in four minutes, and the next guess put it back.
+                        val last = track.lastFix
+                        val reachable = last == null || last.region || Gazetteer.km(last.lon, last.lat, old.lon, old.lat) <=
+                            speedOf(track) * maxOf(0.0, Duration.between(last.at, r.at).toMillis() / 3_600_000.0) * 1.3 + 15
+                        if (!old.region && reachable && Gazetteer.km(old.lon, old.lat, place.lon, place.lat) > 15 && km(predicted(track, r.at), old.lat, old.lon) <= SAME_KM)
                             addFix(track, Point(old.lat, old.lon, r.at, false, old.region, old.name, old.oblast))
                     }
                     track.destination = place
@@ -234,8 +260,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
                 if (origin != null && track.lastFix?.let { it.at < r.at && km(predicted(track, r.at), origin.lat, origin.lon) <= 15 } != false &&
                     !origin.region) addFix(track, Point(origin.lat, origin.lon, r.at, false, false, origin.name, origin.oblast))
             } else {
-                // A region-wide report does not move a target already placed at a town in that region.
-                val keep = place.region && track.lastFix?.let { !it.region && Duration.between(it.at, r.at) < Duration.ofMinutes(10) } == true
+                // A region-wide report does not move a target already placed at a town: the oblast's middle is no place it was at.
+                val keep = place.region && track.fixes.any { !it.region }
                 if (!keep) addFix(track, place)
                 ahead?.let { if (track.destination?.let { d -> r.at >= d.at } != false) track.destination = it }
                 // Arrived where it was heading: the next report will say where next.
@@ -244,7 +270,7 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
             if (chosen != null) stats.moved++
         }
         trace?.invoke("${r.at} ${r.channel.name} ${r.key ?: ""} ${r.type} ${place.name} (${"%.3f".format(place.lat)}, ${"%.3f".format(place.lon)})" +
-            "${if (place.approaching) " heading to" else ""} -> ${track.id}${if (chosen == null) " new" else ""}${if (late) " late" else ""}${headingBefore?.let { " (course was ${it.toInt()})" } ?: ""}")
+            "${if (place.approaching) " heading to" else ""} -> ${track.id}${if (chosen == null) " new" else ""}${if (late) " late" else ""}${headingBefore?.let { " (course was ${it.toInt()})" } ?: ""}${if (keyed == null) chosen?.second?.first?.let { " cost ${it.toInt()}" } ?: "" else ""}${if (chosen != null) " ${why}" else ""}")
         r.key?.let { track.keys += it }
         if (!late) r.speedKmh?.let { track.speedKmh = it }
         // A compass word in a post ("курс на захід") is coarse and often about another target of the same post. Measured on live data
@@ -257,7 +283,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         track.posts[postOf(r)] = place
         // The count from the weightiest channel that gave one.
         r.count?.let { c -> if (r.channel.kind.weight >= track.countWeight) { track.count = c; track.countWeight = r.channel.kind.weight } }
-        if (r.at > track.updated) track.updated = r.at
+        // Nor does it keep such a target alive: "drones over the Kharkiv oblast" every 20 minutes kept a mark at a town it had left hours ago.
+        if (r.at > track.updated && !(place.region && track.fixes.any { !it.region })) track.updated = r.at
     }
 
     private fun addFix(t: Track, p: Point) {

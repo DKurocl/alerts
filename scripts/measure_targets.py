@@ -79,6 +79,11 @@ def relay_points(feed):
     return out
 
 
+def drawn_mark(item):
+    """Whether the app draws it: a target known only by where it heads, or weakly reported, stays in the list."""
+    return item["confidence"] != "LOW" and not (item["approaching"] and not item["trail"])
+
+
 def bearing(a, b):
     dx = (b[1] - a[1]) * math.cos(math.radians((a[0] + b[0]) / 2))
     dy = b[0] - a[0]
@@ -133,6 +138,9 @@ def stability(snaps):
     paths = {}
     for s in snaps:
         for item in relay_points(s.get("fused")):
+            # Only marks the app draws: a target known only by where it heads, or weakly reported, stays in the list.
+            if (item["approaching"] and not item["trail"]) or item["confidence"] == "LOW":
+                continue
             paths.setdefault(item["id"], []).append((s["t"], item))
     # A move is impossible when the target could not fly it in the time between the two places it was reported at (a channel that
     # reports a place again after 14 quiet minutes is no jump); the drawn mark also should not leap across the map from one minute to the next.
@@ -204,7 +212,7 @@ def main():
         print("No snapshots")
         return
     rows = []
-    cover, precision, distances, headings, dups, ages, fused_sizes = [], [], [], [], [], [], []
+    cover, precision, distances, headings, dups, ages, fused_sizes, same_place = [], [], [], [], [], [], [], []
     mix = {"NEPTUN only": 0, "channels only": 0, "both": 0}
     channel_only_unmatched = []
     pairs = {}
@@ -238,9 +246,13 @@ def main():
             mix["both" if "NEPTUN" in src and len(src) > 1 else "NEPTUN only" if src == {"NEPTUN"} else "channels only"] += 1
             ages.append((t - a["updated"]) / 1000)
             for b in f[i + 1:]:
+                if not drawn_mark(a) or not drawn_mark(b):
+                    continue
                 if group(a["kind"]) == group(b["kind"]) and km(a["pos"], b["pos"]) <= DUP_KM and (
                         a["heading"] is None or b["heading"] is None or angle(a["heading"], b["heading"]) <= 40):
                     dups.append((a["id"], b["id"]))
+                    if km(a["last"], b["last"]) <= 5:
+                        same_place.append((a["id"], b["id"]))
         rows.append((t, len(n), neptun_area_count(s.get("neptun")), len(c), len(f), matched_n, matched_c))
     print("minute snapshots:", len(snaps))
     print("time(UTC) neptun_points neptun_areas channel_tracks fused_tracks neptun_matched_by_channels channels_matched_by_neptun")
@@ -259,7 +271,7 @@ def main():
     n_counts = [r[1] for r in rows]
     drawn = []
     for snap in snaps:
-        drawn.append(sum(1 for i in relay_points(snap.get("fused")) if i["confidence"] != "LOW"))
+        drawn.append(sum(1 for i in relay_points(snap.get("fused")) if i["confidence"] != "LOW" and not (i["approaching"] and not i["trail"])))
     print("marks the app may draw per minute (not low confidence; official alert check happens on the phone): median", fmt(pct(drawn, .5)), "max", max(drawn))
     print("targets on the map per minute: fused median", fmt(pct([r[4] for r in rows], .5)), "| NEPTUN points median", fmt(pct(n_counts, .5)),
           "| channels alone median", fmt(pct([r[3] for r in rows], .5)))
@@ -267,7 +279,7 @@ def main():
     print("fused tracks per minute: median", fmt(pct(fused_sizes, .5)), "max", max(fused_sizes))
     print("age of fused tracks at snapshot s: median", fmt(pct(ages, .5)), "p90", fmt(pct(ages, .9)))
     print(f"possible duplicates in fused (same kind within {DUP_KM} km, courses within 40 deg): {len(dups)} pair-minutes, "
-          f"{len(set(dups))} distinct pairs")
+          f"{len(set(dups))} distinct pairs; of them last reported within 5 km of each other: {len(same_place)} pair-minutes, {len(set(same_place))} pairs")
     unmatched = {}
     for item in channel_only_unmatched:
         unmatched.setdefault(item["id"], item)
