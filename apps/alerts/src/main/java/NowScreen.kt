@@ -1,5 +1,6 @@
 package ua.olex.alerts
 
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.*
@@ -130,6 +131,8 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                     Symbol(Glyph.CHEVRON_RIGHT, color = ink)
                 }
                 Text(status, modifier = Modifier.semantics {
+                    // Polite: TalkBack reads a change of status that happens while the screen is open, without cutting off what it is reading.
+                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
                     if (known && live == AirAlertState.ACTIVE) local.levelOf("$HOME_OBLAST/$raion")?.let { stateDescription = levelWord(it) }
                 }, style = if (largeText) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, color = ink)
                 if (known) {

@@ -89,10 +89,14 @@ internal object AlertPolling {
         }
     }
 
-    /** Pushes and widget taps request an early check. The repository still coalesces reads and respects backoff. */
-    suspend fun refreshAir(context: Context, repository: AlertsRepository, force: Boolean = false, syncSurfaces: Boolean = false): Boolean? {
+    /**
+     * Pushes and widget taps request an early check. The repository still coalesces reads and respects backoff. A push passes [after],
+     * when it arrived: only a read that began after that can stand in for its own.
+     */
+    suspend fun refreshAir(context: Context, repository: AlertsRepository, force: Boolean = false, syncSurfaces: Boolean = false,
+                           after: Instant? = null): Boolean? {
         val wasUnavailable = repository.alertStatus.value.civilReadFailed
-        val result = repository.refreshAir(force)
+        val result = repository.refreshAir(force, after)
         if (result == null) {
             // A failed read makes even a recent cache uncertain. A coalesced read changes nothing.
             if (syncSurfaces || (!wasUnavailable && repository.alertStatus.value.civilReadFailed)) AlertSurfaces.refresh(context)
@@ -101,7 +105,8 @@ internal object AlertPolling {
         val (previous, current) = result
         val prefs = repository.preferences.snapshot()
         val value = current.home(prefs.raion, prefs.nearbyFull)
-        val recentBaseline = previous?.isFresh(current.checkedAt, prefs.mode) == true
+        val baselineMode = baselineMode(prefs.mode)
+        val recentBaseline = previous?.isFresh(current.checkedAt, baselineMode) == true
         val prior = previous?.home(prefs.raion, prefs.nearbyFull)
         val where = if (prior == AirAlertState.ACTIVE && value != AirAlertState.ACTIVE) "${prefs.raion.raionShort()} raion"
             else if (current.states[HOME_OBLAST] == AirAlertState.ACTIVE || current.raionActive("$HOME_OBLAST/${prefs.raion}") == null) "Khmelnytskyi oblast"
@@ -112,7 +117,7 @@ internal object AlertPolling {
         AlertNotifications(context).air(prior, value, prefs.alarmStream, where, nearby,
             recentBaseline = recentBaseline, monitoring = prefs.mode != PollMode.OFF, previousNearby = previousNearby)
         if (prefs.neighbours) {
-            val earlier = previous?.takeIf { it.isFresh(current.checkedAt, prefs.mode) }?.states
+            val earlier = previous?.takeIf { it.isFresh(current.checkedAt, baselineMode) }?.states
             val started = NEIGHBOURS.filter { uid -> earlier != null && earlier[uid].isAlert() == false && current.states[uid].isAlert() == true }
             if (started.isNotEmpty() && value.isAlert() != true) AlertNotifications(context).neighbours(started)
         }
@@ -148,6 +153,13 @@ internal object AlertPolling {
             }
         }
     }
+
+    /**
+     * How recent the last reading must be to compare a new one with it. Push mode's own reads are a 15-minute check plus the reads
+     * pushes ask for, so its last reading is as old as Saver's: with Live's four minutes, an alert a push found was always shown as
+     * "in effect" without its timer, and alerts starting in neighbouring oblasts were never told.
+     */
+    internal fun baselineMode(mode: PollMode): PollMode = if (mode == PollMode.PUSH) PollMode.SAVER else mode
 
     /** Live uses slower polling as a fallback only when the push subscription and heartbeat are healthy. */
     suspend fun pollDelay(context: Context, repository: AlertsRepository, settings: ua.olex.alerts.data.AlertSettings): Long {

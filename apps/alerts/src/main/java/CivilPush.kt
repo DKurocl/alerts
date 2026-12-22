@@ -11,8 +11,9 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.firebase.messaging.FirebaseMessagingService
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import com.google.firebase.messaging.RemoteMessage
 import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.data.SourceStatus
@@ -33,11 +34,15 @@ internal fun refreshFromPush(topic: String?, kind: String?): PushRefresh? {
 }
 
 class CivilPush : FirebaseMessagingService() {
-    override fun onNewToken(token: String) = runBlocking {
-        val repository = AlertsRepository.Provider.get(this@CivilPush)
-        PushTopic.forget(repository)
-        if (PushTopic.wanted(repository.preferences.settings.first().mode)) PushTopic.subscribe(repository, waitMillis = 20_000)
-        Unit
+    override fun onNewToken(token: String) {
+        // Forgetting the old confirmation is one local write. The subscription itself needs the network and can take seconds:
+        // it runs as work, so it never holds the thread that delivers the next push.
+        runBlocking { PushTopic.forget(AlertsRepository.Provider.get(this@CivilPush)) }
+        val work = OneTimeWorkRequestBuilder<PushSubscribeWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(this).enqueueUniqueWork("push-topic-subscribe", ExistingWorkPolicy.REPLACE, work)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
@@ -53,13 +58,14 @@ class CivilPush : FirebaseMessagingService() {
             WorkManager.getInstance(this).enqueueUniqueWork("outage-push-refresh", ExistingWorkPolicy.REPLACE, work)
             return
         }
-        // The newest push wins: each one reads the sources afresh, so an older check still running has nothing left to add.
+        // The newest push wins: it replaces an older check waiting for its retry. A read already running still finishes and is kept.
         val detected = message.data["detected"]?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
         val work = OneTimeWorkRequestBuilder<CivilPushWorker>()
-            .setInputData(androidx.work.workDataOf("detected" to detected))
+            .setInputData(androidx.work.workDataOf("detected" to detected, "received" to System.currentTimeMillis()))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+            // Even steps (10, 20, 30, 40 s) keep the early retries close together, while the feed usually catches up.
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(this).enqueueUniqueWork("civil-push-refresh", ExistingWorkPolicy.REPLACE, work)
     }
@@ -67,22 +73,38 @@ class CivilPush : FirebaseMessagingService() {
 
 /**
  * A failed or coalesced request has no result. Never treat the status from an older poll as a successful read.
- * A fresh hint can beat the phone's feed by tens of seconds. Allow two retries in that case, then leave it to
- * the existing fallback. The hint itself can never create an alert or clear one.
+ * A fresh hint can beat the phone's feed by tens of seconds, and in Push mode the next check after it is 15 minutes away.
+ * Keep reading for up to three minutes after the relay saw the change (five retries, 10 to 40 s apart), then leave it to
+ * the existing fallback. Each retry is one conditional request. The hint itself can never create an alert or clear one.
  */
 internal fun retryCivilRefresh(changed: Boolean?, attempt: Int, detected: Long, now: Long): Boolean = when (changed) {
     null -> attempt < 4
     true -> false
-    false -> attempt < 2 && detected > 0 && now - detected in -5_000L..120_000L
+    false -> attempt < 5 && detected > 0 && now - detected in -5_000L..180_000L
 }
 
 class CivilPushWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val repository = AlertsRepository.Provider.get(applicationContext)
         if (!PushTopic.wanted(repository.preferences.snapshot().mode)) return Result.success()
-        val changed = AlertPolling.refreshAir(applicationContext, repository, force = true)
+        // Only the first run compares with the push's arrival. A retry follows this work's own read, at least 10 s later.
+        val received = inputData.getLong("received", 0L).takeIf { it > 0 && runAttemptCount == 0 }?.let(Instant::ofEpochMilli)
+        // A newer push replaces this work and cancels it. The read itself must still finish and be kept: a cancelled read would
+        // throw its answer away, and the push that replaced it would then wait for the next retry.
+        val changed = withContext(NonCancellable) {
+            AlertPolling.refreshAir(applicationContext, repository, force = true, after = received)
+        }
         val detected = inputData.getLong("detected", 0L)
         return if (retryCivilRefresh(changed, runAttemptCount, detected, System.currentTimeMillis())) Result.retry() else Result.success()
+    }
+}
+
+/** Subscribes to the relay's topic after FCM issued a new token. FCM's own answer can take seconds; a few retries cover a bad network. */
+class PushSubscribeWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        val repository = AlertsRepository.Provider.get(applicationContext)
+        if (!PushTopic.wanted(repository.preferences.snapshot().mode)) return Result.success()
+        return if (PushTopic.subscribe(repository, waitMillis = 20_000) || runAttemptCount >= 4) Result.success() else Result.retry()
     }
 }
 

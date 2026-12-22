@@ -132,7 +132,9 @@ class AlertsRepository private constructor(private val context: Context) {
         }
     }
 
-    val currentAir: Flow<AirSnapshot?> = dao.observeAir(CURRENT).map { it?.toSnapshot() }
+    // Room re-runs every query on AirRow after any write to that table (notes, the battery log, each reading). Dropping an unchanged
+    // row before the decode keeps those writes from re-parsing everything the screen shows.
+    val currentAir: Flow<AirSnapshot?> = dao.observeAir(CURRENT).distinctUntilChanged().map { it?.toSnapshot() }
 
     /** Every alerts.in.ua location uid placed on the map (assets/regions.txt), read once. */
     private val locations by lazy {
@@ -140,7 +142,7 @@ class AlertsRepository private constructor(private val context: Context) {
     }
 
     /** Optional alerts.in.ua details, available after the first successful read. */
-    val detail: Flow<ua.olex.alerts.model.AlertDetail?> = dao.observeAir(DETAIL).map { row ->
+    val detail: Flow<ua.olex.alerts.model.AlertDetail?> = dao.observeAir(DETAIL).distinctUntilChanged().map { row ->
         row?.let { runCatching { ua.olex.alerts.model.AlertDetail.of(decodeAlerts(it.payload), locations, Instant.ofEpochMilli(it.fetchedAt)) }.getOrNull() }
     }
     private var lastDetailAttempt: Instant? = null
@@ -173,15 +175,15 @@ class AlertsRepository private constructor(private val context: Context) {
     }
 
     fun history(oblastUid: String): Flow<AlertHistory?> =
-        dao.observeAir("history:$oblastUid").map { it?.let(::decodeHistory) }
+        dao.observeAir("history:$oblastUid").distinctUntilChanged().map { it?.let(::decodeHistory) }
 
     /** Small things the app keeps for itself, such as what this phone has observed. */
     suspend fun note(key: String): String? = dao.air("note:$key")?.payload
     suspend fun putNote(key: String, payload: String) = dao.saveAir(AirRow("note:$key", payload, Instant.now().toEpochMilli(), null))
-    fun noteFlow(key: String): Flow<String?> = dao.observeAir("note:$key").map { it?.payload }
+    fun noteFlow(key: String): Flow<String?> = dao.observeAir("note:$key").map { it?.payload }.distinctUntilChanged()
 
     /** Ukrenergo's latest findings, newest reading kept for two days. Empty until the first successful read. */
-    val grid: Flow<List<ua.olex.alerts.model.GridEvent>> = dao.observeAir("note:grid").map { row -> row?.let { decodeGrid(it.payload) }.orEmpty() }
+    val grid: Flow<List<ua.olex.alerts.model.GridEvent>> = dao.observeAir("note:grid").distinctUntilChanged().map { row -> row?.let { decodeGrid(it.payload) }.orEmpty() }
 
     private val reportLock = Mutex()
     private val reportState = MutableStateFlow(ReportSnapshot())
@@ -277,10 +279,13 @@ class AlertsRepository private constructor(private val context: Context) {
         alertStatus.value = SourceStatus.CHECKING
     }
 
-    /** Merge active alerts from the available civil sources. A push may shorten the polling delay. */
-    suspend fun refreshAir(force: Boolean = false): Pair<AirSnapshot?, AirSnapshot>? = airLock.withLock {
+    /**
+     * Merge active alerts from the available civil sources. A push may shorten the polling delay; it passes [after], the time it
+     * arrived, so that only a read begun since then counts as its own.
+     */
+    suspend fun refreshAir(force: Boolean = false, after: Instant? = null): Pair<AirSnapshot?, AirSnapshot>? = airLock.withLock {
         val now = Instant.now()
-        if (lastAirAttempt?.let { now >= it && now < it.plusSeconds(if (force) 5 else 30) } == true) {
+        if (airCoalesced(lastAirAttempt, now, force, after)) {
             android.util.Log.i("AlertsPoll", "air check coalesced")
             return@withLock null
         }
@@ -403,6 +408,17 @@ class AlertsRepository private constructor(private val context: Context) {
             instance ?: AlertsRepository(context.applicationContext).also { instance = it }
         }
     }
+}
+
+/**
+ * Whether a read asked for at [now] can be skipped because of the one begun at [last]. A push's read ([after] is when the push
+ * arrived) is skipped only when a read began after the push: an older read, even a second ago, may predate the change it reports.
+ * Other reads keep the window of 5 s (forced) or 30 s.
+ */
+internal fun airCoalesced(last: Instant?, now: Instant, force: Boolean, after: Instant?): Boolean {
+    if (last == null || now < last) return false
+    if (after != null) return !last.isBefore(after)
+    return now < last.plusSeconds(if (force) 5 else 30)
 }
 
 internal fun revisionRow(old: ScheduleRow?, row: ScheduleRow): AirRow? {
