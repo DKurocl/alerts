@@ -150,7 +150,9 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         // Two tracks a provider keeps apart stay apart.
         if (r.key != null && t.keys.any { it != r.key && it.substringBefore(':') == r.key.substringBefore(':') }) return null
         if (t.posts[postOf(r)]?.let { Gazetteer.km(it.lon, it.lat, place.lon, place.lat) > POST_KM } == true) return null
-        val wide = place.region || t.shown.region
+        // A target last placed only by an oblast-wide post may be anywhere in that oblast, but not in another one. Measured on live data
+        // (2026-12-22): a drone near Zaporizhzhia, said to head to the Donetsk oblast, took a town in the Kharkiv oblast 130 km away.
+        val wide = place.region || (t.shown.region && (place.oblast == null || t.shown.oblast == null || place.oblast == t.shown.oblast))
         // Guided bombs fall near where they are dropped: reports of bombs at two towns are two bombs, not one flying between them.
         val gate = if (wide) 150.0 else if (t.type == ThreatType.BOMB) BOMB_KM else SAME_KM
         val now = predicted(t, r.at)
@@ -220,7 +222,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
                 if (track.destination?.let { r.at >= it.at } != false) {
                     // A new place ahead: the old one, if it can be there by now, was on the way.
                     track.destination?.let { old ->
-                        if (Gazetteer.km(old.lon, old.lat, place.lon, place.lat) > 15 && km(predicted(track, r.at), old.lat, old.lon) <= SAME_KM)
+                        // Not an oblast: its centre is no place the target passed.
+                        if (!old.region && Gazetteer.km(old.lon, old.lat, place.lon, place.lat) > 15 && km(predicted(track, r.at), old.lat, old.lon) <= SAME_KM)
                             addFix(track, Point(old.lat, old.lon, r.at, false, old.region, old.name, old.oblast))
                     }
                     track.destination = place

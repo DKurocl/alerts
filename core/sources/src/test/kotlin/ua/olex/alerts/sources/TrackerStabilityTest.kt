@@ -109,4 +109,13 @@ class TrackerStabilityTest {
         assertTrue(early.second > 30.2)
         assertTrue(late.second >= early.second)
     }
+
+    @Test fun aTargetPlacedOnlyInOneOblastDoesNotTakeATownInAnother() {
+        // As near Zaporizhzhia and Kharkiv: a target placed only by an oblast-wide post in the Donetsk oblast, then a post about a town in
+        // the Kharkiv oblast 100 km from that oblast's middle. Two targets.
+        val t = Tracker(Gazetteer(listOf(ua.olex.alerts.model.Place("Centre", 37.6887, 48.1345, "28"))))
+        t.add(at(a, 1, ThreatType.JET_DRONE, 0, ThreatPoint("Oblast", null, null, "28", false)))
+        t.add(at(b, 2, ThreatType.JET_DRONE, 60, ThreatPoint("Town", 37.0, 48.9, null, false, oblast = "22")))
+        assertEquals(2, t.snapshot(t0.plusSeconds(90)).size)
+    }
 }
