@@ -247,6 +247,11 @@ def main():
     courses(snaps)
     stability(snaps)
     n_counts = [r[1] for r in rows]
+    drawn = []
+    for snap in snaps:
+        drawn.append(sum(1 for i in relay_points(snap.get("fused")) if i["confidence"] == "HIGH" or (
+            i["confidence"] == "MEDIUM" and "NEPTUN" in i["sources"])))
+    print("marks the app draws per minute (high, or medium with NEPTUN): median", fmt(pct(drawn, .5)), "max", max(drawn))
     print("targets on the map per minute: fused median", fmt(pct([r[4] for r in rows], .5)), "| NEPTUN points median", fmt(pct(n_counts, .5)),
           "| channels alone median", fmt(pct([r[3] for r in rows], .5)))
     print("fused track sources (track-minutes):", mix)

@@ -52,8 +52,10 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
      */
     val pin: Pair<Double, Double>? = when {
         data?.advisory == true -> null
-        // A weakly reported target stays in the list: the map shows what at least one reliable source reported.
+        // Fewer, surer marks. Measured on live data (2026-12-22): targets only the channels reported, below high confidence, were mostly
+        // front-line reports NEPTUN did not track, and the map showed more marks than NEPTUN. They stay in the list.
         fused && mark.confidence == Confidence.UNVERIFIED -> null
+        fused && mark.confidence != Confidence.CONFIRMED && "NEPTUN" !in data?.sources.orEmpty() -> null
         fused -> data?.estimate
             ?: (if (mark.at.role == PointRole.AT && mark.at.uid == null && placed) requireNotNull(mark.at.lon) to requireNotNull(mark.at.lat) else null)
             ?: data?.trail?.lastOrNull()?.takeIf { mark.at.role == PointRole.TO }
@@ -161,6 +163,10 @@ internal class ReportStack(val reports: List<MapReport>) {
     val countLabel = if (reportCount > 99) "99+" else reportCount.toString()
     /** One fused target is drawn turned to its own course; a stack of several keeps the agreed direction. */
     val heading: Float? = if (reportCount == 1 && first.fused) first.heading else direction.rotation
+    /** A stack of tracked targets shows the first target's symbol; a stack of publications with mixed kinds shows none. */
+    val type = if (first.fused) first.mark.threat.type else commonType
+    /** A count of tracked targets has no paper symbol: the paper means publications. */
+    val paper = !first.fused
     /** The badge: how many marks share the spot, or a single fused target's stated group size. */
     val badge: String? = when {
         reportCount > 1 -> countLabel

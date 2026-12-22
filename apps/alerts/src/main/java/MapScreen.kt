@@ -497,9 +497,9 @@ private fun MapCard(
         }
     }
     val badgeType = MaterialTheme.typography.labelSmall
-    val badgeLabels = remember(stacks) { stacks.mapNotNull { it.badge }.toSet() }
+    val badgeLabels = remember(stacks) { stacks.mapNotNull { stack -> stack.badge?.let { it to stack.paper } }.toSet() }
     val badges = remember(measurer, badgeType, badgeLabels) {
-        badgeLabels.associateWith { PublicationBadge(measurer, it, badgeType) }
+        badgeLabels.associateWith { (label, paper) -> PublicationBadge(measurer, label, badgeType, paper) }
     }
     val currentStacks by androidx.compose.runtime.rememberUpdatedState(stacks)
     val reportPins by androidx.compose.runtime.rememberUpdatedState(pins)
@@ -1089,14 +1089,14 @@ private fun MapCard(
                         val side = (if (chosen) 28 else if (stack.first.fused) 24 else 22) * density
                         val strength = stack.reports.maxOf { it.alpha(now) }
                         val ink = (if (chosen) cs.primary else colours.ink).copy(alpha = if (chosen) 1f else strength)
-                        val shape = stack.commonType?.reportDrawable?.let(shapes::get)
+                        val shape = stack.type?.reportDrawable?.let(shapes::get)
                         drawReportMark(shape, centre, side, stack.direction, ink, colours.halo.copy(alpha = maxOf(strength, 0.6f)), stack.heading)
                         stack.badge?.let { label ->
                             // A document badge counts the marks that share the spot, including possible duplicates; × is a group size.
                             val heading = stack.heading
                             val above = heading != null && heading in 90f..180f
                             val dot = if (shape == null) centre else centre + Offset(side * .55f, side * (if (above) -.55f else .55f))
-                            badges.getValue(label).draw(this, dot, cs.primary, cs.onPrimary, colours.halo,
+                            badges.getValue(label to stack.paper).draw(this, dot, cs.primary, cs.onPrimary, colours.halo,
                                 (if (chosen) 3f else 1.5f) * density)
                         }
                     }

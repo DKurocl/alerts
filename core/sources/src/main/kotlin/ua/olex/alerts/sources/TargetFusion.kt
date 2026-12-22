@@ -78,6 +78,9 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         val keys = HashSet<String>()
         /** The speed a provider measured, km/h. */
         var speedKmh: Double? = null
+        /** The course a provider measured, and when. */
+        var providerHeading: Double? = null
+        var providerAt: Instant? = null
         val reports = ArrayList<Contribution>()
         /** The posts that placed it, with where: two lines of one post at two places are two targets. */
         val posts = HashMap<String, Point>()
@@ -223,10 +226,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         // (2026-12-22), channel courses were wrong where they disagreed with the target's own route. A provider's measured course stands;
         // a stated one stands only when the route does not point another way.
         val stated = r.threat.heading
-        val way = routeWay(track)
-        val trust = stated != null && (r.channel.kind == SourceKind.PROVIDER || way == null || angle(stated, way) <= 90)
-        if (trust) track.heading = stated
-        if (track.heading == null || !trust) headingOf(track)?.let { track.heading = it }
+        if (stated != null && r.channel.kind == SourceKind.PROVIDER) { track.providerHeading = stated; track.providerAt = r.at }
+        track.heading = courseOf(track, r.at, stated)
         track.reports += Contribution(r.channel.name, r.channel.kind, r.fingerprint, r.at)
         track.posts[postOf(r)] = place
         // The count from the weightiest channel that gave one.
@@ -241,6 +242,19 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         if (last != null && Gazetteer.km(last.lon, last.lat, p.lon, p.lat) < 3) return
         t.fixes += p
         if (t.fixes.size > MAX_ROUTE) t.fixes.removeAt(0)
+    }
+
+    /**
+     * The course shown, best evidence first: a provider's measured course of the last 3 minutes, the target's own recent route, the way
+     * from its last place to where a report says it heads, then a compass word from a post.
+     */
+    private fun courseOf(t: Track, at: Instant, stated: Double?): Double? {
+        t.providerAt?.takeIf { Duration.between(it, at) <= Duration.ofMinutes(3) }?.let { return t.providerHeading }
+        routeWay(t)?.let { return it }
+        val fix = t.lastFix
+        val dest = t.destination
+        if (fix != null && dest != null && dest.at >= fix.at) bearing(fix.lat, fix.lon, dest.lat, dest.lon)?.let { return it }
+        return stated ?: t.heading
     }
 
     /** The way its recent route goes: from a place at least 8 km before its last one, both in the last quarter of an hour. */
@@ -296,7 +310,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         if (da != null && db != null && Gazetteer.km(da.lon, da.lat, db.lon, db.lat) <= 15) return true
         val ha = a.heading; val hb = b.heading
         if (ha != null && hb != null) return angle(ha, hb) <= 40
-        return km(pa, pb.first, pb.second) <= 8
+        // One course unknown: close enough is the same group (measured duplicates sat within 10 km).
+        return km(pa, pb.first, pb.second) <= 12
     }
 
     /** Known to be two groups: one post placed them at two places. Joined, they are a larger group, not one group described twice. */
@@ -363,8 +378,11 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
                 .map { copies -> copies.maxBy { it.kind.weight } }.associateBy { it.channel }
             val score = recent.values.sumOf { it.kind.weight }
             if (score < SHOWN) return@mapNotNull null
-            val shown = t.shown
-            val destination = t.destination?.takeIf { !shown.approaching }?.let { ThreatPoint(it.name, it.lon, it.lat, it.oblast, false, role = PointRole.TO) }
+            // The map shows where it was last reported, never the place it heads to while a place it was at is known: measured on live
+            // data (2026-12-22), showing the newer of the two made marks jump back and forth between a place and its destination.
+            val fix = t.lastFix
+            val shown = fix ?: t.shown
+            val destination = t.destination?.takeIf { fix != null && Gazetteer.km(it.lon, it.lat, fix.lon, fix.lat) >= 3 }?.let { ThreatPoint(it.name, it.lon, it.lat, it.oblast, false, role = PointRole.TO) }
             FusedTarget(t.id, t.type, !t.typed, t.count, shown.lat, shown.lon, shown.name, shown.approaching, shown.region, shown.oblast, t.heading, destination,
                 t.first, t.updated, recent.keys.sorted(), score, recent.values.any { it.kind == SourceKind.OFFICIAL },
                 t.fixes.filter { !it.region }.map { Triple(it.lat, it.lon, it.at) },

@@ -49,13 +49,15 @@ class MapReportsTest {
                     "heading":97,"to":{"name":"Яготин","lat":50.25,"lon":31.77},"est":[49.01,30.6],"speed":420,"first":1,"updated":1,
                     "confidence":"HIGH","official":true,"sources":["kpszsu","NEPTUN"],"trail":[[49.0,30.0,1],[49.0,30.5,1]]},
                 {"id":"f2","type":"DRONE","lat":50.0,"lon":31.0,"place":"Ніжин","approaching":true,"region":false,"heading":12,
-                    "first":1,"updated":1,"confidence":"MEDIUM","official":false,"sources":["RadarChernihiv"],"trail":[[49.6,30.9,1]]},
+                    "first":1,"updated":1,"confidence":"MEDIUM","official":false,"sources":["RadarChernihiv","NEPTUN"],"trail":[[49.6,30.9,1]]},
+                {"id":"f3","type":"JET_DRONE","lat":49.5,"lon":36.5,"place":"Чугуїв","approaching":false,"region":false,"heading":200,
+                    "first":1,"updated":1,"confidence":"MEDIUM","official":false,"sources":["cxidua"],"trail":[[49.5,36.5,1]]},
                 {"id":"neptun:b","type":"BOMB","guessed":false,"place":"Sumy","updated":1,"first":1,"approaching":false,"advisory":false,
                     "region":true,"confidence":"LOW","official":false,"sources":["NEPTUN"],"trail":[]}
             ]}""")
         assertTrue(sample.neptun)
         val rows = fusedRows(sample.threats, now)
-        assertEquals(listOf("relay:f1", "relay:f2", "relay:neptun:b"), rows.map { it.id })
+        assertEquals(listOf("relay:f1", "relay:f2", "relay:f3", "relay:neptun:b"), rows.map { it.id })
         val jet = rows[0]
         assertEquals(30.6 to 49.01, jet.pin)
         assertEquals(31.77 to 50.25, jet.toward)
@@ -70,8 +72,10 @@ class MapReportsTest {
         assertEquals(30.9 to 49.6, drone.pin)
         assertEquals(31.0 to 50.0, drone.toward)
         assertTrue(drone.summary(now).contains("Heading to place"))
+        // Only one channel and no NEPTUN track: listed, not drawn.
         assertFalse(rows[2].canPin)
-        assertEquals("3 targets", ReportCounts(rows).title)
+        assertFalse(rows[3].canPin)
+        assertEquals("4 targets", ReportCounts(rows).title)
         assertTrue(jet.alpha(now) > drone.alpha(now))
         assertTrue(ReportSnapshot(sample.threats, readAt = now, neptun = true).sourceLine(now).startsWith("Tracked from public channels"))
     }

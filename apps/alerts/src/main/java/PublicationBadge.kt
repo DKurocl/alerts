@@ -27,12 +27,12 @@ import androidx.compose.ui.unit.sp
 import ua.olex.family.Glyph
 
 /** Paper and a number always refer to publications. The source's × label is separate. */
-internal class PublicationBadge(measurer: TextMeasurer, text: String, style: TextStyle) {
-    private val paper = measurer.measure(Glyph.DESCRIPTION.text, TextStyle(
+internal class PublicationBadge(measurer: TextMeasurer, text: String, style: TextStyle, showPaper: Boolean = true) {
+    private val paper = if (!showPaper) null else measurer.measure(Glyph.DESCRIPTION.text, TextStyle(
         fontFamily = FontFamily(Font(ua.olex.family.R.font.material_symbols)), fontSize = 13.sp))
     private val number = measurer.measure(text, style.copy(fontWeight = FontWeight.Bold))
-    val textWidth = paper.size.width + number.size.width
-    val textHeight = maxOf(paper.size.height, number.size.height)
+    val textWidth = (paper?.size?.width ?: 0) + number.size.width
+    val textHeight = maxOf(paper?.size?.height ?: 0, number.size.height)
 
     fun draw(scope: DrawScope, centre: Offset, background: Color, ink: Color, halo: Color, outline: Float) = with(scope) {
         val w = textWidth + 9.dp.toPx()
@@ -44,8 +44,9 @@ internal class PublicationBadge(measurer: TextMeasurer, text: String, style: Tex
         if (outline > 0f) capsule(outline, halo)
         capsule(0f, background)
         val x = centre.x - w / 2f + 4.dp.toPx()
-        drawText(paper, color = ink, topLeft = Offset(x, centre.y - paper.size.height / 2f))
-        drawText(number, color = ink, topLeft = Offset(x + paper.size.width + 1.dp.toPx(), centre.y - number.size.height / 2f))
+        paper?.let { drawText(it, color = ink, topLeft = Offset(x, centre.y - it.size.height / 2f)) }
+        val after = paper?.let { it.size.width + 1.dp.toPx() } ?: 0.5.dp.toPx()
+        drawText(number, color = ink, topLeft = Offset(x + after, centre.y - number.size.height / 2f))
     }
 }
 
