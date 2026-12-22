@@ -133,8 +133,18 @@ class TrackerStabilityTest {
         // As on 2026-12-19: a drone placed once and then twenty minutes of "heading to Dnipro" posts from every channel.
         val tracker = Tracker()
         tracker.add(at(a, 1, ThreatType.DRONE, 0, from(49.718, 36.934), to(48.531, 34.876)))
-        tracker.add(at(b, 2, ThreatType.DRONE, 1200, to(48.466, 35.007)))
-        // The old mark is not kept on the map by the new post: what is shown is a target known only by where it heads.
-        assertTrue(tracker.snapshot(t0.plusSeconds(1210)).none { it.trail.isNotEmpty() })
+        for (k in 1..5) tracker.add(at(b, 1 + k, ThreatType.DRONE, k * 600L, to(48.466, 35.007)))
+        // Fifty minutes after its only place, the old mark is not kept on the map by the posts: what is shown is a target known only by
+        // where it heads.
+        assertTrue(tracker.snapshot(t0.plusSeconds(3010)).none { it.trail.isNotEmpty() })
+    }
+
+    @Test fun aGuessedPassIsStampedWhenTheTargetCouldHaveGotThere() {
+        // As near Berezna: "heading to B", then two minutes later "heading to C"; the pass at B was when a jet drone could reach it.
+        val tracker = Tracker()
+        tracker.add(at(a, 1, ThreatType.JET_DRONE, 0, from(51.571, 31.784), to(51.526, 31.712)))
+        tracker.add(at(a, 2, ThreatType.JET_DRONE, 600, to(51.328, 31.681)))
+        val pass = tracker.snapshot(t0.plusSeconds(610)).single().trail.single { it.first == 51.526 }
+        assertTrue(pass.third < t0.plusSeconds(120))
     }
 }

@@ -181,7 +181,9 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
             // Where a target heads says nothing of which target it is once its last place is old. Measured on a recorded night (2026-12-19):
             // a drone last placed 20 to 120 minutes earlier took every "heading to Dnipro" post of the night, and its mark stayed at that
             // place for two hours. Such posts go to a target placed recently, or to one known only by where it heads.
-            val stale = t.lastFix?.let { Duration.between(it.at, r.at) > WINDOW } == true
+            // Old means past the kind's life (40 minutes for a drone, 20 for a jet drone): a quarter of an hour split one drone into
+            // several marks on the same night.
+            val stale = t.lastFix?.let { Duration.between(it.at, r.at) > Duration.ofMinutes(lifeOf(t.type)) } == true
             if (stale) return null
             t.destination?.let { d -> cost(Gazetteer.km(d.lon, d.lat, place.lon, place.lat), false, "same-destination") }
             // Heading to where it already is: a channel a step behind.
@@ -250,7 +252,9 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
                         val reachable = last == null || last.region || Gazetteer.km(last.lon, last.lat, old.lon, old.lat) <=
                             speedOf(track) * maxOf(0.0, Duration.between(last.at, r.at).toMillis() / 3_600_000.0) * 1.3 + 15
                         if (!old.region && reachable && Gazetteer.km(old.lon, old.lat, place.lon, place.lat) > 15 && km(predicted(track, r.at), old.lat, old.lon) <= SAME_KM)
-                            addFix(track, Point(old.lat, old.lon, r.at, false, old.region, old.name, old.oblast))
+                            // Passed when it could have got there, not when the next place was named: measured on a recorded night
+                            // (2026-12-19), stamping the pass with the post's time put a jet drone 20 km on in under two minutes.
+                            addFix(track, Point(old.lat, old.lon, passedAt(track, old, r.at), false, old.region, old.name, old.oblast))
                     }
                     track.destination = place
                 }
@@ -285,6 +289,13 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         r.count?.let { c -> if (r.channel.kind.weight >= track.countWeight) { track.count = c; track.countWeight = r.channel.kind.weight } }
         // Nor does it keep such a target alive: "drones over the Kharkiv oblast" every 20 minutes kept a mark at a town it had left hours ago.
         if (r.at > track.updated && !(place.region && track.fixes.any { !it.region })) track.updated = r.at
+    }
+
+    /** When a target that flies at its speed from its last place reaches [p], at the latest [by]. */
+    private fun passedAt(t: Track, p: Point, by: Instant): Instant {
+        val last = t.lastFix?.takeIf { !it.region } ?: return by
+        val hours = Gazetteer.km(last.lon, last.lat, p.lon, p.lat) / speedOf(t)
+        return last.at.plusMillis((hours * 3_600_000).toLong()).takeIf { it < by } ?: by
     }
 
     private fun addFix(t: Track, p: Point) {
@@ -436,7 +447,10 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
 
     /** What the map should show at [now]: every target still alive and reported strongly enough. */
     fun snapshot(now: Instant): List<FusedTarget> {
-        tracks.removeAll { Duration.between(it.updated, now) > Duration.ofMinutes(lifeOf(it.type)) }
+        // A mark lasts its kind's life after its last report, and after its last reported place too: posts that only say where it heads
+        // kept a drone's mark at a place for two hours on a recorded night (2026-12-19).
+        tracks.removeAll { t -> val life = Duration.ofMinutes(lifeOf(t.type))
+            Duration.between(t.updated, now) > life || t.lastFix?.let { !it.region && Duration.between(it.at, now) > life } == true }
         join(now)
         return tracks.mapNotNull { t ->
             t.reports.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(60) }
