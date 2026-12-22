@@ -115,7 +115,8 @@ internal object AlertPolling {
         val nearby = current.homeRaions().filter { it != prefs.raion }
         val previousNearby = previous?.homeRaions().orEmpty().filter { it != prefs.raion }
         AlertNotifications(context).air(prior, value, prefs.alarmStream, where, nearby,
-            recentBaseline = recentBaseline, monitoring = prefs.mode != PollMode.OFF, previousNearby = previousNearby)
+            recentBaseline = recentBaseline, monitoring = prefs.mode != PollMode.OFF, previousNearby = previousNearby,
+            since = current.activeRaions?.get("$HOME_OBLAST/${prefs.raion}"))
         if (prefs.neighbours) {
             val earlier = previous?.takeIf { it.isFresh(current.checkedAt, baselineMode) }?.states
             val started = NEIGHBOURS.filter { uid -> earlier != null && earlier[uid].isAlert() == false && current.states[uid].isAlert() == true }
@@ -146,7 +147,11 @@ internal object AlertPolling {
             val date = e.date
             when {
                 e.kind == ua.olex.alerts.model.GridKind.SCHEDULES && date != null && date >= today -> notices.grid("grid_schedules", 860,
-                    if (date == today) "Hourly outage schedules today" else "Hourly outage schedules tomorrow",
+                    when (date) {
+                        today -> "Hourly outage schedules today"
+                        today.plusDays(1) -> "Hourly outage schedules tomorrow"
+                        else -> "Hourly outage schedules on " + date.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.ENGLISH))
+                    },
                     "Ukrenergo: " + (e.queuesTo?.let { "up to ${if (it == it.toLong().toDouble()) it.toLong() else it} queues off at a time. " }.orEmpty()) + "Check your subqueue in Alerts.")
                 e.kind == ua.olex.alerts.model.GridKind.EMERGENCY && KH_MELNYTSKA_UID in e.regions -> notices.grid("grid_emergency", 861, "Emergency outages in your oblast", "Hourly schedules do not apply until the grid recovers.")
                 e.kind == ua.olex.alerts.model.GridKind.OUTAGES && KH_MELNYTSKA_UID in e.regions -> notices.grid("grid_emergency", 862, "Ukrenergo reports power cuts in your oblast", "Caused by attacks. Repairs follow when security allows.")
@@ -235,6 +240,9 @@ class SaverAlertWorker(context: Context, parameters: WorkerParameters) : Corouti
             // In Push mode the relay watches the outage schedule and Ukrenergo and pushes their changes, so this check reads them only
             // when the relay's watch is not healthy, the topic is not confirmed, or three hours passed since the last read.
             val health = if (mode == PollMode.PUSH) RelayWatch.check(applicationContext, repository) else null
+            if (mode == PollMode.PUSH && PushTopic.renewDue(PushTopic.subscribedAt(repository), System.currentTimeMillis())) {
+                PushTopic.subscribe(repository, waitMillis = 8_000)
+            }
             val lastRead = repository.note(AlertPolling.SCHEDULE_READ)?.toLongOrNull() ?: 0L
             val covered = AlertPolling.outagesCovered(health, PushTopic.subscribed(repository), lastRead, System.currentTimeMillis())
             AlertPolling.refresh(applicationContext, refreshSchedule = !covered)

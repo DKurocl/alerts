@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.firebase.messaging.FirebaseMessagingService
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import com.google.firebase.messaging.RemoteMessage
@@ -72,16 +73,22 @@ class CivilPush : FirebaseMessagingService() {
 }
 
 /**
- * A failed or coalesced request has no result. Never treat the status from an older poll as a successful read.
- * A fresh hint can beat the phone's feed by tens of seconds, and in Push mode the next check after it is 15 minutes away.
- * Keep reading for up to three minutes after the relay saw the change (five retries, 10 to 40 s apart), then leave it to
- * the existing fallback. Each retry is one conditional request. The hint itself can never create an alert or clear one.
+ * A failed read has no result: retry it a few times. Never treat the status from an older poll as a successful read.
+ * A read that saw no change is not retried by WorkManager: see [keepReading].
  */
-internal fun retryCivilRefresh(changed: Boolean?, attempt: Int, detected: Long, now: Long): Boolean = when (changed) {
-    null -> attempt < 4
-    true -> false
-    false -> attempt < 5 && detected > 0 && now - detected in -5_000L..180_000L
-}
+internal fun retryCivilRefresh(changed: Boolean?, attempt: Int): Boolean = changed == null && attempt < 4
+
+/**
+ * A fresh hint can beat the phone's feed by tens of seconds, and in Push mode the next check after it is 15 minutes away. While the
+ * relay saw the change less than three minutes ago and the feed still shows none, the same work reads again after the next of
+ * [FEED_LAG_PAUSES]. It stays in the work the push started because only that one may run at once while the phone sleeps: WorkManager
+ * never runs a retry as expedited work. The hint itself can never create an alert or clear one.
+ */
+internal fun keepReading(changed: Boolean?, detected: Long, now: Long): Boolean =
+    changed == false && detected > 0 && now - detected in -5_000L..180_000L
+
+/** 10, 15, 20, 30 and 45 s: two minutes of reading in all, closest together while the feed usually catches up. */
+internal val FEED_LAG_PAUSES = listOf(10_000L, 15_000L, 20_000L, 30_000L, 45_000L)
 
 class CivilPushWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
@@ -91,11 +98,19 @@ class CivilPushWorker(context: Context, parameters: WorkerParameters) : Coroutin
         val received = inputData.getLong("received", 0L).takeIf { it > 0 && runAttemptCount == 0 }?.let(Instant::ofEpochMilli)
         // A newer push replaces this work and cancels it. The read itself must still finish and be kept: a cancelled read would
         // throw its answer away, and the push that replaced it would then wait for the next retry.
-        val changed = withContext(NonCancellable) {
+        var changed = withContext(NonCancellable) {
             AlertPolling.refreshAir(applicationContext, repository, force = true, after = received)
         }
+        // Skipped because a read begun after this push already succeeded: that read was this push's, nothing failed.
+        if (changed == null && received != null && repository.lastAirSuccess?.let { !it.isBefore(received) } == true) return Result.success()
         val detected = inputData.getLong("detected", 0L)
-        return if (retryCivilRefresh(changed, runAttemptCount, detected, System.currentTimeMillis())) Result.retry() else Result.success()
+        for (pause in FEED_LAG_PAUSES) {
+            if (!keepReading(changed, detected, System.currentTimeMillis())) break
+            // A newer push cancels this wait, and its own work reads from then on.
+            delay(pause)
+            changed = withContext(NonCancellable) { AlertPolling.refreshAir(applicationContext, repository, force = true) }
+        }
+        return if (retryCivilRefresh(changed, runAttemptCount)) Result.retry() else Result.success()
     }
 }
 

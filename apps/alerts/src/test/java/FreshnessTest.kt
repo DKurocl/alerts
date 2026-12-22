@@ -26,4 +26,9 @@ class FreshnessTest {
         assertTrue(read(Duration.ofMinutes(15)).isFresh(now, PollMode.SAVER))
         assertFalse(read(Duration.ofMinutes(25)).isFresh(now, PollMode.SAVER))
     }
+
+    @Test fun pushReadsEveryFifteenMinutesLikeSaver() {
+        assertTrue(read(Duration.ofMinutes(15)).isFresh(now, PollMode.PUSH))
+        assertFalse(read(Duration.ofMinutes(25)).isFresh(now, PollMode.PUSH))
+    }
 }
