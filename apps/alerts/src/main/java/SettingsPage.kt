@@ -152,7 +152,10 @@ internal fun AboutPage(state: AppState, onBack: () -> Unit) {
         FamilyGroup("Data sources", listOf(
             { p -> FamilyRow(p, "Air alerts", "vadimklimenko.com · Regional backup and history from alerts.in.ua") },
             { p -> FamilyRow(p, "Power", "Khmelnytskoblenergo (hoe.com.ua) and Ukrenergo") },
-            { p -> FamilyRow(p, "Reports", "NEPTUN reports may be delayed or inaccurate. Place names from GeoNames (CC BY 4.0).") },
+            // NEPTUN's terms ask for a link next to the map. Its admin allowed this app to credit NEPTUN here instead
+            // (Telegram, 2026-12-22) only because the app is for the owner's personal use and is never distributed.
+            // Anyone who shares or publishes the app has to put the credit back next to the map.
+            { p -> FamilyRow(p, "Reports", "Data: NEPTUN · Place names: GeoNames (CC BY 4.0)") },
         ))
         Text("Follow official emergency instructions during alerts.", style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))

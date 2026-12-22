@@ -212,7 +212,7 @@ private fun ReplayDay.lines(frame: ReplayFrame, map: ua.olex.alerts.model.Ukrain
  */
 @Composable
 internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: Modifier = Modifier, source: () -> ReplayDay = ::loadReplay,
-    showReports: Boolean, reportSource: () -> ReplayReports = ::loadReplayReports, onOpenSource: (String) -> Unit = {}) {
+    showReports: Boolean, reportSource: () -> ReplayReports = ::loadReplayReports) {
     var attempt by remember { mutableIntStateOf(0) }
     var day by remember { mutableStateOf<ReplayDay?>(null) }
     var archive by remember { mutableStateOf<ReplayReports?>(null) }
@@ -327,7 +327,6 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
                 item(key = "reports") {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { ua.olex.family.GroupTitle("Archived reports") }
-                        if (reports.any { it.neptun }) NeptunCredit(onOpenSource)
                     }
                 }
                 itemsIndexed(reports, key = { _, report -> "post:${report.rowId}:${report.title}" }) { i, report ->

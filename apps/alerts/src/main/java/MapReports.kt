@@ -141,7 +141,7 @@ internal class MapReport(
 
     fun details(now: Instant): String = buildList {
         val stamp = mark.threat.at.reportTime(now)
-        add(if (provider) "Neptun · Updated $stamp" else "Reported $stamp · " + byline(now).substringAfter(" · "))
+        add(if (provider) "Updated $stamp" else "Reported $stamp · " + byline(now).substringAfter(" · "))
         if (fused) {
             data?.trail?.size?.takeIf { it >= 2 }?.let { add("Route · $it reported places") }
             if (estimated) add("Marker moved along its course since the last report.")
@@ -318,7 +318,6 @@ internal fun reportRows(marks: List<TargetMark>): List<MapReport> = marks
         MapReport(latest, label, direction, group.size)
     }
 
-internal const val NEPTUN_URL = "https://neptun.in.ua/"
 internal const val REPORT_NOTE = "Positions are unverified and may be delayed. Follow official air alerts."
 
 /** Each active publication already has an identity. Do not merge by town or reinterpret it as a civil alert. */

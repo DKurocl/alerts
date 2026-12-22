@@ -97,7 +97,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val mapState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     if (replay) {
         androidx.activity.compose.BackHandler { replay = false }
-        CivilReplay(geometry, { replay = false }, modifier, showReports = showReports, onOpenSource = actions.onOpenUrl)
+        CivilReplay(geometry, { replay = false }, modifier, showReports = showReports)
         return
     }
     val air = state.air
@@ -222,7 +222,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 showReports = !showReports
                 targetPreferences.edit { putBoolean("targets", showReports) }
             }, showDetails, { detailsOpen = it }, if (shortPage) Modifier else Modifier.weight(1f), searchVisit, { searchVisit = 0 },
-                onOpenSource = actions.onOpenUrl, onUpdates = { updates = it }, airKnown = !stale, detail = detail, sideHeader = if (wide) homeStatus else null) { selected = it }
+                onUpdates = { updates = it }, airKnown = !stale, detail = detail, sideHeader = if (wide) homeStatus else null) { selected = it }
         }
     }
 }
@@ -352,7 +352,7 @@ private fun MapCard(
     g: MapGeometry, measurer: TextMeasurer, air: AirSnapshot, now: Instant, backdrop: MapBackdrop, homeKey: String, selected: String,
     feed: ReportSnapshot, showReports: Boolean, onToggleReports: () -> Unit,
     menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier, searchVisit: Int, onSearchHandled: () -> Unit,
-    onOpenSource: (String) -> Unit, onUpdates: (Int) -> Unit, airKnown: Boolean, detail: ua.olex.alerts.model.AlertDetail?,
+    onUpdates: (Int) -> Unit, airKnown: Boolean, detail: ua.olex.alerts.model.AlertDetail?,
     sideHeader: (@Composable () -> Unit)?, updateSelection: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -697,13 +697,7 @@ private fun MapCard(
                             ua.olex.family.GroupTitle("Grouped reports")
                             Text(headline, style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                            Text(androidx.compose.ui.text.buildAnnotatedString {
-                                append(reportSource)
-                                if (feed.neptun && feed.current(now) && airKnown) {
-                                    append(" · ")
-                                    appendNeptunLink(onOpenSource)
-                                }
-                            }, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                            Text(reportSource, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                         }
                         reportItems(visibleReports, now) { report -> setMenuOpen(false); chooseReport(report) }
@@ -718,7 +712,7 @@ private fun MapCard(
                     } else {
                         item(key = "report-switch") {
                             ua.olex.family.SwitchRow(RowPlace.Alone, "Reports on map and in replay",
-                                if (showReports) reportSource else "Neptun · Optional", showReports) { onToggleReports() }
+                                if (showReports) reportSource else "Off", showReports) { onToggleReports() }
                         }
                         if (!showReports) {
                             item(key = "official-reader") {
@@ -748,10 +742,6 @@ private fun MapCard(
                                         reports.isEmpty() -> append(emptyReports)
                                         feed.neptun -> append(counts.header)
                                         else -> append(counts.breakdown)
-                                    }
-                                    if (feed.neptun && feed.current(now) && airKnown) {
-                                        append(" · ")
-                                        appendNeptunLink(onOpenSource)
                                     }
                                     if (reports.isNotEmpty()) append("\n$REPORT_NOTE")
                                 }
@@ -857,7 +847,7 @@ private fun MapCard(
             // Test the anchors actually drawn on the canvas. List-only entries have no anchor.
             val outside = scale > 1f && box.width > 0 && box.height > 0 && stacks.isNotEmpty() &&
                 allReportsOutside(stacks, pins, zoomFactor, clamp(offset, scale), box)
-            ReportShortcut(reports, emptyReports, Modifier, sourceTime, onOpenSource,
+            ReportShortcut(reports, emptyReports, Modifier, sourceTime,
                 showCountry = if (outside) ::showCountry else null) {
                 focusSearch = false
                 openReports()
@@ -1129,9 +1119,9 @@ private fun MapCard(
                         Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it })
                 }
                 if (offerOnMap) {
-                    ua.olex.family.FamilyButton("Neptun", onToggleReports,
+                    ua.olex.family.FamilyButton("Reports", onToggleReports,
                         Modifier.align(Alignment.TopEnd).padding(12.dp).onSizeChanged { offerSize = it }
-                            .semantics { contentDescription = "Enable Neptun reports" }, glyph = Glyph.ADD)
+                            .semantics { contentDescription = "Show reports on the map" }, glyph = Glyph.ADD)
                 }
                 PlaceNamesToggle(cityLabels, setCityLabels,
                     Modifier.align(Alignment.BottomStart).padding(

@@ -1729,9 +1729,9 @@ class GalleryTest {
                 check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Enable Neptun reports").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show reports on the map").fetchSemanticsNodes().isNotEmpty() }
         compose.runOnIdle { assertEquals(0, reads) }
-        compose.onNodeWithContentDescription("Enable Neptun reports").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Show reports on the map").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.runOnIdle { check(reads > 0 && prefs.getBoolean("targets", false)) }
         for (mode in listOf("dark", "large-font", "light")) {
@@ -1871,7 +1871,8 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.onNodeWithText("Reports").performClick()
         compose.onNodeWithText("Air Force").assertIsDisplayed()
-        compose.onNodeWithText("Neptun · Optional").assertIsDisplayed()
+        compose.onNodeWithText("Off").assertIsDisplayed()
+        compose.onNodeWithText("Neptun", substring = true, ignoreCase = true).assertDoesNotExist()
         compose.onNodeWithText("Reading reports").performClick()
         compose.onNodeWithText("Reports grouped together").assertIsDisplayed()
         compose.onNodeWithText("Tracked targets show their reported route", substring = true).assertIsDisplayed()
@@ -1888,7 +1889,7 @@ class GalleryTest {
         compose.onNodeWithText("Reading reports").performClick()
         compose.onNodeWithText("Reports grouped together").assertDoesNotExist()
         compose.onNodeWithText("Reports on map and in replay").performClick()
-        compose.onNodeWithText("Neptun · Optional").assertDoesNotExist()
+        compose.onNodeWithText("Off").assertDoesNotExist()
         compose.runOnIdle { check(reads > 0 && prefs.getBoolean("targets", false)) }
     }
 
@@ -2277,7 +2278,7 @@ class GalleryTest {
         compose.onNodeWithText("Positions are unverified", substring = true).assertIsDisplayed()
     }
 
-    @Test fun neptunReportsKeepAttributionAndExposeListOnlyMentions() {
+    @Test fun neptunReportsShowNoCreditOnTheMapAndExposeListOnlyMentions() {
         enableReportFixtures()
         val sent = now.minusSeconds(60).toEpochMilli()
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
@@ -2309,7 +2310,7 @@ class GalleryTest {
         save("neptun-home-dark.png")
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500)
-        val source = compose.onNodeWithText("2 on map · ${now.clock()} · Neptun", useUnmergedTree = true)
+        val source = compose.onNodeWithText("2 on map · ${now.clock()}", useUnmergedTree = true)
         source.assertIsDisplayed()
         compose.onNodeWithText("4 reports").assertIsDisplayed()
         compose.onNodeWithText("Toward Example", substring = true, useUnmergedTree = true).assertDoesNotExist()
@@ -2320,12 +2321,11 @@ class GalleryTest {
             compose.onNodeWithText("4 reports").assertIsDisplayed()
             if (name != "dark") save("neptun-map-$name.png")
         }
-        source.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .91f, height * .5f)) }
-        compose.waitForIdle()
-        check(opened == listOf(NEPTUN_URL))
+        // NEPTUN is credited in About only (personal use, allowed by its admin): nothing on the map names or opens it.
+        compose.onAllNodesWithText("Neptun", substring = true, ignoreCase = true, useUnmergedTree = true).assertCountEquals(0)
         compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
         compose.waitForIdle()
-        check(opened.size == 1)
+        check(opened.isEmpty())
         compose.onNodeWithText("2 on map · 2 with course", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Direction unknown", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
@@ -2355,7 +2355,8 @@ class GalleryTest {
         val note = androidx.compose.ui.test.hasText("1 report gives only a destination", substring = true)
         compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(note)
         compose.onNode(note).assertIsDisplayed()
-        assertEquals(listOf(NEPTUN_URL), opened)
+        compose.onAllNodesWithText("Neptun", substring = true, ignoreCase = true, useUnmergedTree = true).assertCountEquals(0)
+        check(opened.isEmpty())
     }
 
     /** Synthetic layout fixture. No live data is read or recorded by the screenshot test. */

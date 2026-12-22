@@ -110,7 +110,7 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection? = null) 
 @Composable
 internal fun ReportShortcut(
     reports: List<MapReport>, emptyState: String?, modifier: Modifier,
-    sourceTime: String?, onOpenSource: (String) -> Unit, showCountry: (() -> Unit)?, open: () -> Unit,
+    sourceTime: String?, showCountry: (() -> Unit)?, open: () -> Unit,
 ) {
     val counts = remember(reports) { ReportCounts(reports) }
     val types = counts.types
@@ -133,7 +133,7 @@ internal fun ReportShortcut(
             Column(Modifier.weight(1f)) {
                 Text(if (counts.published) counts.title else "Reports", style = MaterialTheme.typography.titleMedium)
                 when {
-                    sourceTime != null -> ReportSourceLine(sourceTime, onOpenSource,
+                    sourceTime != null -> ReportSourceLine(sourceTime,
                         status = when {
                             showCountry != null -> "Outside view"
                             counts.total > 0 && counts.mapped == 0L -> "List only"
