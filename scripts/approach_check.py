@@ -107,3 +107,35 @@ if __name__ == "__main__":
     print(f"minutes {len(snaps)}, target arrivals at a town {len(reached)}")
     for angle, cross, radius in [(20, 20, 250), (25, 25, 250), (35, 30, 250), (25, 25, 150)]:
         run(snaps, reached, angle, cross, radius)
+
+
+def named(snaps, reached):
+    """The same check for a target whose post named the town (or a place within REACH_KM of it) as where it heads."""
+    flagged, ahead, errors = set(), set(), []
+    for now, targets in snaps:
+        for t in targets:
+            to = t.get("to")
+            if t.get("region") or not to or t["type"] not in KMH or t.get("confidence") == "LOW":
+                continue
+            pos = tuple(t["est"]) if t.get("est") else (t["lat"], t["lon"])
+            for name, town in TOWNS.items():
+                if km((to["lat"], to["lon"]), town) > REACH_KM or km(pos, town) <= REACH_KM:
+                    continue
+                key = (t["id"], name)
+                arrive = reached.get(key)
+                if arrive is not None and arrive <= now:
+                    continue
+                flagged.add(key)
+                if arrive is not None:
+                    actual = (arrive - now) / 60000
+                    speed = t.get("speed") or KMH[t["type"]]
+                    errors.append(km(pos, town) / speed * 60 - actual)
+                    if actual >= 10:
+                        ahead.add(key)
+    right = [k for k in flagged if k in reached]
+    print(f"named as where it heads: targets flagged right {len(right)}/{len(flagged)} | arrivals flagged 10+ min ahead {len(ahead)}/{len(reached)}"
+          f" | arrival time error min: median {fmt(pct([abs(e) for e in errors], .5))} p90 {fmt(pct([abs(e) for e in errors], .9))} n {len(errors)}")
+
+
+if __name__ == "__main__":
+    named(snaps, reached)

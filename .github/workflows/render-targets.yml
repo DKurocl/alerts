@@ -1,0 +1,41 @@
+name: Render targets
+
+# On a change to this file on the map branch. Draws the busiest minute of a recorded night (apps/alerts/src/test/resources/targets,
+# targets and places only, no post text) on the app's map in both themes, and prints the pictures for review. Publishes nothing.
+on:
+  push:
+    branches: [map/targets-fusion]
+    paths: ['.github/workflows/render-targets.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Install pinned Android SDK
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Draw the busy night
+        env:
+          MEASURED_TARGETS: ${{ github.workspace }}/apps/alerts/src/test/resources/targets/busy-night.json
+        run: ./gradlew :app:testDebugUnitTest --tests '*GalleryTest.measuredTargetsRender' --tests '*MapReportsTest*' --max-workers=1
+      - name: Print the pictures
+        run: |
+          for f in apps/alerts/build/reports/ui-previews/measured-*.png; do
+            echo "BEGIN-PNG $(basename "$f")"; base64 -w 0 "$f"; echo; echo "END-PNG"
+          done

@@ -371,6 +371,35 @@ internal fun ReportSnapshot.homeSky(now: Instant, alertStart: Instant?): HomeSky
     return HomeSky(entry.at, entry.id == ua.olex.alerts.sources.SKY_PREFIX + "CLEAR")
 }
 
+/**
+ * A tracked target in the home raion, or one a post says heads there. Checked against 60 hours of recorded channel history (Dec 19 to 22,
+ * 2026): a target whose post named a town as where it heads was later reported there in 37% of cases (55 of 150), while one whose course
+ * merely pointed at a town was in 6%. So only a named place counts, and the line says it was reported, with no arrival time: the time
+ * from distance and speed was off by a median 6 minutes and by 21 minutes in one case in ten.
+ */
+internal class HomeThreat(val at: Instant, val inside: Boolean, val type: ua.olex.alerts.model.ThreatType) {
+    val status get() = if (inside) "${type.label} reported in the raion" else "${type.label} reported heading here"
+}
+
+/** Only while the home alert lasts, for a target reported during it and in the last 15 minutes, never a weakly reported one. */
+internal fun ReportSnapshot.homeThreat(now: Instant, alertStart: Instant?, inHome: (Double, Double) -> Boolean): HomeThreat? {
+    if (!current(now) || alertStart == null) return null
+    var best: HomeThreat? = null
+    for (item in items) {
+        val data = item.relay ?: continue
+        if (!data.fused || data.advisory || data.confidence == Confidence.UNVERIFIED) continue
+        if (item.at < alertStart || java.time.Duration.between(item.at, now) > java.time.Duration.ofMinutes(15)) continue
+        val point = item.points.firstOrNull() ?: continue
+        val at = data.estimate ?: point.takeIf { it.role == PointRole.AT && it.uid == null }?.let { p -> p.lon?.let { lon -> p.lat?.let { lat -> lon to lat } } }
+        val inside = at?.let { inHome(it.first, it.second) } == true
+        val heading = !inside && data.toward?.let { inHome(it.first, it.second) } == true
+        if (!inside && !heading) continue
+        val found = HomeThreat(item.at, inside, item.type)
+        if (best == null || (found.inside && !best.inside) || (found.inside == best.inside && found.at > best.at)) best = found
+    }
+    return best
+}
+
 internal fun ReportSnapshot.sourceLine(now: Instant): String {
     val time = readAt?.let { if (neptun) it.reportTime(now) else it.checkedAt(now) }
     val channels = this.channels

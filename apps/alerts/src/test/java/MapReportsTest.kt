@@ -100,6 +100,26 @@ class MapReportsTest {
         assertTrue(fusedRows(feed.threats, now).isEmpty())
     }
 
+    @Test fun aTargetSaidToHeadForHomeShowsOnTopOfTheHomeAlert() {
+        val t = now.minusSeconds(120).toEpochMilli()
+        val feed = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":3,"generated":${now.toEpochMilli()},"channels":92,"answering":90,"targets":[
+                {"id":"f1","type":"DRONE","lat":49.80,"lon":27.60,"place":"North","heading":220,
+                    "to":{"name":"Home","lat":49.42,"lon":26.98},"first":$t,"updated":$t,"confidence":"MEDIUM","official":false,
+                    "sources":["a","b"],"trail":[[49.80,27.60,$t]]},
+                {"id":"f2","type":"DRONE","lat":48.50,"lon":35.00,"place":"Far","heading":270,"first":$t,"updated":$t,
+                    "confidence":"HIGH","official":true,"sources":["a"],"trail":[[48.50,35.00,$t]]}]}""")
+        val snapshot = ReportSnapshot(feed.threats, readAt = now)
+        val home = { lon: Double, lat: Double -> lon in 26.8..27.2 && lat in 49.3..49.6 }
+        val threat = requireNotNull(snapshot.homeThreat(now, now.minusSeconds(1800), home))
+        assertEquals(false, threat.inside)
+        assertEquals("Attack drone reported heading here", threat.status)
+        // Only during the alert it came in, and never from a course alone.
+        assertNull(snapshot.homeThreat(now, now.minusSeconds(60), home))
+        assertNull(snapshot.homeThreat(now, null, home))
+        assertNull(snapshot.homeThreat(now, now.minusSeconds(1800)) { lon, lat -> lon in 27.5..27.7 && lat in 49.0..49.3 })
+    }
+
     @Test fun aGroupWithACourseAndNoPointKeepsItsArrowAndStaysInTheList() {
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
             "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,

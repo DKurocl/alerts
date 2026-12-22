@@ -198,7 +198,12 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             }
             val started = air.activeRaions?.get(homeKey)?.takeIf { local == AirAlertState.ACTIVE && it <= air.checkedAt }
             val sky = if (local == AirAlertState.ACTIVE && !stale) state.reports.homeSky(state.schedule.now, started) else null
+            val homeMap = g?.map
+            val threat = if (local == AirAlertState.ACTIVE && !stale && homeMap != null) state.reports.homeThreat(state.schedule.now, started) { lon, lat ->
+                val (x, y) = homeMap.project(lon, lat); homeMap.at(x, y)?.key == homeKey } else null
             val localStatus = when {
+                // A target reported after the clear sky outranks it.
+                threat != null && (sky == null || threat.at >= sky.since) -> "$status · ${threat.status}"
                 sky != null -> "$status · ${sky.status}"
                 started == null -> status
                 else -> "$status · since ${started.checkedAt(state.schedule.now)}"

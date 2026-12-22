@@ -1807,7 +1807,10 @@ class GalleryTest {
         val feed = ua.olex.alerts.sources.RelayTargets.parse(File(path!!).readText())
         androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE).edit(commit = true) { remove("targets") }
-        val state = app.copy(air = air(AirAlertState.ACTIVE), reports = ReportSnapshot(feed.threats, now, neptun = feed.neptun))
+        // The oblasts the targets are in are under alert, as on the night they come from; home has its own raion alert.
+        val alerted = feed.threats.mapNotNull { it.points.firstOrNull()?.oblast }.filter { it in oblastNames && it != HOME_OBLAST }
+            .associateWith { AirAlertState.ACTIVE }
+        val state = app.copy(air = air(AirAlertState.ACTIVE, alerted), reports = ReportSnapshot(feed.threats, now, neptun = feed.neptun))
         val dark = mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalInline provides true) {
