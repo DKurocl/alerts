@@ -54,6 +54,8 @@ Estimate closer to the next reported place than the last fix: about 93% of cases
 - Change: a jet drone keeps its track 30 minutes instead of 20 (still shown only while reported in the last 15 minutes), and a jet track quiet past 20 minutes is taken up only further along its way, as an ended one was.
 - Replay of the same 60 h (drawn drone tracks night to Dec 20 / night to Dec 21, impossible moves, same-place duplicate pairs, jet leaps over 25 km): before 355 / 213, 394, 3, 963; after 331 / 182, 360, 2, 1188. Live runs with NEPTUN stay at 0 impossible moves and 0 duplicates. Tried and dropped: 40 minutes (fewer tracks, more leaps); any hidden track taken up by any fitting report (183 tracks but 423 impossible moves).
 - Against the Air Force: 1.06 and 1.44 times now (was 1.14 and 1.69).
+- The extra jet leaps are catch-ups, not errors: per jet mark-minute the leap rate is the same (3.06% before, 3.10% after). Leaps from a place under 15 minutes old fell 322 to 291; those from a place 15 to 30 minutes old rose 92 to 226, which is the drone a split used to show as a new mark. Letting a jet estimate fly 20 minutes instead of 12 cut leaps only 818 to 808 and was dropped.
+- Single-channel jet tracks with one place on the night to Dec 21 are now 15 of 156 drawn (9 alone, 5 near another jet, 1 near another type), so they are not the remaining gap either. The remaining 1.38 times on jet drones (156 drawn, Air Force 113) has no cause found in the data; cutting it further without a reference would only fit the count.
 
 ## Open problems
 
