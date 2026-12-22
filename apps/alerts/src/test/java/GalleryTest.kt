@@ -1628,6 +1628,9 @@ class GalleryTest {
     }
 
     @Test fun selectedRaionHasEqualGapsAndTappingItAgainClosesTheCard() {
+        // The civil layout with the report layer turned off by the owner (it is on by default).
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE).edit(commit = true) { putBoolean("targets", false) }
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, mapOf("22" to AirAlertState.ACTIVE)))
         val variant = mutableIntStateOf(0)
@@ -1701,7 +1704,8 @@ class GalleryTest {
     @Test fun reportLayerCanBeEnabledFromTheMapAndExplainsOffscreenAndListOnlyData() {
         val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
-        prefs.edit(commit = true) { remove("targets") }
+        // Turned off by the owner: the layer is on by default since the fused targets.
+        prefs.edit(commit = true) { putBoolean("targets", false) }
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
             "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,
             "targets":[
@@ -1756,10 +1760,51 @@ class GalleryTest {
         compose.runOnIdle { check(!prefs.getBoolean("targets", true)) }
     }
 
-    @Test fun defaultMapShowsCivilUpdatesWithoutReportRequests() {
+    @Test fun trackedTargetsShowRoutesCoursesAndGroupSizesByDefault() {
         val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
         prefs.edit(commit = true) { remove("targets") }
+        val t = now.toEpochMilli()
+        val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":3,"provider":"NEPTUN","generated":$t,"channels":92,"answering":90,
+            "targets":[
+                {"id":"f1","type":"DRONE","count":4,"lat":49.62,"lon":27.95,"place":"Старокостянтинів","approaching":false,"region":false,
+                    "heading":285,"to":{"name":"Хмельницький","lat":49.42,"lon":26.98},"est":[49.6,27.85],"speed":180,"first":${t - 900_000},
+                    "updated":${t - 120_000},"confidence":"HIGH","official":true,"sources":["kpszsu","NEPTUN"],
+                    "trail":[[49.35,28.6,${t - 900_000}],[49.5,28.25,${t - 500_000}],[49.62,27.95,${t - 120_000}]]},
+                {"id":"f2","type":"JET_DRONE","lat":50.1,"lon":27.0,"place":"Шепетівка","approaching":false,"region":false,"heading":170,
+                    "first":${t - 300_000},"updated":${t - 60_000},"confidence":"MEDIUM","official":false,"sources":["khmlv"],
+                    "trail":[[50.45,27.1,${t - 300_000}],[50.1,27.0,${t - 60_000}]]},
+                {"id":"neptun:b","type":"BOMB","place":"Sumy","updated":$t,"first":$t,"approaching":false,"advisory":false,
+                    "region":true,"confidence":"LOW","official":false,"sources":["NEPTUN"],"trail":[]}
+            ]}""")
+        var reads = 0
+        val callbacks = appActionsFor(actions, onReports = { reads++ })
+        val state = app.copy(air = air(AirAlertState.ACTIVE), reports = ReportSnapshot(sample.threats, now, neptun = sample.neptun))
+        val dark = mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = dark.value) { AlertsApp(state, callbacks, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Map legend").fetchSemanticsNodes().isNotEmpty() }
+        val out = File("build/reports/ui-previews").apply { mkdirs() }
+        for (theme in listOf("light", "dark")) {
+            compose.runOnIdle { dark.value = theme == "dark" }
+            compose.mainClock.advanceTimeBy(7000)
+            compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true).assertIsDisplayed()
+            out.resolve("map-tracked-$theme.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+        compose.runOnIdle { check(reads > 0) }
+    }
+
+    @Test fun defaultMapShowsCivilUpdatesWithoutReportRequests() {
+        val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
+        // The owner turned the report layer off: the map reads no reports (the layer is on by default).
+        prefs.edit(commit = true) { putBoolean("targets", false) }
         var reads = 0
         val callbacks = appActionsFor(actions, onReports = { reads++ })
         val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), reports = ReportSnapshot(threats, now))
@@ -1787,7 +1832,7 @@ class GalleryTest {
         compose.onNodeWithText("Neptun · Optional").assertIsDisplayed()
         compose.onNodeWithText("Reading reports").performClick()
         compose.onNodeWithText("Reports grouped together").assertIsDisplayed()
-        compose.onNodeWithText("Alerts does not show Neptun", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Tracked targets show their reported route", substring = true).assertIsDisplayed()
         compose.onNodeWithText(REPORT_NOTE).assertIsDisplayed()
         compose.onNodeWithContentDescription("2 reports").assertIsDisplayed()
         for (theme in listOf("light", "dark")) {
