@@ -1,0 +1,44 @@
+name: History targets
+
+# On a change to this file on the map branch. Reads the last hours of every monitoring channel from its public preview, page by page,
+# for an offline replay of the relay's tracker on a busy night (relay replay-targets). Writes nothing to the relay server and publishes
+# nothing: the recording is printed encrypted for the owner's measuring key, so post texts stay private.
+on:
+  push:
+    branches: [map/targets-fusion]
+    paths: ['.github/workflows/history-targets.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - name: Build the relay
+        run: ./gradlew --no-daemon -q :relay:installDist
+      - name: Read the channels' history
+        env:
+          JAVA_OPTS: -Xmx512m
+        run: relay/build/install/relay/bin/relay history-targets "$RUNNER_TEMP/history" 60
+      - name: Posts per hour
+        run: cat "$RUNNER_TEMP/history/hours.txt"
+      - name: Print the recording, encrypted for the owner's measuring key
+        run: |
+          gzip -9 -c "$RUNNER_TEMP/history/corpus.jsonl" > "$RUNNER_TEMP/corpus.gz"
+          ls -la "$RUNNER_TEMP/corpus.gz"
+          openssl rand -out "$RUNNER_TEMP/k" 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass "file:$RUNNER_TEMP/k" -in "$RUNNER_TEMP/corpus.gz" -out "$RUNNER_TEMP/corpus.enc"
+          openssl pkeyutl -encrypt -pubin -inkey scripts/measure-key.pub.pem -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/k" -out "$RUNNER_TEMP/k.enc"
+          rm -f "$RUNNER_TEMP/k"
+          echo "BEGIN-KEY"; base64 -w 0 "$RUNNER_TEMP/k.enc"; echo; echo "END-KEY"
+          echo "BEGIN-CORPUS"; base64 -w 0 "$RUNNER_TEMP/corpus.enc"; echo; echo "END-CORPUS"

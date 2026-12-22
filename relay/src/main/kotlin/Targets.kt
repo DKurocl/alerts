@@ -317,6 +317,47 @@ internal fun replayTargets(corpus: File, dir: File) {
 }
 
 /**
+ * relay history-targets DIR HOURS: the last HOURS of every monitoring channel, read backwards page by page from its public preview,
+ * as DIR/corpus.jsonl for [replayTargets]: each post is read 45 seconds after it was posted (the median delay measured live, 2026-12-22),
+ * one post a read. NEPTUN keeps no history, so the corpus has channels only. DIR/hours.txt counts the posts of each hour.
+ * Reads at most one page every half second and waits as long as a 429 asks.
+ */
+internal fun historyTargets(dir: File, hours: Long) {
+    dir.mkdirs()
+    val since = Instant.now().minus(Duration.ofHours(hours))
+    val frames = ArrayList<Triple<Long, String, TgPost>>()
+    for (channel in monitorChannels()) {
+        val reader = TelegramChannel(channel.name)
+        var page = runCatching { reader.latest() }.getOrElse { System.err.println(channel.name + " unavailable: " + it.javaClass.simpleName); emptyList() }
+        var pages = 0
+        while (page.isNotEmpty() && pages < 400) {
+            page.filter { it.at >= since }.forEach { frames += Triple(it.at.plusSeconds(45).toEpochMilli(), channel.name, it) }
+            val oldest = page.minOf { it.at }
+            val first = page.mapNotNull { it.id.substringAfterLast('/').toLongOrNull() }.minOrNull() ?: break
+            if (oldest < since) break
+            page = emptyList()
+            for (attempt in 1..5) {
+                Thread.sleep(500)
+                try { page = reader.before(first); pages++; break } catch (e: SourceHttpException) {
+                    if (e.status != 429) { System.err.println(channel.name + " stopped: HTTP " + e.status); break }
+                    Thread.sleep(1000L * (e.retryAfterSeconds ?: 30))
+                } catch (e: Exception) { System.err.println(channel.name + " stopped: " + e.javaClass.simpleName); break }
+            }
+        }
+        println(channel.name + ": " + frames.count { it.second == channel.name } + " posts in " + (pages + 1) + " pages")
+    }
+    frames.sortBy { it.first }
+    File(dir, "corpus.jsonl").bufferedWriter().use { out ->
+        for ((t, name, post) in frames) out.write(JsonObject().apply {
+            addProperty("t", t); addProperty("c", name)
+            add("p", JsonArray().apply { add(JsonArray().apply { add(post.id); add(post.at.toEpochMilli()); add(post.text) }) })
+        }.toString() + "\n")
+    }
+    File(dir, "hours.txt").writeText(frames.groupingBy { Instant.ofEpochMilli(it.first).toString().take(13) }.eachCount().toSortedMap()
+        .entries.joinToString("\n") { it.key + " " + it.value } + "\n")
+}
+
+/**
  * The targets of the last 24 hours, one picture a minute, for the map replay: targets-day.json.gz beside targets.json. A restart (a deploy,
  * a reboot) reads the file back, so the day goes on; each picture holds kind, coordinates, count, confidence, heading and place name.
  */
