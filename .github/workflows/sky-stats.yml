@@ -1,0 +1,17 @@
+name: Sky clear stats (temporary)
+
+# Temporary, branch tmp/sky-clear-stats only: reads one public channel preview and prints the posts. Deleted after use.
+on:
+  push:
+    branches: [tmp/sky-clear-stats]
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -I .github/sky/collect.py khmlv 2026-09-15
