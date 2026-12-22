@@ -65,8 +65,10 @@ internal fun reportShape(drawable: Int): Path {
 // The published compass sector has a chevron. An upright outline has no implied course.
 internal fun DrawScope.drawReportMark(
     shape: Path?, centre: Offset, side: Float, direction: ReportDirection, ink: Color, paper: Color,
+    /** The exact course of a tracked target; a publication turns only to its broad direction. */
+    rotation: Float? = direction.rotation,
 ) {
-    val heading = direction.rotation
+    val heading = rotation
     withTransform({
         translate(centre.x - side / 2, centre.y - side / 2)
         scale(side / 24f, side / 24f, Offset.Zero)
@@ -108,7 +110,7 @@ internal fun ReportSymbol(type: ThreatType, direction: ReportDirection? = null) 
 @Composable
 internal fun ReportShortcut(
     reports: List<MapReport>, emptyState: String?, modifier: Modifier,
-    sourceTime: String?, onOpenSource: (String) -> Unit, showCountry: (() -> Unit)?, open: () -> Unit,
+    sourceTime: String?, showCountry: (() -> Unit)?, open: () -> Unit,
 ) {
     val counts = remember(reports) { ReportCounts(reports) }
     val types = counts.types
@@ -131,7 +133,7 @@ internal fun ReportShortcut(
             Column(Modifier.weight(1f)) {
                 Text(if (counts.published) counts.title else "Reports", style = MaterialTheme.typography.titleMedium)
                 when {
-                    sourceTime != null -> ReportSourceLine(sourceTime, onOpenSource,
+                    sourceTime != null -> ReportSourceLine(sourceTime,
                         status = when {
                             showCountry != null -> "Outside view"
                             counts.total > 0 && counts.mapped == 0L -> "List only"

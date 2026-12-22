@@ -86,4 +86,72 @@ class NeptunTest {
         assertEquals("NEPTUN", item[9].asString)
         assertTrue(item[1].isJsonNull && item[2].isJsonNull)
     }
+
+    // The fused relay: NEPTUN tracks as reports for the tracker, beside the channels.
+    private fun track(id: String, lat: Double, lon: Double, confirmed: Instant, extra: String = "") =
+        """{"id":"$id","type":"uav","locality":"Example","lat":$lat,"lon":$lon,"updatedAt":"$confirmed","confirmedAt":"$confirmed",""" +
+            """"status":"active","confidenceLevel":"high","count":3,"velocity":{"bearingDeg":90,"speedKmh":180}$extra}"""
+
+    @Test fun readKeepsMeasuredMotionAndLeavesAreasWithoutPoints() {
+        val body = """{"serverTime":"$at","threats":[${track("a", 49.0, 30.0, at.minusSeconds(60))},
+            {"id":"b","type":"kab","region":"Sumy","lat":50.9,"lon":34.8,"areaOnly":true,"updatedAt":"$at","status":"active","heading":12},
+            {"id":"c","type":"uav","lat":1,"lon":2,"updatedAt":"$at","status":"resolved"},
+            {"id":"d","type":"uav","lat":49.5,"lon":31.0,"updatedAt":"$at","status":"active","velocity":null}]}"""
+        val read = Neptun.read(body, at)
+        assertEquals(setOf("neptun:a", "neptun:b", "neptun:d"), read.active)
+        val a = read.tracks.single { it.key == "neptun:a" }
+        assertEquals(90.0, a.heading!!, 0.0)
+        assertEquals(180.0, a.speedKmh!!, 0.0)
+        assertEquals(at.minusSeconds(60), a.at)
+        assertEquals(3, a.count)
+        assertNull(read.tracks.single { it.key == "neptun:d" }.speedKmh)
+        val area = read.areas.single()
+        assertTrue(area.get("region").asBoolean)
+        assertNull(area.get("lat"))
+        assertNull(area.get("heading"))
+    }
+
+    @Test fun aNeptunTrackStaysOneTargetAsItMovesAndEndsWhenNeptunDropsIt() {
+        val tracker = ua.olex.alerts.sources.Tracker()
+        val state = NeptunState()
+        fun body(vararg rows: String, time: Instant) = """{"serverTime":"$time","threats":[${rows.joinToString()}]}"""
+        state.apply(Neptun.read(body(track("a", 49.0, 30.0, at), time = at), at), tracker, at)
+        // Five minutes later 40 km east: further than a channel's report would be joined, still NEPTUN's own track.
+        val later = at.plusSeconds(300)
+        state.apply(Neptun.read(body(track("a", 49.0, 30.55, later), time = later), later), tracker, later)
+        val shown = tracker.snapshot(later.plusSeconds(60))
+        assertEquals(1, shown.size)
+        assertEquals(listOf("NEPTUN"), shown.single().sources)
+        assertEquals(2, shown.single().trail.size)
+        assertEquals(3, shown.single().count)
+        // A minute after its last report it has flown on east at the measured speed.
+        val est = requireNotNull(shown.single().estimate)
+        assertTrue(est.second > 30.55)
+        val feed = RelayTargets.parse(json(shown, 2, 2, later.plusSeconds(60), neptun = true))
+        assertTrue(feed.neptun)
+        assertTrue(feed.threats.single().relay!!.fused)
+        assertNotNull(feed.threats.single().relay!!.estimate)
+        // Gone from NEPTUN and nobody else reported it: gone from the map.
+        val end = later.plusSeconds(10)
+        state.apply(Neptun.read(body(time = end), end), tracker, end)
+        assertEquals(0, tracker.snapshot(end).size)
+    }
+
+    @Test fun twoNeptunTracksSideBySideStayTwo() {
+        val tracker = ua.olex.alerts.sources.Tracker()
+        val state = NeptunState()
+        val body = """{"serverTime":"$at","threats":[${track("a", 49.0, 30.0, at)},${track("b", 49.05, 30.05, at)}]}"""
+        state.apply(Neptun.read(body, at), tracker, at)
+        assertEquals(2, tracker.snapshot(at.plusSeconds(30)).size)
+    }
+
+    @Test fun theFusedFeedIsVersionThreeAndCreditsNeptunOnlyWithItsData() {
+        val plain = JsonParser.parseString(json(emptyList(), 92, 90, at)).asJsonObject
+        assertEquals(3, plain.get("version").asInt)
+        assertNull(plain.get("provider"))
+        val area = Neptun.read("""{"serverTime":"$at","threats":[{"id":"b","type":"kab","region":"Sumy","areaOnly":true,"updatedAt":"$at","status":"active"}]}""", at).areas
+        val withArea = RelayTargets.parse(json(emptyList(), 92, 90, at, area, neptun = true))
+        assertTrue(withArea.neptun)
+        assertNull(withArea.threats.single().points.single().lat)
+    }
 }

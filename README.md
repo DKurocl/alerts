@@ -39,7 +39,7 @@ Follow official air alert signals. Public reports may be delayed or inaccurate. 
 | Grid | Ukrenergo's public channel preview | read at most every 20 minutes |
 | Area log | Alerts relay | District or regional observations from the public feed, including gaps |
 | Air Force | [Public posts](https://t.me/kpszsu) | On demand. Tap a post to open its original. |
-| Optional reports | [NEPTUN](https://neptun.in.ua/) via the relay | Off by default. The Reports switch applies to the map and replay. |
+| Optional reports | [NEPTUN](https://neptun.in.ua/) via the relay | The Reports switch applies to the map and replay. Credited in Settings > About only, with NEPTUN's permission for personal, never distributed use (docs/SOURCES.md). |
 | Outage schedule | [Khmelnytskoblenergo](https://hoe.com.ua/page/pogodinni-vidkljuchennja) | parsed from HTML, including late updates added above the schedule |
 | Boundaries and places | OCHA COD-AB Ukraine, CC BY-IGO | simplified to about half a kilometre |
 | History for the outlook | [Vadimkin's dataset](https://github.com/Vadimkin/ukrainian-air-raid-sirens-dataset) | used at build time only |

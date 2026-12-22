@@ -1,0 +1,74 @@
+name: Measure targets
+
+# Manual, or on a change to this file on the map branch (workflow_dispatch needs the file on the default branch). Runs the relay's target reading on this runner against the live public sources (the monitoring channels'
+# public previews and NEPTUN's public API), compares the relay's tracks with NEPTUN and draws the fullest snapshot on the
+# app's map. Writes nothing to the relay server and publishes nothing. The recorded corpus is printed encrypted for the owner's
+# measuring key, so the same run can be replayed offline with `relay replay-targets` (TRACE=1 writes each tracker decision).
+on:
+  push:
+    branches: [map/targets-fusion]
+    paths: ['.github/workflows/measure-targets.yml']
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long to read, in minutes"
+        default: "25"
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - run: ./gradlew :relay:installDist
+      - name: Read the live sources
+        env:
+          JAVA_OPTS: -Xmx256m
+        run: relay/build/install/relay/bin/relay measure-targets "$RUNNER_TEMP/measure" "${{ inputs.minutes || '25' }}"
+      - name: Print the recorded corpus, encrypted for the owner's measuring key
+        # Post texts stay private: only the holder of the private half of scripts/measure-key.pub.pem can read them.
+        run: |
+          gzip -9 -c "$RUNNER_TEMP/measure/corpus.jsonl" > "$RUNNER_TEMP/corpus.gz"
+          openssl rand -out "$RUNNER_TEMP/k" 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass "file:$RUNNER_TEMP/k" -in "$RUNNER_TEMP/corpus.gz" -out "$RUNNER_TEMP/corpus.enc"
+          openssl pkeyutl -encrypt -pubin -inkey scripts/measure-key.pub.pem -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/k" -out "$RUNNER_TEMP/k.enc"
+          rm -f "$RUNNER_TEMP/k"
+          echo "BEGIN-KEY"; base64 -w 0 "$RUNNER_TEMP/k.enc"; echo; echo "END-KEY"
+          echo "BEGIN-CORPUS"; base64 -w 0 "$RUNNER_TEMP/corpus.enc"; echo; echo "END-CORPUS"
+      - name: Compare with NEPTUN
+        run: python3 scripts/measure_targets.py "$RUNNER_TEMP/measure" "$RUNNER_TEMP/render.json"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Install pinned Android SDK
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Draw the fullest snapshot
+        env:
+          MEASURED_TARGETS: ${{ runner.temp }}/render.json
+        run: ./gradlew :app:testDebugUnitTest --tests '*GalleryTest.measuredTargetsRender' --max-workers=1
+      - name: Print the pictures
+        run: |
+          for f in apps/alerts/build/reports/ui-previews/measured-*.png; do
+            echo "BEGIN-PNG $(basename "$f")"; base64 -w 0 "$f"; echo; echo "END-PNG"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targets-measurement
+          path: |
+            ${{ runner.temp }}/measure/snap-*.json
+            ${{ runner.temp }}/measure/delays.txt
+            ${{ runner.temp }}/render.json
+            apps/alerts/build/reports/ui-previews/measured-*.png

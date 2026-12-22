@@ -10,7 +10,7 @@ import java.time.Instant
  * How much a channel's word counts. The Air Force first; the two intelligence channels and the observers in their own oblasts next; a
  * national aggregator mostly repeats others, so alone it is a hint and only adds weight to what someone else reports.
  */
-enum class SourceKind(val weight: Double) { OFFICIAL(3.0), INTEL(2.0), REGIONAL(2.0), AGGREGATOR(0.5) }
+enum class SourceKind(val weight: Double) { OFFICIAL(3.0), INTEL(2.0), REGIONAL(2.0), AGGREGATOR(0.5), PROVIDER(2.0) }
 
 /** A public channel read for targets: its [kind] and the oblasts it watches ([oblasts] empty: the whole country). */
 data class MonitorChannel(val name: String, val kind: SourceKind, val oblasts: Set<String> = emptySet())
@@ -21,7 +21,13 @@ data class MonitorChannel(val name: String, val kind: SourceKind, val oblasts: S
  * "6 реактивних"), null when it does not. [fingerprint] is the line reduced to its letters, so a copy posted by another channel is known as
  * a copy and not counted as a second source.
  */
-class Report(val channel: MonitorChannel, val threat: Threat, val type: ThreatType?, val count: Int?, val fingerprint: String) {
+class Report(
+    val channel: MonitorChannel, val threat: Threat, val type: ThreatType?, val count: Int?, val fingerprint: String,
+    /** A provider's own track id ("neptun:trk_1a2b"): its later reports follow the same target whatever the distance. */
+    val key: String? = null,
+    /** The speed the provider measured, km/h, for where the target can be by now. */
+    val speedKmh: Double? = null,
+) {
     val at: Instant get() = threat.at
 }
 

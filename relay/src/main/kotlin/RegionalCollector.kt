@@ -53,6 +53,9 @@ internal fun home(feed: AirFeed): Home {
  * when an alert starts, neither ends one early, and an outage of one source never holds back the other's news.
  */
 fun main(args: Array<String>) {
+    if (args.size == 3 && args[0] == "measure-targets") return measureTargets(File(args[1]), args[2].toLong())
+    if (args.size == 3 && args[0] == "history-targets") return historyTargets(File(args[1]), args[2].toLong())
+    if (args.size == 3 && args[0] == "replay-targets") return replayTargets(File(args[1]), File(args[2]))
     if (args.size == 2 && args[0] in setOf("targets", "probe-targets")) return collectTargets(File(args[1]), args[0] == "probe-targets")
     require(args.size == 2 && args[0] in setOf("collect", "probe")) { "Usage: relay collect|probe DATABASE, or relay targets|probe-targets OUTPUT" }
     val probe = args[0] == "probe"

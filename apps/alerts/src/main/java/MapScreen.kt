@@ -91,13 +91,13 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
         if (value == null) value = withContext(Dispatchers.Default) { CivilMapGeometry.load(context.assets) }
     }
     val targetPreferences = remember(context) { context.applicationContext.getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE) }
-    var showReports by remember { mutableStateOf(targetPreferences.getBoolean("targets", false)) }
+    var showReports by remember { mutableStateOf(targetPreferences.getBoolean("targets", true)) }
     var selected by rememberSaveable { mutableStateOf("") }
     var replay by rememberSaveable { mutableStateOf(false) }
     val mapState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     if (replay) {
         androidx.activity.compose.BackHandler { replay = false }
-        CivilReplay(geometry, { replay = false }, modifier, showReports = showReports, onOpenSource = actions.onOpenUrl)
+        CivilReplay(geometry, { replay = false }, modifier, showReports = showReports)
         return
     }
     val air = state.air
@@ -197,7 +197,17 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 else -> look.headline
             }
             val started = air.activeRaions?.get(homeKey)?.takeIf { local == AirAlertState.ACTIVE && it <= air.checkedAt }
-            val localStatus = if (started == null) status else "$status · since ${started.checkedAt(state.schedule.now)}"
+            val sky = if (local == AirAlertState.ACTIVE && !stale) state.reports.homeSky(state.schedule.now, started) else null
+            val homeMap = g?.map
+            val threat = if (local == AirAlertState.ACTIVE && !stale && homeMap != null) state.reports.homeThreat(state.schedule.now, started) { lon, lat ->
+                val (x, y) = homeMap.project(lon, lat); homeMap.at(x, y)?.key == homeKey } else null
+            val localStatus = when {
+                // A target reported after the clear sky outranks it.
+                threat != null && (sky == null || threat.at >= sky.since) -> "$status · ${threat.status}"
+                sky != null -> "$status · ${sky.status}"
+                started == null -> status
+                else -> "$status · since ${started.checkedAt(state.schedule.now)}"
+            }
             val tone = state.homeTone(local)
             val ink = tone?.ink ?: MaterialTheme.colorScheme.onSecondaryContainer
             val title = (if (shortPage) "" else "Home · ") + home.raionShort() + " raion"
@@ -212,7 +222,7 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 showReports = !showReports
                 targetPreferences.edit { putBoolean("targets", showReports) }
             }, showDetails, { detailsOpen = it }, if (shortPage) Modifier else Modifier.weight(1f), searchVisit, { searchVisit = 0 },
-                onOpenSource = actions.onOpenUrl, onUpdates = { updates = it }, airKnown = !stale, detail = detail, sideHeader = if (wide) homeStatus else null) { selected = it }
+                onUpdates = { updates = it }, airKnown = !stale, detail = detail, sideHeader = if (wide) homeStatus else null) { selected = it }
         }
     }
 }
@@ -237,7 +247,9 @@ private fun ReportGuideContent(showNotice: Boolean = true) {
         }
         Text("A missing marker does not confirm an outcome.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-        Text("Alerts does not show Neptun’s confidence ratings or the number of original sources.",
+        Text("Tracked targets show their reported route as a dotted line. A dashed step leads from the last report to where the target is estimated now, and a ring marks where it is said to head.",
+            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        Text("Fainter marks are weaker or older reports. Confirmed means the Air Force or several sources reported it.",
             style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         if (showNotice) Text(REPORT_NOTE, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
     }
@@ -340,7 +352,7 @@ private fun MapCard(
     g: MapGeometry, measurer: TextMeasurer, air: AirSnapshot, now: Instant, backdrop: MapBackdrop, homeKey: String, selected: String,
     feed: ReportSnapshot, showReports: Boolean, onToggleReports: () -> Unit,
     menuOpen: Boolean, setMenuOpen: (Boolean) -> Unit, modifier: Modifier, searchVisit: Int, onSearchHandled: () -> Unit,
-    onOpenSource: (String) -> Unit, onUpdates: (Int) -> Unit, airKnown: Boolean, detail: ua.olex.alerts.model.AlertDetail?,
+    onUpdates: (Int) -> Unit, airKnown: Boolean, detail: ua.olex.alerts.model.AlertDetail?,
     sideHeader: (@Composable () -> Unit)?, updateSelection: (String) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -451,20 +463,30 @@ private fun MapCard(
         return if (inside) ua.olex.alerts.model.Cover.CLEAR else ua.olex.alerts.model.Cover.UNKNOWN
     }
 
-    val mentions = remember(feed.items, showReports, feed.neptun) {
-        if (showReports && !feed.neptun) placeMentions(feed.items) else emptyList()
+    // The relay's own tracks (channels and NEPTUN fused, with routes) replace the publication rows when it sends them.
+    val tracked = remember(feed.items) { feed.items.any { it.relay?.fused == true } }
+    val mentions = remember(feed.items, showReports, feed.neptun, tracked) {
+        if (showReports && !feed.neptun && !tracked) placeMentions(feed.items) else emptyList()
     }
     val reports = remember(feed, showReports, air, detail, g, airKnown, now) {
         if (!showReports || !airKnown || !feed.current(now)) emptyList()
+        else if (tracked) fusedRows(feed.items, now, ::coverOf)
         else if (feed.neptun) neptunRows(feed.items, now)
         else reportRows(ua.olex.alerts.model.TargetRules.marks(mentions, now, feed.standDowns, ::coverOf) { detail?.causes?.get(it) })
     }
-    // A region, an origin or a destination alone has no pin. Never project a path from a post.
+    // A region, an origin or a destination alone has no pin. A publication never gets a path; a tracked target keeps its reported route.
     val pins = remember(reports, map) {
-        reports.filter { it.canPin }.associate { report ->
-            val place = report.mark.at
-            val (x, y) = map.project(requireNotNull(place.lon), requireNotNull(place.lat))
+        reports.mapNotNull { report -> report.pin?.let { report to it } }.associate { (report, pin) ->
+            val (x, y) = map.project(pin.first, pin.second)
             report.id to Offset(x, y)
+        }
+    }
+    // Each tracked target's reported route and where it heads, projected once per refresh.
+    val routes = remember(reports, map) {
+        reports.filter { it.fused && it.canPin }.associate { report ->
+            val trail = report.mark.threat.relay?.trail.orEmpty().map { (lon, lat) -> map.project(lon, lat).let { (x, y) -> Offset(x, y) } }
+            val toward = report.toward?.let { (lon, lat) -> map.project(lon, lat).let { (x, y) -> Offset(x, y) } }
+            report.id to (trail to toward)
         }
     }
     var groupIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -480,14 +502,15 @@ private fun MapCard(
     val markerById = remember(markers) { markers.associateBy { it.id } }
     val zoomFactor = base() * scale
     val stacks = remember(markers, zoomFactor, density) {
-        reportStacks(markers.map { it.id }, pins, zoomFactor, density).map { ids ->
+        // Tracked marks are 24 dp wide: closer than that they overlap, and a recorded busy night (66 targets) drew badges on top of each other.
+        reportStacks(markers.map { it.id }, pins, zoomFactor, density, if (tracked) 26f else 18f).map { ids ->
             ReportStack(ids.map(markerById::getValue))
         }
     }
     val badgeType = MaterialTheme.typography.labelSmall
-    val badgeLabels = remember(stacks) { stacks.filter { it.reportCount > 1 }.map { it.countLabel }.toSet() }
+    val badgeLabels = remember(stacks) { stacks.mapNotNull { stack -> stack.badge?.let { it to stack.paper } }.toSet() }
     val badges = remember(measurer, badgeType, badgeLabels) {
-        badgeLabels.associateWith { PublicationBadge(measurer, it, badgeType) }
+        badgeLabels.associateWith { (label, paper) -> PublicationBadge(measurer, label, badgeType, paper) }
     }
     val currentStacks by androidx.compose.runtime.rememberUpdatedState(stacks)
     val reportPins by androidx.compose.runtime.rememberUpdatedState(pins)
@@ -674,13 +697,7 @@ private fun MapCard(
                             ua.olex.family.GroupTitle("Grouped reports")
                             Text(headline, style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                            Text(androidx.compose.ui.text.buildAnnotatedString {
-                                append(reportSource)
-                                if (feed.neptun && feed.current(now) && airKnown) {
-                                    append(" · ")
-                                    appendNeptunLink(onOpenSource)
-                                }
-                            }, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
+                            Text(reportSource, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                         }
                         reportItems(visibleReports, now) { report -> setMenuOpen(false); chooseReport(report) }
@@ -695,7 +712,7 @@ private fun MapCard(
                     } else {
                         item(key = "report-switch") {
                             ua.olex.family.SwitchRow(RowPlace.Alone, "Reports on map and in replay",
-                                if (showReports) reportSource else "Neptun · Optional", showReports) { onToggleReports() }
+                                if (showReports) reportSource else "Off", showReports) { onToggleReports() }
                         }
                         if (!showReports) {
                             item(key = "official-reader") {
@@ -725,10 +742,6 @@ private fun MapCard(
                                         reports.isEmpty() -> append(emptyReports)
                                         feed.neptun -> append(counts.header)
                                         else -> append(counts.breakdown)
-                                    }
-                                    if (feed.neptun && feed.current(now) && airKnown) {
-                                        append(" · ")
-                                        appendNeptunLink(onOpenSource)
                                     }
                                     if (reports.isNotEmpty()) append("\n$REPORT_NOTE")
                                 }
@@ -834,7 +847,7 @@ private fun MapCard(
             // Test the anchors actually drawn on the canvas. List-only entries have no anchor.
             val outside = scale > 1f && box.width > 0 && box.height > 0 && stacks.isNotEmpty() &&
                 allReportsOutside(stacks, pins, zoomFactor, clamp(offset, scale), box)
-            ReportShortcut(reports, emptyReports, Modifier, sourceTime, onOpenSource,
+            ReportShortcut(reports, emptyReports, Modifier, sourceTime,
                 showCountry = if (outside) ::showCountry else null) {
                 focusSearch = false
                 openReports()
@@ -1040,19 +1053,63 @@ private fun MapCard(
                         val p = Offset(c.x * total + o.x, c.y * total + o.y)
                         drawCircle(Color.White, 6.dp.toPx(), p); drawCircle(cs.primary, 4.2.dp.toPx(), p)
                     }
+                    // Routes first, under every mark: a faint dotted line through the places the reports put a target, a dashed step from
+                    // its last report to where it is estimated by now, and a dashed line with a ring to where it is said to head.
+                    if (tracked) {
+                        val dotted = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(1.2f * density, 3.2f * density))
+                        val dashed = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f * density, 4f * density))
+                        // On a busy night routes cross into a tangle (a recorded night had 42 marks drawn at once): past 12 marks, only the
+                        // chosen target shows where it came from and where it heads.
+                        val busy = markers.size > 12
+                        for (report in markers) {
+                            val (trail, toward) = routes[report.id] ?: continue
+                            val centre = pins.getValue(report.id) * total + o
+                            val chosen = chosenReport?.id == report.id
+                            val full = chosen || !busy
+                            val a = report.alpha(now) * (if (chosen) 1f else 0.9f)
+                            val line = (if (chosen) cs.primary else colours.ink).copy(alpha = a)
+                            val points = trail.map { it * total + o }
+                            if (full && points.size >= 2) {
+                                val path = Path()
+                                points.forEachIndexed { k, p -> if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
+                                drawPath(path, colours.halo.copy(alpha = a * 0.7f), style = Stroke(3.2f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                                drawPath(path, line.copy(alpha = a * 0.8f), style = Stroke(1.8f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = dotted))
+                            }
+                            // Where it may be by now: a faint circle that grows with the time since the last report.
+                            if (full) report.uncertaintyKm(now)?.let { km ->
+                                val radius = km.toFloat() * map.unitsPerKm * total
+                                if (radius > 10 * density) {
+                                    drawCircle(line.copy(alpha = a * 0.07f), radius, centre)
+                                    drawCircle(line.copy(alpha = a * 0.22f), radius, centre, style = Stroke(1f * density))
+                                }
+                            }
+                            points.lastOrNull()?.takeIf { report.estimated && (it - centre).getDistance() > 3 * density }?.let { last ->
+                                drawLine(line.copy(alpha = a * 0.6f), last, centre, 1.4f * density, pathEffect = dashed)
+                                drawCircle(line.copy(alpha = a * 0.6f), 2f * density, last)
+                            }
+                            toward?.takeIf { full }?.let { t ->
+                                val tp = t * total + o
+                                if ((tp - centre).getDistance() > 14 * density) {
+                                    drawLine(line.copy(alpha = a * 0.55f), centre, tp, 1.4f * density, pathEffect = dashed)
+                                    drawCircle(line.copy(alpha = a * 0.55f), 3.5f * density, tp, style = Stroke(1.4f * density))
+                                }
+                            }
+                        }
+                    }
                     for (stack in stacks.asReversed()) {
                         val centre = pins.getValue(stack.first.id) * total + o
                         val chosen = chosenReport != null && chosenReport.id in stack.ids
-                        val side = (if (chosen) 28 else 22) * density
-                        val ink = if (chosen) cs.primary else colours.ink
-                        val shape = stack.commonType?.reportDrawable?.let(shapes::get)
-                        drawReportMark(shape, centre, side, stack.direction, ink, colours.halo)
-                        if (stack.reportCount > 1) {
-                            // A document badge counts publications, including possible duplicates.
-                            val heading = stack.direction.rotation
+                        val side = (if (chosen) 28 else if (stack.first.fused) 24 else 22) * density
+                        val strength = stack.reports.maxOf { it.alpha(now) }
+                        val ink = (if (chosen) cs.primary else colours.ink).copy(alpha = if (chosen) 1f else strength)
+                        val shape = stack.type?.reportDrawable?.let(shapes::get)
+                        drawReportMark(shape, centre, side, stack.direction, ink, colours.halo.copy(alpha = maxOf(strength, 0.6f)), stack.heading)
+                        stack.badge?.let { label ->
+                            // A document badge counts the marks that share the spot, including possible duplicates; × is a group size.
+                            val heading = stack.heading
                             val above = heading != null && heading in 90f..180f
                             val dot = if (shape == null) centre else centre + Offset(side * .55f, side * (if (above) -.55f else .55f))
-                            badges.getValue(stack.countLabel).draw(this, dot, cs.primary, cs.onPrimary, colours.halo,
+                            badges.getValue(label to stack.paper).draw(this, dot, cs.primary, cs.onPrimary, colours.halo,
                                 (if (chosen) 3f else 1.5f) * density)
                         }
                     }
@@ -1062,9 +1119,9 @@ private fun MapCard(
                         Modifier.align(Alignment.TopStart).padding(12.dp).onSizeChanged { badgeSize = it })
                 }
                 if (offerOnMap) {
-                    ua.olex.family.FamilyButton("Neptun", onToggleReports,
+                    ua.olex.family.FamilyButton("Reports", onToggleReports,
                         Modifier.align(Alignment.TopEnd).padding(12.dp).onSizeChanged { offerSize = it }
-                            .semantics { contentDescription = "Enable Neptun reports" }, glyph = Glyph.ADD)
+                            .semantics { contentDescription = "Show reports on the map" }, glyph = Glyph.ADD)
                 }
                 PlaceNamesToggle(cityLabels, setCityLabels,
                     Modifier.align(Alignment.BottomStart).padding(
@@ -1185,9 +1242,9 @@ private fun MapCard(
 private val cardGap = UiTokens.sectionTitleGap - UiTokens.rowGap
 
 /** Each anchor is a reported locality. Do not average positions or spread them apart. */
-internal fun reportStacks(ids: List<String>, pins: Map<String, Offset>, scale: Float, density: Float): List<List<String>> {
+internal fun reportStacks(ids: List<String>, pins: Map<String, Offset>, scale: Float, density: Float, radiusDp: Float = 18f): List<List<String>> {
     val groups = mutableListOf<MutableList<String>>()
-    val radius = 18f * density
+    val radius = radiusDp * density
     ids.forEach { id ->
         val point = pins.getValue(id)
         val same = groups.firstOrNull { (pins.getValue(it.first()) - point).getDistance() * scale < radius }

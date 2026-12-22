@@ -41,6 +41,93 @@ class MapReportsTest {
         assertTrue(rows.last().summary(now).startsWith("Advisory only"))
     }
 
+    @Test fun trackedTargetsSitAtTheirEstimateKeepTheirRouteAndExactCourse() {
+        val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":3,"provider":"NEPTUN","generated":1,"channels":92,"answering":90,
+            "targets":[
+                {"id":"f1","type":"JET_DRONE","count":3,"lat":49.0,"lon":30.5,"place":"Баришівка","approaching":false,"region":false,
+                    "heading":97,"to":{"name":"Яготин","lat":50.25,"lon":31.77},"est":[49.01,30.6],"speed":420,"first":1,"updated":1,
+                    "confidence":"HIGH","official":true,"sources":["kpszsu","NEPTUN"],"trail":[[49.0,30.0,1],[49.0,30.5,1]]},
+                {"id":"f2","type":"DRONE","lat":50.0,"lon":31.0,"place":"Ніжин","approaching":true,"region":false,"heading":12,
+                    "first":1,"updated":1,"confidence":"MEDIUM","official":false,"sources":["RadarChernihiv","NEPTUN"],"trail":[[49.6,30.9,1]]},
+                {"id":"f3","type":"JET_DRONE","lat":49.5,"lon":36.5,"place":"Чугуїв","approaching":false,"region":false,"heading":200,
+                    "first":1,"updated":1,"confidence":"MEDIUM","official":false,"sources":["cxidua"],"trail":[[49.5,36.5,1]]},
+                {"id":"neptun:b","type":"BOMB","guessed":false,"place":"Sumy","updated":1,"first":1,"approaching":false,"advisory":false,
+                    "region":true,"confidence":"LOW","official":false,"sources":["NEPTUN"],"trail":[]}
+            ]}""")
+        assertTrue(sample.neptun)
+        val rows = fusedRows(sample.threats, now)
+        assertEquals(listOf("relay:f1", "relay:f2", "relay:f3", "relay:neptun:b"), rows.map { it.id })
+        val jet = rows[0]
+        assertEquals(30.6 to 49.01, jet.pin)
+        assertEquals(31.77 to 50.25, jet.toward)
+        assertEquals(97f, jet.heading)
+        assertTrue(jet.estimated)
+        assertTrue(jet.title.contains("×3"))
+        assertTrue(jet.summary(now).startsWith("Estimated position"))
+        // The card names the channels; NEPTUN is credited in About, never on the map, and a NEPTUN-only target names nobody.
+        assertTrue(jet.details(now).contains("kpszsu"))
+        rows.forEach { assertFalse(it.details(now).contains("NEPTUN", ignoreCase = true)) }
+        assertEquals("×3", ReportStack(listOf(jet)).badge)
+        // Where a jet drone reported minutes ago may be: the circle that held three of four next reports on a recorded night.
+        assertEquals(14.0, jet.uncertaintyKm(java.time.Instant.ofEpochMilli(1).plusSeconds(120)))
+        assertEquals(40.0, jet.uncertaintyKm(java.time.Instant.ofEpochMilli(1).plusSeconds(1200)))
+        // Two tracked targets at one spot are one group of about four drones, not "2".
+        assertEquals("~4", ReportStack(listOf(jet, rows[1])).badge)
+        assertEquals(97f, ReportStack(listOf(jet)).heading)
+        // Heading to Nizhyn: the mark stays at the last place it was reported at, the destination is where its line points.
+        val drone = rows[1]
+        assertEquals(30.9 to 49.6, drone.pin)
+        assertEquals(31.0 to 50.0, drone.toward)
+        assertTrue(drone.summary(now).contains("Heading to place"))
+        // Only one channel: drawn while no official alert map says the place is calm, listed when it does.
+        assertTrue(rows[2].canPin)
+        assertFalse(rows[3].canPin)
+        val calm = fusedRows(sample.threats, now) { if (it.lon == 36.5) Cover.CLEAR else Cover.ALERT }
+        assertFalse(calm.single { it.id == "relay:f3" }.canPin)
+        assertTrue(calm.single { it.id == "relay:f1" }.canPin)
+        assertEquals("4 targets", ReportCounts(rows).title)
+        assertTrue(jet.alpha(now) > drone.alpha(now))
+        assertTrue(ReportSnapshot(sample.threats, readAt = now, neptun = true).sourceLine(now).startsWith("Tracked from public channels"))
+    }
+
+    @Test fun theHomeChannelsClearSkyShowsOnlyDuringTheAlertItBelongsTo() {
+        val since = now.minusSeconds(300)
+        val feed = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":3,"generated":${now.toEpochMilli()},"channels":92,"answering":90,
+            "sky":{"since":${since.toEpochMilli()},"level":"CLEAR","source":"khmlv"},"targets":[]}""")
+        val snapshot = ReportSnapshot(feed.threats, readAt = now)
+        val sky = requireNotNull(snapshot.homeSky(now, now.minusSeconds(1800)))
+        assertTrue(sky.clear)
+        assertTrue(sky.short.startsWith("Sky clear for now since"))
+        // A word from before this alert began, no alert, or an old reading: nothing.
+        assertNull(snapshot.homeSky(now, now.minusSeconds(60)))
+        assertNull(snapshot.homeSky(now, null))
+        assertNull(snapshot.copy(readAt = now.minusSeconds(600)).homeSky(now, now.minusSeconds(1800)))
+        // The entry never becomes a target.
+        assertTrue(fusedRows(feed.threats, now).isEmpty())
+    }
+
+    @Test fun aTargetSaidToHeadForHomeShowsOnTopOfTheHomeAlert() {
+        val t = now.minusSeconds(120).toEpochMilli()
+        val feed = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":3,"generated":${now.toEpochMilli()},"channels":92,"answering":90,"targets":[
+                {"id":"f1","type":"DRONE","lat":49.80,"lon":27.60,"place":"North","heading":220,
+                    "to":{"name":"Home","lat":49.42,"lon":26.98},"first":$t,"updated":$t,"confidence":"MEDIUM","official":false,
+                    "sources":["a","b"],"trail":[[49.80,27.60,$t]]},
+                {"id":"f2","type":"DRONE","lat":48.50,"lon":35.00,"place":"Far","heading":270,"first":$t,"updated":$t,
+                    "confidence":"HIGH","official":true,"sources":["a"],"trail":[[48.50,35.00,$t]]}]}""")
+        val snapshot = ReportSnapshot(feed.threats, readAt = now)
+        val home = { lon: Double, lat: Double -> lon in 26.8..27.2 && lat in 49.3..49.6 }
+        val threat = requireNotNull(snapshot.homeThreat(now, now.minusSeconds(1800), home))
+        assertEquals(false, threat.inside)
+        assertEquals("Attack drone reported heading here", threat.status)
+        // Only during the alert it came in, and never from a course alone.
+        assertNull(snapshot.homeThreat(now, now.minusSeconds(60), home))
+        assertNull(snapshot.homeThreat(now, null, home))
+        assertNull(snapshot.homeThreat(now, now.minusSeconds(1800)) { lon, lat -> lon in 27.5..27.7 && lat in 49.0..49.3 })
+    }
+
     @Test fun aGroupWithACourseAndNoPointKeepsItsArrowAndStaysInTheList() {
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
             "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,

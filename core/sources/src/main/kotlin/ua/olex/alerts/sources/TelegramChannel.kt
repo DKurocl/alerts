@@ -19,6 +19,12 @@ class TelegramChannel(private val name: String) {
         val page = http.get("https://t.me/s/$name" + (after?.let { "?after=$it" } ?: "")).body
         return if (after != null && !page.contains("tgme_widget_message ")) emptyList() else TelegramParser.parse(page)
     }
+
+    /** The page of posts before the one numbered [before]: the public preview's own paging, for the relay's offline tests. */
+    fun before(before: Long): List<TgPost> {
+        val page = http.get("https://t.me/s/$name?before=$before").body
+        return if (!page.contains("tgme_widget_message ")) emptyList() else TelegramParser.parse(page)
+    }
 }
 
 object TelegramParser {

@@ -1628,6 +1628,9 @@ class GalleryTest {
     }
 
     @Test fun selectedRaionHasEqualGapsAndTappingItAgainClosesTheCard() {
+        // The civil layout with the report layer turned off by the owner (it is on by default).
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE).edit(commit = true) { putBoolean("targets", false) }
         val output = File("build/reports/ui-previews").apply { mkdirs() }
         val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED, mapOf("22" to AirAlertState.ACTIVE)))
         val variant = mutableIntStateOf(0)
@@ -1701,7 +1704,8 @@ class GalleryTest {
     @Test fun reportLayerCanBeEnabledFromTheMapAndExplainsOffscreenAndListOnlyData() {
         val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
-        prefs.edit(commit = true) { remove("targets") }
+        // Turned off by the owner: the layer is on by default since the fused targets.
+        prefs.edit(commit = true) { putBoolean("targets", false) }
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
             "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,
             "targets":[
@@ -1725,9 +1729,9 @@ class GalleryTest {
                 check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Enable Neptun reports").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Show reports on the map").fetchSemanticsNodes().isNotEmpty() }
         compose.runOnIdle { assertEquals(0, reads) }
-        compose.onNodeWithContentDescription("Enable Neptun reports").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Show reports on the map").assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.runOnIdle { check(reads > 0 && prefs.getBoolean("targets", false)) }
         for (mode in listOf("dark", "large-font", "light")) {
@@ -1756,10 +1760,93 @@ class GalleryTest {
         compose.runOnIdle { check(!prefs.getBoolean("targets", true)) }
     }
 
-    @Test fun defaultMapShowsCivilUpdatesWithoutReportRequests() {
+    @Test fun trackedTargetsShowRoutesCoursesAndGroupSizesByDefault() {
         val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
         prefs.edit(commit = true) { remove("targets") }
+        val t = now.toEpochMilli()
+        val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":3,"provider":"NEPTUN","generated":$t,"channels":92,"answering":90,
+            "targets":[
+                {"id":"f1","type":"DRONE","count":4,"lat":49.62,"lon":27.95,"place":"Старокостянтинів","approaching":false,"region":false,
+                    "heading":285,"to":{"name":"Хмельницький","lat":49.42,"lon":26.98},"est":[49.6,27.85],"speed":180,"first":${t - 900_000},
+                    "updated":${t - 120_000},"confidence":"HIGH","official":true,"sources":["kpszsu","NEPTUN"],
+                    "trail":[[49.35,28.6,${t - 900_000}],[49.5,28.25,${t - 500_000}],[49.62,27.95,${t - 120_000}]]},
+                {"id":"f2","type":"JET_DRONE","lat":50.1,"lon":27.0,"place":"Шепетівка","approaching":false,"region":false,"heading":170,
+                    "first":${t - 300_000},"updated":${t - 60_000},"confidence":"MEDIUM","official":false,"sources":["khmlv"],
+                    "trail":[[50.45,27.1,${t - 300_000}],[50.1,27.0,${t - 60_000}]]},
+                {"id":"neptun:b","type":"BOMB","place":"Sumy","updated":$t,"first":$t,"approaching":false,"advisory":false,
+                    "region":true,"confidence":"LOW","official":false,"sources":["NEPTUN"],"trail":[]}
+            ]}""")
+        var reads = 0
+        val callbacks = appActionsFor(actions, onReports = { reads++ })
+        val state = app.copy(air = air(AirAlertState.ACTIVE), reports = ReportSnapshot(sample.threats, now, neptun = sample.neptun))
+        val dark = mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = dark.value) { AlertsApp(state, callbacks, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Map legend").fetchSemanticsNodes().isNotEmpty() }
+        val out = File("build/reports/ui-previews").apply { mkdirs() }
+        for (theme in listOf("light", "dark")) {
+            compose.runOnIdle { dark.value = theme == "dark" }
+            compose.mainClock.advanceTimeBy(7000)
+            compose.onNodeWithContentDescription("Map of Ukraine by raion", substring = true).assertIsDisplayed()
+            out.resolve("map-tracked-$theme.png").outputStream().use {
+                check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        }
+        compose.runOnIdle { check(reads > 0) }
+    }
+
+    /** Only in the measure-targets workflow: draws a real fused snapshot (MEASURED_TARGETS) around home and across Ukraine. */
+    @Test fun measuredTargetsRender() = renderTargets(System.getenv("MEASURED_TARGETS"), "measured")
+
+    // A quieter minute (the ten targets nearest home) where every mark is drawn with its route and uncertainty circle.
+    @Test fun quietTargetsRender() = renderTargets(System.getenv("QUIET_TARGETS"), "quiet")
+
+    private fun renderTargets(path: String?, prefix: String) {
+        org.junit.Assume.assumeTrue(path != null && File(path).isFile)
+        val feed = ua.olex.alerts.sources.RelayTargets.parse(File(path!!).readText())
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE).edit(commit = true) { remove("targets") }
+        // The oblasts the targets are in are under alert, as on the night they come from; home has its own raion alert.
+        val alerted = feed.threats.mapNotNull { it.points.firstOrNull()?.oblast }.filter { it in oblastNames && it != HOME_OBLAST }
+            .associateWith { AirAlertState.ACTIVE }
+        val state = app.copy(air = air(AirAlertState.ACTIVE, alerted), reports = ReportSnapshot(feed.threats, now, neptun = feed.neptun))
+        val dark = mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = dark.value) { AlertsApp(state, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Map legend").fetchSemanticsNodes().isNotEmpty() }
+        val out = File("build/reports/ui-previews").apply { mkdirs() }
+        fun save(name: String) = out.resolve("$prefix-$name.png").outputStream().use {
+            check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        for (theme in listOf("light", "dark")) {
+            compose.runOnIdle { dark.value = theme == "dark" }
+            compose.mainClock.advanceTimeBy(3000)
+            compose.waitForIdle()
+            save("home-$theme")
+        }
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+        compose.mainClock.advanceTimeBy(2000)
+        compose.waitForIdle()
+        save("country-dark")
+        compose.runOnIdle { dark.value = false }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        save("country-light")
+    }
+
+    @Test fun defaultMapShowsCivilUpdatesWithoutReportRequests() {
+        val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
+        // The owner turned the report layer off: the map reads no reports (the layer is on by default).
+        prefs.edit(commit = true) { putBoolean("targets", false) }
         var reads = 0
         val callbacks = appActionsFor(actions, onReports = { reads++ })
         val state = app.copy(air = air(AirAlertState.NO_ALERT_REPORTED), reports = ReportSnapshot(threats, now))
@@ -1784,10 +1871,11 @@ class GalleryTest {
         compose.onNodeWithContentDescription("Alerts and reports").performClick()
         compose.onNodeWithText("Reports").performClick()
         compose.onNodeWithText("Air Force").assertIsDisplayed()
-        compose.onNodeWithText("Neptun · Optional").assertIsDisplayed()
+        compose.onNodeWithText("Off").assertIsDisplayed()
+        compose.onNodeWithText("Neptun", substring = true, ignoreCase = true).assertDoesNotExist()
         compose.onNodeWithText("Reading reports").performClick()
         compose.onNodeWithText("Reports grouped together").assertIsDisplayed()
-        compose.onNodeWithText("Alerts does not show Neptun", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Tracked targets show their reported route", substring = true).assertIsDisplayed()
         compose.onNodeWithText(REPORT_NOTE).assertIsDisplayed()
         compose.onNodeWithContentDescription("2 reports").assertIsDisplayed()
         for (theme in listOf("light", "dark")) {
@@ -1801,7 +1889,7 @@ class GalleryTest {
         compose.onNodeWithText("Reading reports").performClick()
         compose.onNodeWithText("Reports grouped together").assertDoesNotExist()
         compose.onNodeWithText("Reports on map and in replay").performClick()
-        compose.onNodeWithText("Neptun · Optional").assertDoesNotExist()
+        compose.onNodeWithText("Off").assertDoesNotExist()
         compose.runOnIdle { check(reads > 0 && prefs.getBoolean("targets", false)) }
     }
 
@@ -2190,7 +2278,7 @@ class GalleryTest {
         compose.onNodeWithText("Positions are unverified", substring = true).assertIsDisplayed()
     }
 
-    @Test fun neptunReportsKeepAttributionAndExposeListOnlyMentions() {
+    @Test fun neptunReportsShowNoCreditOnTheMapAndExposeListOnlyMentions() {
         enableReportFixtures()
         val sent = now.minusSeconds(60).toEpochMilli()
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
@@ -2222,7 +2310,7 @@ class GalleryTest {
         save("neptun-home-dark.png")
         compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
         compose.mainClock.advanceTimeBy(1500)
-        val source = compose.onNodeWithText("2 on map · ${now.clock()} · Neptun", useUnmergedTree = true)
+        val source = compose.onNodeWithText("2 on map · ${now.clock()}", useUnmergedTree = true)
         source.assertIsDisplayed()
         compose.onNodeWithText("4 reports").assertIsDisplayed()
         compose.onNodeWithText("Toward Example", substring = true, useUnmergedTree = true).assertDoesNotExist()
@@ -2233,17 +2321,16 @@ class GalleryTest {
             compose.onNodeWithText("4 reports").assertIsDisplayed()
             if (name != "dark") save("neptun-map-$name.png")
         }
-        source.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .91f, height * .5f)) }
-        compose.waitForIdle()
-        check(opened == listOf(NEPTUN_URL))
+        // NEPTUN is credited in About only (personal use, allowed by its admin): nothing on the map names or opens it.
+        compose.onAllNodesWithText("Neptun", substring = true, ignoreCase = true, useUnmergedTree = true).assertCountEquals(0)
         compose.onNodeWithContentDescription("Public reports: ", substring = true).performClick()
         compose.waitForIdle()
-        check(opened.size == 1)
+        check(opened.isEmpty())
         compose.onNodeWithText("2 on map · 2 with course", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Direction unknown", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the source map").assertDoesNotExist()
-        compose.onAllNodesWithText("Neptun", substring = true).assertCountEquals(1)
+        compose.onAllNodesWithText("Neptun", substring = true, ignoreCase = true, useUnmergedTree = true).assertCountEquals(0)
         compose.onNodeWithText("Report snapshot 11:00:00", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("4 reports · 2 without a count", substring = true).assertIsDisplayed()
         compose.onNodeWithText("2 in list only · 1 with course", substring = true).assertIsDisplayed()
@@ -2268,7 +2355,8 @@ class GalleryTest {
         val note = androidx.compose.ui.test.hasText("1 report gives only a destination", substring = true)
         compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(note)
         compose.onNode(note).assertIsDisplayed()
-        assertEquals(listOf(NEPTUN_URL), opened)
+        compose.onAllNodesWithText("Neptun", substring = true, ignoreCase = true, useUnmergedTree = true).assertCountEquals(0)
+        check(opened.isEmpty())
     }
 
     /** Synthetic layout fixture. No live data is read or recorded by the screenshot test. */

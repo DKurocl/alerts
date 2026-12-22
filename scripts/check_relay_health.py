@@ -35,6 +35,7 @@ def read(path, limit):
                 raise CheckFailure("oversize archive")
         doc = json.loads(data)
         if not isinstance(doc, dict) or not (doc.get("version") == 1 or (
+                path == "targets.json" and doc.get("version") == 3) or (
                 path in ("targets.json", "targets-day.json.gz") and doc.get("version") == 2
                 and doc.get("provider") == "NEPTUN")):
             raise CheckFailure("unexpected schema version")

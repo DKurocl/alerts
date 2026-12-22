@@ -199,7 +199,7 @@ object ThreatParser {
                 .first { it.first == m.groupValues[1] }.second.let { return it }
         }
         val from = mapOf("півночі" to 180.0, "сходу" to 270.0, "півдня" to 0.0, "заходу" to 90.0)
-        Regex("(?:з|зі|із)\\s+(півночі|сходу|півдня|заходу)").find(lower)?.let { return from.getValue(it.groupValues[1]) }
+        Regex("(?<!\\p{L})(?:з|зі|із)\\s+(півночі|сходу|півдня|заходу)").find(lower)?.let { return from.getValue(it.groupValues[1]) }
         return null
     }
 

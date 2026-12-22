@@ -110,37 +110,11 @@ internal fun HomeStatus(title: String, summary: String, glyph: Glyph, paper: Col
     }
 }
 
-/** Keep the publication time and its source together. Only the name opens the provider. */
+/** The time of the report snapshot, after a short status. NEPTUN is credited in About (see AboutPage), not on the map. */
 @Composable
-internal fun ReportSourceLine(
-    time: String, onOpenSource: (String) -> Unit, modifier: Modifier = Modifier, status: String? = null,
-) {
-    val credit = androidx.compose.ui.text.buildAnnotatedString {
-        if (status != null) append("$status · ")
-        append("$time · ")
-        appendNeptunLink(onOpenSource)
-    }
-    Text(credit, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
-}
-
-internal fun androidx.compose.ui.text.AnnotatedString.Builder.appendNeptunLink(onOpenSource: (String) -> Unit) {
-    val style = androidx.compose.ui.text.SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
-    withLink(androidx.compose.ui.text.LinkAnnotation.Url(NEPTUN_URL, androidx.compose.ui.text.TextLinkStyles(style)) {
-        onOpenSource(NEPTUN_URL)
-    }) { append("Neptun") }
-}
-
-/** Visible credit required by https://neptun.in.ua/api-terms. The touch target is larger than the text. */
-@Composable
-internal fun NeptunCredit(onOpenSource: (String) -> Unit, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    Box(modifier.clip(androidx.compose.foundation.shape.CircleShape)
-        .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Open NEPTUN") { onOpenSource(NEPTUN_URL) }
-        .heightIn(min = 48.dp).widthIn(min = 48.dp), contentAlignment = Alignment.Center) {
-        Text("Neptun", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant,
-            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-            modifier = Modifier.padding(horizontal = 4.dp))
-    }
+internal fun ReportSourceLine(time: String, modifier: Modifier = Modifier, status: String? = null) {
+    Text(if (status != null) "$status · $time" else time, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
 
 /** Use the same text inset and row metrics as Home. Only expandable summaries react to taps. */

@@ -62,7 +62,9 @@ internal fun replayReports(json: JSONObject): ReplayReports {
             val entry = list.optJSONArray(k) ?: return@mapNotNull null
             val type = ThreatType.entries.find { it.name == entry.optString(0) }
                 ?: return@mapNotNull null
-            val neptun = version == 2 && entry.optString(9) == "NEPTUN"
+            // Version 2 rows are NEPTUN's own publications; a fused row (version 1) marks a target NEPTUN also reported, for the credit only.
+            val credit = entry.optString(9) == "NEPTUN"
+            val neptun = version == 2 && credit
             if ((!neptun && (type == ThreatType.AIRCRAFT || entry.optString(4) !in setOf("MEDIUM", "HIGH"))) ||
                 entry.isNull(6) || entry.optBoolean(8, false)) return@mapNotNull null
             val place = ua.olex.alerts.model.Translit.latin(entry.optString(6)).trim()
@@ -81,7 +83,7 @@ internal fun replayReports(json: JSONObject): ReplayReports {
                 "advisory" -> "Advisory · $place"
                 else -> place
             }
-            key to ReplayReport(type, label, ReportDirection.from(entry.optDouble(5, -1.0)), k, neptun)
+            key to ReplayReport(type, label, ReportDirection.from(entry.optDouble(5, -1.0)), k, credit)
         }.groupBy({ it.first }, { it.second }).values.map { group ->
             group.first().copy(direction = ReportDirection.ofGroup(group.map { it.direction }))
         }
@@ -210,7 +212,7 @@ private fun ReplayDay.lines(frame: ReplayFrame, map: ua.olex.alerts.model.Ukrain
  */
 @Composable
 internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: Modifier = Modifier, source: () -> ReplayDay = ::loadReplay,
-    showReports: Boolean, reportSource: () -> ReplayReports = ::loadReplayReports, onOpenSource: (String) -> Unit = {}) {
+    showReports: Boolean, reportSource: () -> ReplayReports = ::loadReplayReports) {
     var attempt by remember { mutableIntStateOf(0) }
     var day by remember { mutableStateOf<ReplayDay?>(null) }
     var archive by remember { mutableStateOf<ReplayReports?>(null) }
@@ -325,7 +327,6 @@ internal fun CivilReplay(geometry: MapGeometry?, onBack: () -> Unit, modifier: M
                 item(key = "reports") {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { ua.olex.family.GroupTitle("Archived reports") }
-                        if (reports.any { it.neptun }) NeptunCredit(onOpenSource)
                     }
                 }
                 itemsIndexed(reports, key = { _, report -> "post:${report.rowId}:${report.title}" }) { i, report ->
