@@ -13,7 +13,7 @@ import os
 import statistics
 import sys
 
-MATCH_KM = 40
+MATCH_KM = 40  # run 6
 DUP_KM = 10
 GALLERY_NOW = 1764493200000  # 2026-11-30T09:00:00Z
 

@@ -149,7 +149,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         if (r.key != null && t.keys.any { it != r.key && it.substringBefore(':') == r.key.substringBefore(':') }) return null
         if (t.posts[postOf(r)]?.let { Gazetteer.km(it.lon, it.lat, place.lon, place.lat) > POST_KM } == true) return null
         val wide = place.region || t.shown.region
-        val gate = if (wide) 150.0 else SAME_KM
+        // Guided bombs fall near where they are dropped: reports of bombs at two towns are two bombs, not one flying between them.
+        val gate = if (wide) 150.0 else if (t.type == ThreatType.BOMB) BOMB_KM else SAME_KM
         val now = predicted(t, r.at)
         val costs = ArrayList<Pair<Double, Boolean>>()
         if (!place.approaching) {
@@ -213,7 +214,10 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
                     track.destination = place
                 }
                 // "Від Новокиївки на Томаківку": it was at the place it came from, unless a report placed it since.
-                if (origin != null && track.lastFix?.let { it.at < r.at } != false && !origin.region) addFix(track, Point(origin.lat, origin.lon, r.at, false, false, origin.name, origin.oblast))
+                // Only where it can be now: measured on live data (2026-12-22), a post repeating "від A на B" put the mark back at A each
+                // time, and it jumped between A and where it had flown since.
+                if (origin != null && track.lastFix?.let { it.at < r.at && km(predicted(track, r.at), origin.lat, origin.lon) <= 15 } != false &&
+                    !origin.region) addFix(track, Point(origin.lat, origin.lon, r.at, false, false, origin.name, origin.oblast))
             } else {
                 // A region-wide report does not move a target already placed at a town in that region.
                 val keep = place.region && track.lastFix?.let { !it.region && Duration.between(it.at, r.at) < Duration.ofMinutes(10) } == true
@@ -403,6 +407,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
     companion object {
         /** Two places within this distance are one place for a report written by a person watching a radar. */
         private const val SAME_KM = 30.0
+        /** Two bomb reports this far apart are two bombs. */
+        private const val BOMB_KM = 10.0
         /** Two lines of one post this far apart are two targets; closer, the same one said twice. */
         private const val POST_KM = 15.0
         /** Two targets this close where they are by now, flying the same way, fly together. */

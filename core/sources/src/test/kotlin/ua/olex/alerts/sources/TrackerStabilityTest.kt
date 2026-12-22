@@ -48,4 +48,27 @@ class TrackerStabilityTest {
         assertTrue(course in 60.0..120.0)
         assertTrue(Gazetteer.km(30.0, 49.0, target.lon, target.lat) > 25)
     }
+
+    @Test fun aRepeatedOriginDoesNotPullTheMarkBack() {
+        val tracker = Tracker()
+        fun leg(post: Int, seconds: Long) =
+            Report(a, Threat("channelA/$post", t0.plusSeconds(seconds), ThreatType.JET_DRONE, listOf(
+                ThreatPoint("From", 31.55, 46.62, null, true),
+                ThreatPoint("To", 31.10, 46.28, null, false, role = ua.olex.alerts.model.PointRole.TO)), ""), ThreatType.JET_DRONE, null, "leg$post")
+        tracker.add(leg(1, 0))
+        tracker.add(report(b, 2, 46.45, 31.32, 180))
+        // The same "from A to B" again: the target has flown on, A is behind it.
+        tracker.add(leg(3, 240))
+        val target = tracker.snapshot(t0.plusSeconds(250)).single()
+        assertTrue(target.lat < 46.5)
+    }
+
+    @Test fun bombsAtTwoTownsAreTwoBombs() {
+        val tracker = Tracker()
+        fun bomb(post: Int, lat: Double, lon: Double, seconds: Long) = Report(a, Threat("channelA/$post", t0.plusSeconds(seconds), ThreatType.BOMB,
+            listOf(ThreatPoint("B$post", lon, lat, null, false)), ""), ThreatType.BOMB, null, "bomb$post")
+        tracker.add(bomb(1, 47.71, 35.62, 0))
+        tracker.add(bomb(2, 47.57, 35.78, 60))
+        assertEquals(2, tracker.snapshot(t0.plusSeconds(70)).size)
+    }
 }
