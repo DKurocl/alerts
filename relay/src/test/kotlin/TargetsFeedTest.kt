@@ -25,10 +25,12 @@ class TargetsFeedTest {
         assertTrue(a != OutageWatch.scheduleFingerprint(listOf(changed) + days.drop(1)))
         val posts = ua.olex.alerts.sources.TelegramParser.parse(File("../testdata/telegram/ukrenergo-2026-12-02.html").readText())
         val events = ua.olex.alerts.sources.GridParser.parse(posts)
-        val at = posts.maxOf { it.at }
-        assertEquals(OutageWatch.gridFingerprint(events, at), OutageWatch.gridFingerprint(events.shuffled(), at))
+        assertEquals(OutageWatch.gridFingerprint(events), OutageWatch.gridFingerprint(events.shuffled()))
         val newest = events.maxBy { it.at }
-        assertTrue(OutageWatch.gridFingerprint(events, at) != OutageWatch.gridFingerprint(events - newest, at))
+        assertTrue(OutageWatch.gridFingerprint(events) != OutageWatch.gridFingerprint(events - newest))
+        // An old finding leaving the window is not news.
+        val oldest = events.minBy { it.at }
+        assertEquals(OutageWatch.gridFingerprint(events), OutageWatch.gridFingerprint(events - oldest))
     }
 
     @Test fun aRestartKeepsTheDaysReplay() {

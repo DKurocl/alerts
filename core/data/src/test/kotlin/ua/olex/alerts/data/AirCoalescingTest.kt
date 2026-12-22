@@ -18,6 +18,13 @@ class AirCoalescingTest {
         assertFalse("a clock set back", airCoalesced(t, t.minusSeconds(1), force = false, after = null))
     }
 
+    @Test fun relayPushesAreTrustedOnlyWhileItsSourcesAnswer() {
+        val ms = t.toEpochMilli()
+        assertTrue(relayAlertsHealthy(ms - 2_000, ms - 30_000, t))
+        assertFalse("the loop stopped", relayAlertsHealthy(ms - 200_000, ms - 30_000, t))
+        assertFalse("no source answered for four minutes", relayAlertsHealthy(ms - 2_000, ms - 240_000, t))
+    }
+
     @Test fun aPushIsCoveredOnlyByAReadBegunAfterItArrived() {
         // A read began, then a push came two seconds later: that read may predate the change, so the push reads again.
         assertFalse(airCoalesced(t, t.plusSeconds(3), force = true, after = t.plusSeconds(2)))

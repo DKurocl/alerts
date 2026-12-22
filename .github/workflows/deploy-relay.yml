@@ -66,6 +66,9 @@ jobs:
       - name: SSH
         env:
           KEYS: ${{ secrets.RELAY_SSH_KEY }}
+          # Optional: the VM's host key as a known_hosts line ("92.5.67.232 ssh-ed25519 AAAA..."). With it, a server that answers
+          # with another key is refused; without it, each fresh runner takes whatever key it is shown (accept-new).
+          HOST_KEY: ${{ secrets.RELAY_HOST_KEY }}
         run: |
           set -euo pipefail
           [ -n "$KEYS" ] || { echo "The RELAY_SSH_KEY secret is missing"; exit 1; }
@@ -82,8 +85,11 @@ jobs:
             echo "  BatchMode yes"
             echo "  ConnectTimeout 20"
             echo "  ServerAliveInterval 15"
-            echo "  StrictHostKeyChecking accept-new"
+            if [ -n "$HOST_KEY" ]; then echo "  StrictHostKeyChecking yes"; else echo "  StrictHostKeyChecking accept-new"; fi
           } > ~/.ssh/config
+          if [ -n "$HOST_KEY" ]; then printf '%s\n' "$HOST_KEY" | tr -d '\r' > ~/.ssh/known_hosts; else
+            echo "RELAY_HOST_KEY is not set: the server's key is accepted unchecked"
+          fi
           ssh relay true
           echo "Connected. Host keys:"
           ssh-keygen -lf ~/.ssh/known_hosts
@@ -112,7 +118,10 @@ jobs:
           scp -q relay/civil_push.py relay/target_push.py relay/outage_push.py relay/alerts-targets.service relay/alerts-push.service relay/replay.nginx relay:/tmp/
           ssh relay 'bash -s' <<'EOF'
           set -eu
-          sudo cp -p /opt/alerts-relay/civil_push.py /opt/alerts-relay/civil_push.py.previous
+          # All three scripts go back together if the new ones fail: civil_push.py imports the other two.
+          for f in civil_push.py target_push.py outage_push.py; do
+            if sudo test -f "/opt/alerts-relay/$f"; then sudo cp -p "/opt/alerts-relay/$f" "/opt/alerts-relay/$f.previous"; fi
+          done
           # civil_push.py imports target_push.py (which targets to tell the phone about); both go together.
           sudo install -m 644 -o root -g root /tmp/target_push.py /opt/alerts-relay/target_push.py
           sudo install -m 644 -o root -g root /tmp/outage_push.py /opt/alerts-relay/outage_push.py
@@ -133,10 +142,17 @@ jobs:
           sudo systemctl restart alerts-targets
           rm -f /tmp/civil_push.py /tmp/target_push.py /tmp/outage_push.py /tmp/alerts-targets.service /tmp/alerts-push.service /tmp/replay.nginx
           sudo systemctl restart alerts-push
+          # "active" five seconds after a restart can still be a script that fails a moment later and is restarted by systemd:
+          # look again after twenty, and count restarts in between.
           sleep 5
-          if ! systemctl is-active --quiet alerts-push; then
-            echo "alerts-push did not start; the previous push script is back"
-            sudo install -m 644 -o root -g root /opt/alerts-relay/civil_push.py.previous /opt/alerts-relay/civil_push.py
+          before=$(systemctl show alerts-push -p NRestarts --value)
+          sleep 20
+          after=$(systemctl show alerts-push -p NRestarts --value)
+          if ! systemctl is-active --quiet alerts-push || [ "$before" != "$after" ]; then
+            echo "alerts-push did not stay up; the previous push scripts are back"
+            for f in civil_push.py target_push.py outage_push.py; do
+              if sudo test -f "/opt/alerts-relay/$f.previous"; then sudo install -m 644 -o root -g root "/opt/alerts-relay/$f.previous" "/opt/alerts-relay/$f"; fi
+            done
             sudo systemctl restart alerts-push
             exit 1
           fi

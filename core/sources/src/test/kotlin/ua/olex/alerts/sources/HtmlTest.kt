@@ -19,6 +19,13 @@ class HtmlTest {
         for (page in telegram) samePosts(page)
     }
 
+    @Test fun aPageNestedDeeperThanAnyRealOneStillReads() {
+        val deep = "<div>".repeat(100_000) + "deep text" + "</div>".repeat(100_000)
+        val root = Html.parse(deep)
+        assertEquals("deep text", root.text())
+        assertEquals("deep text", root.wholeText())
+    }
+
     @Test fun readsTheSavedChannelCorpusAsJsoupDid() {
         val folder = System.getenv("HTML_CORPUS")?.let(::File) ?: return
         val corpus = folder.walk().filter { it.extension == "html" }.toList()

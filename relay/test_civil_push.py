@@ -52,8 +52,12 @@ class CivilRefresh(unittest.TestCase):
             self.assertEqual("4", cursor.read_text())
             record(age=121)
             check()
-            self.assertEqual(3, session.post.call_count)
+            self.assertEqual(4, session.post.call_count, "two minutes late still goes out after an FCM outage")
             self.assertEqual("5", cursor.read_text())
+            record(age=601)
+            check()
+            self.assertEqual(4, session.post.call_count)
+            self.assertEqual("6", cursor.read_text())
 
 
 class TargetHints(unittest.TestCase):

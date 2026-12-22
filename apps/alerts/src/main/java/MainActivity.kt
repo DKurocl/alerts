@@ -205,9 +205,17 @@ class MainActivity : ComponentActivity() {
                     // LocalRead runs its upstream on Default. Publish each import together with
                     // its settings, never a new selection with the previous timetable.
                     var last = preferences.value
+                    var toldUnreadable: String? = null
                     val prepared = store.preferences.settings.map { settings ->
                         val same = last?.takeIf { it.settings.timetableJson == settings.timetableJson }
-                        ReadySettings(settings, same?.timetable ?: parseTimetable(settings.timetableJson)).also { last = it }
+                        val json = settings.timetableJson
+                        // A stored timetable that this version can no longer read falls back to the built-in one. Say so once,
+                        // rather than show someone else's classes as if they were the owner's.
+                        if (same == null && json != null && json != toldUnreadable && ua.olex.alerts.data.timetableError(json) != null) {
+                            toldUnreadable = json
+                            messages.show("Your imported timetable could not be read. Import it again in Settings.")
+                        }
+                        ReadySettings(settings, same?.timetable ?: parseTimetable(json)).also { last = it }
                     }
                     preferences.observe(prepared, messages)
                 }

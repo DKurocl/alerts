@@ -20,18 +20,28 @@ class PushCoverTest {
 
     private val hour = 3_600_000L
 
-    @Test fun civilRefreshRetriesWhenALiveHintBeatsTheFeedOrAPollGotInFirst() {
+    @Test fun aFailedReadIsRetriedAndAnUnchangedOneIsReadAgainInTheSameWork() {
+        assertTrue(retryCivilRefresh(null, 0))
+        assertFalse(retryCivilRefresh(null, 4))
+        assertFalse("a read that worked is not a failure", retryCivilRefresh(false, 0))
+        assertFalse(retryCivilRefresh(true, 0))
         val t = 5_000_000L
-        assertFalse(retryCivilRefresh(true, 0, t, t))
-        assertTrue(retryCivilRefresh(false, 0, t, t + 1_000))
-        assertTrue(retryCivilRefresh(false, 1, t, t + 11_000))
-        assertTrue("the feed may lag a minute or more", retryCivilRefresh(false, 4, t, t + 101_000))
-        assertFalse("five retries at most", retryCivilRefresh(false, 5, t, t + 151_000))
-        assertTrue(retryCivilRefresh(false, 0, t, t + 179_000))
-        assertFalse("three minutes after the relay saw it", retryCivilRefresh(false, 0, t, t + 181_000))
-        assertFalse(retryCivilRefresh(false, 0, 0L, t))
-        assertTrue(retryCivilRefresh(null, 0, t, t))
-        assertFalse(retryCivilRefresh(null, 4, t, t))
+        assertTrue(keepReading(false, t, t + 1_000))
+        assertTrue("the feed may lag a minute or more", keepReading(false, t, t + 120_000))
+        assertFalse("three minutes after the relay saw it", keepReading(false, t, t + 181_000))
+        assertFalse("the change is seen", keepReading(true, t, t + 1_000))
+        assertFalse("a failed read goes to the retries", keepReading(null, t, t + 1_000))
+        assertFalse("no time from the relay", keepReading(false, 0L, t))
+        assertEquals(120_000L, FEED_LAG_PAUSES.sum())
+    }
+
+    @Test fun theSubscriptionIsConfirmedAgainOnceADay() {
+        val day = 86_400_000L
+        val now = 100 * day
+        assertTrue("never confirmed", PushTopic.renewDue(null, now))
+        assertFalse(PushTopic.renewDue(now - day + 1, now))
+        assertTrue(PushTopic.renewDue(now - day, now))
+        assertTrue("a clock set back", PushTopic.renewDue(now + 1, now))
     }
 
     @Test fun pushModeComparesWithItsOwnFifteenMinuteReadings() {

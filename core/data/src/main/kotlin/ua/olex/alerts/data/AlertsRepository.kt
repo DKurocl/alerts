@@ -65,9 +65,13 @@ data class AirSnapshot(
     /** The level of the alert on an oblast or raion key, falling back from a raion to its whole oblast. */
     fun levelOf(key: String): ua.olex.alerts.model.AirAlertLevel? = levels[key] ?: levels[key.substringBefore('/')]
 
-    /** The screen's clock ticks once a minute, so a reading taken since the last tick is a little "in the future": that is fresh, not stale. */
+    /**
+     * The screen's clock ticks once a minute, so a reading taken since the last tick is a little "in the future": that is fresh, not stale.
+     * Saver and Push read every 15 minutes (Push also when a push asks), so their readings stay fresh for 20; with Live's four, the tile,
+     * the widget and the class reminder called Push mode's reading unknown most of the time, during an alert too.
+     */
     fun isFresh(now: Instant, mode: PollMode): Boolean =
-        Duration.between(checkedAt, now) in Duration.ofMinutes(-2)..(if (mode == PollMode.SAVER) Duration.ofMinutes(20) else Duration.ofMinutes(4))
+        Duration.between(checkedAt, now) in Duration.ofMinutes(-2)..(if (mode == PollMode.SAVER || mode == PollMode.PUSH) Duration.ofMinutes(20) else Duration.ofMinutes(4))
 }
 
 data class AlertHistory(val periods: List<AirAlertPeriod>, val fetchedAt: Instant)
@@ -225,8 +229,7 @@ class AlertsRepository private constructor(private val context: Context) {
                 require(json.getInt("version") == 1)
                 val sources = json.getJSONObject("sources")
                 val heard = sources.keys().asSequence().maxOfOrNull { sources.getLong(it) } ?: 0L
-                val alerts = Duration.between(Instant.ofEpochMilli(json.getLong("generated")), now).abs() <= Duration.ofMinutes(3) &&
-                    Duration.between(Instant.ofEpochMilli(heard), now).abs() <= Duration.ofMinutes(10)
+                val alerts = relayAlertsHealthy(json.getLong("generated"), heard, now)
                 val outages = alerts && json.optLong("outages", 0L).let { it > 0 && Duration.between(Instant.ofEpochMilli(it), now).abs() <= Duration.ofMinutes(15) }
                 RelayHealth(alerts, outages)
             } finally { connection.disconnect() }
@@ -290,7 +293,15 @@ class AlertsRepository private constructor(private val context: Context) {
             return@withLock null
         }
         try {
-            val token = preferences.token()
+            // A token that can no longer be decrypted (Android dropped the Keystore key) must not stop the public feed,
+            // which needs none: read without it, as if no token were saved.
+            val token = try {
+                preferences.token()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                android.util.Log.w("AlertsPoll", "saved token unreadable: " + error.javaClass.simpleName)
+                null
+            }
             lastAirAttempt = now
             android.util.Log.i("AlertsPoll", "air request")
             val previous = dao.air(CURRENT)
@@ -468,6 +479,15 @@ private fun decodeIntervals(encoded: String): List<OutageInterval> = JSONArray(e
 
 /** How long a published schedule stays on the phone: the statistics are made from these. */
 private const val KEEP_DAYS = 730L
+
+/**
+ * Whether the relay's alert pushes can be relied on: its loop ran in the last three minutes and one of its sources answered in the
+ * last three. The relay leaves a source out once it is 90 s silent (RegionalCollector.kt), so with ten minutes here the phone kept
+ * trusting pushes that could no longer come.
+ */
+internal fun relayAlertsHealthy(generatedMillis: Long, heardMillis: Long, now: Instant): Boolean =
+    Duration.between(Instant.ofEpochMilli(generatedMillis), now).abs() <= Duration.ofMinutes(3) &&
+        Duration.between(Instant.ofEpochMilli(heardMillis), now).abs() <= Duration.ofMinutes(3)
 
 /** What the relay's heartbeat says: the alert pushes work, and the outage watch (schedule and Ukrenergo) works too. */
 data class RelayHealth(val alerts: Boolean, val outages: Boolean)

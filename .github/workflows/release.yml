@@ -18,9 +18,10 @@ on:
 permissions:
   contents: read
 
+# A publishing run has a group of its own and is never cancelled: a push to main while it builds would otherwise cancel the release.
 concurrency:
-  group: alerts-${{ inputs.measure_battery && !inputs.publish && 'measurement' || 'build' }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: alerts-${{ inputs.publish && 'publish' || inputs.measure_battery && 'measurement' || 'build' }}-${{ github.ref }}
+  cancel-in-progress: ${{ !inputs.publish }}
 
 jobs:
   verify:
@@ -60,7 +61,7 @@ jobs:
       - name: Assemble design gallery
         run: |
           python3 -m venv "$RUNNER_TEMP/gallery"
-          "$RUNNER_TEMP/gallery/bin/pip" install Pillow numpy
+          "$RUNNER_TEMP/gallery/bin/pip" install Pillow==13.0.0 numpy==2.5.5
           "$RUNNER_TEMP/gallery/bin/python" scripts/gallery_sheet.py . design-gallery.png
       - name: Inspect light and dark family films
         run: '"$RUNNER_TEMP/gallery/bin/python" scripts/check_alerts_films.py'
@@ -105,14 +106,15 @@ jobs:
     if: github.repository == 'DKurocl/alerts' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # The signing key passes through these actions: each is pinned to the commit a tag can no longer move (the code the alerts-v267 release ran).
     steps:
-      - uses: actions/checkout@v5
-      - uses: android-actions/setup-android@v3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: ""
       - name: Install pinned build tools
         run: sdkmanager 'build-tools;37.0.0'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: alerts-unsigned
           path: unsigned
@@ -142,7 +144,7 @@ jobs:
           test "${#apks[@]}" -eq 1
           mkdir signed
           bash scripts/sign-alerts.sh "${apks[0]}" "signed/alerts-v${GITHUB_RUN_NUMBER}.apk" "$GITHUB_RUN_NUMBER"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: alerts-signed
           path: signed/alerts-*.apk
@@ -155,7 +157,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: alerts-signed
       - name: Publish alerts-v${{ github.run_number }}
@@ -196,7 +198,7 @@ jobs:
           sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
           command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
           python3 -m venv "$RUNNER_TEMP/theme"
-          "$RUNNER_TEMP/theme/bin/pip" install Pillow numpy
+          "$RUNNER_TEMP/theme/bin/pip" install Pillow==13.0.0 numpy==2.5.5
           ./gradlew :app:assembleDebug
           (cd before && ./gradlew :app:assembleDebug)
       - name: Record real editor transitions and System UI tiles

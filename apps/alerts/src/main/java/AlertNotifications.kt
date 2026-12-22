@@ -42,17 +42,20 @@ internal class AlertNotifications(private val context: Context) {
 
     /** [nearby] lists affected districts outside the home district. */
     fun air(previous: AirAlertState?, current: AirAlertState, alarmStream: Boolean, where: String, nearby: List<String>,
-            recentBaseline: Boolean = true, monitoring: Boolean = true, previousNearby: List<String> = nearby) {
+            recentBaseline: Boolean = true, monitoring: Boolean = true, previousNearby: List<String> = nearby, since: java.time.Instant? = null) {
         if (current == AirAlertState.UNKNOWN) return
+        // A pinned alert can outlive its alert without an all-clear: the readings were cleared (a token saved or removed) or the home
+        // raion changed, so the last reading no longer says "alert here". Take the pin down; there is no all-clear to announce.
+        if (current != AirAlertState.ACTIVE && previous != AirAlertState.ACTIVE && pinnedAlertShown()) manager.cancel(AIR_ID)
         if (previous == AirAlertState.PARTIAL && current != AirAlertState.PARTIAL) manager.cancel(NEARBY_RAION_ID)
         if (previous == null || previous == AirAlertState.UNKNOWN) {
-            if (monitoring && current == AirAlertState.ACTIVE) alertStarted(where, alarmStream, test = false, inEffect = true)
+            if (monitoring && current == AirAlertState.ACTIVE) alertStarted(where, alarmStream, test = false, inEffect = true, since = since)
             if (monitoring && current == AirAlertState.PARTIAL) nearbyStarted(nearby)
             return
         }
         val wasMine = previous == AirAlertState.ACTIVE
         val isMine = current == AirAlertState.ACTIVE
-        if (!wasMine && isMine) alertStarted(where, alarmStream, test = false, inEffect = !recentBaseline)
+        if (!wasMine && isMine) alertStarted(where, alarmStream, test = false, inEffect = !recentBaseline, since = since)
         else if (wasMine && !isMine) allClear(where, nearby) // already names any raions still active
         else if (current == AirAlertState.PARTIAL) {
             val newlyActive = nearby.any { it !in previousNearby }
@@ -84,7 +87,16 @@ internal class AlertNotifications(private val context: Context) {
         return channelId
     }
 
-    private fun alertStarted(where: String, alarmStream: Boolean, test: Boolean, inEffect: Boolean = false) {
+    private fun pinnedAlertShown(): Boolean =
+        manager.activeNotifications.any { it.id == AIR_ID && it.notification.flags and Notification.FLAG_ONGOING_EVENT != 0 }
+
+    /**
+     * [since] is when the source says the alert began, when it says. The timer counts from then, not from when this phone noticed,
+     * and an alert found late ("in effect") still gets its timer.
+     */
+    private fun alertStarted(where: String, alarmStream: Boolean, test: Boolean, inEffect: Boolean = false, since: java.time.Instant? = null) {
+        val now = System.currentTimeMillis()
+        val start = if (test) null else alertStart(since, now)
         val channelId = airChannel(alarmStream)
         val shelters = PendingIntent.getActivity(context, 1,
             Intent(Intent.ACTION_VIEW, "geo:0,0?q=${Uri.encode("укриття")}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -93,7 +105,7 @@ internal class AlertNotifications(private val context: Context) {
         val builder = notification(channelId, if (test) "Test: air alert reported" else if (inEffect) "Air alert in effect" else "Air alert reported",
             if (test) "This is a test of your alert sound and notification." else "Alert in $where. Go to a shelter.")
             .setCategory(Notification.CATEGORY_ALARM)
-            .setWhen(System.currentTimeMillis()).setUsesChronometer(!inEffect)
+            .setWhen(start ?: now).setUsesChronometer(!inEffect || start != null)
             .addAction(Notification.Action.Builder(null, "Shelters nearby", shelters).build())
         if (test) builder.setTimeoutAfter(60_000) else builder.setOngoing(true).setAutoCancel(false)
         if (Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) builder.setShortCriticalText("Alert").setRequestPromotedOngoing(true)
@@ -293,3 +305,7 @@ internal class AlertNotifications(private val context: Context) {
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     }
 }
+
+/** The source's start of an alert, when it is believable: not in the future, and less than a day ago. */
+internal fun alertStart(since: java.time.Instant?, nowMillis: Long): Long? =
+    since?.toEpochMilli()?.takeIf { nowMillis - it in 0 until 86_400_000L }
