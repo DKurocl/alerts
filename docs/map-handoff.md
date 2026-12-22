@@ -48,9 +48,16 @@ NEPTUN's terms (https://neptun.in.ua/api-terms, section 3) ask for a visible lin
 
 Estimate closer to the next reported place than the last fix: about 93% of cases. Named destination came true in 37% of 150 cases, a course alone in 6%, so the app shows no arrival time.
 
+## After the merge (branch map/split-tracks)
+
+- Night to Dec 21, where the extra tracks are: 216 jet tracks drawn, 107 of them with at most one place on the route, 112 from a single channel, mostly on the front side (east of 34.5 E: 79 of 174 jet tracks). Only 14 pairs of jet tracks flew side by side on one course, so duplicates are not the cause; jet drones quiet for more than 20 minutes were.
+- Change: a jet drone keeps its track 30 minutes instead of 20 (still shown only while reported in the last 15 minutes), and a jet track quiet past 20 minutes is taken up only further along its way, as an ended one was.
+- Replay of the same 60 h (drawn drone tracks night to Dec 20 / night to Dec 21, impossible moves, same-place duplicate pairs, jet leaps over 25 km): before 355 / 213, 394, 3, 963; after 331 / 182, 360, 2, 1188. Live runs with NEPTUN stay at 0 impossible moves and 0 duplicates. Tried and dropped: 40 minutes (fewer tracks, more leaps); any hidden track taken up by any fitting report (183 tracks but 423 impossible moves).
+- Against the Air Force: 1.06 and 1.44 times now (was 1.14 and 1.69).
+
 ## Open problems
 
-1. Night to Dec 21: 1.7 times more drone tracks than the Air Force count. Cause not found. Part may be front-line drones the summary does not count, part splits; not measured apart.
+1. Night to Dec 21: still 1.44 times the Air Force count. The rest are mostly single-channel, one-place jet tracks on the front side; whether the summary counts those is not known.
 2. A big attack has never been measured with NEPTUN live. Live runs with NEPTUN had zero impossible moves, so the real accuracy will show only there. The busy recorder will catch the first one after the relay is deployed.
 3. The map was never checked on the phone, only in Robolectric renders.
 4. Drones flying one corridor in a stream can still merge into one mark for hours.
