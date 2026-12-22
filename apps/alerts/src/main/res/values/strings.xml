@@ -4,6 +4,7 @@
     <string name="app_name">Alerts</string>
     <color name="ic_launcher_background">#FFFFFFFF</color>
     <string name="widget_unknown">Alerts</string>
+    <string name="map_widget_description">Map of air alerts, updated when the alert state changes. Tap to open the map.</string>
     <string name="widget_description">Air alert state and scheduled outages in Khmelnytskyi oblast.</string>
     <string name="single_preview_label">No alert</string>
     <string name="single_widget_name">Home alert</string>
