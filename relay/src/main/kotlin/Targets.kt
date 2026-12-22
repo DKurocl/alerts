@@ -295,6 +295,8 @@ internal fun replayTargets(corpus: File, dir: File) {
     dir.mkdirs()
     val picture = Picture(places("places.txt"), places("villages.txt"), monitorChannels())
     val byName = picture.channels.associateBy { it.name }
+    // MUTE=a,b replays without those channels, to weigh what each one adds.
+    val muted = System.getenv("MUTE")?.split(',')?.toSet().orEmpty()
     if (System.getenv("TRACE") != null) File(dir, "trace.txt").printWriter().let { out -> picture.fused.trace = { out.println(it); out.flush() } }
     var snapped: Instant? = null
     corpus.useLines { lines ->
@@ -308,7 +310,7 @@ internal fun replayTargets(corpus: File, dir: File) {
                 File(dir, "snap-" + snapped!!.toEpochMilli() + ".json").writeText(picture.snap(snapped!!).toString())
             }
             o.get("n")?.let { runCatching { picture.neptun(it.asString, now) } }
-            val channel = o.get("c")?.asString?.let(byName::get) ?: continue
+            val channel = o.get("c")?.asString?.takeIf { it !in muted }?.let(byName::get) ?: continue
             val posts = o.getAsJsonArray("p").map { p -> p.asJsonArray.let { TgPost(it[0].asString, Instant.ofEpochMilli(it[1].asLong), it[2].asString) } }
             picture.channel(channel, posts, now)
         }
