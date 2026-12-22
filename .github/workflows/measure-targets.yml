@@ -1,8 +1,9 @@
 name: Measure targets
 
-# Manual only. Runs the relay's target reading on this runner against the live public sources (the monitoring channels'
+# Manual, or on a change to this file on the map branch (workflow_dispatch needs the file on the default branch). Runs the relay's target reading on this runner against the live public sources (the monitoring channels'
 # public previews and NEPTUN's public API), compares the relay's tracks with NEPTUN and draws the fullest snapshot on the
-# app's map. Writes nothing to the relay server and publishes nothing.
+# app's map. Writes nothing to the relay server and publishes nothing. The recorded corpus is printed encrypted for the owner's
+# measuring key, so the same run can be replayed offline with `relay replay-targets` (TRACE=1 writes each tracker decision).
 on:
   push:
     branches: [map/targets-fusion]
