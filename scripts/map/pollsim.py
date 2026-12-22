@@ -32,7 +32,7 @@ def sim(fn, seed=1):
     return reads,d[len(d)//2],d[int(len(d)*.9)],first[len(first)//2],first[int(len(first)*.9)]
 fmt='reads %d | all posts median %.0f p90 %.0f | first after quiet median %.0f p90 %.0f'
 print('fixed now      ',fmt%sim(lambda c,t,lp,n: base[kinds[c]]))
-for hot,quiet,busyq,busyn in [(20,60,60,999),(20,90,40,30),(20,90,30,30),(20,120,40,30),(20,90,40,60),(15,90,40,40)]:
+for hot,quiet,busyq,busyn in [(30,180,40,30)]:  # the pace in ReadPace
     def f(c,t,lp,n,hot=hot,quiet=quiet,busyq=busyq,busyn=busyn):
         if kinds[c] in('OFFICIAL','INTEL'): return 15
         if t-lp<900: return hot
