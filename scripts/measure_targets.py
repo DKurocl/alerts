@@ -119,12 +119,14 @@ def courses(snaps):
         for item in relay_points(s.get("channels")):
             own[item["id"]] = item
     diffs = []
-    print("channel tracks: reported course against the way their route goes (route at least 8 km)")
+    print("channel tracks: reported course against the last leg of their route (at least 8 km)")
     for item in own.values():
         trail = item["trail"]
-        if len(trail) < 2 or item["heading"] is None or km(trail[0], trail[-1]) < 8:
+        # The last leg of the route: targets turn, so the whole route says little about the way they fly now.
+        before = next((p for p in reversed(trail[:-1]) if km(p, trail[-1]) >= 8), None) if trail else None
+        if before is None or item["heading"] is None:
             continue
-        way = bearing(trail[0], trail[-1])
+        way = bearing(before, trail[-1])
         diffs.append(angle(way, item["heading"]))
         print("  ", item["id"], item["kind"], f"route toward {way:.0f}", "course", item["heading"], "sources", ",".join(item["sources"]))
     print("   channel course vs route: median", fmt(pct(diffs, .5)), "n", len(diffs))

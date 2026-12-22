@@ -102,6 +102,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
     val stats = Stats()
 
     private val tracks = ArrayList<Track>()
+    /** Tracks that ended in the last two lives of their kind, for a report further along their way. */
+    private val ended = ArrayList<Track>()
     private var serial = 0
 
     private fun pointOf(p: ThreatPoint, at: Instant): Point? {
@@ -172,6 +174,10 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         fun cost(km: Double, late: Boolean, label: String) { costs += km to late; labels += label }
         if (!place.approaching) {
             cost(km(now, place.lat, place.lon), false, "near")
+            // The place it was last reported at, again: measured on a recorded night (2026-12-19), a channel posting the same village
+            // four minutes later started a second mark there, because the first had been flown on towards the place it heads to.
+            t.lastFix?.takeIf { !it.region && Duration.between(it.at, r.at) <= WINDOW }?.let { f ->
+                Gazetteer.km(f.lon, f.lat, place.lon, place.lat).takeIf { it <= 3 }?.let { cost(it, false, "same-place") } }
             // A channel that posts late puts it where it already was: a source, not a step back.
             t.fixes.filter { Duration.between(it.at, r.at) <= LATE }.dropLast(1).forEach { f ->
                 cost(Gazetteer.km(f.lon, f.lat, place.lon, place.lat), true, "passed")
@@ -235,6 +241,7 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         val chosen = if (keyed != null) keyed to (0.0 to false)
             else tracks.mapNotNull { t -> fit(t, place, origin, r.threat.heading, r)?.let { t to (it to lastWhy) } }.minByOrNull { it.second.first.first }
                 ?.let { (t, fw) -> why = fw.second; t to fw.first }
+            ?: if (place.region || r.key != null) null else revive(place, r)?.let { it to (0.0 to false) }
         val headingBefore = chosen?.first?.heading
         val track = chosen?.first ?: Track("f" + (++serial), r.type ?: ThreatType.DRONE, r.type != null, r.at).also { tracks += it; stats.created++ }
         val late = chosen?.second?.second == true
@@ -289,6 +296,35 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         r.count?.let { c -> if (r.channel.kind.weight >= track.countWeight) { track.count = c; track.countWeight = r.channel.kind.weight } }
         // Nor does it keep such a target alive: "drones over the Kharkiv oblast" every 20 minutes kept a mark at a town it had left hours ago.
         if (r.at > track.updated && !(place.region && track.fixes.any { !it.region })) track.updated = r.at
+    }
+
+    /**
+     * A track that ended (no report for its kind's life) and that this report continues: further along its way (within 30 degrees),
+     * within its reach since its last place, of a kind it can be, at most two lives after that place. Measured on a recorded night
+     * (2026-12-20 to 21): the Air Force counted 113 jet drones, the tracker started 232 jet drone tracks, and 104 of them ended where
+     * another started within 100 km and 40 minutes further along the way: one drone, reported again after a quiet stretch, became two.
+     */
+    private fun revive(place: Point, r: Report): Track? {
+        ended.removeAll { t -> t.lastFix?.let { Duration.between(it.at, r.at) > Duration.ofMinutes(2 * lifeOf(t.type)) } != false }
+        val best = ended.mapNotNull { t ->
+            val fix = t.lastFix?.takeIf { !it.region && it.at < r.at } ?: return@mapNotNull null
+            if (!compatible(t.type, t.typed, r.type)) return@mapNotNull null
+            val way = t.destination?.takeIf { it.at >= fix.at && !it.region }?.let { d -> bearing(fix.lat, fix.lon, d.lat, d.lon) } ?: t.heading
+                ?: return@mapNotNull null
+            val d = Gazetteer.km(fix.lon, fix.lat, place.lon, place.lat)
+            // A place it heads to is ahead of it, so only the way it flies can be checked, and more strictly.
+            val reach = speedOf(t) * Duration.between(fix.at, r.at).toMillis() / 3_600_000.0 * 1.3 + 15
+            if (d < 10 || (!place.approaching && d > reach) || (place.approaching && d > 200)) return@mapNotNull null
+            val off = bearing(fix.lat, fix.lon, place.lat, place.lon)?.let { angle(it, way) } ?: return@mapNotNull null
+            if (off > (if (place.approaching) 20 else 30)) null else t to off
+        }.minByOrNull { it.second }?.first ?: return null
+        ended.remove(best)
+        // Its way now is the way it flew across the quiet stretch.
+        if (!place.approaching) best.lastFix?.let { f -> bearing(f.lat, f.lon, place.lat, place.lon)?.let { best.heading = it } }
+        best.providerAt = null
+        tracks += best
+        if (trace != null) why = "revived"
+        return best
     }
 
     /** When a target that flies at its speed from its last place reaches [p], at the latest [by]. */
@@ -450,7 +486,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         // A mark lasts its kind's life after its last report, and after its last reported place too: posts that only say where it heads
         // kept a drone's mark at a place for two hours on a recorded night (2026-12-19).
         tracks.removeAll { t -> val life = Duration.ofMinutes(lifeOf(t.type))
-            Duration.between(t.updated, now) > life || t.lastFix?.let { !it.region && Duration.between(it.at, now) > life } == true }
+            (Duration.between(t.updated, now) > life || t.lastFix?.let { !it.region && Duration.between(it.at, now) > life } == true)
+                .also { gone -> if (gone && t.type in MOVING) ended += t } }
         join(now)
         return tracks.mapNotNull { t ->
             t.reports.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(60) }

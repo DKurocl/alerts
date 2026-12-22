@@ -147,4 +147,26 @@ class TrackerStabilityTest {
         val pass = tracker.snapshot(t0.plusSeconds(610)).single().trail.single { it.first == 51.526 }
         assertTrue(pass.third < t0.plusSeconds(120))
     }
+
+    @Test fun aJetDroneReportedAgainFurtherAlongItsWayAfterAQuietStretchStaysOneTarget() {
+        // As on the night to Dec 21: a jet drone flying west, no report for 25 minutes (longer than its 20-minute life), then a post 120 km
+        // further west. Joining it keeps one mark with one route; a new mark would count the drone twice.
+        val tracker = Tracker()
+        tracker.add(at(a, 1, ThreatType.JET_DRONE, 0, town(49.0, 34.0)))
+        tracker.add(at(a, 2, ThreatType.JET_DRONE, 120, town(49.0, 33.8)))
+        tracker.snapshot(t0.plusSeconds(1500))
+        tracker.add(at(b, 3, ThreatType.JET_DRONE, 1620, town(49.0, 32.2)))
+        val shown = tracker.snapshot(t0.plusSeconds(1630))
+        assertEquals(1, shown.size)
+        assertEquals(3, shown.single().trail.size)
+    }
+
+    @Test fun aJetDroneReportedBehindItsWayAfterAQuietStretchIsAnotherTarget() {
+        val tracker = Tracker()
+        tracker.add(at(a, 1, ThreatType.JET_DRONE, 0, town(49.0, 34.0)))
+        tracker.add(at(a, 2, ThreatType.JET_DRONE, 120, town(49.0, 33.8)))
+        tracker.snapshot(t0.plusSeconds(1500))
+        tracker.add(at(b, 3, ThreatType.JET_DRONE, 1620, town(49.0, 35.0)))
+        assertEquals(1, tracker.snapshot(t0.plusSeconds(1630)).single().trail.size)
+    }
 }
