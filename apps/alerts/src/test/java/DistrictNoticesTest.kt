@@ -58,6 +58,25 @@ class DistrictNoticesTest {
         assertTrue(messages.isEmpty())
     }
 
+    @Test fun aLateFoundAlertTimesFromItsStartAndAPinWithoutAnAlertIsTakenDown() {
+        val notices = AlertNotifications(context)
+        val start = System.currentTimeMillis() - 600_000L
+        notices.air(null, ACTIVE, false, "Home", emptyList(), since = java.time.Instant.ofEpochMilli(start))
+        val pinned = messages.single()
+        assertTrue(pinned.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertEquals(start, pinned.`when`)
+        // The readings were cleared (a token saved): the next one says no alert here, and there is no all-clear to tell.
+        notices.air(null, NO_ALERT_REPORTED, false, "Home", emptyList())
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test fun anAllClearIsNotTakenDownByTheNextCalmReading() {
+        val notices = AlertNotifications(context)
+        notices.air(ACTIVE, NO_ALERT_REPORTED, false, "Home", emptyList())
+        notices.air(NO_ALERT_REPORTED, NO_ALERT_REPORTED, false, "Home", emptyList())
+        assertEquals(1, messages.size)
+    }
+
     @Test fun quietComparisonRecordsOneNearbyStartDespiteRepeatedRefreshes() {
         val notices = AlertNotifications(context)
         QuietComparison.store(context).edit().putBoolean("enabled", true).commit()

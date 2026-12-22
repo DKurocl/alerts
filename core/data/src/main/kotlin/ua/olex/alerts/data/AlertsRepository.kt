@@ -65,9 +65,13 @@ data class AirSnapshot(
     /** The level of the alert on an oblast or raion key, falling back from a raion to its whole oblast. */
     fun levelOf(key: String): ua.olex.alerts.model.AirAlertLevel? = levels[key] ?: levels[key.substringBefore('/')]
 
-    /** The screen's clock ticks once a minute, so a reading taken since the last tick is a little "in the future": that is fresh, not stale. */
+    /**
+     * The screen's clock ticks once a minute, so a reading taken since the last tick is a little "in the future": that is fresh, not stale.
+     * Saver and Push read every 15 minutes (Push also when a push asks), so their readings stay fresh for 20; with Live's four, the tile,
+     * the widget and the class reminder called Push mode's reading unknown most of the time, during an alert too.
+     */
     fun isFresh(now: Instant, mode: PollMode): Boolean =
-        Duration.between(checkedAt, now) in Duration.ofMinutes(-2)..(if (mode == PollMode.SAVER) Duration.ofMinutes(20) else Duration.ofMinutes(4))
+        Duration.between(checkedAt, now) in Duration.ofMinutes(-2)..(if (mode == PollMode.SAVER || mode == PollMode.PUSH) Duration.ofMinutes(20) else Duration.ofMinutes(4))
 }
 
 data class AlertHistory(val periods: List<AirAlertPeriod>, val fetchedAt: Instant)
@@ -132,7 +136,9 @@ class AlertsRepository private constructor(private val context: Context) {
         }
     }
 
-    val currentAir: Flow<AirSnapshot?> = dao.observeAir(CURRENT).map { it?.toSnapshot() }
+    // Room re-runs every query on AirRow after any write to that table (notes, the battery log, each reading). Dropping an unchanged
+    // row before the decode keeps those writes from re-parsing everything the screen shows.
+    val currentAir: Flow<AirSnapshot?> = dao.observeAir(CURRENT).distinctUntilChanged().map { it?.toSnapshot() }
 
     /** Every alerts.in.ua location uid placed on the map (assets/regions.txt), read once. */
     private val locations by lazy {
@@ -140,7 +146,7 @@ class AlertsRepository private constructor(private val context: Context) {
     }
 
     /** Optional alerts.in.ua details, available after the first successful read. */
-    val detail: Flow<ua.olex.alerts.model.AlertDetail?> = dao.observeAir(DETAIL).map { row ->
+    val detail: Flow<ua.olex.alerts.model.AlertDetail?> = dao.observeAir(DETAIL).distinctUntilChanged().map { row ->
         row?.let { runCatching { ua.olex.alerts.model.AlertDetail.of(decodeAlerts(it.payload), locations, Instant.ofEpochMilli(it.fetchedAt)) }.getOrNull() }
     }
     private var lastDetailAttempt: Instant? = null
@@ -173,15 +179,15 @@ class AlertsRepository private constructor(private val context: Context) {
     }
 
     fun history(oblastUid: String): Flow<AlertHistory?> =
-        dao.observeAir("history:$oblastUid").map { it?.let(::decodeHistory) }
+        dao.observeAir("history:$oblastUid").distinctUntilChanged().map { it?.let(::decodeHistory) }
 
     /** Small things the app keeps for itself, such as what this phone has observed. */
     suspend fun note(key: String): String? = dao.air("note:$key")?.payload
     suspend fun putNote(key: String, payload: String) = dao.saveAir(AirRow("note:$key", payload, Instant.now().toEpochMilli(), null))
-    fun noteFlow(key: String): Flow<String?> = dao.observeAir("note:$key").map { it?.payload }
+    fun noteFlow(key: String): Flow<String?> = dao.observeAir("note:$key").map { it?.payload }.distinctUntilChanged()
 
     /** Ukrenergo's latest findings, newest reading kept for two days. Empty until the first successful read. */
-    val grid: Flow<List<ua.olex.alerts.model.GridEvent>> = dao.observeAir("note:grid").map { row -> row?.let { decodeGrid(it.payload) }.orEmpty() }
+    val grid: Flow<List<ua.olex.alerts.model.GridEvent>> = dao.observeAir("note:grid").distinctUntilChanged().map { row -> row?.let { decodeGrid(it.payload) }.orEmpty() }
 
     private val reportLock = Mutex()
     private val reportState = MutableStateFlow(ReportSnapshot())
@@ -223,8 +229,7 @@ class AlertsRepository private constructor(private val context: Context) {
                 require(json.getInt("version") == 1)
                 val sources = json.getJSONObject("sources")
                 val heard = sources.keys().asSequence().maxOfOrNull { sources.getLong(it) } ?: 0L
-                val alerts = Duration.between(Instant.ofEpochMilli(json.getLong("generated")), now).abs() <= Duration.ofMinutes(3) &&
-                    Duration.between(Instant.ofEpochMilli(heard), now).abs() <= Duration.ofMinutes(10)
+                val alerts = relayAlertsHealthy(json.getLong("generated"), heard, now)
                 val outages = alerts && json.optLong("outages", 0L).let { it > 0 && Duration.between(Instant.ofEpochMilli(it), now).abs() <= Duration.ofMinutes(15) }
                 RelayHealth(alerts, outages)
             } finally { connection.disconnect() }
@@ -277,15 +282,26 @@ class AlertsRepository private constructor(private val context: Context) {
         alertStatus.value = SourceStatus.CHECKING
     }
 
-    /** Merge active alerts from the available civil sources. A push may shorten the polling delay. */
-    suspend fun refreshAir(force: Boolean = false): Pair<AirSnapshot?, AirSnapshot>? = airLock.withLock {
+    /**
+     * Merge active alerts from the available civil sources. A push may shorten the polling delay; it passes [after], the time it
+     * arrived, so that only a read begun since then counts as its own.
+     */
+    suspend fun refreshAir(force: Boolean = false, after: Instant? = null): Pair<AirSnapshot?, AirSnapshot>? = airLock.withLock {
         val now = Instant.now()
-        if (lastAirAttempt?.let { now >= it && now < it.plusSeconds(if (force) 5 else 30) } == true) {
+        if (airCoalesced(lastAirAttempt, now, force, after)) {
             android.util.Log.i("AlertsPoll", "air check coalesced")
             return@withLock null
         }
         try {
-            val token = preferences.token()
+            // A token that can no longer be decrypted (Android dropped the Keystore key) must not stop the public feed,
+            // which needs none: read without it, as if no token were saved.
+            val token = try {
+                preferences.token()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                android.util.Log.w("AlertsPoll", "saved token unreadable: " + error.javaClass.simpleName)
+                null
+            }
             lastAirAttempt = now
             android.util.Log.i("AlertsPoll", "air request")
             val previous = dao.air(CURRENT)
@@ -405,6 +421,17 @@ class AlertsRepository private constructor(private val context: Context) {
     }
 }
 
+/**
+ * Whether a read asked for at [now] can be skipped because of the one begun at [last]. A push's read ([after] is when the push
+ * arrived) is skipped only when a read began after the push: an older read, even a second ago, may predate the change it reports.
+ * Other reads keep the window of 5 s (forced) or 30 s.
+ */
+internal fun airCoalesced(last: Instant?, now: Instant, force: Boolean, after: Instant?): Boolean {
+    if (last == null || now < last) return false
+    if (after != null) return !last.isBefore(after)
+    return now < last.plusSeconds(if (force) 5 else 30)
+}
+
 internal fun revisionRow(old: ScheduleRow?, row: ScheduleRow): AirRow? {
     val date = LocalDate.parse(row.date)
     val before = old?.let { mergeOutages(decodeIntervals(it.intervals)) }
@@ -452,6 +479,15 @@ private fun decodeIntervals(encoded: String): List<OutageInterval> = JSONArray(e
 
 /** How long a published schedule stays on the phone: the statistics are made from these. */
 private const val KEEP_DAYS = 730L
+
+/**
+ * Whether the relay's alert pushes can be relied on: its loop ran in the last three minutes and one of its sources answered in the
+ * last three. The relay leaves a source out once it is 90 s silent (RegionalCollector.kt), so with ten minutes here the phone kept
+ * trusting pushes that could no longer come.
+ */
+internal fun relayAlertsHealthy(generatedMillis: Long, heardMillis: Long, now: Instant): Boolean =
+    Duration.between(Instant.ofEpochMilli(generatedMillis), now).abs() <= Duration.ofMinutes(3) &&
+        Duration.between(Instant.ofEpochMilli(heardMillis), now).abs() <= Duration.ofMinutes(3)
 
 /** What the relay's heartbeat says: the alert pushes work, and the outage watch (schedule and Ukrenergo) works too. */
 data class RelayHealth(val alerts: Boolean, val outages: Boolean)

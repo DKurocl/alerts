@@ -25,6 +25,9 @@ internal class OutageWatch(private val output: File) {
     private var grid: String? = null
     private var scheduleAt = 0L
     private var gridAt = 0L
+    /** When each source last answered. Kept in memory only: after a restart nothing is vouched for until both answer again. */
+    private var scheduleReadAt = 0L
+    private var gridReadAt = 0L
 
     init {
         // A restart keeps the fingerprints, so it does not look like a change and wake the phone for nothing.
@@ -42,12 +45,14 @@ internal class OutageWatch(private val output: File) {
         try {
             val fresh = scheduleFingerprint(HoeOutageSource().schedule(LocalDate.now(outageZone)))
             if (fresh != schedule) { schedule = fresh; scheduleAt = now.toEpochMilli() }
+            scheduleReadAt = now.toEpochMilli()
         } catch (e: Exception) {
             System.err.println("outage schedule unavailable: " + e.javaClass.simpleName)
         }
         try {
             val fresh = gridFingerprint(GridParser.parse(TelegramChannel("ukrenergo").latest()))
             if (fresh != grid) { grid = fresh; gridAt = now.toEpochMilli() }
+            gridReadAt = now.toEpochMilli()
         } catch (e: Exception) {
             System.err.println("ukrenergo unavailable: " + e.javaClass.simpleName)
         }
@@ -57,7 +62,11 @@ internal class OutageWatch(private val output: File) {
     private fun write(now: Instant) {
         val root = JsonObject()
         root.addProperty("version", 1)
-        root.addProperty("generated", now.toEpochMilli())
+        // The phone leaves both sources to this watch while "generated" is fresh (civil_push.py puts it in health.json). So it is
+        // the older of the two last successful reads, not the time of this round: when hoe.com.ua or the channel stops answering
+        // the relay, "generated" stops moving and the phone goes back to reading the sources itself.
+        root.addProperty("generated", if (scheduleReadAt > 0 && gridReadAt > 0) minOf(scheduleReadAt, gridReadAt) else 0L)
+        root.addProperty("round", now.toEpochMilli())
         root.addProperty("schedule", schedule)
         root.addProperty("scheduleAt", scheduleAt)
         root.addProperty("grid", grid)
@@ -83,9 +92,14 @@ internal class OutageWatch(private val output: File) {
             }
         })
 
-        /** Ukrenergo's findings of the last two days, as the phone keeps them. */
-        fun gridFingerprint(events: List<GridEvent>, now: Instant = Instant.now()): String =
-            sha(events.filter { Duration.between(it.at, now) <= Duration.ofDays(2) }.map { it.id }.sorted().joinToString("\n"))
+        /**
+         * The findings of Ukrenergo's newest post that has any. A new post moves it; an old one leaving the phone's two-day window
+         * does not, which a fingerprint of the whole window did, sending a push with nothing new to read.
+         */
+        fun gridFingerprint(events: List<GridEvent>): String {
+            val newest = events.maxOfOrNull { it.at } ?: return sha("")
+            return sha(events.filter { it.at == newest }.map { it.id }.sorted().joinToString("\n"))
+        }
 
         private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
     }

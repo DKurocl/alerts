@@ -14,6 +14,7 @@ TARGETS = Path("/var/www/alerts-replay/targets.json")
 HEALTH = Path("/var/www/alerts-replay/health.json")
 OUTAGES = Path("/var/www/alerts-replay/outages.json")
 URL = "https://fcm.googleapis.com/v1/projects/alerts-3bf08/messages:send"
+MAX_HINT_AGE = 600
 
 
 def latest(db):
@@ -34,7 +35,9 @@ def send_latest(db, session, cursor):
         if event == int(cursor.read_text()):
             return
         age = time.time() - datetime.datetime.fromisoformat(detected.replace("Z", "+00:00")).timestamp()
-        if 0 <= age < 120:
+        # Ten minutes: a change still unsent after an FCM outage of a few minutes goes out when FCM answers again (until then the
+        # cursor does not move). A late hint only makes the phone read once more; a record older than that is a restart's backlog.
+        if 0 <= age < MAX_HINT_AGE:
             # One hint for the whole oblast. A change nearby must never be labelled as a local all-clear.
             message = {"topic": TOPIC, "data": {"kind": "civil_refresh", "detected": detected},
                        # An hour: a phone that was offline still gets the newest hint when it is back (the key keeps only the
@@ -47,15 +50,30 @@ def send_latest(db, session, cursor):
     temp.replace(cursor)
 
 
+_targets_cache = {"stamp": None, "feed": None}
+
+
+def read_targets():
+    """targets.json, parsed again only when the file changed: the loop runs every two seconds, the tracker writes every five."""
+    stat = TARGETS.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    if _targets_cache["stamp"] != stamp:
+        _targets_cache["feed"] = json.loads(TARGETS.read_text())
+        _targets_cache["stamp"] = stamp
+    return _targets_cache["feed"]
+
+
 def send_targets(session, record):
     """A target near home (see target_push.py), told to the phone once, and again when it comes much closer."""
     if not TARGETS.exists():
         return
-    feed = json.loads(TARGETS.read_text())
+    feed = read_targets()
     told = json.loads(record.read_text()) if record.exists() else {}
     messages, updated = target_push.due(feed, told, int(time.time() * 1000))
     for data in messages:
-        message = {"topic": TOPIC, "data": data, "android": {"priority": "high", "ttl": "300s"}}
+        # Normal priority: the phone takes no action on target_near yet (CivilPush.kt passes only civil and outage refreshes on). FCM
+        # lowers an app's high priority messages when they keep ending without a notification, and civil_refresh must stay high.
+        message = {"topic": TOPIC, "data": data, "android": {"priority": "normal", "ttl": "300s"}}
         response = session.post(URL, json={"message": message}, timeout=12)
         response.raise_for_status()
     save_changed(record, told, updated)

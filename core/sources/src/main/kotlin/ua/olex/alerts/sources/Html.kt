@@ -149,6 +149,9 @@ internal object Html {
     /** Elements that keep an open paragraph or list item from reaching out of them. */
     private val SCOPE = setOf("html", "table", "td", "th", "caption", "marquee", "object", "applet", "template", "svg", "math", "button")
 
+    /** Far beyond the 30 or so levels of the pages read here. */
+    const val MAX_DEPTH = 256
+
     private class Builder(private val s: String) {
         private val root = HtmlElement("#root", emptyMap())
         private val stack = ArrayList<HtmlElement>().apply { add(root) }
@@ -267,6 +270,10 @@ internal object Html {
             val element = HtmlElement(name, attributes)
             append(element)
             if (name in VOID || selfClosing) return
+            // text() and wholeText() walk the tree recursively. A page nested deeper than any real one (thousands of open tags)
+            // would overflow the stack, and a StackOverflowError gets past the callers' catch (e: Exception). Past MAX_DEPTH a
+            // new element stays empty and what follows goes into the deepest open one.
+            if (stack.size >= MAX_DEPTH && name !in RAW && name !in ESCAPABLE_RAW) return
             stack += element
             if (name in RAW || name in ESCAPABLE_RAW) {
                 val end = Regex("</$name[\\s/>]", RegexOption.IGNORE_CASE).find(s, i)

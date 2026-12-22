@@ -362,14 +362,6 @@ internal fun Color.withContrast(ground: Color, minimum: Float): Color {
 
 internal class HeroColors(val paper: Color, val ink: Color, val accent: Color, val onAccent: Color)
 
-/**
- * The calm green, the same in every theme and on every wallpaper: "nothing is wrong" must not take a hue from the wallpaper, because a
- * wallpaper can hand it any colour, red included. A fixed green beside the fixed red of an alert, each in a light and a dark tone.
- */
-internal fun calmColors(dark: Boolean): HeroColors =
-    if (dark) HeroColors(Color(0xFF123F29), Color(0xFFCDF4DA), Color(0xFF7ADBA0), Color(0xFF00391F))
-    else HeroColors(Color(0xFFC9F0D6), Color(0xFF00210F), Color(0xFF1B6C3E), Color.White)
-
 /** The colours of the power hero for [mode], contrast-checked against their own ground: 7:1 for text, 6:1 for the bars and shape, 4.5:1 for a glyph. */
 @Composable
 internal fun powerColors(mode: PowerMode): HeroColors {

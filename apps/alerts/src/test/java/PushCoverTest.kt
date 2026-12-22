@@ -20,16 +20,35 @@ class PushCoverTest {
 
     private val hour = 3_600_000L
 
-    @Test fun civilRefreshRetriesWhenALiveHintBeatsTheFeedOrAPollGotInFirst() {
+    @Test fun aFailedReadIsRetriedAndAnUnchangedOneIsReadAgainInTheSameWork() {
+        assertTrue(retryCivilRefresh(null, 0))
+        assertFalse(retryCivilRefresh(null, 4))
+        assertFalse("a read that worked is not a failure", retryCivilRefresh(false, 0))
+        assertFalse(retryCivilRefresh(true, 0))
         val t = 5_000_000L
-        assertFalse(retryCivilRefresh(true, 0, t, t))
-        assertTrue(retryCivilRefresh(false, 0, t, t + 1_000))
-        assertTrue(retryCivilRefresh(false, 1, t, t + 16_000))
-        assertFalse(retryCivilRefresh(false, 2, t, t + 46_000))
-        assertFalse(retryCivilRefresh(false, 0, t, t + 121_000))
-        assertFalse(retryCivilRefresh(false, 0, 0L, t))
-        assertTrue(retryCivilRefresh(null, 0, t, t))
-        assertFalse(retryCivilRefresh(null, 4, t, t))
+        assertTrue(keepReading(false, t, t + 1_000))
+        assertTrue("the feed may lag a minute or more", keepReading(false, t, t + 120_000))
+        assertFalse("three minutes after the relay saw it", keepReading(false, t, t + 181_000))
+        assertFalse("the change is seen", keepReading(true, t, t + 1_000))
+        assertFalse("a failed read goes to the retries", keepReading(null, t, t + 1_000))
+        assertFalse("no time from the relay", keepReading(false, 0L, t))
+        assertEquals(120_000L, FEED_LAG_PAUSES.sum())
+    }
+
+    @Test fun theSubscriptionIsConfirmedAgainOnceADay() {
+        val day = 86_400_000L
+        val now = 100 * day
+        assertTrue("never confirmed", PushTopic.renewDue(null, now))
+        assertFalse(PushTopic.renewDue(now - day + 1, now))
+        assertTrue(PushTopic.renewDue(now - day, now))
+        assertTrue("a clock set back", PushTopic.renewDue(now + 1, now))
+    }
+
+    @Test fun pushModeComparesWithItsOwnFifteenMinuteReadings() {
+        assertEquals(ua.olex.alerts.data.PollMode.SAVER, AlertPolling.baselineMode(ua.olex.alerts.data.PollMode.PUSH))
+        assertEquals(ua.olex.alerts.data.PollMode.LIVE, AlertPolling.baselineMode(ua.olex.alerts.data.PollMode.LIVE))
+        assertEquals(ua.olex.alerts.data.PollMode.SAVER, AlertPolling.baselineMode(ua.olex.alerts.data.PollMode.SAVER))
+        assertEquals(ua.olex.alerts.data.PollMode.OFF, AlertPolling.baselineMode(ua.olex.alerts.data.PollMode.OFF))
     }
 
     @Test fun liveSlowsDownOnlyWhenCalmAndBackedByPush() = runBlocking {

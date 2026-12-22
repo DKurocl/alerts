@@ -1,4 +1,5 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/map_widget_description"
     android:initialLayout="@layout/civil_map_widget" android:minWidth="180dp" android:minHeight="120dp"
     android:targetCellWidth="3" android:targetCellHeight="2" android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0" android:widgetCategory="home_screen"/>

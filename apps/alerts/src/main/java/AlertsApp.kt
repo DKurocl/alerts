@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import ua.olex.alerts.data.AlertHistory
 import ua.olex.alerts.data.AirSnapshot
 import ua.olex.alerts.data.PollMode
@@ -103,9 +104,13 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
     androidx.activity.compose.BackHandler(enabled = overlay == null && tab != Tab.NOW.ordinal) { savedTab = Tab.NOW.ordinal }
     val palette = androidx.compose.material3.MaterialTheme.colorScheme
     val navigationPalette = androidx.compose.runtime.remember(palette) { palette.copy(surfaceContainer = palette.surfaceContainerHigh) }
+    // The bar's real height, gesture inset included: with a large font its labels wrap to two lines and it grows past 64 dp.
+    var navHeight by androidx.compose.runtime.remember { mutableIntStateOf(0) }
     val nav: @Composable () -> Unit = {
         androidx.compose.material3.MaterialTheme(colorScheme = navigationPalette) {
-            FamilyNavBar(items, tab, { savedTab = it })
+            androidx.compose.foundation.layout.Box(Modifier.onSizeChanged { navHeight = it.height }) {
+                FamilyNavBar(items, tab, { savedTab = it })
+            }
         }
     }
     // Tab taps restore the previous visit. A specific event opens a fresh visit to just that destination.
@@ -205,8 +210,12 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 }
             }
         }
-        ua.olex.family.MessageHost(messages, (if (overlay == null) 64.dp else 0.dp) + 8.dp,
-            Modifier.fillMaxSize().navigationBarsPadding())
+        // Messages sit 8 dp above the tab bar as measured; before the first measurement, and over pages without the bar, as before.
+        val aboveBar = overlay == null && navHeight > 0
+        ua.olex.family.MessageHost(messages,
+            if (aboveBar) with(androidx.compose.ui.platform.LocalDensity.current) { navHeight.toDp() } + 8.dp
+            else (if (overlay == null) 64.dp else 0.dp) + 8.dp,
+            if (aboveBar) Modifier.fillMaxSize() else Modifier.fillMaxSize().navigationBarsPadding())
         ImportTimetableSheet(overlay == Overlay.IMPORT_TIMETABLE, state.timetableFile, actions) {
             actions.onDismissTimetable()
             if (overlay == Overlay.IMPORT_TIMETABLE) back()

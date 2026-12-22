@@ -45,8 +45,12 @@ object GridParser {
     private fun dateOf(lower: String, posted: LocalDate): LocalDate? {
         Regex("""(\d{1,2})\s+(${months.joinToString("|")})""").find(lower)?.let { m ->
             val month = months.indexOf(m.groupValues[2]) + 1
-            val candidate = LocalDate.of(posted.year, month, m.groupValues[1].toInt().coerceIn(1, 28).let { m.groupValues[1].toInt().coerceAtMost(YearMonthLen.of(posted.year, month)) })
-            return if (candidate.isBefore(posted.minusMonths(6))) candidate.plusYears(1) else candidate
+            val day = m.groupValues[1].toInt().coerceAtLeast(1)
+            // The year nearest the post: "31 грудня" posted on 1 January is the day before, not a date eleven months ahead,
+            // and "1 січня" posted on 31 December is the next day.
+            return (posted.year - 1..posted.year + 1)
+                .map { year -> LocalDate.of(year, month, day.coerceAtMost(YearMonthLen.of(year, month))) }
+                .minBy { kotlin.math.abs(it.toEpochDay() - posted.toEpochDay()) }
         }
         return when {
             "завтра" in lower -> posted.plusDays(1)

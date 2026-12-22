@@ -21,7 +21,9 @@ PrivateTmp=true
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 CPUQuota=40%
 Nice=10
-IOSchedulingClass=idle
+# The collector decides how soon a push goes out: best-effort, not idle, so other disk work never holds its SQLite writes back.
+IOSchedulingClass=best-effort
+IOSchedulingPriority=4
 IOWeight=10
 MemoryMax=256M
 MemoryHigh=200M
