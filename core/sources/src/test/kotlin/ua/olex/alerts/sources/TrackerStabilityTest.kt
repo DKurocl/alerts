@@ -71,4 +71,42 @@ class TrackerStabilityTest {
         tracker.add(bomb(2, 47.57, 35.78, 60))
         assertEquals(2, tracker.snapshot(t0.plusSeconds(70)).size)
     }
+
+    private fun at(channel: MonitorChannel, post: Int, type: ThreatType, seconds: Long, vararg points: ThreatPoint) =
+        Report(channel, Threat("${channel.name}/$post", t0.plusSeconds(seconds), type, points.toList(), ""), type, null, "${channel.name}x$post")
+
+    private fun to(lat: Double, lon: Double) = ThreatPoint("To", lon, lat, null, false, role = ua.olex.alerts.model.PointRole.TO)
+    private fun town(lat: Double, lon: Double) = ThreatPoint("Town", lon, lat, null, false)
+    private fun from(lat: Double, lon: Double) = ThreatPoint("From", lon, lat, null, true)
+
+    @Test fun aDroneBehindAndADroneFlyingTowardsItToOneTownStayTwo() {
+        // As near Novoukrainka and Bratske: one drone placed at A heading to C, another 50 km south flying north to C 10 minutes later.
+        val tracker = Tracker()
+        tracker.add(at(a, 1, ThreatType.DRONE, 0, from(48.317, 31.524), to(48.244, 31.409)))
+        tracker.add(at(b, 3, ThreatType.JET_DRONE, 0, town(47.694, 31.851)))
+        tracker.add(at(b, 4, ThreatType.JET_DRONE, 600, from(47.864, 31.579), to(48.244, 31.409)))
+        val shown = tracker.snapshot(t0.plusSeconds(840))
+        assertEquals(2, shown.size)
+        // Neither route steps from the northern town down to the southern one.
+        for (target in shown) assertTrue(target.trail.zipWithNext().none { (p, q) -> p.first > 48.2 && q.first < 47.9 })
+    }
+
+    @Test fun aTownBehindWhereADroneWasSaidToFlyIsAnotherDrone() {
+        // As near Zaporizhzhia: a drone placed at Z heading north to D, then a drone at O, 55 km south-east of Z.
+        val tracker = Tracker()
+        // A jet drone could fly there in the time, so only the way it was said to fly tells them apart.
+        tracker.add(at(a, 1, ThreatType.JET_DRONE, 0, from(47.843, 35.168), to(48.466, 35.007)))
+        tracker.add(at(b, 3, ThreatType.JET_DRONE, 600, town(47.568, 35.784)))
+        assertEquals(2, tracker.snapshot(t0.plusSeconds(620)).size)
+    }
+
+    @Test fun anOldGuessStaysAheadInsteadOfFallingBackToTheLastTown() {
+        val tracker = Tracker()
+        tracker.add(at(a, 1, ThreatType.DRONE, 0, from(49.0, 30.0), to(49.0, 31.5)))
+        val early = requireNotNull(tracker.snapshot(t0.plusSeconds(600)).single().estimate)
+        // Past 12 minutes and still shown (a report counts for 15).
+        val late = requireNotNull(tracker.snapshot(t0.plusSeconds(840)).single().estimate)
+        assertTrue(early.second > 30.2)
+        assertTrue(late.second >= early.second)
+    }
 }

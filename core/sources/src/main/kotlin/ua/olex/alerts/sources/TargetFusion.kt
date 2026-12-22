@@ -61,6 +61,8 @@ fun FusedTarget.confidence(): FusedConfidence = when {
  * aggregator alone is not shown; a target nobody mentions for as long as its kind flies is gone.
  */
 class Tracker(private val gazetteer: Gazetteer? = null) {
+    /** Each decision in words, for the offline replay that checks the tracker against recorded posts; null in the relay. */
+    var trace: ((String) -> Unit)? = null
     /** A place a report put the target at ([approaching] false), or the place a report said it heads to ([approaching] true). */
     private class Point(val lat: Double, val lon: Double, val at: Instant, val approaching: Boolean, val region: Boolean, val name: String, val oblast: String? = null)
 
@@ -186,7 +188,16 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         val last = t.lastFix
         val reachable = last == null || wide || place.approaching || Gazetteer.km(last.lon, last.lat, place.lon, place.lat) <=
             speedOf(t) * maxOf(0.0, Duration.between(last.at, r.at).toMillis() / 3_600_000.0) * 1.3 + 15
-        val best = costs.filter { reachable || it.second }.minByOrNull { it.first } ?: return null
+        // A town behind the way it flies, well back from its last town, is another target (or a place it passed, which a late post confirms).
+        // Measured on live data (2026-12-22): a drone flying from Zaporizhzhia to Dnipro, last placed by an oblast-wide post, took a new
+        // drone at Orikhiv 40 minutes later, and its mark turned around and flew east.
+        val town = t.fixes.lastOrNull { !it.region }
+        // The way it was last said to fly: towards the newest place it heads to, else its course.
+        val way = town?.let { f -> t.destination?.takeIf { it.at >= f.at && !it.region }?.let { d -> bearing(f.lat, f.lon, d.lat, d.lon) } } ?: t.heading
+        val behind = !place.approaching && !place.region && town != null && way != null &&
+            Gazetteer.km(town.lon, town.lat, place.lon, place.lat) > 20 &&
+            bearing(town.lat, town.lon, place.lat, place.lon)?.let { angle(it, way) > 120 } == true
+        val best = costs.filter { (reachable && !behind) || it.second }.minByOrNull { it.first } ?: return null
         return if (best.first + penalty <= gate) (best.first + penalty) to best.second else null
     }
 
@@ -199,6 +210,7 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         val keyed = r.key?.let { k -> tracks.firstOrNull { k in it.keys && Duration.between(it.updated, r.at) <= Duration.ofMinutes(lifeOf(it.type)) } }
         val chosen = if (keyed != null) keyed to (0.0 to false)
             else tracks.mapNotNull { t -> fit(t, place, origin, r.threat.heading, r)?.let { t to it } }.minByOrNull { it.second.first }
+        val headingBefore = chosen?.first?.heading
         val track = chosen?.first ?: Track("f" + (++serial), r.type ?: ThreatType.DRONE, r.type != null, r.at).also { tracks += it; stats.created++ }
         val late = chosen?.second?.second == true
         if (!track.typed && r.type != null) { track.type = r.type; track.typed = true }
@@ -228,6 +240,8 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
             }
             if (chosen != null) stats.moved++
         }
+        trace?.invoke("${r.at} ${r.channel.name} ${r.key ?: ""} ${r.type} ${place.name} (${"%.3f".format(place.lat)}, ${"%.3f".format(place.lon)})" +
+            "${if (place.approaching) " heading to" else ""} -> ${track.id}${if (chosen == null) " new" else ""}${if (late) " late" else ""}${headingBefore?.let { " (course was ${it.toInt()})" } ?: ""}")
         r.key?.let { track.keys += it }
         if (!late) r.speedKmh?.let { track.speedKmh = it }
         // A compass word in a post ("курс на захід") is coarse and often about another target of the same post. Measured on live data
@@ -297,6 +311,7 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
             while (j < tracks.size) {
                 val b = tracks[j]
                 if (together(a, b, now)) {
+                    trace?.invoke("$now join ${b.id} into ${a.id}")
                     absorb(a, b, distinct(a, b))
                     tracks.removeAt(j)
                     stats.joined++
@@ -317,6 +332,15 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         val fa = a.lastFix; val fb = b.lastFix
         if (fa != null && fb != null && !fa.region && !fb.region && Duration.between(fa.at, now) <= Duration.ofMinutes(3) &&
             Duration.between(fb.at, now) <= Duration.ofMinutes(3) && Gazetteer.km(fa.lon, fa.lat, fb.lon, fb.lat) > 10) return false
+        // Joined, the mark steps from the older last place to the newer one. Measured on live data (2026-12-22): a drone last placed at
+        // Novoukrainka and a jet drone flying north from Bratske were joined for heading to one town, and the mark jumped 50 km south and back.
+        // A step of more than 10 km against the way the newer one flies is two targets.
+        if (fa != null && fb != null && !fa.region && !fb.region) {
+            val (old, new, newer) = if (fa.at <= fb.at) Triple(fa, fb, b) else Triple(fb, fa, a)
+            val course = newer.heading
+            val way = bearing(old.lat, old.lon, new.lat, new.lon)
+            if (course != null && way != null && Gazetteer.km(old.lon, old.lat, new.lon, new.lat) > 10 && angle(way, course) > 90) return false
+        }
         val pa = predicted(a, now); val pb = predicted(b, now)
         if (km(pa, pb.first, pb.second) > TOGETHER_KM) return false
         val da = a.destination; val db = b.destination
@@ -373,8 +397,10 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         if (fix.region || t.type !in MOVING) return null
         if (t.heading == null && t.destination?.takeIf { it.at >= fix.at } == null) return null
         val minutes = Duration.between(fix.at, now).toMillis() / 60_000.0
-        if (minutes < 0.5 || minutes > 12) return null
-        val p = predicted(t, now)
+        if (minutes < 0.5) return null
+        // After 12 minutes the guess stops moving but stays where it got to. Measured on live data (2026-12-22): ending it put the mark
+        // 44 km back at the last reported town, as if the drone had flown back, until the next report.
+        val p = predicted(t, if (minutes > 12) fix.at.plusSeconds(12 * 60) else now)
         return p.takeIf { km(it, fix.lat, fix.lon) >= 2 }
     }
 

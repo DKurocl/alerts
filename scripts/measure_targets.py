@@ -74,7 +74,8 @@ def relay_points(feed):
         pos = tuple(t["est"]) if t.get("est") else (t["lat"], t["lon"])
         out.append({"id": t["id"], "kind": t["type"], "pos": pos, "last": (t["lat"], t["lon"]), "heading": t.get("heading"),
                     "sources": t.get("sources", []), "confidence": t.get("confidence"), "updated": t.get("updated"),
-                    "trail": [(p[0], p[1]) for p in t.get("trail", [])], "official": t.get("official", False), "approaching": t.get("approaching"), "count": t.get("count")})
+                    "trail": [(p[0], p[1]) for p in t.get("trail", [])],
+                    "fixAt": next((p[2] for p in reversed(t.get("trail", [])) if len(p) > 2 and abs(p[0] - t["lat"]) < 1e-4 and abs(p[1] - t["lon"]) < 1e-4), t.get("updated")), "official": t.get("official", False), "approaching": t.get("approaching"), "count": t.get("count")})
     return out
 
 
@@ -133,19 +134,28 @@ def stability(snaps):
     for s in snaps:
         for item in relay_points(s.get("fused")):
             paths.setdefault(item["id"], []).append((s["t"], item))
-    jumps, steps = [], 0
+    # A move is impossible when the target could not fly it in the time between the two places it was reported at (a channel that
+    # reports a place again after 14 quiet minutes is no jump); the drawn mark also should not leap across the map from one minute to the next.
+    jumps, leaps, steps = [], [], 0
     for key, seq in paths.items():
         for (t1, a), (t2, b) in zip(seq, seq[1:]):
             minutes = (t2 - t1) / 60000
             if minutes <= 0:
                 continue
             steps += 1
-            speed = km(a["last"], b["last"]) / minutes * 60
-            if speed > LIMIT_KMH.get(b["kind"], 300):
-                jumps.append((key, b["kind"], round(speed), a["last"], b["last"]))
-    print(f"fused track steps between minutes: {steps}, impossible jumps: {len(jumps)}")
+            d = km(a["last"], b["last"])
+            if d > 1:
+                gap = max(minutes, ((b["fixAt"] or t2) - (a["fixAt"] or t1)) / 60000)
+                speed = d / gap * 60
+                if speed > LIMIT_KMH.get(b["kind"], 300):
+                    jumps.append((key, b["kind"], round(speed), a["last"], b["last"]))
+            if km(a["pos"], b["pos"]) > 25:
+                leaps.append((key, b["kind"], round(km(a["pos"], b["pos"])), a["pos"], b["pos"]))
+    print(f"fused track steps between minutes: {steps}, impossible jumps: {len(jumps)}, drawn mark leaps over 25 km: {len(leaps)}")
     for key, kind, speed, a, b in jumps[:10]:
         print("   jump", key, kind, f"{speed} km/h", tuple(round(v, 2) for v in a), "->", tuple(round(v, 2) for v in b))
+    for key, kind, d, a, b in leaps[:10]:
+        print("   leap", key, kind, f"{d} km", tuple(round(v, 2) for v in a), "->", tuple(round(v, 2) for v in b))
     carriers, switches, lost = {}, 0, 0
     for s in snaps:
         fused = [i for i in relay_points(s.get("fused")) if "NEPTUN" in i["sources"]]

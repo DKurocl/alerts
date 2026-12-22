@@ -295,6 +295,7 @@ internal fun replayTargets(corpus: File, dir: File) {
     dir.mkdirs()
     val picture = Picture(places("places.txt"), places("villages.txt"), monitorChannels())
     val byName = picture.channels.associateBy { it.name }
+    if (System.getenv("TRACE") != null) File(dir, "trace.txt").printWriter().let { out -> picture.fused.trace = { out.println(it); out.flush() } }
     var snapped: Instant? = null
     corpus.useLines { lines ->
         for (line in lines) {
