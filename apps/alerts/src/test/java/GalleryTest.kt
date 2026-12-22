@@ -2330,7 +2330,7 @@ class GalleryTest {
         compose.onNodeWithText("Direction unknown", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Follow official air alerts", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the source map").assertDoesNotExist()
-        compose.onAllNodesWithText("Neptun", substring = true).assertCountEquals(1)
+        compose.onAllNodesWithText("Neptun", substring = true, ignoreCase = true, useUnmergedTree = true).assertCountEquals(0)
         compose.onNodeWithText("Report snapshot 11:00:00", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("4 reports · 2 without a count", substring = true).assertIsDisplayed()
         compose.onNodeWithText("2 in list only · 1 with course", substring = true).assertIsDisplayed()
