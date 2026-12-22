@@ -181,7 +181,11 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         }
         // A report's own heading that points another way makes the fit worse.
         val penalty = if (heading != null && t.heading != null && angle(heading, t.heading!!) > 90) 15.0 else 0.0
-        val best = costs.minByOrNull { it.first } ?: return null
+        // A move it cannot have flown since its last place is another target, or a late channel confirming a place it passed.
+        val last = t.lastFix
+        val reachable = last == null || wide || place.approaching || Gazetteer.km(last.lon, last.lat, place.lon, place.lat) <=
+            speedOf(t) * maxOf(0.0, Duration.between(last.at, r.at).toMillis() / 3_600_000.0) * 1.3 + 15
+        val best = costs.filter { reachable || it.second }.minByOrNull { it.first } ?: return null
         return if (best.first + penalty <= gate) (best.first + penalty) to best.second else null
     }
 
@@ -304,14 +308,18 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         if (a.shown.region || b.shown.region) return false
         // A provider that keeps two tracks apart knows they are two.
         if (a.keys.any { ka -> b.keys.any { kb -> ka != kb && ka.substringBefore(':') == kb.substringBefore(':') } }) return false
+        // Both seen in the last 3 minutes at places more than 10 km apart: two groups, not one. Measured on live data (2026-12-22): joining
+        // them made one mark jump back and forth between the groups each minute and turned its route backwards.
+        val fa = a.lastFix; val fb = b.lastFix
+        if (fa != null && fb != null && !fa.region && !fb.region && Duration.between(fa.at, now) <= Duration.ofMinutes(3) &&
+            Duration.between(fb.at, now) <= Duration.ofMinutes(3) && Gazetteer.km(fa.lon, fa.lat, fb.lon, fb.lat) > 10) return false
         val pa = predicted(a, now); val pb = predicted(b, now)
         if (km(pa, pb.first, pb.second) > TOGETHER_KM) return false
         val da = a.destination; val db = b.destination
         if (da != null && db != null && Gazetteer.km(da.lon, da.lat, db.lon, db.lat) <= 15) return true
         val ha = a.heading; val hb = b.heading
         if (ha != null && hb != null) return angle(ha, hb) <= 40
-        // One course unknown: close enough is the same group (measured duplicates sat within 10 km).
-        return km(pa, pb.first, pb.second) <= 12
+        return km(pa, pb.first, pb.second) <= 8
     }
 
     /** Known to be two groups: one post placed them at two places. Joined, they are a larger group, not one group described twice. */

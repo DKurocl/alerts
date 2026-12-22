@@ -52,10 +52,11 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
      */
     val pin: Pair<Double, Double>? = when {
         data?.advisory == true -> null
-        // Fewer, surer marks. Measured on live data (2026-12-22): targets only the channels reported, below high confidence, were mostly
-        // front-line reports NEPTUN did not track, and the map showed more marks than NEPTUN. They stay in the list.
+        // Fewer, surer marks. Measured on live data (2026-12-22): targets only the channels reported were mostly front-line reports
+        // NEPTUN did not track, and the map showed twice NEPTUN's marks. A channel-only target is drawn when the Air Force or three
+        // channels reported it; the rest stay in the list.
         fused && mark.confidence == Confidence.UNVERIFIED -> null
-        fused && mark.confidence != Confidence.CONFIRMED && "NEPTUN" !in data?.sources.orEmpty() -> null
+        fused && "NEPTUN" !in data?.sources.orEmpty() && data?.official != true && data?.sources.orEmpty().size < 3 -> null
         fused -> data?.estimate
             ?: (if (mark.at.role == PointRole.AT && mark.at.uid == null && placed) requireNotNull(mark.at.lon) to requireNotNull(mark.at.lat) else null)
             ?: data?.trail?.lastOrNull()?.takeIf { mark.at.role == PointRole.TO }

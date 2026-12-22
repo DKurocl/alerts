@@ -74,7 +74,7 @@ def relay_points(feed):
         pos = tuple(t["est"]) if t.get("est") else (t["lat"], t["lon"])
         out.append({"id": t["id"], "kind": t["type"], "pos": pos, "last": (t["lat"], t["lon"]), "heading": t.get("heading"),
                     "sources": t.get("sources", []), "confidence": t.get("confidence"), "updated": t.get("updated"),
-                    "trail": [(p[0], p[1]) for p in t.get("trail", [])], "approaching": t.get("approaching"), "count": t.get("count")})
+                    "trail": [(p[0], p[1]) for p in t.get("trail", [])], "official": t.get("official", False), "approaching": t.get("approaching"), "count": t.get("count")})
     return out
 
 
@@ -249,9 +249,9 @@ def main():
     n_counts = [r[1] for r in rows]
     drawn = []
     for snap in snaps:
-        drawn.append(sum(1 for i in relay_points(snap.get("fused")) if i["confidence"] == "HIGH" or (
-            i["confidence"] == "MEDIUM" and "NEPTUN" in i["sources"])))
-    print("marks the app draws per minute (high, or medium with NEPTUN): median", fmt(pct(drawn, .5)), "max", max(drawn))
+        drawn.append(sum(1 for i in relay_points(snap.get("fused")) if i["confidence"] != "LOW" and (
+            "NEPTUN" in i["sources"] or i["official"] or len(i["sources"]) >= 3)))
+    print("marks the app draws per minute (with NEPTUN, the Air Force or 3 channels): median", fmt(pct(drawn, .5)), "max", max(drawn))
     print("targets on the map per minute: fused median", fmt(pct([r[4] for r in rows], .5)), "| NEPTUN points median", fmt(pct(n_counts, .5)),
           "| channels alone median", fmt(pct([r[3] for r in rows], .5)))
     print("fused track sources (track-minutes):", mix)
