@@ -90,6 +90,11 @@ internal class NeptunState {
  * writes what it holds to OUTPUT, a small JSON file nginx serves to the phone. The texts of the posts never leave the relay: only kinds,
  * places, counts, routes and the names of the sources that reported each target.
  */
+/** Drones the map draws: of a moving drone kind, placed at a town, not weakly reported. */
+internal fun busyDrones(targets: List<FusedTarget>): Int = targets.count {
+    it.type in setOf(ThreatType.DRONE, ThreatType.JET_DRONE) && !it.region && it.confidence() != ua.olex.alerts.sources.FusedConfidence.LOW
+}
+
 internal fun collectTargets(output: File, probe: Boolean) {
     val gazetteer = places("places.txt")
     val villages = places("villages.txt")
@@ -102,13 +107,18 @@ internal fun collectTargets(output: File, probe: Boolean) {
     var logged = Instant.now()
     val day = ReplayRecord(File(output.parentFile, "targets-day.json.gz"))
     if (!probe) OutageWatch(File(output.parentFile, "outages.json")).start()
+    // Busy nights are recorded for an offline replay, outside the served folder (ALERTS_RECORDINGS, else ~/alerts-recordings).
+    val busy = if (probe) null else BusyRecorder(File(System.getenv("ALERTS_RECORDINGS") ?: (System.getProperty("user.home") + "/alerts-recordings")))
+    var counted = Instant.EPOCH
     var pauseUntil = Instant.EPOCH
     var rounds = 0
     while (true) {
         if (Instant.now() >= neptun.next) {
             try {
                 val now = Instant.now()
-                neptun.apply(Neptun.read(Neptun.fetchBody(), now), tracker, now)
+                val body = Neptun.fetchBody()
+                neptun.apply(Neptun.read(body, now), tracker, now)
+                busy?.neptun(body, now)
                 neptun.failures = 0
                 if (probe) println("NEPTUN: " + neptun.fed.size + " tracks with a point, " + neptun.areas.size + " region-only")
             } catch (e: Exception) {
@@ -130,6 +140,7 @@ internal fun collectTargets(output: File, probe: Boolean) {
             fresh.mapNotNull { it.id.substringAfterLast('/').toLongOrNull() }.maxOrNull()?.let { state.newest = maxOf(state.newest ?: 0, it) }
             state.posts.values.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(90) }
             sky.posts(state.channel, fresh)
+            busy?.channel(state.channel.name, fresh, now)
             // The Air Force's all-clears end the targets of their kind.
             if (state.channel.kind == SourceKind.OFFICIAL) ua.olex.alerts.sources.ThreatParser.standDowns(fresh).forEach(tracker::standDown)
             if (fresh.isNotEmpty()) {
@@ -153,6 +164,10 @@ internal fun collectTargets(output: File, probe: Boolean) {
         if (fed.size > 50_000) fed.clear()
         written = writeIfDue(output, tracker, states, neptun, sky, written)
         if (!probe) day.recordIfDue(tracker, Instant.now())
+        if (busy != null && Duration.between(counted, Instant.now()) >= Duration.ofSeconds(60)) {
+            counted = Instant.now()
+            busy.update(busyDrones(tracker.snapshot(counted)), counted)
+        }
         // Every ten minutes the journal says how the tracker decided: how many targets it began, how many reports moved one, how many
         // only confirmed a place it had passed (late channels), how many groups it joined.
         if (!probe && Duration.between(logged, Instant.now()) >= Duration.ofMinutes(10)) {

@@ -74,6 +74,20 @@ internal class MapReport(
     val heading: Float? = if (fused) mark.threat.heading?.takeIf { it in 0.0..360.0 }?.toFloat() else direction.rotation
     val estimated = fused && data?.estimate != null
 
+    /**
+     * How far from its mark a drone may be by now, in km: the distance that held 75% of the next reported places on a recorded night
+     * (Dec 19 to 22, 2026, channels only), by minutes since the last report. Null for what does not fly across the map.
+     */
+    fun uncertaintyKm(now: Instant): Double? {
+        if (!fused) return null
+        val minutes = java.time.Duration.between(mark.threat.at, now).seconds.coerceAtLeast(0) / 60.0
+        return when (mark.threat.type) {
+            ThreatType.DRONE, ThreatType.RECON -> when { minutes < 10 -> 15.0; minutes < 15 -> 17.0; else -> 26.0 }
+            ThreatType.JET_DRONE -> when { minutes < 6 -> 14.0; minutes < 10 -> 18.0; minutes < 15 -> 21.0; else -> 40.0 }
+            else -> null
+        }
+    }
+
     /** How strongly the map draws it: surer targets darker, older ones fading toward the end of their kind's life. */
     fun alpha(now: Instant): Float {
         if (!fused) return 1f
@@ -169,8 +183,14 @@ internal class ReportStack(val reports: List<MapReport>) {
     val type = if (first.fused) first.mark.threat.type else commonType
     /** A count of tracked targets has no paper symbol: the paper means publications. */
     val paper = !first.fused
-    /** The badge: how many marks share the spot, or a single fused target's stated group size. */
+    /**
+     * About how many drones a stack of tracked targets holds: posts seldom say which drone they mean, so the stack is one group with the
+     * sizes its targets were reported with added up ("~6"), not a count of tracks.
+     */
+    val groupSize: Long? = if (first.fused) reports.sumOf { it.statedSize ?: 1L } else null
+    /** The badge: about how many drones a stack of tracked targets holds, how many publications share the spot, or a stated group size. */
     val badge: String? = when {
+        reportCount > 1 && groupSize != null -> if (groupSize > 99) "~99+" else "~$groupSize"
         reportCount > 1 -> countLabel
         first.fused -> first.statedSize?.takeIf { it > 1 }?.let { if (it > 99) "×99+" else "×$it" }
         else -> null

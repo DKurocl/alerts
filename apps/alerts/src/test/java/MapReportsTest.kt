@@ -66,6 +66,11 @@ class MapReportsTest {
         assertTrue(jet.title.contains("×3"))
         assertTrue(jet.summary(now).startsWith("Estimated position"))
         assertEquals("×3", ReportStack(listOf(jet)).badge)
+        // Where a jet drone reported minutes ago may be: the circle that held three of four next reports on a recorded night.
+        assertEquals(14.0, jet.uncertaintyKm(java.time.Instant.ofEpochMilli(1).plusSeconds(120)))
+        assertEquals(40.0, jet.uncertaintyKm(java.time.Instant.ofEpochMilli(1).plusSeconds(1200)))
+        // Two tracked targets at one spot are one group of about four drones, not "2".
+        assertEquals("~4", ReportStack(listOf(jet, rows[1])).badge)
         assertEquals(97f, ReportStack(listOf(jet)).heading)
         // Heading to Nizhyn: the mark stays at the last place it was reported at, the destination is where its line points.
         val drone = rows[1]

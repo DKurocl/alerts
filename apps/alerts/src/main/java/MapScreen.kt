@@ -1085,6 +1085,14 @@ private fun MapCard(
                                 drawPath(path, colours.halo.copy(alpha = a * 0.7f), style = Stroke(3.2f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                                 drawPath(path, line.copy(alpha = a * 0.8f), style = Stroke(1.8f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = dotted))
                             }
+                            // Where it may be by now: a faint circle that grows with the time since the last report.
+                            if (full) report.uncertaintyKm(now)?.let { km ->
+                                val radius = km.toFloat() * map.unitsPerKm * total
+                                if (radius > 10 * density) {
+                                    drawCircle(line.copy(alpha = a * 0.07f), radius, centre)
+                                    drawCircle(line.copy(alpha = a * 0.22f), radius, centre, style = Stroke(1f * density))
+                                }
+                            }
                             points.lastOrNull()?.takeIf { report.estimated && (it - centre).getDistance() > 3 * density }?.let { last ->
                                 drawLine(line.copy(alpha = a * 0.6f), last, centre, 1.4f * density, pathEffect = dashed)
                                 drawCircle(line.copy(alpha = a * 0.6f), 2f * density, last)
