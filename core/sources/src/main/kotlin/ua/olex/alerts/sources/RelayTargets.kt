@@ -16,6 +16,9 @@ class RelayTargetFeed(val generated: Instant, val channels: Int, val answering: 
  * Version 2 carries the NEPTUN publication independently from civil alerts.
  * Version 1 remains readable for recordings and migration tests.
  */
+/** The id prefix of the entry that says no targets remain near home: "sky:CLEAR" (the sky is clear) or "sky:CHECK" (a follow-up check). */
+const val SKY_PREFIX = "sky:"
+
 object RelayTargets {
     const val URL = "https://92.5.67.232/civil/targets.json"
 
@@ -50,7 +53,13 @@ object RelayTargets {
                 RelayReport(o.get("count")?.takeIf { !it.isJsonNull }?.asInt, o.reqArray("sources").map { it.asString }, confidence,
                     o.get("official")?.asBoolean == true, Instant.ofEpochMilli((o.get("first") ?: o.req("updated")).asLong), o.get("guessed")?.asBoolean == true, trail, advisory, estimate, fused, toward))
         }
-        return RelayTargetFeed(Instant.ofEpochMilli(root.req("generated").asLong), root.req("channels").asInt, root.req("answering").asInt, threats, neptun)
+        // A home channel's word that no targets remain near home travels with the targets as one entry with no place ([SKY_PREFIX]).
+        val sky = root.getAsJsonObject("sky")?.takeIf { fused }?.let { o ->
+            val level = o.string("level")?.takeIf { it == "CLEAR" || it == "CHECK" } ?: return@let null
+            Threat(SKY_PREFIX + level, Instant.ofEpochMilli(o.req("since").asLong), ThreatType.UNCLASSIFIED, emptyList(), o.string("source") ?: "")
+        }
+        return RelayTargetFeed(Instant.ofEpochMilli(root.req("generated").asLong), root.req("channels").asInt, root.req("answering").asInt,
+            threats + listOfNotNull(sky), neptun)
     }
 
     private fun JsonObject.string(key: String): String? = get(key)?.takeIf { !it.isJsonNull }?.asString

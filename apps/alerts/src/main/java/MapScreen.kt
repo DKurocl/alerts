@@ -197,7 +197,12 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 else -> look.headline
             }
             val started = air.activeRaions?.get(homeKey)?.takeIf { local == AirAlertState.ACTIVE && it <= air.checkedAt }
-            val localStatus = if (started == null) status else "$status · since ${started.checkedAt(state.schedule.now)}"
+            val sky = if (local == AirAlertState.ACTIVE && !stale) state.reports.homeSky(state.schedule.now, started) else null
+            val localStatus = when {
+                sky != null -> "$status · ${sky.status}"
+                started == null -> status
+                else -> "$status · since ${started.checkedAt(state.schedule.now)}"
+            }
             val tone = state.homeTone(local)
             val ink = tone?.ink ?: MaterialTheme.colorScheme.onSecondaryContainer
             val title = (if (shortPage) "" else "Home · ") + home.raionShort() + " raion"
@@ -460,7 +465,7 @@ private fun MapCard(
     }
     val reports = remember(feed, showReports, air, detail, g, airKnown, now) {
         if (!showReports || !airKnown || !feed.current(now)) emptyList()
-        else if (tracked) fusedRows(feed.items, now)
+        else if (tracked) fusedRows(feed.items, now, ::coverOf)
         else if (feed.neptun) neptunRows(feed.items, now)
         else reportRows(ua.olex.alerts.model.TargetRules.marks(mentions, now, feed.standDowns, ::coverOf) { detail?.causes?.get(it) })
     }

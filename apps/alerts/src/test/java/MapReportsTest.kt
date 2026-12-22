@@ -72,12 +72,32 @@ class MapReportsTest {
         assertEquals(30.9 to 49.6, drone.pin)
         assertEquals(31.0 to 50.0, drone.toward)
         assertTrue(drone.summary(now).contains("Heading to place"))
-        // Only one channel and no NEPTUN track: listed, not drawn.
-        assertFalse(rows[2].canPin)
+        // Only one channel: drawn while no official alert map says the place is calm, listed when it does.
+        assertTrue(rows[2].canPin)
         assertFalse(rows[3].canPin)
+        val calm = fusedRows(sample.threats, now) { if (it.lon == 36.5) Cover.CLEAR else Cover.ALERT }
+        assertFalse(calm.single { it.id == "relay:f3" }.canPin)
+        assertTrue(calm.single { it.id == "relay:f1" }.canPin)
         assertEquals("4 targets", ReportCounts(rows).title)
         assertTrue(jet.alpha(now) > drone.alpha(now))
         assertTrue(ReportSnapshot(sample.threats, readAt = now, neptun = true).sourceLine(now).startsWith("Tracked from public channels"))
+    }
+
+    @Test fun theHomeChannelsClearSkyShowsOnlyDuringTheAlertItBelongsTo() {
+        val since = now.minusSeconds(300)
+        val feed = ua.olex.alerts.sources.RelayTargets.parse("""{
+            "version":3,"generated":${now.toEpochMilli()},"channels":92,"answering":90,
+            "sky":{"since":${since.toEpochMilli()},"level":"CLEAR","source":"khmlv"},"targets":[]}""")
+        val snapshot = ReportSnapshot(feed.threats, readAt = now)
+        val sky = requireNotNull(snapshot.homeSky(now, now.minusSeconds(1800)))
+        assertTrue(sky.clear)
+        assertTrue(sky.short.startsWith("Sky clear for now since"))
+        // A word from before this alert began, no alert, or an old reading: nothing.
+        assertNull(snapshot.homeSky(now, now.minusSeconds(60)))
+        assertNull(snapshot.homeSky(now, null))
+        assertNull(snapshot.copy(readAt = now.minusSeconds(600)).homeSky(now, now.minusSeconds(1800)))
+        // The entry never becomes a target.
+        assertTrue(fusedRows(feed.threats, now).isEmpty())
     }
 
     @Test fun aGroupWithACourseAndNoPointKeepsItsArrowAndStaysInTheList() {

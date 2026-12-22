@@ -81,6 +81,15 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     val settings = state.schedule.settings
     val now = state.schedule.now
     RefreshCivilAlerts(actions.onRefreshAir)
+    // During a home alert the page also reads the relay's targets, for the home channel's word that no targets remain near home.
+    val homeAlert = state.air?.home(settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION) == AirAlertState.ACTIVE && !state.hasCachedAir
+    val refreshSky by androidx.compose.runtime.rememberUpdatedState(actions.onRefreshThreats)
+    androidx.compose.runtime.LaunchedEffect(homeAlert, visible) {
+        while (homeAlert && visible) {
+            refreshSky()
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
     val largeText = LocalDensity.current.fontScale > 1.3f
     val small = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width < 380 * LocalDensity.current.density
     val date = now.atZone(outageZone).toLocalDate()
@@ -142,6 +151,12 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                     val detail = listOfNotNull(area, sinceText(state, live)).joinToString(" · ")
                     if (detail.isNotEmpty()) TimingSummary(detail, ink)
                     causeText(state, live)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = ink) }
+                    if (live == AirAlertState.ACTIVE) {
+                        state.reports.homeSky(now, local.activeRaions?.get("$HOME_OBLAST/$raion"))?.let { sky ->
+                            Text(sky.short, style = MaterialTheme.typography.titleSmall, color = ink)
+                            Text(sky.detail, style = MaterialTheme.typography.bodyMedium, color = ink)
+                        }
+                    }
                 } else if (stale && live != null && live != AirAlertState.UNKNOWN) {
                     Text("Last known · $current · ${local.checkedAt.checkedAt(now)}", style = MaterialTheme.typography.bodyLarge, color = ink)
                 }

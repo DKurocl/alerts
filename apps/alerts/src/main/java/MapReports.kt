@@ -35,7 +35,11 @@ internal enum class ReportDirection(val label: String, val rotation: Float?) {
 }
 
 /** The reader sees a mention in a publication. No number of reposts verifies a position or count. */
-internal class MapReport(val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val sourceRows: Int) {
+internal class MapReport(
+    val mark: TargetMark, val placeLabel: String, val direction: ReportDirection, val sourceRows: Int,
+    /** Listed but not drawn: a tracked target only the channels report, where no official air alert is in effect. */
+    val calm: Boolean = false,
+) {
     private val data = mark.threat.relay
     /** A target the relay followed across the channels and NEPTUN: one object with a route, not one publication. */
     val fused = data?.fused == true
@@ -52,11 +56,8 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
      */
     val pin: Pair<Double, Double>? = when {
         data?.advisory == true -> null
-        // Fewer, surer marks. Measured on live data (2026-12-22): targets only the channels reported were mostly front-line reports
-        // NEPTUN did not track, and the map showed twice NEPTUN's marks. A channel-only target is drawn when the Air Force or three
-        // channels reported it; the rest stay in the list.
-        fused && mark.confidence == Confidence.UNVERIFIED -> null
-        fused && "NEPTUN" !in data?.sources.orEmpty() && data?.official != true && data?.sources.orEmpty().size < 3 -> null
+        // A weakly reported target, and one only the channels report where no official air alert is in effect, stay in the list.
+        fused && (mark.confidence == Confidence.UNVERIFIED || calm) -> null
         fused -> data?.estimate
             ?: (if (mark.at.role == PointRole.AT && mark.at.uid == null && placed) requireNotNull(mark.at.lon) to requireNotNull(mark.at.lat) else null)
             ?: data?.trail?.lastOrNull()?.takeIf { mark.at.role == PointRole.TO }
@@ -321,7 +322,11 @@ internal fun neptunRows(items: List<Threat>, now: Instant): List<MapReport> = it
  * The relay's own tracks (targets.json version 3): one row per target, at its estimated or last reported place, with its exact course.
  * The relay already fused the channels and NEPTUN and weighed them, so nothing here merges or drops what it kept, except advisories off the map.
  */
-internal fun fusedRows(items: List<Threat>, now: Instant): List<MapReport> = items
+internal fun fusedRows(
+    items: List<Threat>, now: Instant,
+    /** Whether an official air alert covers a place; a target only the channels report is not drawn where none does. */
+    cover: (ua.olex.alerts.model.ThreatPoint) -> ua.olex.alerts.model.Cover = { ua.olex.alerts.model.Cover.UNKNOWN },
+): List<MapReport> = items
     .filter { it.id.isNotBlank() && it.relay?.fused == true }
     .sortedByDescending { it.at }.distinctBy { it.id }.mapNotNull { item ->
         val point = item.points.firstOrNull() ?: return@mapNotNull null
@@ -336,10 +341,35 @@ internal fun fusedRows(items: List<Threat>, now: Instant): List<MapReport> = ite
         val destination = item.points.getOrNull(1)?.takeIf { it.role == PointRole.TO }
         val mark = TargetMark(item, point, point.role == PointRole.TO, destination, null,
             java.time.Duration.between(item.at, now), data.confidence, emptySet(), 0.0, 1f)
-        MapReport(mark, label, ReportDirection.from(item.heading), 1)
+        val report = MapReport(mark, label, ReportDirection.from(item.heading), 1)
+        // Checked where the mark would stand, against the official alert map, never against another map's count.
+        val channelsOnly = "NEPTUN" !in data.sources && !data.official
+        val calm = channelsOnly && report.pin?.let { (lon, lat) ->
+            cover(ua.olex.alerts.model.ThreatPoint(point.name, lon, lat, null, false)) == ua.olex.alerts.model.Cover.CLEAR
+        } == true
+        if (calm) MapReport(mark, label, ReportDirection.from(item.heading), 1, calm = true) else report
     }
     // Surer and newer first, so a list and a stack lead with what matters.
     .sortedWith(compareBy<MapReport> { it.mark.confidence.ordinal }.thenByDescending { it.mark.threat.at })
+
+/** A home channel says no targets remain near home: since when, and whether it said the sky is clear or only that a check goes on. */
+internal class HomeSky(val since: Instant, val clear: Boolean) {
+    val short get() = if (clear) "Sky clear for now since ${since.clock()}" else "Follow-up check since ${since.clock()}"
+    /** For the home status line, on top of the alert. */
+    val status get() = if (clear) "$short · All clear usually in 10 to 20 min" else short
+    // From the channel's history (2026-09-14 to 2026-12-21): after a clear sky the all-clear came in a median 13 minutes, 75% within 21,
+    // and in 29% of cases a new threat came first. A follow-up check alone is a weaker sign, so it promises no time.
+    val detail get() = if (clear) "Alert continues. Usually all clear in 10 to 20 min, but a new drone can still appear."
+        else "Alert continues. Monitors are checking the sky."
+}
+
+/** Only while the home alert lasts, and only for a word given during this alert. */
+internal fun ReportSnapshot.homeSky(now: Instant, alertStart: Instant?): HomeSky? {
+    if (!current(now) || alertStart == null) return null
+    val entry = items.firstOrNull { it.id.startsWith(ua.olex.alerts.sources.SKY_PREFIX) } ?: return null
+    if (entry.at < alertStart || entry.at > now.plusSeconds(120)) return null
+    return HomeSky(entry.at, entry.id == ua.olex.alerts.sources.SKY_PREFIX + "CLEAR")
+}
 
 internal fun ReportSnapshot.sourceLine(now: Instant): String {
     val time = readAt?.let { if (neptun) it.reportTime(now) else it.checkedAt(now) }

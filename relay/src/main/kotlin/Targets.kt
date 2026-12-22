@@ -96,6 +96,7 @@ internal fun collectTargets(output: File, probe: Boolean) {
     val states = monitorChannels().map(::ChannelState)
     val tracker = Tracker(gazetteer)
     val neptun = NeptunState()
+    val sky = HomeSky()
     val fed = HashSet<String>()
     var written = Instant.EPOCH
     var logged = Instant.now()
@@ -121,13 +122,14 @@ internal fun collectTargets(output: File, probe: Boolean) {
         val due = minOf(state.next, neptun.next)
         val wait = maxOf(Duration.between(Instant.now(), due).toMillis(), Duration.between(Instant.now(), pauseUntil).toMillis())
         if (!probe && wait > 0) Thread.sleep(minOf(wait, 5000))
-        if (!probe && Instant.now() < state.next) { written = writeIfDue(output, tracker, states, neptun, written); continue }
+        if (!probe && Instant.now() < state.next) { written = writeIfDue(output, tracker, states, neptun, sky, written); continue }
         try {
             val fresh = state.reader.since(state.newest)
             val now = Instant.now()
             for (post in fresh) state.posts[post.id] = post
             fresh.mapNotNull { it.id.substringAfterLast('/').toLongOrNull() }.maxOrNull()?.let { state.newest = maxOf(state.newest ?: 0, it) }
             state.posts.values.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(90) }
+            sky.posts(state.channel, fresh)
             // The Air Force's all-clears end the targets of their kind.
             if (state.channel.kind == SourceKind.OFFICIAL) ua.olex.alerts.sources.ThreatParser.standDowns(fresh).forEach(tracker::standDown)
             if (fresh.isNotEmpty()) {
@@ -149,7 +151,7 @@ internal fun collectTargets(output: File, probe: Boolean) {
         val backoff = if (state.failures == 0) 0L else minOf(600L, intervalOf(state.channel.kind) * (1L shl minOf(state.failures, 4)))
         state.next = Instant.now().plusSeconds(intervalOf(state.channel.kind) + backoff).plusMillis(Random.nextLong(2000))
         if (fed.size > 50_000) fed.clear()
-        written = writeIfDue(output, tracker, states, neptun, written)
+        written = writeIfDue(output, tracker, states, neptun, sky, written)
         if (!probe) day.recordIfDue(tracker, Instant.now())
         // Every ten minutes the journal says how the tracker decided: how many targets it began, how many reports moved one, how many
         // only confirmed a place it had passed (late channels), how many groups it joined.
@@ -174,6 +176,7 @@ internal class Picture(private val gazetteer: Gazetteer, private val villages: G
     val channelsOnly = Tracker(gazetteer)
     val fused = Tracker(gazetteer)
     val neptun = NeptunState()
+    val sky = HomeSky()
     private val fed = HashSet<String>()
     private val posts = HashMap<String, LinkedHashMap<String, TgPost>>()
     private val answered = HashMap<String, Instant>()
@@ -185,6 +188,7 @@ internal class Picture(private val gazetteer: Gazetteer, private val villages: G
         for (post in fresh) held[post.id] = post
         held.values.removeAll { Duration.between(it.at, now) > Duration.ofMinutes(90) }
         answered[channel.name] = now
+        sky.posts(channel, fresh)
         if (channel.kind == SourceKind.OFFICIAL) ua.olex.alerts.sources.ThreatParser.standDowns(fresh).forEach { channelsOnly.standDown(it); fused.standDown(it) }
         if (fresh.isEmpty()) return emptyList()
         val reports = MonitorParser.readAll(held.values.toList(), channel, gazetteer, villages)
@@ -203,8 +207,9 @@ internal class Picture(private val gazetteer: Gazetteer, private val villages: G
     fun snap(now: Instant): JsonObject = JsonObject().apply {
         val live = neptun.current(now)
         addProperty("t", now.toEpochMilli())
-        add("fused", com.google.gson.JsonParser.parseString(json(fused.snapshot(now), channels.size + 1, answering(now) + (if (live) 1 else 0), now,
-            if (live) neptun.areas else emptyList(), live)))
+        val targets = fused.snapshot(now)
+        add("fused", com.google.gson.JsonParser.parseString(json(targets, channels.size + 1, answering(now) + (if (live) 1 else 0), now,
+            if (live) neptun.areas else emptyList(), live, sky.state(now, targets))))
         add("channels", com.google.gson.JsonParser.parseString(json(channelsOnly.snapshot(now), channels.size, answering(now), now)))
         lastBody?.let { add("neptun", com.google.gson.JsonParser.parseString(it)) }
     }
@@ -396,11 +401,12 @@ internal class ReplayRecord(private val file: File, now: Instant = Instant.now()
 private fun answering(states: List<ChannelState>, neptun: NeptunState, now: Instant) =
     states.count { it.answered?.let { a -> Duration.between(a, now) <= Duration.ofMinutes(3) } == true } + (if (neptun.current(now)) 1 else 0)
 
-private fun writeIfDue(output: File, tracker: Tracker, states: List<ChannelState>, neptun: NeptunState, written: Instant): Instant {
+private fun writeIfDue(output: File, tracker: Tracker, states: List<ChannelState>, neptun: NeptunState, sky: HomeSky, written: Instant): Instant {
     val now = Instant.now()
     if (Duration.between(written, now) < Duration.ofSeconds(5)) return written
     val live = neptun.current(now)
-    val text = json(tracker.snapshot(now), states.size + 1, answering(states, neptun, now), now, if (live) neptun.areas else emptyList(), live)
+    val targets = tracker.snapshot(now)
+    val text = json(targets, states.size + 1, answering(states, neptun, now), now, if (live) neptun.areas else emptyList(), live, sky.state(now, targets))
     val temp = File(output.parentFile, "." + output.name + ".tmp")
     temp.writeText(text)
     temp.setReadable(true, false)
@@ -416,9 +422,14 @@ private fun writeIfDue(output: File, tracker: Tracker, states: List<ChannelState
 internal fun json(
     targets: List<FusedTarget>, channels: Int, answering: Int, now: Instant,
     areas: List<JsonObject> = emptyList(), neptun: Boolean = false,
+    /** Since when a home channel says no targets remain near home, and which channel ([HomeSky]). */
+    sky: Triple<Instant, HomeSky.Level, String>? = null,
 ): String {
     val root = JsonObject()
     root.addProperty("version", 3)
+    sky?.let { (at, level, source) ->
+        root.add("sky", JsonObject().apply { addProperty("since", at.toEpochMilli()); addProperty("level", level.name); addProperty("source", source) })
+    }
     if (neptun || areas.isNotEmpty() || targets.any { NEPTUN_SOURCE.name in it.sources }) root.addProperty("provider", "NEPTUN")
     root.addProperty("generated", now.toEpochMilli())
     root.addProperty("channels", channels)

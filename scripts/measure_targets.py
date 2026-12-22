@@ -249,9 +249,8 @@ def main():
     n_counts = [r[1] for r in rows]
     drawn = []
     for snap in snaps:
-        drawn.append(sum(1 for i in relay_points(snap.get("fused")) if i["confidence"] != "LOW" and (
-            "NEPTUN" in i["sources"] or i["official"] or len(i["sources"]) >= 3)))
-    print("marks the app draws per minute (with NEPTUN, the Air Force or 3 channels): median", fmt(pct(drawn, .5)), "max", max(drawn))
+        drawn.append(sum(1 for i in relay_points(snap.get("fused")) if i["confidence"] != "LOW"))
+    print("marks the app may draw per minute (not low confidence; official alert check happens on the phone): median", fmt(pct(drawn, .5)), "max", max(drawn))
     print("targets on the map per minute: fused median", fmt(pct([r[4] for r in rows], .5)), "| NEPTUN points median", fmt(pct(n_counts, .5)),
           "| channels alone median", fmt(pct([r[3] for r in rows], .5)))
     print("fused track sources (track-minutes):", mix)
