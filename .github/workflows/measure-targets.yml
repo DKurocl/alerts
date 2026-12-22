@@ -1,0 +1,62 @@
+name: Measure targets
+
+# Manual only. Runs the relay's target reading on this runner against the live public sources (the monitoring channels'
+# public previews and NEPTUN's public API), compares the relay's tracks with NEPTUN and draws the fullest snapshot on the
+# app's map. Writes nothing to the relay server and publishes nothing.
+on:
+  push:
+    branches: [map/targets-fusion]
+    paths: ['.github/workflows/measure-targets.yml']
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long to read, in minutes"
+        default: "25"
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - run: ./gradlew :relay:installDist
+      - name: Read the live sources
+        env:
+          JAVA_OPTS: -Xmx256m
+        run: relay/build/install/relay/bin/relay measure-targets "$RUNNER_TEMP/measure" "${{ inputs.minutes || '25' }}"
+      - name: Compare with NEPTUN
+        run: python3 scripts/measure_targets.py "$RUNNER_TEMP/measure" "$RUNNER_TEMP/render.json"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - name: Install pinned Android SDK
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Draw the fullest snapshot
+        env:
+          MEASURED_TARGETS: ${{ runner.temp }}/render.json
+        run: ./gradlew :app:testDebugUnitTest --tests '*GalleryTest.measuredTargetsRender' --max-workers=1
+      - name: Print the pictures
+        run: |
+          for f in apps/alerts/build/reports/ui-previews/measured-*.png; do
+            echo "BEGIN-PNG $(basename "$f")"; base64 -w 0 "$f"; echo; echo "END-PNG"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targets-measurement
+          path: |
+            ${{ runner.temp }}/measure/
+            ${{ runner.temp }}/render.json
+            apps/alerts/build/reports/ui-previews/measured-*.png

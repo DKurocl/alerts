@@ -1800,6 +1800,41 @@ class GalleryTest {
         compose.runOnIdle { check(reads > 0) }
     }
 
+    /** Only in the measure-targets workflow: draws a real fused snapshot (MEASURED_TARGETS) around home and across Ukraine. */
+    @Test fun measuredTargetsRender() {
+        val path = System.getenv("MEASURED_TARGETS")
+        org.junit.Assume.assumeTrue(path != null && File(path).isFile)
+        val feed = ua.olex.alerts.sources.RelayTargets.parse(File(path!!).readText())
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE).edit(commit = true) { remove("targets") }
+        val state = app.copy(air = air(AirAlertState.ACTIVE), reports = ReportSnapshot(feed.threats, now, neptun = feed.neptun))
+        val dark = mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalInline provides true) {
+                FamilyTheme(dark = dark.value) { AlertsApp(state, appActions, initialTab = Tab.MAP) }
+            }
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Map legend").fetchSemanticsNodes().isNotEmpty() }
+        val out = File("build/reports/ui-previews").apply { mkdirs() }
+        fun save(name: String) = out.resolve("measured-$name.png").outputStream().use {
+            check(compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        for (theme in listOf("light", "dark")) {
+            compose.runOnIdle { dark.value = theme == "dark" }
+            compose.mainClock.advanceTimeBy(3000)
+            compose.waitForIdle()
+            save("home-$theme")
+        }
+        compose.onNodeWithContentDescription("Show all of Ukraine").performClick()
+        compose.mainClock.advanceTimeBy(2000)
+        compose.waitForIdle()
+        save("country-dark")
+        compose.runOnIdle { dark.value = false }
+        compose.mainClock.advanceTimeBy(1000)
+        compose.waitForIdle()
+        save("country-light")
+    }
+
     @Test fun defaultMapShowsCivilUpdatesWithoutReportRequests() {
         val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
             .getSharedPreferences("civil-map", android.content.Context.MODE_PRIVATE)
