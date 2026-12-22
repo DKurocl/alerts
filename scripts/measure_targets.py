@@ -124,6 +124,46 @@ def courses(snaps):
     print("   channel course vs route: median", fmt(pct(diffs, .5)), "n", len(diffs))
 
 
+LIMIT_KMH = {"DRONE": 250, "RECON": 250, "JET_DRONE": 700, "MISSILE": 1100}
+
+
+def stability(snaps):
+    """Whether a track stays one target: impossible jumps between minutes, and NEPTUN tracks changing the fused track that carries them."""
+    paths = {}
+    for s in snaps:
+        for item in relay_points(s.get("fused")):
+            paths.setdefault(item["id"], []).append((s["t"], item))
+    jumps, steps = [], 0
+    for key, seq in paths.items():
+        for (t1, a), (t2, b) in zip(seq, seq[1:]):
+            minutes = (t2 - t1) / 60000
+            if minutes <= 0:
+                continue
+            steps += 1
+            speed = km(a["last"], b["last"]) / minutes * 60
+            if speed > LIMIT_KMH.get(b["kind"], 300):
+                jumps.append((key, b["kind"], round(speed), a["last"], b["last"]))
+    print(f"fused track steps between minutes: {steps}, impossible jumps: {len(jumps)}")
+    for key, kind, speed, a, b in jumps[:10]:
+        print("   jump", key, kind, f"{speed} km/h", tuple(round(v, 2) for v in a), "->", tuple(round(v, 2) for v in b))
+    carriers, switches, lost = {}, 0, 0
+    for s in snaps:
+        fused = [i for i in relay_points(s.get("fused")) if "NEPTUN" in i["sources"]]
+        for n in neptun_points(s.get("neptun")):
+            near = min(fused, key=lambda f: km(f["last"], n["pos"]), default=None)
+            carrier = near["id"] if near and km(near["last"], n["pos"]) <= 10 else None
+            before = carriers.get(n["id"])
+            if before is not None and carrier is not None and before != carrier:
+                switches += 1
+            if before is not None and carrier is None:
+                lost += 1
+            if carrier is not None:
+                carriers[n["id"]] = carrier
+    print(f"NEPTUN tracks followed: {len(carriers)}, carried by another fused track later: {switches}, minutes not carried: {lost}")
+    lives = [len(seq) for seq in paths.values()]
+    print("fused track lifetimes in minutes: median", fmt(pct(lives, .5)), "max", max(lives) if lives else None, "tracks", len(lives))
+
+
 def nearest(item, others):
     best = None
     for o in others:
@@ -196,7 +236,7 @@ def main():
     print("time(UTC) neptun_points neptun_areas channel_tracks fused_tracks neptun_matched_by_channels channels_matched_by_neptun")
     for t, n, a, c, f, mn, mc in rows:
         import datetime
-        print(datetime.datetime.utcfromtimestamp(t / 1000).strftime("%H:%M"), n, a, c, f, mn, mc)
+        print(datetime.datetime.fromtimestamp(t / 1000, datetime.timezone.utc).strftime("%H:%M"), n, a, c, f, mn, mc)
     print(f"channels alone cover NEPTUN points within {MATCH_KM} km: median {fmt(pct(cover, .5) and pct(cover, .5) * 100)} %")
     print(f"channel tracks with a NEPTUN point within {MATCH_KM} km: median {fmt(pct(precision, .5) and pct(precision, .5) * 100)} %")
     print("distance of matches km: median", fmt(pct(distances, .5)), "p90", fmt(pct(distances, .9)), "n", len(distances))
@@ -205,6 +245,10 @@ def main():
     for (nid, cid), (nh, ch, d, src) in pairs.items():
         print("   pair", nid, "NEPTUN course", nh, "| channel", cid, "course", ch, f"| {d} km apart | {src}")
     courses(snaps)
+    stability(snaps)
+    n_counts = [r[1] for r in rows]
+    print("targets on the map per minute: fused median", fmt(pct([r[4] for r in rows], .5)), "| NEPTUN points median", fmt(pct(n_counts, .5)),
+          "| channels alone median", fmt(pct([r[3] for r in rows], .5)))
     print("fused track sources (track-minutes):", mix)
     print("fused tracks per minute: median", fmt(pct(fused_sizes, .5)), "max", max(fused_sizes))
     print("age of fused tracks at snapshot s: median", fmt(pct(ages, .5)), "p90", fmt(pct(ages, .9)))

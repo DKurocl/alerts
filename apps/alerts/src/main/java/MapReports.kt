@@ -52,6 +52,8 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
      */
     val pin: Pair<Double, Double>? = when {
         data?.advisory == true -> null
+        // A weakly reported target stays in the list: the map shows what at least one reliable source reported.
+        fused && mark.confidence == Confidence.UNVERIFIED -> null
         fused -> data?.estimate
             ?: (if (mark.at.role == PointRole.AT && mark.at.uid == null && placed) requireNotNull(mark.at.lon) to requireNotNull(mark.at.lat) else null)
             ?: data?.trail?.lastOrNull()?.takeIf { mark.at.role == PointRole.TO }

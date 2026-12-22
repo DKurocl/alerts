@@ -219,8 +219,14 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         }
         r.key?.let { track.keys += it }
         if (!late) r.speedKmh?.let { track.speedKmh = it }
-        r.threat.heading?.let { track.heading = it }
-        if (track.heading == null || r.threat.heading == null) headingOf(track)?.let { track.heading = it }
+        // A compass word in a post ("курс на захід") is coarse and often about another target of the same post. Measured on live data
+        // (2026-12-22), channel courses were wrong where they disagreed with the target's own route. A provider's measured course stands;
+        // a stated one stands only when the route does not point another way.
+        val stated = r.threat.heading
+        val way = routeWay(track)
+        val trust = stated != null && (r.channel.kind == SourceKind.PROVIDER || way == null || angle(stated, way) <= 90)
+        if (trust) track.heading = stated
+        if (track.heading == null || !trust) headingOf(track)?.let { track.heading = it }
         track.reports += Contribution(r.channel.name, r.channel.kind, r.fingerprint, r.at)
         track.posts[postOf(r)] = place
         // The count from the weightiest channel that gave one.
@@ -235,6 +241,16 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         if (last != null && Gazetteer.km(last.lon, last.lat, p.lon, p.lat) < 3) return
         t.fixes += p
         if (t.fixes.size > MAX_ROUTE) t.fixes.removeAt(0)
+    }
+
+    /** The way its recent route goes: from a place at least 8 km before its last one, both in the last quarter of an hour. */
+    private fun routeWay(t: Track): Double? {
+        val last = t.lastFix ?: return null
+        if (last.region) return null
+        val before = t.fixes.dropLast(1).lastOrNull {
+            !it.region && Duration.between(it.at, last.at) <= WINDOW && Gazetteer.km(it.lon, it.lat, last.lon, last.lat) >= 8
+        } ?: return null
+        return bearing(before.lat, before.lon, last.lat, last.lon)
     }
 
     /** The way it flies: from the place before to the last one (at least 8 km apart), else from its last place to where it heads. */

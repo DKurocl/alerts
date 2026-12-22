@@ -100,8 +100,10 @@ internal object Neptun {
             val heading = item.text("heading")?.toDoubleOrNull()?.takeIf { it in 0.0..360.0 }
             if (point) {
                 val anchor = (item.time("confirmedAt") ?: updated).takeIf { it <= time.plusSeconds(60) } ?: updated
+                // Measured on live data (2026-12-22): NEPTUN's heading matched each track's own movement within a degree, also
+                // where velocity was absent, so a point's heading is used whatever its confidence.
                 tracks += Track("neptun:$id", type, requireNotNull(lat), requireNotNull(lon), anchor,
-                    bearing ?: heading?.takeIf { confident }, speed, count, name)
+                    bearing ?: heading, speed, count, name)
             } else areas += JsonObject().apply {
                 addProperty("id", "neptun:$id")
                 addProperty("type", (type ?: ThreatType.UNCLASSIFIED).name)
