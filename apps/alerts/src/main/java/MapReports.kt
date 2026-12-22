@@ -71,10 +71,13 @@ internal class MapReport(val mark: TargetMark, val placeLabel: String, val direc
     /** How strongly the map draws it: surer targets darker, older ones fading toward the end of their kind's life. */
     fun alpha(now: Instant): Float {
         if (!fused) return 1f
-        val sure = when (mark.confidence) { Confidence.CONFIRMED -> 1f; Confidence.LIKELY -> 0.85f; Confidence.UNVERIFIED -> 0.55f }
-        val life = mark.threat.type.minutes.coerceAtLeast(4) * 60f
+        // Measured on live data (2026-12-22): fainter steps than these left most marks grey and hard to read at country zoom.
+        val sure = when (mark.confidence) { Confidence.CONFIRMED -> 1f; Confidence.LIKELY -> 0.95f; Confidence.UNVERIFIED -> 0.75f }
+        // The relay keeps a jet drone for 20 minutes without a report, longer than the kind's line lasts.
+        val minutes = if (mark.threat.type == ThreatType.JET_DRONE) 20L else mark.threat.type.minutes
+        val life = minutes.coerceAtLeast(4) * 60f
         val age = java.time.Duration.between(mark.threat.at, now).seconds.coerceAtLeast(0).toFloat()
-        val fade = if (age <= life / 2) 1f else (1f - (age - life / 2) / (life / 2) * 0.65f).coerceIn(0.35f, 1f)
+        val fade = if (age <= life * 0.75f) 1f else (1f - (age - life * 0.75f) / (life * 0.25f) * 0.4f).coerceIn(0.6f, 1f)
         return sure * fade
     }
     private val sources = mark.threat.relay?.sources.orEmpty().map { it.trim().removePrefix("@") }

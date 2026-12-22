@@ -6,7 +6,7 @@ name: Measure targets
 on:
   push:
     branches: [map/targets-fusion]
-    paths: ['.github/workflows/measure-targets.yml']
+    paths: ['.github/workflows/measure-targets.yml', 'scripts/measure_targets.py']
   workflow_dispatch:
     inputs:
       minutes:

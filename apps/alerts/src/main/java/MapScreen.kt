@@ -1061,14 +1061,14 @@ private fun MapCard(
                             val (trail, toward) = routes[report.id] ?: continue
                             val centre = pins.getValue(report.id) * total + o
                             val chosen = chosenReport?.id == report.id
-                            val a = report.alpha(now) * (if (chosen) 1f else 0.75f)
+                            val a = report.alpha(now) * (if (chosen) 1f else 0.9f)
                             val line = (if (chosen) cs.primary else colours.ink).copy(alpha = a)
                             val points = trail.map { it * total + o }
                             if (points.size >= 2) {
                                 val path = Path()
                                 points.forEachIndexed { k, p -> if (k == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y) }
                                 drawPath(path, colours.halo.copy(alpha = a * 0.7f), style = Stroke(3.2f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-                                drawPath(path, line.copy(alpha = a * 0.6f), style = Stroke(1.6f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = dotted))
+                                drawPath(path, line.copy(alpha = a * 0.8f), style = Stroke(1.8f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round, pathEffect = dotted))
                             }
                             points.lastOrNull()?.takeIf { report.estimated && (it - centre).getDistance() > 3 * density }?.let { last ->
                                 drawLine(line.copy(alpha = a * 0.6f), last, centre, 1.4f * density, pathEffect = dashed)
@@ -1086,7 +1086,7 @@ private fun MapCard(
                     for (stack in stacks.asReversed()) {
                         val centre = pins.getValue(stack.first.id) * total + o
                         val chosen = chosenReport != null && chosenReport.id in stack.ids
-                        val side = (if (chosen) 28 else 22) * density
+                        val side = (if (chosen) 28 else if (stack.first.fused) 24 else 22) * density
                         val strength = stack.reports.maxOf { it.alpha(now) }
                         val ink = (if (chosen) cs.primary else colours.ink).copy(alpha = if (chosen) 1f else strength)
                         val shape = stack.commonType?.reportDrawable?.let(shapes::get)

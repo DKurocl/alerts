@@ -57,7 +57,8 @@ def neptun_points(raw):
         if heading is None:
             heading = number(t.get("heading"))
         out.append({"id": t.get("id"), "kind": NEPTUN_KIND.get(t.get("type"), "UNCLASSIFIED"), "pos": (lat, lon), "heading": heading,
-                    "count": number(t.get("count")), "confidence": t.get("confidenceLevel")})
+                    "count": number(t.get("count")), "confidence": t.get("confidenceLevel"), "bearing": number(velocity.get("bearingDeg")),
+                    "field": number(t.get("heading")), "speed": number(velocity.get("speedKmh")), "confirmed": t.get("confirmedAt")})
     return out
 
 
@@ -73,8 +74,54 @@ def relay_points(feed):
         pos = tuple(t["est"]) if t.get("est") else (t["lat"], t["lon"])
         out.append({"id": t["id"], "kind": t["type"], "pos": pos, "last": (t["lat"], t["lon"]), "heading": t.get("heading"),
                     "sources": t.get("sources", []), "confidence": t.get("confidence"), "updated": t.get("updated"),
-                    "trail": len(t.get("trail", [])), "approaching": t.get("approaching"), "count": t.get("count")})
+                    "trail": [(p[0], p[1]) for p in t.get("trail", [])], "approaching": t.get("approaching"), "count": t.get("count")})
     return out
+
+
+def bearing(a, b):
+    dx = (b[1] - a[1]) * math.cos(math.radians((a[0] + b[0]) / 2))
+    dy = b[0] - a[0]
+    return (math.degrees(math.atan2(dx, dy)) + 360) % 360
+
+
+def courses(snaps):
+    """Whether each course agrees with the way the track actually moved."""
+    tracks = {}
+    for s in snaps:
+        for item in neptun_points(s.get("neptun")):
+            tracks.setdefault(item["id"], []).append(item)
+    print("NEPTUN tracks: course fields against their own movement between snapshots (moved at least 5 km)")
+    diffs_bearing, diffs_field = [], []
+    for key, items in tracks.items():
+        first, last = items[0], items[-1]
+        moved = km(first["pos"], last["pos"])
+        if moved < 5:
+            continue
+        way = bearing(first["pos"], last["pos"])
+        b = [i["bearing"] for i in items if i["bearing"] is not None]
+        f = [i["field"] for i in items if i["field"] is not None]
+        if b:
+            diffs_bearing.append(angle(way, statistics.median(b)))
+        if f:
+            diffs_field.append(angle(way, statistics.median(f)))
+        print("  ", key, first["kind"], f"moved {moved:.0f} km toward {way:.0f}", "velocity.bearingDeg", b[-1] if b else None,
+              "heading", f[-1] if f else None, "speed", items[-1]["speed"], "snapshots", len(items))
+    print("   velocity.bearingDeg vs movement: median", fmt(pct(diffs_bearing, .5)), "n", len(diffs_bearing),
+          "| heading vs movement: median", fmt(pct(diffs_field, .5)), "n", len(diffs_field))
+    own = {}
+    for s in snaps:
+        for item in relay_points(s.get("channels")):
+            own[item["id"]] = item
+    diffs = []
+    print("channel tracks: reported course against the way their route goes (route at least 8 km)")
+    for item in own.values():
+        trail = item["trail"]
+        if len(trail) < 2 or item["heading"] is None or km(trail[0], trail[-1]) < 8:
+            continue
+        way = bearing(trail[0], trail[-1])
+        diffs.append(angle(way, item["heading"]))
+        print("  ", item["id"], item["kind"], f"route toward {way:.0f}", "course", item["heading"], "sources", ",".join(item["sources"]))
+    print("   channel course vs route: median", fmt(pct(diffs, .5)), "n", len(diffs))
 
 
 def nearest(item, others):
@@ -110,6 +157,7 @@ def main():
     cover, precision, distances, headings, dups, ages, fused_sizes = [], [], [], [], [], [], []
     mix = {"NEPTUN only": 0, "channels only": 0, "both": 0}
     channel_only_unmatched = []
+    pairs = {}
     for s in snaps:
         t = s["t"]
         n = neptun_points(s.get("neptun"))
@@ -124,6 +172,7 @@ def main():
                 distances.append(m[0])
                 if item["heading"] is not None and m[1]["heading"] is not None:
                     headings.append(angle(item["heading"], m[1]["heading"]))
+                    pairs.setdefault((item["id"], m[1]["id"]), (item["heading"], m[1]["heading"], round(m[0]), ",".join(m[1]["sources"])))
         matched_c = 0
         for item in c:
             if nearest(item, n):
@@ -153,6 +202,9 @@ def main():
     print("distance of matches km: median", fmt(pct(distances, .5)), "p90", fmt(pct(distances, .9)), "n", len(distances))
     print("course difference deg (channels vs NEPTUN velocity): median", fmt(pct(headings, .5)), "p90", fmt(pct(headings, .9)),
           "within 45:", fmt(sum(1 for h in headings if h <= 45) / len(headings) * 100 if headings else None), "%", "n", len(headings))
+    for (nid, cid), (nh, ch, d, src) in pairs.items():
+        print("   pair", nid, "NEPTUN course", nh, "| channel", cid, "course", ch, f"| {d} km apart | {src}")
+    courses(snaps)
     print("fused track sources (track-minutes):", mix)
     print("fused tracks per minute: median", fmt(pct(fused_sizes, .5)), "max", max(fused_sizes))
     print("age of fused tracks at snapshot s: median", fmt(pct(ages, .5)), "p90", fmt(pct(ages, .9)))
