@@ -9,6 +9,10 @@ Group=alerts-relay
 WorkingDirectory=/var/www/alerts-replay
 # The outage watch runs in the same process.
 Environment=JAVA_OPTS=-Xmx128m
+# Busy attacks are recorded for an offline replay (BusyRecorder) here, outside the served folder: ProtectHome hides the home folder.
+# systemd creates the state folder for the service user and leaves it writable under ProtectSystem=strict.
+StateDirectory=alerts-targets
+Environment=ALERTS_RECORDINGS=/var/lib/alerts-targets/recordings
 ExecStart=/opt/alerts-relay/current/relay/bin/relay targets /var/www/alerts-replay/targets.json
 Restart=always
 # The JVM ends with 143 on the SIGTERM of a stop or restart: that is a clean stop, not a failure.

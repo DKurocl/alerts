@@ -14,7 +14,7 @@ State on 2026-12-22, when PR #6 (map/targets-fusion) was merged into main. Writt
 - Tracker: behind-the-way rule, oblast checks for region posts, guessed passes stamped when reachable, revive of an ended track further along its way, estimate frozen after 12 min, removal by life of the type.
 - Groups: a stack of tracked marks shows "~N" (reported group sizes added up). "×N" on a single mark is that target's own reported group size.
 - Uncertainty circle: 15 to 26 km for a drone, 14 to 40 km for a jet drone, growing with minutes since the last report; drawn only when 12 or fewer marks are on the map, or for the chosen mark.
-- Busy recorder on the relay (`relay/src/main/kotlin/BusyRecorder.kt`): starts at 20 drones on the map, stops after 60 min under 10, keeps the newest 10 files `busy-yyyyMMdd-HHmm.jsonl.gz` in `ALERTS_RECORDINGS` or `~/alerts-recordings`. Same line format as the corpora, so a recording replays with `replay-targets`. Works only after the relay is deployed.
+- Busy recorder on the relay (`relay/src/main/kotlin/BusyRecorder.kt`): starts at 20 drones on the map, stops after 60 min under 10, keeps the newest 10 files `busy-yyyyMMdd-HHmm.jsonl.gz` in `ALERTS_RECORDINGS` (on the server `/var/lib/alerts-targets/recordings`, set in relay/alerts-targets.service; the home folder is hidden from the service by ProtectHome). Same line format as the corpora, so a recording replays with `replay-targets`. Works only after the relay is deployed.
 - NEPTUN credit: one line in Settings > About ("Data: NEPTUN"), nothing on the map, report list, cards or replay. See "NEPTUN permission" below.
 
 ## NEPTUN permission
