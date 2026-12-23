@@ -39,7 +39,7 @@ jobs:
         with:
           packages: ""
       - run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
-      - run: ./gradlew :app:testDebugUnitTest --tests '*BackgroundCostTest*' --tests '*PushCoverTest*' --tests '*PollingTest*'
+      - run: ./gradlew :app:testDebugUnitTest --tests '*BackgroundCostTest*' --tests '*PushCoverTest*' --tests '*PollingTest*' --tests '*LocalReadTest*' --tests '*RaceProbe*'
       - if: always()
         run: grep -hE "COST|<failure" -A3 apps/alerts/build/test-results/testDebugUnitTest/*.xml | cut -c1-400
 
