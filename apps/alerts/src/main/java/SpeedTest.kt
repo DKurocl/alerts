@@ -86,16 +86,15 @@ class SpeedTestWorker(context: Context, parameters: WorkerParameters) : Coroutin
         return trace.followed {
             val repository = AlertsRepository.Provider.get(applicationContext)
             val received = Instant.ofEpochMilli(inputData.getLong("trace", 0L))
-            AlertPolling.refreshAir(applicationContext, repository, force = true, after = received)
-            trace.stage(PushTrace.READ)
+            // Null is a read that failed, or one not needed because another has just succeeded.
+            trace.stage(PushTrace.READ, "changed" to AlertPolling.refreshAir(applicationContext, repository, force = true, after = received))
             AlertNotifications(applicationContext).speedTest()
-            trace.notice(test = true)
+            trace.notice(test = true, expected = true)
             trace.clock()
             // The reads that follow a real push while the feed is behind, at the same pauses.
             if (inputData.getBoolean("follow", false)) for (pause in FEED_LAG_PAUSES) {
                 delay(pause)
-                AlertPolling.refreshAir(applicationContext, repository, force = true)
-                trace.stage(PushTrace.AGAIN)
+                trace.stage(PushTrace.AGAIN, "changed" to AlertPolling.refreshAir(applicationContext, repository, force = true))
             }
             Result.success()
         }

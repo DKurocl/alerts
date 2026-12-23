@@ -15,6 +15,7 @@ import androidx.work.ListenableWorker
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -112,10 +113,20 @@ internal object PushLog {
 
         private var shown = false
 
-        /** When the system took this push's notice, if there is one by now. */
-        fun notice(test: Boolean) {
+        /**
+         * When the system took this push's notice. It lists a notice a moment after the call that posts it returns, with the time of that call:
+         * waiting for it here, where one is [expected], does not make the time later.
+         */
+        suspend fun notice(test: Boolean, expected: Boolean) {
             if (shown || id <= 0) return
-            val posted = AlertNotifications(context).postedSince(id, test) ?: return
+            val notices = AlertNotifications(context)
+            var posted = notices.postedSince(id, test)
+            for (look in 1..20) {
+                if (posted != null || !expected) break
+                delay(50)
+                posted = notices.postedSince(id, test)
+            }
+            if (posted == null) return
             shown = true
             stage(PushTrace.SHOWN, at = posted - id)
         }

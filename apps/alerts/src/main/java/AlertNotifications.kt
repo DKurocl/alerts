@@ -81,8 +81,6 @@ internal class AlertNotifications(private val context: Context) {
     /** One silent notice for the speed test's pushes: the newest takes the place of the one before. */
     fun speedTest() {
         manager.createNotificationChannel(NotificationChannel(SPEED_CHANNEL, "Push speed test", NotificationManager.IMPORTANCE_LOW))
-        // Taken down first, so that the system stamps this one with a time of its own.
-        manager.cancel(SPEED_TEST_ID)
         notifyIfAllowed(SPEED_TEST_ID, notification(SPEED_CHANNEL, "Test push, not an alert", "Measures how fast server pushes reach this phone.")
             .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(60 * 60 * 1000L).build())
     }
