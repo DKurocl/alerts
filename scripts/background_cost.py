@@ -1,7 +1,7 @@
 """What Push mode's background work costs on the CI emulator: requests, bytes and time per 15-minute check and per push.
 
-background_cost.py run APK LABEL OUT      drives one build on a running emulator started with `-tcpdump CAPTURE`
-background_cost.py report CAPTURE OUT...  reads the capture with tshark and prints what each build used
+background_cost.py run APK LABEL OUT   drives one build on a running emulator, with tcpdump on the device
+background_cost.py report OUT...       reads the captures with tshark and prints what each build used
 
 Android runs each check as a real job (batterystats gives its time and wake lock). The emulator has no radio and no power profile, so no
 milliamp hours come out of this. The token is made up: alerts.in.ua answers 401, the round trip of a real answer without its body.
@@ -42,6 +42,11 @@ def finished(done, limit):
     raise SystemExit("The work did not finish; see the job dump")
 
 
+def clock():
+    """The device's own time: tcpdump and the log use it."""
+    return float(shell("date", "+%s.%N"))
+
+
 def phase(name, kind, count, gap, out):
     """Runs the work [count] times, at least [gap] s apart (reads closer than 30 s are coalesced), and saves what Android recorded."""
     shell("dumpsys", "batterystats", "--reset")
@@ -50,10 +55,10 @@ def phase(name, kind, count, gap, out):
     before = written(pid)
     spans = []
     for number in range(1, count + 1):
-        start = time.time()
+        start, device = time.time(), clock()
         shell("am", "broadcast", "-n", f"{PACKAGE}/.MeasureReceiver", "--es", "run", kind)
         finished(lambda: len(re.findall("Worker result SUCCESS", adb("logcat", "-d", "-s", "WM-WorkerWrapper:I"))) >= number, 200)
-        spans.append([start, time.time()])
+        spans.append([device, clock()])
         time.sleep(max(0, gap - (time.time() - start)))
     if shell("pidof", PACKAGE).strip() != pid:
         raise SystemExit("The app's process was replaced during the measurement")
@@ -83,15 +88,24 @@ def run(apk, label, out):
     shell("input", "keyevent", "KEYCODE_HOME")
     shell("input", "keyevent", "KEYCODE_SLEEP")
     time.sleep(32)
+    capture = "/data/local/tmp/cost.pcap"
+    # Only the headers and the TLS hello are needed, not what was sent.
+    tcpdump = subprocess.Popen(["adb", "shell", "tcpdump", "-i", "any", "-U", "-s", "2000", "-w", capture, "tcp"], stderr=subprocess.PIPE, text=True)
+    time.sleep(2)
+    if tcpdump.poll() is not None:
+        raise SystemExit("tcpdump did not start: " + tcpdump.stderr.read())
     result = {"label": label, "phases": [phase("check", "check", CHECKS, 34, out), phase("push", "push", 1, 0, out)]}
+    shell("pkill", "-INT", "tcpdump", check=False)
+    tcpdump.wait(20)
+    adb("pull", capture, str(out / "cost.pcap"))
     (out / "result.json").write_text(json.dumps(result, indent=1))
 
 
 def packets(capture):
     """(time, stream, bytes) of every TCP packet to the app's sources, and each stream's host, by its TLS server name or address."""
     fields = ["frame.time_epoch", "tcp.stream", "ip.src", "ip.dst", "frame.len", "tls.handshake.extensions_server_name"]
-    command = ["tshark", "-r", capture, "-Y", "tcp", "-T", "fields"] + [a for f in fields for a in ("-e", f)]
-    rows = [line.split("\t") for line in subprocess.check_output(command, text=True, stderr=subprocess.DEVNULL).splitlines()]
+    command = ["tshark", "-r", str(capture), "-Y", "tcp", "-T", "fields"] + [a for f in fields for a in ("-e", f)]
+    rows = [line.split("\t") for line in subprocess.check_output(command, text=True).splitlines()]
     hosts = {}
     for _, stream, source, target, _, name in rows:
         for value in (name, source, target):
@@ -101,9 +115,9 @@ def packets(capture):
     return [(float(at), stream, int(size)) for at, stream, _, _, size, _ in rows if stream in hosts], hosts
 
 
-def report(capture, outs):
-    rows, hosts = packets(capture)
+def report(outs):
     for out in outs:
+        rows, hosts = packets(out / "cost.pcap")
         result = json.loads((out / "result.json").read_text())
         for part in result["phases"]:
             count, busy = part["count"], 0.0
@@ -120,6 +134,11 @@ def report(capture, outs):
                   f"(to storage {part['written'][1] / count / 1024:.0f} KB)")
             for host in sorted(size):
                 print(f"  {host}: {size[host] / count / 1024:.1f} KB each, {len(opened[host])} connections in all")
+            start = part["spans"][-1][0]
+            for line in (out / f"log-{part['name']}.txt").read_text().splitlines():
+                stamp = re.match(r"\s*(\d+\.\d+)\s+\S+\s+\S+\s+\S\s+(.*)", line)
+                if stamp and float(stamp[1]) >= start:
+                    print(f"  +{float(stamp[1]) - start:.2f} s {stamp[2][:110]}")
             for line in part["jobs"] + part["locks"] + part["cpu"]:
                 print("  " + line)
 
@@ -128,4 +147,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "run":
         run(sys.argv[2], sys.argv[3], Path(sys.argv[4]))
     else:
-        report(sys.argv[2], [Path(p) for p in sys.argv[3:]])
+        report([Path(p) for p in sys.argv[2:]])
