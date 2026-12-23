@@ -28,6 +28,10 @@ internal class OutageWatch(private val output: File) {
     /** When each source last answered. Kept in memory only: after a restart nothing is vouched for until both answer again. */
     private var scheduleReadAt = 0L
     private var gridReadAt = 0L
+    /** The schedule itself as last read, for the phone to take as it is (so a change of the page needs only a relay deploy). */
+    private var days: List<ScheduleDay> = emptyList()
+    /** Why the last read of the schedule failed, or null when it succeeded. */
+    private var scheduleError: String? = null
 
     init {
         // A restart keeps the fingerprints, so it does not look like a change and wake the phone for nothing.
@@ -43,11 +47,16 @@ internal class OutageWatch(private val output: File) {
     /** One round: each source on its own, so a failing one keeps the other's fingerprint moving. */
     fun round(now: Instant = Instant.now()) {
         try {
-            val fresh = scheduleFingerprint(HoeOutageSource().schedule(LocalDate.now(outageZone)))
+            val read = HoeOutageSource().schedule(LocalDate.now(outageZone))
+            val fresh = scheduleFingerprint(read)
             if (fresh != schedule) { schedule = fresh; scheduleAt = now.toEpochMilli() }
             scheduleReadAt = now.toEpochMilli()
+            days = read
+            scheduleError = null
+            read.filter { it.unreadable.isNotEmpty() }.forEach { System.err.println("outage schedule " + it.date + ": unreadable " + it.unreadable.joinToString()) }
         } catch (e: Exception) {
-            System.err.println("outage schedule unavailable: " + e.javaClass.simpleName)
+            scheduleError = e.javaClass.simpleName + (e.message?.let { ": " + it.take(120) } ?: "")
+            System.err.println("outage schedule unavailable: " + scheduleError)
         }
         try {
             val fresh = gridFingerprint(GridParser.parse(TelegramChannel("ukrenergo").latest()))
@@ -71,6 +80,11 @@ internal class OutageWatch(private val output: File) {
         root.addProperty("scheduleAt", scheduleAt)
         root.addProperty("grid", grid)
         root.addProperty("gridAt", gridAt)
+        // The schedule as read, the time of that read, and how it went: "ok", "partial" (a subqueue's row was unreadable) or "failed".
+        root.addProperty("scheduleReadAt", scheduleReadAt)
+        root.addProperty("scheduleState", scheduleState())
+        scheduleError?.let { root.addProperty("scheduleError", it) }
+        root.add("days", encodeDays(days))
         val temp = File(output.parentFile, "." + output.name + ".tmp")
         temp.writeText(root.toString())
         temp.setReadable(true, false)
@@ -85,7 +99,32 @@ internal class OutageWatch(private val output: File) {
         }
     }, "outage-watch").apply { isDaemon = true; start() }
 
+    private fun scheduleState(): String = when {
+        scheduleError != null || scheduleReadAt == 0L -> "failed"
+        days.any { it.unreadable.isNotEmpty() } -> "partial"
+        else -> "ok"
+    }
+
     companion object {
+        /** Each day: its date, every readable subqueue's outages as [start ms, end ms, kind], and the subqueues it could not read. */
+        fun encodeDays(days: List<ScheduleDay>): com.google.gson.JsonArray = com.google.gson.JsonArray().apply {
+            days.sortedBy { it.date }.forEach { day ->
+                add(JsonObject().apply {
+                    addProperty("date", day.date.toString())
+                    add("queues", JsonObject().apply {
+                        day.queues.entries.sortedBy { it.key.toString() }.forEach { (queue, intervals) ->
+                            add(queue.toString(), com.google.gson.JsonArray().apply {
+                                intervals.sortedBy { it.start }.forEach { i ->
+                                    add(com.google.gson.JsonArray().apply { add(i.start.toEpochMilli()); add(i.end.toEpochMilli()); add(i.kind.name) })
+                                }
+                            })
+                        }
+                    })
+                    add("unreadable", com.google.gson.JsonArray().apply { day.unreadable.map { it.toString() }.sorted().forEach { add(it) } })
+                })
+            }
+        }
+
         fun scheduleFingerprint(days: List<ScheduleDay>): String = sha(days.sortedBy { it.date }.joinToString("\n") { day ->
             day.date.toString() + ":" + day.queues.entries.sortedBy { it.key.toString() }.joinToString(";") { (queue, intervals) ->
                 "$queue=" + intervals.sortedBy { it.start }.joinToString(",") { "${it.start.epochSecond}-${it.end.epochSecond}-${it.kind}" }

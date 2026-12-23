@@ -1,6 +1,9 @@
 name: Relay client health
 on:
   workflow_dispatch:
+  # Every morning, so a failed run (GitHub mails the owner) shows the day a source or the outage page stops being read.
+  schedule:
+    - cron: '0 6 * * *'
   push:
     paths:
       - '.github/workflows/relay-health.yml'

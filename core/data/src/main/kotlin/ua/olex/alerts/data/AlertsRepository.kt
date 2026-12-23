@@ -119,13 +119,16 @@ class AlertsRepository private constructor(private val context: Context) {
     suspend fun refreshSchedule(today: LocalDate = LocalDate.now(outageZone)): Boolean = scheduleLock.withLock {
         try {
             android.util.Log.i("AlertsPoll", "schedule request")
-            val days = withContext(Dispatchers.IO) { outages.schedule(today) }
+            // The relay's reading first: a change of the page's wording then needs only a relay deploy. The page itself when the relay
+            // has no fresh readable schedule for today.
+            val days = relaySchedule(today) ?: withContext(Dispatchers.IO) { outages.schedule(today) }
             val now = Instant.now().toEpochMilli()
             dao.savePublication(today.toString(), today.plusDays(1).toString(), days.flatMap { day ->
                 day.queues.map { (queue, intervals) ->
                     ScheduleRow(day.date.toString(), queue.toString(), false, encodeIntervals(intervals), now)
                 }
             })
+            days.forEach { day -> day.unreadable.forEach { dao.deletePublished(day.date.toString(), it.toString()) } }
             dao.trimSchedules(today.minusDays(KEEP_DAYS).toString())
             scheduleStatus.value = SourceStatus.AVAILABLE
             true
@@ -213,6 +216,25 @@ class AlertsRepository private constructor(private val context: Context) {
         }
         lastThreats = now
         reportState.value = next
+    }
+
+    /** The schedule the relay read from the operator's page, or null when it has none fresh for today or cannot be reached. */
+    private suspend fun relaySchedule(today: LocalDate): List<ScheduleDay>? = try {
+        withContext(Dispatchers.IO) {
+            val connection = java.net.URL(ua.olex.alerts.sources.RelaySchedule.URL).openConnection() as javax.net.ssl.HttpsURLConnection
+            connection.connectTimeout = 6000
+            connection.readTimeout = 8000
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            try {
+                if (connection.responseCode != 200) null
+                else ua.olex.alerts.sources.RelaySchedule.parse(
+                    connection.inputStream.use { it.readNBytes(256 * 1024) }.toString(Charsets.UTF_8), today, Instant.now())
+            } finally { connection.disconnect() }
+        }
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        null
     }
 
     /** Missing relay health disables both push shortcuts. */
