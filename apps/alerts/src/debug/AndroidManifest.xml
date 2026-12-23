@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- Debug builds only: scripts/push_speed_check.py starts a push's work through it. -->
+        <receiver android:name=".PushReceiver" android:exported="true" />
         <!-- Debug builds only: sets a token and a monitoring mode from adb, so the battery measurement can run without a person. -->
         <activity android:name=".MeasureActivity" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>

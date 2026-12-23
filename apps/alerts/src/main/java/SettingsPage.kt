@@ -103,6 +103,8 @@ internal fun AlertsSettingsPage(state: AppState, actions: AppActions, go: (Overl
         FamilyGroup("Alert delivery", buildList {
             add { p -> FamilyRow(p, "Monitoring", settings?.let { modeSummary(state, it.mode) } ?: "Loading",
                 leading = { EntryIcon(Glyph.SPEED) }, onClick = { go(Overlay.MODE) }) }
+            if (settings?.mode?.let(PushTopic::wanted) == true) add { p -> FamilyRow(p, "Push speed", "Measure how fast server pushes arrive",
+                leading = { EntryIcon(Glyph.TIMER) }, onClick = { go(Overlay.PUSH_SPEED) }) }
             if (!blocked) add { p -> FamilyRow(p, "Test an alert",
                 if (quiet) "Silent test on this phone · Quiet comparison is on" else "Play a sample notification on this phone",
                 leading = { EntryIcon(Glyph.VOLUME_UP) }, onClick = actions.onTestAlert) }

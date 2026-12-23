@@ -78,6 +78,21 @@ internal class AlertNotifications(private val context: Context) {
     /** The real alert notification, on the real channel, marked as a test: it proves the sound and the Live Update work. */
     fun test(alarmStream: Boolean) = alertStarted("Khmelnytskyi", alarmStream = alarmStream, test = true)
 
+    /** One silent notice for the speed test's pushes: the newest takes the place of the one before. */
+    fun speedTest() {
+        manager.createNotificationChannel(NotificationChannel(SPEED_CHANNEL, "Push speed test", NotificationManager.IMPORTANCE_LOW))
+        // Taken down first, so that the system stamps this one with a time of its own.
+        manager.cancel(SPEED_TEST_ID)
+        notifyIfAllowed(SPEED_TEST_ID, notification(SPEED_CHANNEL, "Test push, not an alert", "Measures how fast server pushes reach this phone.")
+            .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(60 * 60 * 1000L).build())
+    }
+
+    /** When the system took a notice about the air (or the speed test's) that came after [wall], by its own stamp. */
+    fun postedSince(wall: Long, test: Boolean): Long? {
+        fun mine(id: Int) = if (test) id == SPEED_TEST_ID else id == AIR_ID || id == NEARBY_RAION_ID || id in NEIGHBOUR_ID until NEIGHBOUR_ID + 100
+        return manager.activeNotifications.filter { mine(it.id) && it.postTime >= wall }.minOfOrNull { it.postTime }
+    }
+
     /** Creates the alert channel (idempotent) and returns its id, so its settings page exists before the first alert: that page is where Do Not Disturb is overridden. */
     fun airChannel(alarmStream: Boolean): String {
         val channelId = if (alarmStream) "air_alarm" else "air_alerts"
@@ -291,6 +306,8 @@ internal class AlertNotifications(private val context: Context) {
         private const val NEARBY_CHANNEL = "nearby_raions"
         private const val STALE_ID = 802
         private const val RELAY_ID = 804
+        private const val SPEED_TEST_ID = 809
+        private const val SPEED_CHANNEL = "speed_test"
         private const val SCHEDULE_ID = 820
         private const val CLEAR_CHANNEL = "all_clear"
         private const val STALE_CHANNEL = "monitoring_problems"

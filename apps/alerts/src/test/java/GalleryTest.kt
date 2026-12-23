@@ -628,6 +628,13 @@ class GalleryTest {
     private val seen = ua.olex.alerts.model.ObservedLog(listOf(1L to 2L, 3L to 4L, 5L to 6L, 7L to 8L), 0,
         mapOf(ua.olex.alerts.model.RiskBand.LOW to ua.olex.alerts.model.BandCount(212, 3), ua.olex.alerts.model.RiskBand.RAISED to ua.olex.alerts.model.BandCount(41, 5)))
     private val app = AppState(data, air(AirAlertState.NO_ALERT_REPORTED), SourceStatus.AVAILABLE, Load.Ready(history), "1", outlook = outlookModel, observed = seen)
+    private val pushData = data.copy(settings = settings.copy(mode = PollMode.PUSH))
+    /** Three states of the phone, one push that arrived at a lower priority and one that never came. */
+    private val pushLog = listOf(Triple(1, 1_200, "screen=1"), Triple(2, 2_900, "screen=1"), Triple(3, 2_100, "screen=0"), Triple(4, 6_300, "screen=0 asleep=1"),
+        Triple(6, 48_000, "screen=0 asleep=1")).joinToString("\n") { (n, took, phone) ->
+        val at = now.toEpochMilli() - 40_000_000 + n * 3_600_000L
+        "R $at kind=test n=$n sent=${at - took} asked=1 priority=${if (n == 6) 2 else 1} $phone\nS $at shown 900\nS $at clock 1000 ahead=40 error=25"
+    }
     private val halves = app.copy(schedule = data.copy(now = Instant.parse("2026-11-30T10:45:00Z"), current = Load.Ready(data.rows.map { if (it.queue == queue && it.date == date) it.copy(intervals =
         ManualSchedule.parseRanges(date, "12:30-14:00; 19:15-22:45", OutageKind.PLANNED) + ManualSchedule.parseRanges(date, "17:00-18:30", OutageKind.POSSIBLE)) else it })))
     private val noToken = app.copy(schedule = data.copy(settings = settings), air = null, airStatus = SourceStatus.NO_TOKEN, historyRead = Load.Ready(null))
@@ -876,6 +883,10 @@ class GalleryTest {
             Page("mode", app, "Monitoring", overlay = Overlay.MODE),
             Page("mode-no-push", app.copy(pushConfigured = false), "Monitoring", overlay = Overlay.MODE),
             Page("mode-push", app.copy(schedule = data.copy(settings = settings.copy(mode = ua.olex.alerts.data.PollMode.PUSH))), "Monitoring", overlay = Overlay.MODE),
+            Page("push-speed", app.copy(schedule = pushData, pushSpeed = Load.Ready(PushSpeed())), "Push speed", overlay = Overlay.PUSH_SPEED),
+            Page("push-speed-running", app.copy(schedule = pushData, pushSpeed = Load.Ready(PushSpeed(ua.olex.alerts.model.PushReport.of(pushLog), now.toEpochMilli() + 200_000_000))),
+                "Push speed", overlay = Overlay.PUSH_SPEED),
+            Page("settings-alerts-push", app.copy(schedule = pushData), "Air alerts", overlay = Overlay.ALERTS),
             Page("charge", app, "Charge reminder", overlay = Overlay.CHARGE),
             Page("outlook", app, "Outlook", overlay = Overlay.OUTLOOK),
             Page("power-stats-no-queue", app.copy(schedule = data.copy(settings = settings.copy(queue = null))),

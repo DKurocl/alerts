@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import com.google.firebase.messaging.RemoteMessage
 import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.data.SourceStatus
+import ua.olex.alerts.model.PushTrace
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
@@ -47,6 +48,8 @@ class CivilPush : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        val arrival = PushArrival()
+        if (message.from == "/topics/${SpeedTest.TOPIC}") return SpeedTest.received(this, message, arrival)
         // Only request a fresh source read. A public post must never become a notification.
         val refresh = refreshFromPush(message.from, message.data["kind"]) ?: return
         if (refresh == PushRefresh.OUTAGE) {
@@ -62,13 +65,14 @@ class CivilPush : FirebaseMessagingService() {
         // The newest push wins: it replaces an older check waiting for its retry. A read already running still finishes and is kept.
         val detected = message.data["detected"]?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
         val work = OneTimeWorkRequestBuilder<CivilPushWorker>()
-            .setInputData(androidx.work.workDataOf("detected" to detected, "received" to System.currentTimeMillis()))
+            .setInputData(androidx.work.workDataOf("detected" to detected, "received" to arrival.wall, *PushLog.input(arrival)))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             // Even steps (10, 20, 30, 40 s) keep the early retries close together, while the feed usually catches up.
             .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(this).enqueueUniqueWork("civil-push-refresh", ExistingWorkPolicy.REPLACE, work)
+        PushLog.received(this, message, arrival, test = false)
     }
 }
 
@@ -91,7 +95,9 @@ internal fun keepReading(changed: Boolean?, detected: Long, now: Long): Boolean 
 internal val FEED_LAG_PAUSES = listOf(10_000L, 15_000L, 20_000L, 30_000L, 45_000L)
 
 class CivilPushWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = PushLog.of(this).let { trace -> trace.followed { read(trace) } }
+
+    private suspend fun read(trace: PushLog.Trace): Result {
         val repository = AlertsRepository.Provider.get(applicationContext)
         if (!PushTopic.wanted(repository.preferences.snapshot().mode)) return Result.success()
         // Only the first run compares with the push's arrival. A retry follows this work's own read, at least 10 s later.
@@ -101,6 +107,9 @@ class CivilPushWorker(context: Context, parameters: WorkerParameters) : Coroutin
         var changed = withContext(NonCancellable) {
             AlertPolling.refreshAir(applicationContext, repository, force = true, after = received)
         }
+        trace.stage(PushTrace.READ, "changed" to changed)
+        trace.notice(test = false)
+        if (runAttemptCount == 0) trace.clock()
         // Skipped because a read begun after this push already succeeded: that read was this push's, nothing failed.
         if (changed == null && received != null && repository.lastAirSuccess?.let { !it.isBefore(received) } == true) return Result.success()
         val detected = inputData.getLong("detected", 0L)
@@ -109,6 +118,8 @@ class CivilPushWorker(context: Context, parameters: WorkerParameters) : Coroutin
             // A newer push cancels this wait, and its own work reads from then on.
             delay(pause)
             changed = withContext(NonCancellable) { AlertPolling.refreshAir(applicationContext, repository, force = true) }
+            trace.stage(PushTrace.AGAIN, "changed" to changed)
+            trace.notice(test = false)
         }
         return if (retryCivilRefresh(changed, runAttemptCount)) Result.retry() else Result.success()
     }
@@ -119,6 +130,7 @@ class PushSubscribeWorker(context: Context, parameters: WorkerParameters) : Coro
     override suspend fun doWork(): Result {
         val repository = AlertsRepository.Provider.get(applicationContext)
         if (!PushTopic.wanted(repository.preferences.snapshot().mode)) return Result.success()
+        if (SpeedTest.running(applicationContext)) SpeedTest.subscribe()
         return if (PushTopic.subscribe(repository, waitMillis = 20_000) || runAttemptCount >= 4) Result.success() else Result.retry()
     }
 }

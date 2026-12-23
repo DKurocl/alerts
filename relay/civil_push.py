@@ -2,6 +2,7 @@
 import datetime
 import json
 import os
+import random
 import sqlite3
 import time
 from pathlib import Path
@@ -39,7 +40,8 @@ def send_latest(db, session, cursor):
         # cursor does not move). A late hint only makes the phone read once more; a record older than that is a restart's backlog.
         if 0 <= age < MAX_HINT_AGE:
             # One hint for the whole oblast. A change nearby must never be labelled as a local all-clear.
-            message = {"topic": TOPIC, "data": {"kind": "civil_refresh", "detected": detected},
+            # "sent" is this clock just before the request: the phone's own log splits the push's way with it (docs/PUSH-SPEED.md).
+            message = {"topic": TOPIC, "data": {"kind": "civil_refresh", "detected": detected, "sent": str(int(time.time() * 1000))},
                        # An hour: a phone that was offline still gets the newest hint when it is back (the key keeps only the
                        # latest), and a late hint only makes it read the sources once more.
                        "android": {"priority": "high", "ttl": "3600s", "collapse_key": "civil_refresh"}}
@@ -94,6 +96,47 @@ def send_outages(session, record):
         response.raise_for_status()
     save_changed(record, told, updated)
     return feed.get("generated")
+
+
+# Only a phone whose owner turned the speed test on listens here, so without one these go nowhere.
+TEST_TOPIC = "alerts-speed-test-v1"
+# Minutes between tests, drawn at random: 66 on average, 22 a day. The long ones let the phone fall into deep sleep.
+TEST_GAPS = (10, 20, 40, 60, 90, 180)
+AFTER_CHANGE = 600
+
+
+def quiet_sky(db, now):
+    """No alert anywhere in the oblast, and none that began or ended within ten minutes. Not known counts as an alert."""
+    try:
+        row = db.execute("SELECT province, detected FROM observations WHERE source='combined' ORDER BY id DESC LIMIT 1").fetchone()
+    except sqlite3.OperationalError:
+        return False
+    if not row or row[0] != "NO_ALERT_REPORTED":
+        return False
+    return now - datetime.datetime.fromisoformat(row[1].replace("Z", "+00:00")).timestamp() >= AFTER_CHANGE
+
+
+def send_test(db, session, record):
+    """A numbered test push for measuring how fast pushes arrive: the same service, priority and size as civil_refresh, on a topic of its
+    own. The phone shows it silently as a test. A gap in the numbers is a push that never came."""
+    told = json.loads(record.read_text()) if record.exists() else {"n": 0, "next": 0, "took": 0}
+    now = time.time()
+    if now * 1000 < told["next"] or not quiet_sky(db, now):
+        return
+    number = told["n"] + 1
+    data = {"kind": "speed_test", "n": str(number), "took": str(told["took"])}
+    # Every eighth also asks for the two minutes of reads that may follow a real push, to see whether Android lets them finish.
+    if number % 8 == 0:
+        data["follow"] = "1"
+    started = time.monotonic()
+    data["sent"] = str(int(time.time() * 1000))
+    # No collapse key: a phone that was offline gets each one late, and so counts it as late and not as lost.
+    message = {"topic": TEST_TOPIC, "data": data, "android": {"priority": "high", "ttl": "3600s"}}
+    response = session.post(URL, json={"message": message}, timeout=12)
+    response.raise_for_status()
+    # How long FCM took to answer goes out with the next test: this clock is off from FCM's by no more than that.
+    took = int((time.monotonic() - started) * 1000)
+    save_changed(record, told, {"n": number, "next": int((now + random.choice(TEST_GAPS) * 60) * 1000), "took": took})
 
 
 def save_changed(record, previous, updated):
@@ -157,6 +200,7 @@ class PushLoop:
         if civil_ok:
             self.attempt("health", lambda: write_health(self.db, int(time.time() * 1000), stamp))
         self.attempt("reports", lambda: send_targets(self.session, state / "targets-told.json"))
+        self.attempt("speed test", lambda: send_test(self.db, self.session, state / "speed-test.json"))
 
 
 def main():
