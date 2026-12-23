@@ -512,7 +512,8 @@ internal fun AllQueues(state: ScheduleState, date: LocalDate, selected: QueueId?
             val manual = state.rows.any { it.date == date && it.queue == queue && it.manual }
             val times = remember(windows, date) { comparisonTimes(date, windows.orEmpty()) }
             val message = when {
-                windows == null -> "Not published"
+                // Other subqueues of the day are out, so this one is not missing from the page: its row could not be read.
+                windows == null -> if (available > 0) "Unavailable" else "Not published"
                 times.isEmpty() -> "No planned outages"
                 else -> null
             }

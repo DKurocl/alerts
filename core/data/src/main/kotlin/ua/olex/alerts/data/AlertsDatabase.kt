@@ -54,6 +54,10 @@ internal interface AlertsDao {
     @Query("DELETE FROM ScheduleRow WHERE date = :date AND queue = :queue AND manual = 1")
     suspend fun deleteManual(date: String, queue: String)
 
+    /** A subqueue the operator's page listed but no one could read: its earlier hours for that day no longer hold. */
+    @Query("DELETE FROM ScheduleRow WHERE date = :date AND queue = :queue AND manual = 0")
+    suspend fun deletePublished(date: String, queue: String)
+
     @Query("DELETE FROM ScheduleRow WHERE date < :before")
     suspend fun trimSchedules(before: String)
 

@@ -113,6 +113,14 @@ def write_health(db, now_ms, outage_stamp=None):
     # Report only the snapshot processed successfully, even if the collector has since replaced it.
     if type(outage_stamp) is int and outage_stamp > 0:
         health["outages"] = outage_stamp
+    # Whether the relay could read the outage schedule ("ok", "partial" when a subqueue's row was unreadable, "failed"), so a change
+    # of the operator's page shows here the same day instead of as a quiet empty schedule.
+    try:
+        state = json.loads(OUTAGES.read_text()).get("scheduleState")
+        if state in ("ok", "partial", "failed"):
+            health["schedule"] = state
+    except (OSError, ValueError):
+        pass
     temp = HEALTH.with_suffix(".tmp")
     temp.write_text(json.dumps(health))
     temp.chmod(0o644)

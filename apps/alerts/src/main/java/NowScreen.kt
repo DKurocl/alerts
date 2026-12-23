@@ -209,6 +209,8 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
                 schedule.current is Load.Failed -> "Saved schedule unavailable"
                 !published && (schedule.refreshing || schedule.source == SourceStatus.CHECKING) -> "Checking schedule"
                 !published && schedule.source == SourceStatus.UNAVAILABLE -> "Schedule unavailable"
+                // The day is published but this subqueue's row could not be read: unknown, never "no outages".
+                !published && schedule.rows.any { it.date == date } -> "Schedule unavailable"
                 !published -> "No schedule for today yet"
                 else -> "No more outages listed today"
             }

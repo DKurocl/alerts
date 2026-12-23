@@ -61,6 +61,10 @@ def inspect(path, doc):
         check_time("latest civil source", max(sources.values()), 600)
         print("civil sources within ten minutes", sum(abs(time.time() - t / 1000) <= 600 for t in sources.values()), "of", len(sources))
         check_time("outage check", doc.get("outages"), 900)
+        state = doc.get("schedule")
+        print("outage schedule read", state)
+        if state == "failed":
+            raise CheckFailure("outage schedule unreadable")
     elif path == "targets.json":
         check_time("report feed", doc["generated"], 120)
         if (not isinstance(doc["targets"], list) or type(doc["answering"]) is not int
