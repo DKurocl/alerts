@@ -53,7 +53,12 @@ class RelayReport(
     val fused: Boolean = false,
     /** Where it heads (lon, lat) when a report named a place ahead of it. */
     val toward: Pair<Double, Double>? = null,
+    /** What the relay says of its route and the home oblast; null inside it, far from it, and from a relay that does not say. */
+    val route: OblastRoute? = null,
 )
+
+/** A target near the home oblast: a report names a place in it ahead ([INTO]), the course leads elsewhere ([AWAY]), or neither is known. */
+enum class OblastRoute { INTO, AWAY, UNCLEAR }
 
 /**
  * A settlement, with the alerts.in.ua uid of the oblast it lies in when known. [town] is a town or village by its own name ("Шепетівка",

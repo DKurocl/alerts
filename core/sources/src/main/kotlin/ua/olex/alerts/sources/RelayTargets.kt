@@ -1,6 +1,7 @@
 package ua.olex.alerts.sources
 
 import ua.olex.alerts.model.Confidence
+import ua.olex.alerts.model.OblastRoute
 import ua.olex.alerts.model.PointRole
 import ua.olex.alerts.model.RelayReport
 import ua.olex.alerts.model.Threat
@@ -51,7 +52,9 @@ object RelayTargets {
             Threat("relay:" + o.req("id").asString, Instant.ofEpochMilli(o.req("updated").asLong), type, listOfNotNull(here, to.takeIf { !approaching }), "",
                 o.get("heading")?.takeIf { !it.isJsonNull && hasDirection }?.asDouble?.takeIf { it in 0.0..360.0 },
                 RelayReport(o.get("count")?.takeIf { !it.isJsonNull }?.asInt, o.reqArray("sources").map { it.asString }, confidence,
-                    o.get("official")?.asBoolean == true, Instant.ofEpochMilli((o.get("first") ?: o.req("updated")).asLong), o.get("guessed")?.asBoolean == true, trail, advisory, estimate, fused, toward))
+                    o.get("official")?.asBoolean == true, Instant.ofEpochMilli((o.get("first") ?: o.req("updated")).asLong), o.get("guessed")?.asBoolean == true, trail, advisory, estimate, fused, toward,
+                    // An unknown word from a newer relay is no word at all.
+                    o.string("route")?.takeIf { fused }?.let { word -> OblastRoute.entries.firstOrNull { it.name == word } }))
         }
         // A home channel's word that no targets remain near home travels with the targets as one entry with no place ([SKY_PREFIX]).
         val sky = root.getAsJsonObject("sky")?.takeIf { fused }?.let { o ->

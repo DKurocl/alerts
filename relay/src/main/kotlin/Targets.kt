@@ -509,6 +509,7 @@ internal fun json(
         t.destination?.let { d -> if (d.lat != null && d.lon != null) add("to", JsonObject().apply { addProperty("name", d.name); addProperty("lat", d.lat); addProperty("lon", d.lon) }) }
         t.estimate?.let { (lat, lon) -> add("est", JsonArray().apply { add(Math.round(lat * 10_000) / 10_000.0); add(Math.round(lon * 10_000) / 10_000.0) }) }
         t.speedKmh?.let { addProperty("speed", Math.round(it).toInt()) }
+        HomeRoute.of(t, now)?.let { addProperty("route", it.name) }
         addProperty("first", t.firstSeen.toEpochMilli())
         addProperty("updated", t.updated.toEpochMilli())
         addProperty("confidence", t.confidence().name)
