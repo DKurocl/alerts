@@ -9,10 +9,11 @@ import ua.olex.alerts.data.RelayHealth
 
 /** When the relay's pushes let the phone check less: the two decisions the battery saving rests on. */
 class PushCoverTest {
-    @Test fun pushesCanOnlyRequestACivilOrScheduleRefresh() {
+    @Test fun pushesCanOnlyRequestARead() {
         val topic = "/topics/$CIVIL_TOPIC"
         assertEquals(PushRefresh.CIVIL, refreshFromPush(topic, "civil_refresh"))
         assertEquals(PushRefresh.OUTAGE, refreshFromPush(topic, "outage_refresh"))
+        assertEquals(PushRefresh.RELAY, refreshFromPush(topic, "relay_refresh"))
         listOf(null, "target_near", "", "unknown").forEach { assertEquals(null, refreshFromPush(topic, it)) }
         assertEquals(null, refreshFromPush("/topics/other", "civil_refresh"))
         assertEquals(null, refreshFromPush(null, "outage_refresh"))

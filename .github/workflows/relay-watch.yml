@@ -1,0 +1,60 @@
+name: Relay watch
+
+# The relay cannot say that it is dead, so this asks it from outside, every ten minutes (GitHub may start a scheduled run late or skip one).
+# An outage of five minutes is told once: a push to the phone when the FCM_SERVICE_ACCOUNT secret is set, and one failed run, which GitHub
+# mails to the owner. docs/relay/SERVER.md, "Relay monitoring". Run it by hand with "test" on to send a test push.
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Only send a test push to the phone"
+        type: boolean
+        default: false
+  push:
+    paths:
+      - '.github/workflows/relay-watch.yml'
+      - 'scripts/watch_relay.py'
+      - 'scripts/test_watch_relay.py'
+      - 'scripts/check_relay_health.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-watch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Simulate the failures
+        if: github.event_name == 'push'
+        run: cd scripts && python3 -m unittest -v test_watch_relay
+      - name: Send a test push
+        if: inputs.test
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: python3 scripts/watch_relay.py --test
+      # What the last run knew, so that one outage is told once. A lost cache costs one repeated notice.
+      - uses: actions/cache/restore@v5
+        with:
+          path: relay-watch.json
+          key: relay-watch-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: relay-watch-
+      - name: Ask the relay
+        id: ask
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: python3 scripts/watch_relay.py relay-watch.json
+      - uses: actions/cache/save@v5
+        if: always() && steps.ask.outputs.changed == 'true'
+        with:
+          path: relay-watch.json
+          key: relay-watch-${{ github.run_id }}-${{ github.run_attempt }}

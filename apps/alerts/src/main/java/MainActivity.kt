@@ -428,7 +428,7 @@ class MainActivity : ComponentActivity() {
         }
         repository.preferences.setMode(mode)
         AlertPolling.applyMode(this, mode)
-        if (previous == PollMode.PUSH && mode != previous) RelayWatch.reset(this, repository)
+        if (PushTopic.wanted(previous) && !PushTopic.wanted(mode)) RelayWatch.reset(this, repository)
         if (PushTopic.wanted(previous) && !PushTopic.wanted(mode)) PushTopic.unsubscribe(repository)
         if (mode == PollMode.LIVE) PushTopic.subscribe(repository)
     }

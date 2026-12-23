@@ -104,12 +104,109 @@ def save_changed(record, previous, updated):
         temp.replace(record)
 
 
-def write_health(db, now_ms, outage_stamp=None):
-    """The heartbeat the phone checks in Push mode (RelayWatch.kt): this loop's time and when each alert source last answered."""
-    sources = {}
-    for source, confirmed in db.execute("SELECT source, confirmed FROM validators"):
-        sources[source] = int(datetime.datetime.fromisoformat(confirmed.replace("Z", "+00:00")).timestamp() * 1000)
-    health = {"version": 1, "generated": now_ms, "sources": sources}
+def answered(db):
+    """When each alert source last answered the collector, in ms."""
+    return {source: int(datetime.datetime.fromisoformat(confirmed.replace("Z", "+00:00")).timestamp() * 1000)
+            for source, confirmed in db.execute("SELECT source, confirmed FROM validators")}
+
+
+# What this loop tells about the relay's other two services and about Telegram (the relay cannot tell its own death: scripts/watch_relay.py
+# and the phone's own check do). A state must last HOLD before it is a problem, so a restart, a deploy (all channels answer again within
+# minutes) or a single 429 is none; it is over after BACK of good readings; and the same problem is not raised twice within AGAIN.
+HOLD, BACK, AGAIN = 600_000, 300_000, 3_600_000
+STALE = 120_000  # targets.json is written every 5 s, the alert sources are read every 10 s.
+# The longest silence of all channels together in 60 hours of posts (Dec 19 to 22, 2026) was 11 minutes.
+QUIET = 3_600_000
+
+
+def readings(sources, feed, now_ms):
+    """Per problem: True while it is there, False while all is well, None in between; a problem this reading cannot judge is left out.
+    With it, the feed's numbers for the notice."""
+    feed = feed if isinstance(feed, dict) else {}
+    stamp = feed.get("generated")
+    current = type(stamp) is int and now_ms - stamp <= STALE
+    seen = {"alerts": now_ms - max(sources.values(), default=0) > STALE, "map": not current}
+    answering, channels = feed.get("answering"), feed.get("channels")
+    if not current or type(answering) is not int or type(channels) is not int or channels <= 0:
+        return seen, {}
+    numbers = {"answering": answering, "channels": channels}
+    quiet = False
+    served = feed.get("telegram")
+    if isinstance(served, dict):
+        numbers["refused"] = served.get("refused", 0)
+        quiet = now_ms - (served.get("newest") or 0) > QUIET
+    seen["telegram"] = True if quiet or answering * 2 < channels else False if answering * 4 >= channels * 3 else None
+    return seen, numbers
+
+
+def follow(state, seen, now_ms):
+    """The next state per problem: "bad" and "good" say since when it reads so, "on" that it is raised, "last" when it last was."""
+    after = dict(state)
+    for name, bad in seen.items():
+        entry = dict(state.get(name, {}))
+        if bad is not False:
+            entry.pop("good", None)
+        if bad:
+            entry.setdefault("bad", now_ms)
+            if not entry.get("on") and now_ms - entry["bad"] >= HOLD and now_ms - entry.get("last", 0) >= AGAIN:
+                entry.update(on=True, last=now_ms)
+        elif not entry.get("on"):
+            entry.pop("bad", None)
+        elif bad is False and now_ms - entry.setdefault("good", now_ms) >= BACK:
+            entry = {"last": entry["last"]}
+        if entry.keys() == {"last"} and now_ms - entry["last"] >= AGAIN:
+            entry = {}
+        after[name] = entry
+    return {name: entry for name, entry in after.items() if entry}
+
+
+class RelayProblems:
+    """Follows [readings] across the loop's rounds, and across restarts through its file."""
+    def __init__(self, record):
+        self.record, self.state = record, None
+
+    def look(self, db, now_ms):
+        if self.state is None:
+            try:
+                self.state = json.loads(self.record.read_text())
+            except (OSError, ValueError):
+                self.state = {}
+        try:
+            feed = read_targets()
+        except (OSError, ValueError):
+            feed = None
+        seen, numbers = readings(answered(db), feed, now_ms)
+        after = follow(self.state, seen, now_ms)
+        save_changed(self.record, self.state, after)
+        self.state = after
+        return {name: {"since": entry["bad"], **(numbers if name == "telegram" else {})}
+                for name, entry in after.items() if entry.get("on")}
+
+
+def send_problems(session, record, problems):
+    """A "relay_refresh" push when a problem begins or ends: the phone then reads health.json, which says what is wrong now. Like every push here
+    it is only a hint, and the key keeps the newest, so a phone that was offline never hears of a problem already over."""
+    now = sorted(problems)
+    try:
+        told = json.loads(record.read_text())
+    except (OSError, ValueError):
+        told = []
+    if now == told:
+        return
+    message = {"topic": TOPIC, "data": {"kind": "relay_refresh", "problems": ",".join(now)},
+               # Only a new problem is worth waking the phone for; that all is well again can wait for its next maintenance window.
+               "android": {"priority": "high" if set(now) - set(told) else "normal", "ttl": "21600s", "collapse_key": "relay_refresh"}}
+    response = session.post(URL, json={"message": message}, timeout=12)
+    response.raise_for_status()
+    save_changed(record, told, now)
+
+
+def write_health(db, now_ms, outage_stamp=None, problems=None):
+    """The heartbeat the phone checks in Push mode (RelayWatch.kt): this loop's time, when each alert source last answered and what is wrong."""
+    health = {"version": 1, "generated": now_ms, "sources": answered(db)}
+    # Left out when this round could not judge: no entry must read as "all is well" then.
+    if problems is not None:
+        health["problems"] = problems
     # Report only the snapshot processed successfully, even if the collector has since replaced it.
     if type(outage_stamp) is int and outage_stamp > 0:
         health["outages"] = outage_stamp
@@ -134,6 +231,7 @@ class PushLoop:
         self.errors = (sqlite3.Error, ValueError, OSError, TypeError, KeyError, IndexError,
                        AttributeError, OverflowError) + transport_errors
         self.retries = {}
+        self.problems = RelayProblems(Path("/var/lib/alerts-push/problems.json"))
 
     def attempt(self, name, operation):
         deadline, delay = self.retries.get(name, (0, 2))
@@ -155,7 +253,11 @@ class PushLoop:
         _, stamp = self.attempt("outages", lambda: send_outages(self.session, state / "outages-told.json"))
         # Never renew a healthy civil heartbeat while delivery is failing or backing off.
         if civil_ok:
-            self.attempt("health", lambda: write_health(self.db, int(time.time() * 1000), stamp))
+            watched, problems = self.attempt("watch", lambda: self.problems.look(self.db, int(time.time() * 1000)))
+            written, _ = self.attempt("health", lambda: write_health(self.db, int(time.time() * 1000), stamp, problems))
+            # After health.json: the push asks the phone to read it.
+            if watched and written:
+                self.attempt("problems", lambda: send_problems(self.session, state / "problems-told.json", problems))
         self.attempt("reports", lambda: send_targets(self.session, state / "targets-told.json"))
 
 

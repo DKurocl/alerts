@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "generated": 1800000720000,
+ "sources": {
+  "public": 1800000715000,
+  "alerts.in.ua": 1800000715000
+ },
+ "problems": {
+  "telegram": {
+   "since": 1800000070000,
+   "answering": 12,
+   "channels": 92,
+   "refused": 80
+  }
+ }
+}

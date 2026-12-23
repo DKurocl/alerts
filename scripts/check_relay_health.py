@@ -65,6 +65,9 @@ def inspect(path, doc):
         print("outage schedule read", state)
         if state == "failed":
             raise CheckFailure("outage schedule unreadable")
+        problems = sorted(name for name in doc.get("problems") or {} if name in ("alerts", "map", "telegram"))
+        if problems:
+            raise CheckFailure("the relay reports: " + ", ".join(problems))
     elif path == "targets.json":
         check_time("report feed", doc["generated"], 120)
         if (not isinstance(doc["targets"], list) or type(doc["answering"]) is not int

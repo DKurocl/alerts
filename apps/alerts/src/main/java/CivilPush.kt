@@ -23,13 +23,14 @@ import java.util.concurrent.TimeUnit
 
 internal const val CIVIL_TOPIC = "alerts-civil-khmelnytskyi-v1"
 
-internal enum class PushRefresh { CIVIL, OUTAGE }
+internal enum class PushRefresh { CIVIL, OUTAGE, RELAY }
 
 internal fun refreshFromPush(topic: String?, kind: String?): PushRefresh? {
     if (topic != "/topics/$CIVIL_TOPIC") return null
     return when (kind) {
         "civil_refresh" -> PushRefresh.CIVIL
         "outage_refresh" -> PushRefresh.OUTAGE
+        "relay_refresh" -> PushRefresh.RELAY
         else -> null
     }
 }
@@ -49,6 +50,16 @@ class CivilPush : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         // Only request a fresh source read. A public post must never become a notification.
         val refresh = refreshFromPush(message.from, message.data["kind"]) ?: return
+        if (refresh == PushRefresh.RELAY) {
+            // The relay says one of its parts failed or recovered, or the watch on GitHub says the relay itself did: look at it now.
+            val work = OneTimeWorkRequestBuilder<RelayPushWorker>()
+                .setInputData(androidx.work.workDataOf("server" to message.data["server"]))
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(this).enqueueUniqueWork("relay-push-check", ExistingWorkPolicy.REPLACE, work)
+            return
+        }
         if (refresh == PushRefresh.OUTAGE) {
             // The relay saw the outage schedule or Ukrenergo's findings change: read them now, not at the next periodic check.
             val work = OneTimeWorkRequestBuilder<OutagePushWorker>()
@@ -120,6 +131,27 @@ class PushSubscribeWorker(context: Context, parameters: WorkerParameters) : Coro
         val repository = AlertsRepository.Provider.get(applicationContext)
         if (!PushTopic.wanted(repository.preferences.snapshot().mode)) return Result.success()
         return if (PushTopic.subscribe(repository, waitMillis = 20_000) || runAttemptCount >= 4) Result.success() else Result.retry()
+    }
+}
+
+/**
+ * Reads the relay's health.json after a push about the relay. The push never becomes a notice by itself: "down" from the watch on GitHub counts
+ * only when the relay does not answer this phone either, three times in half a minute.
+ */
+class RelayPushWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        val repository = AlertsRepository.Provider.get(applicationContext)
+        if (!PushTopic.wanted(repository.preferences.snapshot().mode)) return Result.success()
+        val server = inputData.getString("server")
+        var health = repository.relayHealth()
+        for (attempt in 1..2) {
+            if (health.alerts || !health.problems.isNullOrEmpty()) break
+            delay(15_000)
+            health = repository.relayHealth()
+        }
+        if (server == "test") AlertNotifications(applicationContext).relayTest(health.alerts)
+        RelayWatch.tell(applicationContext, repository, health, confirmed = server == "down")
+        return Result.success()
     }
 }
 

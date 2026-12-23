@@ -52,6 +52,8 @@ private class ChannelState(val channel: MonitorChannel) {
     var next: Instant = Instant.now().plusMillis(Random.nextLong(intervalOf(channel.kind) * 1000))
     var failures = 0
     var answered: Instant? = null
+    /** The HTTP status of the last read when it failed with one: 429 or 403 is Telegram refusing. */
+    var refusal: Int? = null
 }
 
 /** NEPTUN's side of the picture: the anchor last fed per track, its region-only rows, when it last answered. */
@@ -151,10 +153,12 @@ internal fun collectTargets(output: File, probe: Boolean) {
             }
             state.failures = 0
             state.answered = now
+            state.refusal = null
             if (probe) println(state.channel.name + ": " + fresh.size + " posts")
         } catch (e: Exception) {
             state.failures++
             val status = (e as? SourceHttpException)?.status
+            state.refusal = status
             // Telegram's 429 holds every channel, not only this one.
             if (status == 429) pauseUntil = Instant.now().plusSeconds((e as SourceHttpException).retryAfterSeconds ?: 60)
             System.err.println(state.channel.name + " unavailable: " + e.javaClass.simpleName + (status?.let { " $it" } ?: ""))
@@ -460,12 +464,22 @@ internal class ReplayRecord(private val file: File, now: Instant = Instant.now()
 private fun answering(states: List<ChannelState>, neptun: NeptunState, now: Instant) =
     states.count { it.answered?.let { a -> Duration.between(a, now) <= Duration.ofMinutes(3) } == true } + (if (neptun.current(now)) 1 else 0)
 
+/**
+ * How Telegram serves the relay, for civil_push.py: how many channels it refuses (HTTP 429 or 403) and when the newest post of any channel
+ * was published. A page without posts reads as "nothing new", so a Telegram that quietly stops serving shows only by that time.
+ */
+internal fun telegram(refusals: List<Int?>, newest: Instant?): JsonObject = JsonObject().apply {
+    addProperty("refused", refusals.count { it == 429 || it == 403 })
+    newest?.let { addProperty("newest", it.toEpochMilli()) }
+}
+
 private fun writeIfDue(output: File, tracker: Tracker, states: List<ChannelState>, neptun: NeptunState, sky: HomeSky, written: Instant): Instant {
     val now = Instant.now()
     if (Duration.between(written, now) < Duration.ofSeconds(5)) return written
     val live = neptun.current(now)
     val targets = tracker.snapshot(now)
-    val text = json(targets, states.size + 1, answering(states, neptun, now), now, if (live) neptun.areas else emptyList(), live, sky.state(now, targets))
+    val text = json(targets, states.size + 1, answering(states, neptun, now), now, if (live) neptun.areas else emptyList(), live, sky.state(now, targets),
+        telegram(states.map { it.refusal }, states.mapNotNull { s -> s.posts.values.maxOfOrNull { it.at } }.maxOrNull()))
     val temp = File(output.parentFile, "." + output.name + ".tmp")
     temp.writeText(text)
     temp.setReadable(true, false)
@@ -483,6 +497,8 @@ internal fun json(
     areas: List<JsonObject> = emptyList(), neptun: Boolean = false,
     /** Since when a home channel says no targets remain near home, and which channel ([HomeSky]). */
     sky: Triple<Instant, HomeSky.Level, String>? = null,
+    /** How Telegram serves the relay ([telegram]). The phone ignores it; civil_push.py watches it. */
+    telegram: JsonObject? = null,
 ): String {
     val root = JsonObject()
     root.addProperty("version", 3)
@@ -493,6 +509,7 @@ internal fun json(
     root.addProperty("generated", now.toEpochMilli())
     root.addProperty("channels", channels)
     root.addProperty("answering", answering)
+    telegram?.let { root.add("telegram", it) }
     val list = JsonArray()
     for (t in targets) list.add(JsonObject().apply {
         addProperty("id", t.id)
