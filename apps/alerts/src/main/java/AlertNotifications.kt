@@ -306,8 +306,6 @@ internal class AlertNotifications(private val context: Context) {
         private const val NEARBY_CHANNEL = "nearby_raions"
         private const val STALE_ID = 802
         private const val RELAY_ID = 804
-        private const val SPEED_TEST_ID = 809
-        private const val SPEED_CHANNEL = "speed_test"
         private const val SCHEDULE_ID = 820
         private const val CLEAR_CHANNEL = "all_clear"
         private const val STALE_CHANNEL = "monitoring_problems"
@@ -318,6 +316,8 @@ internal class AlertNotifications(private val context: Context) {
         private const val CLASS_ID = 840
         private const val POWER_BACK_ID = 850
         private const val POWER_OFF_ID = 851
+        private const val SPEED_TEST_ID = 809
+        private const val SPEED_CHANNEL = "speed_test"
         private const val CLASS_CHANNEL = "classes"
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     }
