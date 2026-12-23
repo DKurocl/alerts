@@ -20,7 +20,6 @@ import org.robolectric.annotation.Config
 import ua.olex.alerts.data.AlertsRepository
 import ua.olex.alerts.model.BatteryLog
 import ua.olex.alerts.model.BatterySample
-import java.time.Duration
 
 /** What must not go on costing requests or storage when no one looks. */
 @RunWith(RobolectricTestRunner::class)
@@ -30,27 +29,33 @@ class BackgroundCostTest {
     @Before fun freshRepository() =
         AlertsRepository::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
 
-    /** A real activity, so that Compose runs under the window's own recomposer and is stopped the way Android stops it. */
+    /**
+     * A real activity, so that Compose runs under the window's own recomposer and is stopped the way Android stops it. Compose times its
+     * delays by the real clock, not Robolectric's, so the interval here is 20 ms.
+     */
     @Test fun theScreensRefreshStopsInTheBackgroundAndGoesOnWhenTheAppReturns() {
         var plain = 0
         var onScreen = 0
+        val main = shadowOf(Looper.getMainLooper())
+        fun pass(until: () -> Boolean) {
+            val limit = System.nanoTime() + 10_000_000_000
+            while (!until()) { assertTrue("ten seconds passed", System.nanoTime() < limit); main.idle(); Thread.sleep(2) }
+        }
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         activity.get().setContent {
-            LaunchedEffect(Unit) { while (true) { plain++; delay(30_000) } }
-            RefreshOnScreen(true) { onScreen++ }
+            LaunchedEffect(Unit) { while (true) { plain++; delay(20) } }
+            RefreshOnScreen(true, every = 20) { onScreen++ }
         }
-        val main = shadowOf(Looper.getMainLooper())
-        main.idleFor(Duration.ofSeconds(61))
-        assertEquals(3, onScreen)
-        val before = plain
+        pass { plain >= 5 && onScreen >= 5 }
         activity.pause().stop()
-        main.idleFor(Duration.ofMinutes(10))
-        println("COST ten minutes in the background: ${plain - before} reads from a plain effect, ${onScreen - 3} from RefreshOnScreen")
-        assertEquals("a plain effect goes on without the screen", 20, plain - before)
-        assertEquals(3, onScreen)
+        main.idle()
+        val plainThen = plain
+        val onScreenThen = onScreen
+        pass { plain >= plainThen + 20 }
+        println("COST background, 20 intervals: ${plain - plainThen} reads from a plain effect, ${onScreen - onScreenThen} from RefreshOnScreen")
+        assertEquals("a plain effect goes on without the screen, this one must not", onScreenThen, onScreen)
         activity.restart().start().resume()
-        main.idleFor(Duration.ofSeconds(1))
-        assertEquals("at once on return", 4, onScreen)
+        pass { onScreen > onScreenThen }
         activity.pause().stop().destroy()
     }
 

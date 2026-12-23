@@ -67,18 +67,18 @@ internal fun airProblem(status: SourceStatus, air: AirSnapshot?, now: Instant, m
 internal fun RefreshCivilAlerts(refresh: () -> Unit) = RefreshOnScreen(true) { refresh() }
 
 /**
- * Calls [refresh] every 30 seconds while [active] and the app is on the screen. An effect alone does not stop with the screen: Compose
+ * Calls [refresh] every [every] milliseconds while [active] and the app is on the screen. An effect alone does not stop with the screen: Compose
  * pauses drawing in the background, not coroutines, and [active] can no longer change there either.
  */
 @Composable
-internal fun RefreshOnScreen(active: Boolean, refresh: suspend () -> Unit) {
+internal fun RefreshOnScreen(active: Boolean, every: Long = 30_000, refresh: suspend () -> Unit) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val current by androidx.compose.runtime.rememberUpdatedState(refresh)
-    LaunchedEffect(lifecycle, active) {
+    LaunchedEffect(lifecycle, active, every) {
         if (active) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             while (true) {
                 current()
-                kotlinx.coroutines.delay(30_000)
+                kotlinx.coroutines.delay(every)
             }
         }
     }
@@ -91,7 +91,7 @@ internal fun NowScreen(state: AppState, actions: AppActions, bottomBar: @Composa
     RefreshCivilAlerts(actions.onRefreshAir)
     // During a home alert the page also reads the relay's targets, for the home channel's word that no targets remain near home.
     val homeAlert = state.air?.home(settings?.raion ?: ua.olex.alerts.data.DEFAULT_RAION) == AirAlertState.ACTIVE && !state.hasCachedAir
-    RefreshOnScreen(homeAlert && visible, actions.onRefreshThreats)
+    RefreshOnScreen(homeAlert && visible, refresh = actions.onRefreshThreats)
     val largeText = LocalDensity.current.fontScale > 1.3f
     val small = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width < 380 * LocalDensity.current.density
     val date = now.atZone(outageZone).toLocalDate()
