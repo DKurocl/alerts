@@ -33,6 +33,17 @@ class TargetsFeedTest {
         assertEquals(OutageWatch.gridFingerprint(events), OutageWatch.gridFingerprint(events - oldest))
     }
 
+    @Test fun theFeedSaysHowTelegramServesTheRelayAndThePhoneIgnoresIt() {
+        val now = Instant.parse("2026-12-23T18:00:00Z")
+        val served = telegram(listOf(null, 429, 403, 500, null), now.minusSeconds(30))
+        val text = json(emptyList(), 5, 2, now, telegram = served)
+        val part = com.google.gson.JsonParser.parseString(text).asJsonObject.getAsJsonObject("telegram")
+        assertEquals("a server error is not a refusal", 2, part.get("refused").asInt)
+        assertEquals(now.minusSeconds(30).toEpochMilli(), part.get("newest").asLong)
+        assertEquals(2, RelayTargets.parse(text).answering)
+        assertTrue(!telegram(emptyList(), null).has("newest"))
+    }
+
     @Test fun aRestartKeepsTheDaysReplay() {
         val file = File.createTempFile("targets-day", ".json.gz").also { it.deleteOnExit() }
         file.delete()

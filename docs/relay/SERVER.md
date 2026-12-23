@@ -22,7 +22,7 @@ The Deploy relay workflow (manual) installs a green Regional relay build of main
 
 ## Push heartbeat and host hardening (2026-12-11)
 
-- `civil_push.py` writes `/var/www/alerts-replay/health.json` on every loop (every 2 seconds while healthy): the loop's time and when each alert source last answered (`validators.confirmed`). nginx serves it at `/civil/health.json`; `alerts-push.service` has `ReadWritePaths=/var/www/alerts-replay` for it. In Push mode the phone's 15-minute check reads it (`RelayWatch.kt`): a heartbeat older than 3 minutes, or no source answer within 10, for 10 minutes posts "Server push is not answering"; the first healthy read removes it.
+- `civil_push.py` writes `/var/www/alerts-replay/health.json` on every loop (every 2 seconds while healthy): the loop's time and when each alert source last answered (`validators.confirmed`). nginx serves it at `/civil/health.json`; `alerts-push.service` has `ReadWritePaths=/var/www/alerts-replay` for it. In Push mode the phone's 15-minute check reads it (`RelayWatch.kt`): a heartbeat older than 3 minutes, or no source answer within 3, for 10 minutes posts "Server push is not answering" (see Relay monitoring below).
 - The `civil_refresh` push lives one hour on FCM (was 2 minutes), collapsed to the newest, so a phone that was offline still gets the hint when it reconnects.
 - Relay builds since 2026-12-11 read pages with `Html.kt`, JSON with `Json.kt` and HTTP with the JVM's own `HttpURLConnection` (jsoup, Gson in core and OkHttp are gone from the app; the relay keeps Gson for its own files). Checked on the VM before the switch: `relay probe` answered from both sources; `relay probe-targets` read the channels in 19.8 s at 124 MB resident, the previous build in 22.4 s at 126 MB.
 - A 1 GiB swap file (`/swapfile`, `vm.swappiness=10` in `/etc/sysctl.d/90-alerts-swap.conf`) since 2026-12-11: before it the 1 GB VM had no swap, and `/proc/pressure/memory` showed 67 s of full memory stall in three days of uptime.
@@ -39,3 +39,22 @@ Run `python3 scripts/check_relay_health.py` from a network that can reach the re
 The push loop now retries each operation separately. A `civil_refresh` still unsent because FCM did not answer goes out when it answers again, up to ten minutes after the change (it was two). It only refreshes the civil heartbeat after a successful civil check. When the schedule check fails, it omits the outage timestamp until recovery. The Android client can then fall back to its own schedule checks. Unchanged records skip disk writes. Each HTTP send is still synchronous and can hold up the next iteration until it returns or times out.
 
 Run `cd relay && python3 -m unittest discover -v` to exercise failure, recovery and cursor handling without contacting a device. An Android release does not deploy the server scripts.
+
+## Relay monitoring (2026-12-23)
+
+Each outage is told on the phone once ("Monitoring problems" channel) and once more, silently, when it is over ("Monitoring restored"). A dismissed notice does not come back for the same outage.
+
+| What fails | Who sees it | When it is told |
+|---|---|---|
+| Telegram: fewer than half of the sources answer, or no channel had a new post for an hour | `civil_push.py`, from `targets.json` | after 10 minutes |
+| The map: `alerts-targets` stopped writing `targets.json` | `civil_push.py` | after 12 minutes |
+| The alert sources: none answered the collector, or `alerts-relay` stopped | `civil_push.py` | after 12 minutes |
+| The server, its network, nginx, `alerts-push`, or FCM refusing its pushes | the workflow Relay watch on GitHub, and the phone's own 15-minute check | after 5 minutes of failed reads, plus the wait for the next run |
+
+- `civil_push.py` puts what is wrong in `health.json` as `problems` (name, since when, and for Telegram how many sources answer and how many it refused with HTTP 429 or 403) and sends one `relay_refresh` push when the list changes. It keeps its state in `/var/lib/alerts-push/problems.json` and `problems-told.json`. A problem ends after 5 good minutes (for Telegram: three quarters of the sources answer) and is not raised again within an hour of the last time. The ten minutes cover a restart and a deploy. The hour without posts: in 60 hours of recorded posts the longest silence of all channels together was 11 minutes.
+- `relay_refresh` is a hint like the other pushes: the phone reads `health.json` and decides itself. "Down" from GitHub becomes a notice only when the relay does not answer the phone either, three times in half a minute.
+- `.github/workflows/relay-watch.yml` reads `health.json` every ten minutes. GitHub may start a scheduled run late or skip one under load, and switches schedules off after 60 days without activity in a public repository. The first run that finds an outage fails, so GitHub mails the owner (if its Actions mails are on); later runs of the same outage pass.
+- With the repository secret `FCM_SERVICE_ACCOUNT` (the JSON that is on the relay as `/etc/alerts-push/fcm.json`) that workflow also sends a high priority push, which reaches a sleeping phone. Without it a dead relay is found by the phone's own check, which Android delays while the phone sleeps, and by the mail. From the PC that has the relay's SSH key and a signed-in `gh`: `ssh RELAY "sudo cat /etc/alerts-push/fcm.json" | gh secret set FCM_SERVICE_ACCOUNT -R DKurocl/alerts`. Then run Relay watch by hand with "test" on: the phone shows "Test: server monitoring works".
+- The phone makes no extra periodic request: Push mode's 15-minute check and Live's look every ten calm minutes already read `health.json`. Saver and Off do not use the relay's pushes and are not told.
+- The app and the relay can be updated in either order: an older app ignores `relay_refresh` and `problems`, a newer one treats a missing `problems` as unknown.
+- Simulated failures: `relay/test_relay_problems.py`, `scripts/test_watch_relay.py` and `RelayWatchTest.kt`, the first and the last over the same files in `testdata/relay`.

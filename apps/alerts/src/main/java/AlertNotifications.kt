@@ -131,15 +131,53 @@ internal class AlertNotifications(private val context: Context) {
 
     fun staleResolved() = manager.cancel(STALE_ID)
 
-    /** Push mode: the relay that sends the alert pushes has not answered since [since]. */
-    fun relayDown(since: java.time.Instant) {
+    /** One notice for each thing that is wrong with the relay ([RelayWatch] decides when). */
+    fun relayProblem(name: String, problem: ua.olex.alerts.data.RelayProblem) {
+        val since = "Since ${timeFormat.format(problem.since.atZone(outageZone))}"
+        val (title, text) = when (name) {
+            RelayWatch.SERVER -> "Server push is not answering" to "$since. Alerts are still checked every 15 minutes; Live checks every 30 seconds."
+            RelayWatch.ALERTS -> "Server gets no alert data" to "$since. Alerts are still checked every 15 minutes; Live checks every 30 seconds."
+            RelayWatch.MAP -> "Target map stopped updating" to "$since. Air alerts are not affected."
+            else -> {
+                val answering = problem.answering ?: 0
+                val channels = problem.channels ?: 0
+                when {
+                    answering * 2 >= channels -> "No new posts from Telegram" to "The server has seen none from any channel for over an hour. The target map may miss targets. Air alerts are not affected."
+                    (problem.refused ?: 0) > 0 -> "Telegram refuses the server" to "$since. $answering of $channels sources answer, so the target map may miss targets. Air alerts are not affected."
+                    else -> "Telegram channels do not answer" to "$since. $answering of $channels sources answer, so the target map may miss targets. Air alerts are not affected."
+                }
+            }
+        }
         manager.createNotificationChannel(NotificationChannel(STALE_CHANNEL, "Monitoring problems", NotificationManager.IMPORTANCE_DEFAULT))
-        notifyIfAllowed(RELAY_ID, notification(STALE_CHANNEL, "Server push is not answering",
-            "Since ${timeFormat.format(since.atZone(outageZone))}. Alerts are still checked every 15 minutes; Live checks every 30 seconds.")
-            .setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_ERROR).build())
+        notifyIfAllowed(relayId(name), notification(STALE_CHANNEL, title, text)
+            .setStyle(Notification.BigTextStyle().bigText(text)).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_ERROR).build())
     }
 
-    fun relayBack() = manager.cancel(RELAY_ID)
+    /** The problem's notice gives way to a silent one that goes by itself after an hour. */
+    fun relayRecovered(name: String, since: java.time.Instant, now: java.time.Instant) {
+        manager.createNotificationChannel(NotificationChannel(RECOVERED_CHANNEL, "Monitoring restored", NotificationManager.IMPORTANCE_LOW))
+        val title = when (name) {
+            RelayWatch.SERVER -> "Server push is working again"
+            RelayWatch.ALERTS -> "Server gets alert data again"
+            RelayWatch.MAP -> "Target map is updating again"
+            else -> "Telegram answers the server again"
+        }
+        manager.cancel(relayId(name))
+        notifyIfAllowed(relayId(name), notification(RECOVERED_CHANNEL, title,
+            "The problem lasted from ${timeFormat.format(since.atZone(outageZone))} to about ${timeFormat.format(now.atZone(outageZone))}.")
+            .setCategory(Notification.CATEGORY_STATUS).setTimeoutAfter(60 * 60 * 1000L).build())
+    }
+
+    fun relayClear() = RelayWatch.NAMES.forEach { manager.cancel(relayId(it)) }
+
+    /** The answer to a test run of the Relay watch workflow: its push reached this phone. */
+    fun relayTest(healthy: Boolean) {
+        manager.createNotificationChannel(NotificationChannel(STALE_CHANNEL, "Monitoring problems", NotificationManager.IMPORTANCE_DEFAULT))
+        notifyIfAllowed(RELAY_TEST_ID, notification(STALE_CHANNEL, "Test: server monitoring works",
+            if (healthy) "The server answers now." else "The server does not answer this phone now.").setTimeoutAfter(10 * 60 * 1000L).build())
+    }
+
+    private fun relayId(name: String) = RELAY_ID + RelayWatch.NAMES.indexOf(name)
 
     fun schedule(date: java.time.LocalDate, today: java.time.LocalDate, change: ScheduleChange, queue: String, windows: List<String>) {
         manager.createNotificationChannel(NotificationChannel(SCHEDULE_CHANNEL, "Schedule changes", NotificationManager.IMPORTANCE_DEFAULT))
@@ -290,7 +328,10 @@ internal class AlertNotifications(private val context: Context) {
         private const val NEARBY_RAION_ID = 835
         private const val NEARBY_CHANNEL = "nearby_raions"
         private const val STALE_ID = 802
+        /** 804 to 807, one for each of [RelayWatch.NAMES]. */
         private const val RELAY_ID = 804
+        private const val RELAY_TEST_ID = 808
+        private const val RECOVERED_CHANNEL = "monitoring_restored"
         private const val SCHEDULE_ID = 820
         private const val CLEAR_CHANNEL = "all_clear"
         private const val STALE_CHANNEL = "monitoring_problems"

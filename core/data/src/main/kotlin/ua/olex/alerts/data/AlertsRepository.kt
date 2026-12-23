@@ -247,13 +247,7 @@ class AlertsRepository private constructor(private val context: Context) {
             connection.useCaches = false
             try {
                 check(connection.responseCode == 200)
-                val json = JSONObject(connection.inputStream.use { it.readNBytes(16 * 1024) }.toString(Charsets.UTF_8))
-                require(json.getInt("version") == 1)
-                val sources = json.getJSONObject("sources")
-                val heard = sources.keys().asSequence().maxOfOrNull { sources.getLong(it) } ?: 0L
-                val alerts = relayAlertsHealthy(json.getLong("generated"), heard, now)
-                val outages = alerts && json.optLong("outages", 0L).let { it > 0 && Duration.between(Instant.ofEpochMilli(it), now).abs() <= Duration.ofMinutes(15) }
-                RelayHealth(alerts, outages)
+                parseRelayHealth(connection.inputStream.use { it.readNBytes(16 * 1024) }.toString(Charsets.UTF_8), now)
             } finally { connection.disconnect() }
         }
     } catch (error: Exception) {
@@ -512,7 +506,35 @@ internal fun relayAlertsHealthy(generatedMillis: Long, heardMillis: Long, now: I
         Duration.between(Instant.ofEpochMilli(heardMillis), now).abs() <= Duration.ofMinutes(3)
 
 /** What the relay's heartbeat says: the alert pushes work, and the outage watch (schedule and Ukrenergo) works too. */
-data class RelayHealth(val alerts: Boolean, val outages: Boolean)
+data class RelayHealth(
+    val alerts: Boolean, val outages: Boolean,
+    /** What the relay itself says is wrong, by name; null when it could not say (no answer, an old heartbeat, an older relay). */
+    val problems: Map<String, RelayProblem>? = null,
+)
+
+/** A problem the relay reports in health.json (relay/civil_push.py): since when, and for Telegram how many channels answer and how many it refuses. */
+data class RelayProblem(val since: Instant, val answering: Int? = null, val channels: Int? = null, val refused: Int? = null)
+
+/** health.json as [now] sees it. An old file says nothing about now, so its problems are left out. */
+fun parseRelayHealth(text: String, now: Instant): RelayHealth {
+    val json = JSONObject(text)
+    require(json.getInt("version") == 1)
+    val sources = json.getJSONObject("sources")
+    val heard = sources.keys().asSequence().maxOfOrNull { sources.getLong(it) } ?: 0L
+    val generated = json.getLong("generated")
+    val alerts = relayAlertsHealthy(generated, heard, now)
+    val outages = alerts && json.optLong("outages", 0L).let { it > 0 && Duration.between(Instant.ofEpochMilli(it), now).abs() <= Duration.ofMinutes(15) }
+    val current = Duration.between(Instant.ofEpochMilli(generated), now).abs() <= Duration.ofMinutes(3)
+    val problems = json.optJSONObject("problems")?.takeIf { current }?.let { all ->
+        all.keys().asSequence().associateWith { name ->
+            val problem = all.getJSONObject(name)
+            fun number(key: String) = if (problem.has(key)) problem.getInt(key) else null
+            RelayProblem(Instant.ofEpochMilli(problem.getLong("since")), number("answering"), number("channels"), number("refused"))
+        }
+    }
+    return RelayHealth(alerts, outages, problems)
+}
+
 /** The relay's heartbeat (relay/civil_push.py), on the pinned address of replay_network_security.xml. */
 private const val RELAY_HEALTH = "https://92.5.67.232/civil/health.json"
 

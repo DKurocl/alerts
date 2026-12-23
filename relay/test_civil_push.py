@@ -79,11 +79,13 @@ class TargetHints(unittest.TestCase):
 class IndependentRetries(unittest.TestCase):
     def setUp(self):
         self.loop = civil_push.PushLoop(Mock(), Mock())
-        for name in ("send_latest", "send_outages", "send_targets", "write_health"):
+        for name in ("send_latest", "send_outages", "send_targets", "write_health", "send_problems"):
             mocked = patch.object(civil_push, name)
             setattr(self, name, mocked.start())
             self.addCleanup(mocked.stop)
         self.send_outages.return_value = 1000
+        self.loop.problems = Mock()
+        self.loop.problems.look.return_value = {}
 
     @patch.object(civil_push.time, "monotonic")
     def test_optional_failure_does_not_block_civil_or_outage_checks(self, clock):
@@ -115,6 +117,20 @@ class IndependentRetries(unittest.TestCase):
         self.write_health.assert_called_once()
         self.assertEqual(1000, self.write_health.call_args.args[2])
         self.assertEqual(3, self.send_outages.call_count)
+
+    def test_problems_are_pushed_only_once_the_health_file_says_them(self):
+        self.write_health.side_effect = OSError()
+        self.loop.tick()
+        self.send_problems.assert_not_called()
+        self.setUp()
+        self.loop.tick()
+        self.send_problems.assert_called_once()
+
+    def test_a_failed_look_is_not_written_as_all_well(self):
+        self.loop.problems.look.side_effect = ValueError()
+        self.loop.tick()
+        self.assertIsNone(self.write_health.call_args.args[3])
+        self.send_problems.assert_not_called()
 
     def test_unchanged_records_skip_disk_writes(self):
         record = Mock()

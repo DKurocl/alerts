@@ -173,7 +173,7 @@ internal object AlertPolling {
         if (air.home(settings.raion, settings.nearbyFull) != AirAlertState.NO_ALERT_REPORTED) return 30_000
         val quiet = (NEIGHBOURS + ua.olex.alerts.model.OutlookModel.RING2).none { air.states[it].isAlert() != false }
         val low = OutlookStore.get(context)?.forReading(air, settings.raion)?.band == ua.olex.alerts.model.RiskBand.LOW
-        return liveInterval(calm = quiet && low) { pushBacked(repository) }
+        return liveInterval(calm = quiet && low) { pushBacked(context, repository) }
     }
 
     /** 30 s unless [calm]; then 2 min when the relay's pushes back Live up, else 45 s. */
@@ -190,10 +190,11 @@ internal object AlertPolling {
     @Volatile private var relayChecked: Pair<java.time.Instant, Boolean>? = null
 
     /** The relay's pushes reach this phone: a confirmed subscription and a healthy heartbeat, read at most every ten minutes. */
-    private suspend fun pushBacked(repository: AlertsRepository, now: java.time.Instant = java.time.Instant.now()): Boolean {
+    private suspend fun pushBacked(context: Context, repository: AlertsRepository, now: java.time.Instant = java.time.Instant.now()): Boolean {
         if (!PushTopic.subscribed(repository)) return false
         val known = relayChecked?.takeIf { Duration.between(it.first, now) < Duration.ofMinutes(10) }
-        return known?.second ?: repository.relayHealth(now).alerts.also { relayChecked = now to it }
+        // The same read tells the relay's problems in Live mode, so watching it there costs no request of its own.
+        return known?.second ?: RelayWatch.check(context, repository, now).alerts.also { relayChecked = now to it }
     }
 
     /** When the outage schedule was last read: the 15-minute check leaves it to the relay's pushes for up to three hours after that. */
