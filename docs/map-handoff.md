@@ -57,6 +57,9 @@ Estimate closer to the next reported place than the last fix: about 93% of cases
 - The extra jet leaps are catch-ups, not errors: per jet mark-minute the leap rate is the same (3.06% before, 3.10% after). Leaps from a place under 15 minutes old fell 322 to 291; those from a place 15 to 30 minutes old rose 92 to 226, which is the drone a split used to show as a new mark. Letting a jet estimate fly 20 minutes instead of 12 cut leaps only 818 to 808 and was dropped.
 - Single-channel jet tracks with one place on the night to Dec 21 are now 15 of 156 drawn (9 alone, 5 near another jet, 1 near another type), so they are not the remaining gap either. The remaining 1.38 times on jet drones (156 drawn, Air Force 113) has no cause found in the data; cutting it further without a reference would only fit the count.
 
+- Third night in the same 60 h corpus: the night to Dec 22, Air Force summary 154 attack drones, 112 of them jet (Interfax, 2026-12-22 08:55). Drone tracks drawn: before 201 (138 jet), after 178 (123 jet), so 1.31 times the count before and 1.16 after.
+- Fresh night to Dec 23 (`History targets` run on 2026-12-23, 16 hours, 12 401 reads, corpus n23 in the project folder): drone tracks drawn 227 before, 200 after; impossible moves 74 of 9 323 steps before, 80 of 9 798 after (0.8% both). The Air Force summary for that night was not out yet when this was measured. A stricter behind-the-way distance (10 or 5 km instead of 20) changed nothing beyond noise and was dropped.
+
 ## Read pace (branch map/split-tracks)
 
 - Regional channels and aggregators were read every 40 and 60 seconds whatever they did. Now a channel that posted in the last 15 minutes is read every 30 s, a quiet one every 40 s while all channels together posted 30 times in the last 10 minutes, and every 3 minutes otherwise (`ReadPace` in relay/src/main/kotlin/Targets.kt). The Air Force and the intelligence channels stay at 15 s, NEPTUN at 5 s.
