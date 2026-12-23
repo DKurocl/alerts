@@ -33,7 +33,11 @@ def push(name, kind, limit, allowed=True, stop=False):
     if stop:
         # Between the first read and the second Android ends the job, as it does when an app's time is used up.
         time.sleep(6)
-        print(shell(f"cmd jobscheduler timeout {PACKAGE}").strip())
+        # WorkManager keeps its jobs in a namespace of its own.
+        print(shell(f"cmd jobscheduler timeout -n androidx.work.systemjobscheduler {PACKAGE}", check=False).strip())
+        for line in shell(f"dumpsys jobscheduler {PACKAGE}").splitlines():
+            if re.search(r"JOB #|SystemJobService|Running for|Stopped|stopped", line):
+                print("    " + line.strip()[:200])
     deadline, lines = time.time() + limit, []
     while time.time() < deadline and not any(re.match(r"(end|stopped) ", rest) for _, _, rest in lines):
         time.sleep(1)
