@@ -21,6 +21,25 @@ State on 2026-12-22, when PR #6 (map/targets-fusion) was merged into main. Writt
 
 NEPTUN's terms (https://neptun.in.ua/api-terms, section 3) ask for a visible link next to the map or data. On 2026-12-22 NEPTUN's admin answered the owner in Telegram that an app used purely for personal use and not distributed may credit NEPTUN in its settings instead. The owner said the app will never be shared. If the app is ever shared, published or distributed, the link next to the map has to come back.
 
+## Route and the home oblast (2026-12-23)
+
+The relay adds `route` to a drone, jet drone, missile or recon drone outside Khmelnytskyi oblast, at most 150 km from its border and reported in the last 15 minutes (`relay/src/main/kotlin/HomeRoute.kt`): INTO when a report names a place in the oblast ahead, AWAY when its course misses the whole oblast by 60 degrees or more, else UNCLEAR. The phone only shows the word: in the chosen target's card, and INTO as a count on the home status line. No notification. Apps that do not know the field ignore it.
+
+Replay of `hist` and `n23` (76 hours, Dec 19 to 23, channels only), counted once per target and word. "Came in": a later reported place in the oblast. "Stayed out": never in, and later at least 20 km further from the border.
+
+| Oblast | INTO: in / out / lost | AWAY: in / out / lost | UNCLEAR: in / out / lost |
+| --- | --- | --- | --- |
+| Khmelnytskyi | 7 / 4 / 8 | 3 / 13 / 48 | 6 / 15 / 139 |
+| Vinnytsia | 17 / 2 / 24 | 3 / 50 / 77 | 13 / 52 / 194 |
+| Zhytomyr | 32 / 3 / 33 | 9 / 55 / 87 | 25 / 52 / 226 |
+| Rivne | 7 / 0 / 13 | 0 / 14 / 25 | 3 / 7 / 98 |
+| Ternopil | 4 / 0 / 3 | 1 / 3 / 24 | 5 / 5 / 59 |
+| All five | 67 / 9 / 81 (88% in) | 16 / 135 / 261 (11% in) | 52 / 131 / 716 (28% in) |
+
+The percentages leave out the lost ones: more than half of the targets were never reported again (shot down, or no more posts), so they say nothing of those. At home the numbers are too small to stand alone. INTO comes late: a median 3 minutes before the first place in Khmelnytskyi oblast, 2 to 12 in the others. UNCLEAR is on 73% of the near targets' minutes at home. A course that points at the oblast, without a named place, was right about every second time, so it is not called INTO. NEPTUN was in none of these nights.
+
+To repeat: `ROUTE_OBLAST=4 relay replay-targets CORPUS OUTDIR`, then `python3 scripts/map/route_check.py OUTDIR --oblast 4` (3 is Khmelnytskyi and the default).
+
 ## Measuring offline
 
 - Build: `./gradlew :relay:test :core:sources:test :relay:installDist` (JVM only, no Android SDK needed). The app itself builds only in GitHub Actions ("Alerts build").
@@ -47,25 +66,6 @@ NEPTUN's terms (https://neptun.in.ua/api-terms, section 3) ask for a visible lin
 | Live runs with NEPTUN: impossible moves, duplicates | 1 of 266 (run 6) | 0, 0 |
 
 Estimate closer to the next reported place than the last fix: about 93% of cases. Named destination came true in 37% of 150 cases, a course alone in 6%, so the app shows no arrival time.
-
-## Route and the home oblast (2026-12-23)
-
-The relay adds `route` to a drone, jet drone, missile or recon drone outside Khmelnytskyi oblast, at most 150 km from its border and reported in the last 15 minutes (`relay/src/main/kotlin/HomeRoute.kt`): INTO when a report names a place in the oblast ahead, AWAY when its course misses the whole oblast by 60 degrees or more, else UNCLEAR. The phone only shows the word: in the chosen target's card, and INTO as a count on the home status line. No notification. Apps that do not know the field ignore it.
-
-Replay of `hist` and `n23` (76 hours, Dec 19 to 23, channels only), counted once per target and word. "Came in": a later reported place in the oblast. "Stayed out": never in, and later at least 20 km further from the border.
-
-| Oblast | INTO: in / out / lost | AWAY: in / out / lost | UNCLEAR: in / out / lost |
-| --- | --- | --- | --- |
-| Khmelnytskyi | 7 / 4 / 8 | 3 / 13 / 48 | 6 / 15 / 139 |
-| Vinnytsia | 17 / 2 / 24 | 3 / 50 / 77 | 13 / 52 / 194 |
-| Zhytomyr | 32 / 3 / 33 | 9 / 55 / 87 | 25 / 52 / 226 |
-| Rivne | 7 / 0 / 13 | 0 / 14 / 25 | 3 / 7 / 98 |
-| Ternopil | 4 / 0 / 3 | 1 / 3 / 24 | 5 / 5 / 59 |
-| All five | 67 / 9 / 81 (88% in) | 16 / 135 / 261 (11% in) | 52 / 131 / 716 (28% in) |
-
-The percentages leave out the lost ones: more than half of the targets were never reported again (shot down, or no more posts), so they say nothing of those. At home the numbers are too small to stand alone. INTO comes late: a median 3 minutes before the first place in Khmelnytskyi oblast, 2 to 12 in the others. UNCLEAR is on 73% of the near targets' minutes at home. A course that points at the oblast, without a named place, was right about every second time, so it is not called INTO. NEPTUN was in none of these nights.
-
-To repeat: `ROUTE_OBLAST=4 relay replay-targets CORPUS OUTDIR`, then `python3 scripts/map/route_check.py OUTDIR --oblast 4` (3 is Khmelnytskyi and the default).
 
 ## Open problems
 
