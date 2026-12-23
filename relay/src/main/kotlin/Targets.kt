@@ -44,6 +44,12 @@ private fun intervalOf(kind: SourceKind): Long = when (kind) {
     SourceKind.PROVIDER -> 5
 }
 
+/**
+ * Whether a channel read may go out now: its turn has come and Telegram's 429 pause is over. A 429 holds every channel, so a read during
+ * the pause would only earn a longer one. NEPTUN is another host and keeps its own schedule.
+ */
+internal fun channelDue(now: Instant, next: Instant, pauseUntil: Instant): Boolean = now >= next && now >= pauseUntil
+
 /** What the relay knows of one channel: its posts of the last hour and a half, the newest post number, when to read it next. */
 private class ChannelState(val channel: MonitorChannel) {
     val reader = TelegramChannel(channel.name)
@@ -132,7 +138,7 @@ internal fun collectTargets(output: File, probe: Boolean) {
         val due = minOf(state.next, neptun.next)
         val wait = maxOf(Duration.between(Instant.now(), due).toMillis(), Duration.between(Instant.now(), pauseUntil).toMillis())
         if (!probe && wait > 0) Thread.sleep(minOf(wait, 5000))
-        if (!probe && Instant.now() < state.next) { written = writeIfDue(output, tracker, states, neptun, sky, written); continue }
+        if (!probe && !channelDue(Instant.now(), state.next, pauseUntil)) { written = writeIfDue(output, tracker, states, neptun, sky, written); continue }
         try {
             val fresh = state.reader.since(state.newest)
             val now = Instant.now()
