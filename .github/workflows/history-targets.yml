@@ -1,12 +1,18 @@
 name: History targets
 
-# On a change to this file on the map branch. Reads the last hours of every monitoring channel from its public preview, page by page,
+# On a change to this file on the map branch (the last 16 hours), or by hand with the hours to read. Reads the last hours of every monitoring channel from its public preview, page by page,
 # for an offline replay of the relay's tracker on a busy night (relay replay-targets). Writes nothing to the relay server and publishes
 # nothing: the recording is printed encrypted for the owner's measuring key, so post texts stay private.
 on:
   push:
-    branches: [map/targets-fusion]
+    branches: [map/split-tracks]
     paths: ['.github/workflows/history-targets.yml']
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "How many hours back to read"
+        default: "60"
+
 
 permissions:
   contents: read
@@ -29,7 +35,8 @@ jobs:
       - name: Read the channels' history
         env:
           JAVA_OPTS: -Xmx512m
-        run: relay/build/install/relay/bin/relay history-targets "$RUNNER_TEMP/history" 60
+          HOURS: ${{ inputs.hours }}
+        run: relay/build/install/relay/bin/relay history-targets "$RUNNER_TEMP/history" "${HOURS:-16}"
       - name: Posts per hour
         run: cat "$RUNNER_TEMP/history/hours.txt"
       - name: Print the recording, encrypted for the owner's measuring key
