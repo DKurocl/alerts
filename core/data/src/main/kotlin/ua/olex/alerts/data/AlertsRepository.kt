@@ -189,6 +189,12 @@ class AlertsRepository private constructor(private val context: Context) {
     suspend fun putNote(key: String, payload: String) = dao.saveAir(AirRow("note:$key", payload, Instant.now().toEpochMilli(), null))
     fun noteFlow(key: String): Flow<String?> = dao.observeAir("note:$key").map { it?.payload }.distinctUntilChanged()
 
+    /** The note [key] and those named "[key]:something". */
+    fun notesFlow(key: String): Flow<List<String>> = dao.observeNotes("note:$key").map { rows -> rows.map { it.payload } }.distinctUntilChanged()
+
+    /** Forgets those notes last written before [before]. */
+    suspend fun dropNotes(key: String, before: Long) = dao.dropNotes("note:$key", before)
+
     /** Ukrenergo's latest findings, newest reading kept for two days. Empty until the first successful read. */
     val grid: Flow<List<ua.olex.alerts.model.GridEvent>> = dao.observeAir("note:grid").distinctUntilChanged().map { row -> row?.let { decodeGrid(it.payload) }.orEmpty() }
 

@@ -17,7 +17,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
@@ -241,13 +243,19 @@ class SaverAlertWorker(context: Context, parameters: WorkerParameters) : Corouti
             val repository = AlertsRepository.Provider.get(applicationContext)
             // In Push mode the relay watches the outage schedule and Ukrenergo and pushes their changes, so this check reads them only
             // when the relay's watch is not healthy, the topic is not confirmed, or three hours passed since the last read.
-            val health = if (mode == PollMode.PUSH) RelayWatch.check(applicationContext, repository) else null
+            // The heartbeat is read beside the alerts, not before them: the job is shorter, and a relay that does not answer no longer
+            // holds the alert reading back for its timeout.
+            val health = coroutineScope {
+                val heartbeat = if (mode == PollMode.PUSH) async { RelayWatch.check(applicationContext, repository) } else null
+                AlertPolling.refreshAir(applicationContext, repository)
+                heartbeat?.await()
+            }
             if (mode == PollMode.PUSH && PushTopic.renewDue(PushTopic.subscribedAt(repository), System.currentTimeMillis())) {
                 PushTopic.subscribe(repository, waitMillis = 8_000)
             }
             val lastRead = repository.note(AlertPolling.SCHEDULE_READ)?.toLongOrNull() ?: 0L
             val covered = AlertPolling.outagesCovered(health, PushTopic.subscribed(repository), lastRead, System.currentTimeMillis())
-            AlertPolling.refresh(applicationContext, refreshSchedule = !covered)
+            AlertPolling.refresh(applicationContext, refreshSchedule = !covered, refreshAir = false)
             BatteryStore.sample(applicationContext, AlertsRepository.Provider.get(applicationContext), mode)
             android.util.Log.i("AlertsPoll", "Saver worker finished")
         }
