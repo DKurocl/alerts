@@ -1,8 +1,5 @@
 """The push log on the CI emulator (docs/PUSH-SPEED.md): does each stage get its line, and does Android let the reads after a push finish?
 
-push_speed_check.py APK stages   every kind of push once, awake and in deep sleep
-push_speed_check.py APK limit    three times two minutes of reads for an app Android gives five minutes a day
-
 FCM itself cannot be tried here: only the relay can send. The app's own part starts from the moment FCM would hand it the push. For ten seconds the
 app is on the list of apps that may work during deep sleep, as after a high priority push, and then the phone sleeps on.
 """
@@ -27,12 +24,16 @@ def log():
     return [line.split(" ", 2) for line in shell(f"run-as {PACKAGE} cat files/push-times.log", check=False).splitlines()]
 
 
-def push(name, kind, limit, allowed=True):
+def push(name, kind, limit, allowed=True, stop=False):
     """One push and its own lines, once its first try ended or was stopped, or after [limit] seconds."""
     before = {words[1] for words in log()}
     if allowed:
         shell(f"cmd deviceidle tempwhitelist -d 10000 {PACKAGE}")
     shell(f"am broadcast -n {PACKAGE}/.PushReceiver --es push {kind}")
+    if stop:
+        # Between the first read and the second Android ends the job, as it does when an app's time is used up.
+        time.sleep(6)
+        print(shell(f"cmd jobscheduler timeout {PACKAGE}").strip())
     deadline, lines = time.time() + limit, []
     while time.time() < deadline and not any(re.match(r"(end|stopped) ", rest) for _, _, rest in lines):
         time.sleep(1)
@@ -69,28 +70,15 @@ def stages():
     expect(push("deep sleep, two minutes of reads", "follow", 170), "asleep=1", "S end ", reads=FOLLOWED)
     sleep_deeply()
     expect(push("deep sleep, a real push's work", "civil", 170), "asleep=1", "S end ", reads=FOLLOWED)
+    sleep_deeply()
+    expect(push("deep sleep, stopped by Android", "follow", 30, stop=True), "S shown ", "S stopped ", "reason=")
     # The other side of it, long after the ten seconds of the push before: what FCM's high priority is worth.
     time.sleep(12)
     sleep_deeply()
     push("deep sleep, without the ten seconds FCM gives", "test", 40, allowed=False)
 
 
-def limit():
-    # The smallest limit Android accepts, so that its end comes within minutes. It is 10 minutes in 24 hours for a seldom used app.
-    subprocess.run(["adb", "root"], check=True)
-    subprocess.run(["adb", "wait-for-device"], check=True)
-    for bucket in ("rare", "restricted"):
-        shell(f"cmd device_config put jobscheduler qc_ej_limit_{bucket}_ms 300000")
-    shell(f"am set-standby-bucket {PACKAGE} rare")
-    for number in range(1, 4):
-        sleep_deeply()
-        expect(push(f"seldom used app, two minutes of reads no. {number}", "follow", 170), "bucket=40", "S shown ")
-        for line in shell(f"dumpsys jobscheduler {PACKAGE}").splitlines():
-            if re.search(r"remaining in EJ quota|qc_ej_limit_rare", line):
-                print("    " + line.strip())
-
-
-def main(apk, part):
+def main(apk):
     subprocess.run(["adb", "install", "-r", apk], check=True)
     shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS")
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
@@ -98,10 +86,10 @@ def main(apk, part):
     shell(f"am start -W -n {PACKAGE}/.MeasureActivity --es mode PUSH")
     time.sleep(20)
     shell("input keyevent KEYCODE_HOME")
-    {"stages": stages, "limit": limit}[part]()
+    stages()
     if problems:
         raise SystemExit("\n".join(problems))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1])

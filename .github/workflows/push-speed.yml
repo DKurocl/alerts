@@ -27,7 +27,6 @@ jobs:
       fail-fast: false
       matrix:
         api: [35, 36]
-        part: [stages, limit]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -53,40 +52,4 @@ jobs:
           arch: x86_64
           disk-size: 2048M
           disable-animations: true
-          script: python3 -u scripts/push_speed_check.py apps/alerts/build/outputs/apk/debug/app-debug.apk ${{ matrix.part }}
-
-  # Temporary: the new pages, small, in the log.
-  pages:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with: {distribution: temurin, java-version: '17'}
-      - uses: gradle/actions/setup-gradle@v6
-        with: {cache-provider: basic}
-      - uses: android-actions/setup-android@v3
-        with: {packages: ""}
-      - run: |
-          sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
-          ./gradlew :app:testDebugUnitTest --tests '*GalleryTest*' --tests '*PushSpeedTest*'
-          python3 -m pip install -q Pillow
-          python3 - <<'PY'
-          import base64, io, glob
-          from PIL import Image
-          names = sorted(glob.glob("apps/alerts/build/reports/ui-previews/push-speed*.png") + glob.glob("apps/alerts/build/reports/ui-previews/settings-alerts-push*.png"))
-          pictures = [Image.open(n).convert("RGB") for n in names]
-          pictures = [p.resize((400, p.height * 400 // p.width)) for p in pictures]
-          sheet = Image.new("RGB", (400 * 3, sum(max(p.height for p in pictures[i:i + 3]) for i in range(0, len(pictures), 3))))
-          y = 0
-          for i in range(0, len(pictures), 3):
-              for x, p in enumerate(pictures[i:i + 3]): sheet.paste(p, (x * 400, y))
-              y += max(p.height for p in pictures[i:i + 3])
-          out = io.BytesIO(); sheet.save(out, "JPEG", quality=70)
-          print(names)
-          print("PIC", len(out.getvalue()))
-          text = base64.b64encode(out.getvalue()).decode()
-          for i in range(0, len(text), 4000): print("PIC:" + text[i:i + 4000])
-          PY
+          script: python3 -u scripts/push_speed_check.py apps/alerts/build/outputs/apk/debug/app-debug.apk
