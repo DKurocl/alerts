@@ -9,7 +9,8 @@ object ManualSchedule {
     private val interval = Regex("""(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})""")
     private val clockTime = Regex("""\d{1,2}:\d{2}""")
     private val cutWord = Regex("""відключ|вимкн|знеструм|outage""")
-    private val denial = Regex("""(?U)\b(немає|нема|без|не|відсутні|no|none)\b""")
+    // Whole words without \b or (?U): Android's regex engine rejects the (?U) flag, and Java's \b alone stops at Cyrillic.
+private val denial = Regex("""(?<![\p{L}\p{N}])(немає|нема|без|не|відсутні|no|none)(?![\p{L}\p{N}])""")
     private val queueLine = Regex("""(?:Підчерга|Черга|Subqueue|Queue)?\s*([1-6]\.[12])\s*[-:]\s*(.+)""", RegexOption.IGNORE_CASE)
 
     /**
