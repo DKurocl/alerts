@@ -35,9 +35,6 @@ def push(name, kind, limit, allowed=True, stop=False):
         time.sleep(6)
         # WorkManager keeps its jobs in a namespace of its own.
         print(shell(f"cmd jobscheduler timeout -n androidx.work.systemjobscheduler {PACKAGE}", check=False).strip())
-        for line in shell(f"dumpsys jobscheduler {PACKAGE}").splitlines():
-            if re.search(r"JOB #|SystemJobService|Running for|Stopped|stopped", line):
-                print("    " + line.strip()[:200])
     deadline, lines = time.time() + limit, []
     while time.time() < deadline and not any(re.match(r"(end|stopped) ", rest) for _, _, rest in lines):
         time.sleep(1)
