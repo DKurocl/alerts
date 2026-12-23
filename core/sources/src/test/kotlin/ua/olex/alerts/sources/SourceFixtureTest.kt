@@ -165,10 +165,30 @@ class SourceFixtureTest {
         listOf(
             html.replace("Підчерга 1.1", "Група 1.1"),
             html.replace("30.11.2026", "31.11.2026"),
-            html.replace("11:00-14:00", "not confirmed"),
             html.replace("Години відсутності електроенергії", "Години"),
             "<html><img src='schedule.png'></html>",
         ).forEach { assertThrows(ScheduleFormatException::class.java) { HoeScheduleParser.parse(it) } }
+    }
+
+    @Test fun aRowItCannotReadCostsOnlyThatSubqueue() {
+        val html = fixture("hoe/schedule-2026-11-30.html")
+        val base = HoeScheduleParser.parse(html)
+        val row = Regex("Підчерга (\\d\\.\\d) [^<]*11:00-14:00").find(html)!!
+        val queue = QueueId.parse(row.groupValues[1])!!
+        val changed = HoeScheduleParser.parse(html.replace(row.value, "Підчерга ${row.groupValues[1]} – уточнюється"))
+        // Unknown, not "no outages": the subqueue is left out and named, the other eleven keep their hours.
+        assertTrue(queue !in changed.queues)
+        assertEquals(setOf(queue), changed.unreadable)
+        assertEquals(base.queues - queue, changed.queues)
+    }
+
+    @Test fun anyWordingThatDeniesCutsReadsAsNoOutages() {
+        val html = fixture("hoe/schedule-2026-12-23.html")
+        for (words in listOf("вимкнень не передбачено", "знеструмлень немає", "без відключень", "відключення відсутні")) {
+            val day = HoeScheduleParser.parse(html.replace("вимкнень немає", words))
+            assertEquals(emptyList<Any>(), day.queues.getValue(QueueId(2, 1)))
+            assertEquals(emptySet<QueueId>(), day.unreadable)
+        }
     }
 
     @Test fun readsIotExamplesAndPreservesUnknownErrors() {

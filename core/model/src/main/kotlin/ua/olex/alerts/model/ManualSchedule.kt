@@ -7,13 +7,26 @@ class ScheduleFormatException(message: String) : IllegalArgumentException(messag
 object ManualSchedule {
     private val dashes = Regex("[\u2010-\u2015\u2212]")
     private val interval = Regex("""(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})""")
+    private val clockTime = Regex("""\d{1,2}:\d{2}""")
+    private val cutWord = Regex("""відключ|вимкн|знеструм|outage""")
+    private val denial = Regex("""(?U)\b(немає|нема|без|не|відсутні|no|none)\b""")
     private val queueLine = Regex("""(?:Підчерга|Черга|Subqueue|Queue)?\s*([1-6]\.[12])\s*[-:]\s*(.+)""", RegexOption.IGNORE_CASE)
 
-    fun parseRanges(date: LocalDate, text: String, kind: OutageKind): List<OutageInterval> {
+    /**
+     * The hours in [text]. With [wordsMeanNone] (the operator's published page), a row without any time that names cuts and denies
+     * them means no outages, however it is put: the page wrote "відключень немає" for weeks and "вимкнень немає" on 2026-12-23, and
+     * matching whole phrases lost the day to one new word. A row without times that does not say so ("уточнюється") stays unreadable,
+     * so it is never read as a quiet day. Typed by hand, only the known phrases mean no outages.
+     */
+    fun parseRanges(date: LocalDate, text: String, kind: OutageKind, wordsMeanNone: Boolean = false): List<OutageInterval> {
         val cleaned = normalize(text).trim().trimEnd('.')
-        // Khmelnytskoblenergo writes both "відключень" and "вимкнень" (its page of 2026-12-23: "Підчерга 2.1 – вимкнень немає.").
         if (cleaned.lowercase() in setOf("без відключень", "відключень немає", "без вимкнень", "вимкнень немає", "no outages")) return emptyList()
         if (cleaned.isEmpty()) throw ScheduleFormatException("Enter at least one time range or confirm no outages.")
+        if (wordsMeanNone && !clockTime.containsMatchIn(cleaned)) {
+            val lower = cleaned.lowercase()
+            if (cutWord.containsMatchIn(lower) && denial.containsMatchIn(lower)) return emptyList()
+            throw ScheduleFormatException("Unrecognized time range: $cleaned")
+        }
         val ranges = cleaned.split(Regex("[;,\n]+"))
         return mergeOutages(ranges.map { value ->
             val parsed = interval.matchEntire(value.trim())

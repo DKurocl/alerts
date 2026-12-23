@@ -30,7 +30,8 @@ data class OutageInterval(val start: Instant, val end: Instant, val kind: Outage
     operator fun contains(time: Instant): Boolean = time >= start && time < end
 }
 
-data class ScheduleDay(val date: LocalDate, val queues: Map<QueueId, List<OutageInterval>>)
+/** A published day. A subqueue in [unreadable] had a row the parser could not read: its hours are unknown, not "no outages". */
+data class ScheduleDay(val date: LocalDate, val queues: Map<QueueId, List<OutageInterval>>, val unreadable: Set<QueueId> = emptySet())
 
 enum class ScheduledPower { UNKNOWN, NO_SCHEDULED_OUTAGE, POSSIBLE_OUTAGE, PLANNED_OUTAGE }
 
