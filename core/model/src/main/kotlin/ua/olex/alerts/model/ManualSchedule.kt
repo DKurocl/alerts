@@ -11,7 +11,8 @@ object ManualSchedule {
 
     fun parseRanges(date: LocalDate, text: String, kind: OutageKind): List<OutageInterval> {
         val cleaned = normalize(text).trim().trimEnd('.')
-        if (cleaned.lowercase() in setOf("без відключень", "відключень немає", "no outages")) return emptyList()
+        // Khmelnytskoblenergo writes both "відключень" and "вимкнень" (its page of 2026-12-23: "Підчерга 2.1 – вимкнень немає.").
+        if (cleaned.lowercase() in setOf("без відключень", "відключень немає", "без вимкнень", "вимкнень немає", "no outages")) return emptyList()
         if (cleaned.isEmpty()) throw ScheduleFormatException("Enter at least one time range or confirm no outages.")
         val ranges = cleaned.split(Regex("[;,\n]+"))
         return mergeOutages(ranges.map { value ->

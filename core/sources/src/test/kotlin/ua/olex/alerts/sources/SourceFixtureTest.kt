@@ -22,6 +22,16 @@ class SourceFixtureTest {
         assertEquals(schedule.date.plusDays(1).atStartOfDay(outageZone).toInstant(), last.end)
     }
 
+    @Test fun readsSubqueuesWrittenAsHavingNoCuts() {
+        // The page of 2026-12-23 wrote "вимкнень немає" where earlier pages wrote "відключень немає"; the relay stopped reading it.
+        val schedule = HoeScheduleParser.parse(fixture("hoe/schedule-2026-12-23.html"))
+        assertEquals(java.time.LocalDate.of(2026, 12, 23), schedule.date)
+        assertEquals(12, schedule.queues.size)
+        assertEquals(emptyList<Any>(), schedule.queues.getValue(QueueId(2, 1)))
+        assertEquals(1, schedule.queues.getValue(QueueId(1, 1)).size)
+        assertEquals(1, schedule.queues.getValue(QueueId(3, 2)).size)
+    }
+
     @Test fun mergesTheRevisionIntoTheBaseSchedule() {
         val schedule = HoeScheduleParser.parse(fixture("hoe/forecast-update-2026-11-27.html"))
         val queue = schedule.queues.getValue(QueueId(6, 1))
