@@ -172,8 +172,8 @@ internal object AlertPolling {
         val air = repository.currentAir.first() ?: return 30_000
         if (air.home(settings.raion, settings.nearbyFull) != AirAlertState.NO_ALERT_REPORTED) return 30_000
         val quiet = (NEIGHBOURS + ua.olex.alerts.model.OutlookModel.RING2).none { air.states[it].isAlert() != false }
-        val low = OutlookStore.get(context)?.forReading(air, settings.raion)?.band == ua.olex.alerts.model.RiskBand.LOW
-        return liveInterval(calm = quiet && low) { pushBacked(repository) }
+        val calm = quiet && OutlookStore.get(context)?.forReading(air, settings.raion, ObservedStore.decode(repository.note(ObservedStore.KEY)))?.band == ua.olex.alerts.model.RiskBand.LOW
+        return liveInterval(calm) { pushBacked(repository) }
     }
 
     /** 30 s unless [calm]; then 2 min when the relay's pushes back Live up, else 45 s. */
@@ -201,7 +201,7 @@ internal object AlertPolling {
 
     /** Keeps the phone's own record of alerts and how the forecasts turned out; every poll feeds it, so it learns without a server. */
     private suspend fun learn(context: Context, repository: AlertsRepository, reading: ua.olex.alerts.data.AirSnapshot, raion: String, home: AirAlertState) {
-        val band = if (home == AirAlertState.ACTIVE) null else OutlookStore.get(context)?.forReading(reading, raion)?.band
+        val model = OutlookStore.get(context)
         // A read, a change and a write: polls from the service, the worker and the screen must not interleave, or one overwrites the other.
         learnLock.withLock {
             if (home != AirAlertState.UNKNOWN) {
@@ -209,9 +209,11 @@ internal object AlertPolling {
                 val after = before.update(reading.checkedAt.toEpochMilli(), home == AirAlertState.ACTIVE, reading.activeRaions?.get("$HOME_OBLAST/$raion")?.toEpochMilli())
                 if (after != before) repository.putNote(OWN_HISTORY, after.encode())
             }
-            val log = ObservedStore.decode(repository.note(ObservedStore.KEY))
+            val saved = ObservedStore.decode(repository.note(ObservedStore.KEY))
+            val log = if (model == null) saved else saved.forModel(model.trainedThrough.toString())
+            val band = if (home == AirAlertState.ACTIVE) null else model?.forReading(reading, raion, log)?.band
             val next = log.update(reading.checkedAt.toEpochMilli(), home == AirAlertState.ACTIVE, reading.activeRaions?.get("$HOME_OBLAST/$raion")?.toEpochMilli(), band)
-            if (next != log) repository.putNote(ObservedStore.KEY, ObservedStore.encode(next))
+            if (next != saved) repository.putNote(ObservedStore.KEY, ObservedStore.encode(next))
         }
     }
 

@@ -16,10 +16,10 @@ object OutlookImport {
             fun numbers(key: String) = (h.get(key)?.takeIf { it.isJsonArray } ?: throw SourceFormatException("Missing $key.")).asJsonArray.map { it.asDouble }.toDoubleArray()
             fun number(o: JsonObject, key: String) = o.get(key)?.takeIf { it.isJsonPrimitive }?.asDouble ?: throw SourceFormatException("Missing $key.")
             val weights = numbers("weights")
-            if (weights.size != 9) throw SourceFormatException("The model has ${weights.size} weights, the app reads 9.")
-            name to OutlookHead(weights, number(h, "bias"), numbers("mean"), numbers("std"), number(h, "baseRate"),
+            if (weights.size != 10) throw SourceFormatException("The model has ${weights.size} weights, the app reads 10.")
+            name to OutlookHead(weights, number(h, "bias"), numbers("mean"), numbers("std"), number(h, "recentRate"),
                 number(held, "lowRate"), number(held, "raisedRate"), number(held, "lowMoments").toInt(), number(held, "raisedMoments").toInt(),
-                number(held, "auc"), number(held, "aucHour"), number(held, "skill"))
+                number(held, "auc"), number(held, "skill"))
         } ?: throw SourceFormatException("Missing heads.")
         val remaining = (root.get("remaining")?.objectValue("remaining") ?: throw SourceFormatException("Missing remaining.")).entrySet().associate { (elapsed, value) ->
             val r = value.objectValue("bucket")
