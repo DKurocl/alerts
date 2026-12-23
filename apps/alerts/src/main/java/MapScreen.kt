@@ -201,9 +201,12 @@ internal fun MapScreen(state: AppState, actions: AppActions, bottomBar: @Composa
             val homeMap = g?.map
             val threat = if (local == AirAlertState.ACTIVE && !stale && homeMap != null) state.reports.homeThreat(state.schedule.now, started) { lon, lat ->
                 val (x, y) = homeMap.project(lon, lat); homeMap.at(x, y)?.key == homeKey } else null
+            // Worked out by the relay in the file the map reads anyway. It follows the official status and outranks a clear sky.
+            val incoming = if (showReports && !stale) state.reports.headingIntoOblast(state.schedule.now) else null
             val localStatus = when {
                 // A target reported after the clear sky outranks it.
                 threat != null && (sky == null || threat.at >= sky.since) -> "$status · ${threat.status}"
+                incoming != null -> "$status · $incoming"
                 sky != null -> "$status · ${sky.status}"
                 started == null -> status
                 else -> "$status · since ${started.checkedAt(state.schedule.now)}"

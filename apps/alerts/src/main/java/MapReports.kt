@@ -2,6 +2,7 @@ package ua.olex.alerts
 
 import ua.olex.alerts.data.ReportSnapshot
 import ua.olex.alerts.model.Confidence
+import ua.olex.alerts.model.OblastRoute
 import ua.olex.alerts.model.PointRole
 import ua.olex.alerts.model.TargetMark
 import ua.olex.alerts.model.ThreatType
@@ -136,13 +137,14 @@ internal class MapReport(
             !canPin -> "Area only"
             else -> "Last reported position"
         }
-        return listOfNotNull(location, course.takeUnless { direction == ReportDirection.UNKNOWN && !provider }, age(now)).joinToString(" · ")
+        return listOfNotNull(location, data?.route?.short, course.takeUnless { direction == ReportDirection.UNKNOWN && !provider }, age(now)).joinToString(" · ")
     }
 
     fun details(now: Instant): String = buildList {
         val stamp = mark.threat.at.reportTime(now)
         add(if (provider) "Updated $stamp" else "Reported $stamp · " + byline(now).substringAfter(" · "))
         if (fused) {
+            data?.route?.let { add(it.detail) }
             data?.trail?.size?.takeIf { it >= 2 }?.let { add("Route · $it reported places") }
             if (estimated) add("Marker moved along its course since the last report.")
             add(statedSize?.let { "Group size · $it" } ?: "Group size not specified.")
@@ -418,6 +420,27 @@ internal fun ReportSnapshot.homeThreat(now: Instant, alertStart: Instant?, inHom
         if (best == null || (found.inside && !best.inside) || (found.inside == best.inside && found.at > best.at)) best = found
     }
     return best
+}
+
+/** Beside a chosen target. An unclear route is said only in the details. */
+internal val OblastRoute.short: String? get() = when (this) {
+    OblastRoute.INTO -> "Reported heading into the oblast"
+    OblastRoute.AWAY -> "Course away from the oblast"
+    OblastRoute.UNCLEAR -> null
+}
+
+/** The relay's word on the route (HomeRoute.kt there). A course can change, so flying away never reads as safe. */
+internal val OblastRoute.detail: String get() = when (this) {
+    OblastRoute.INTO -> "A report names a place in Khmelnytskyi oblast ahead of it."
+    OblastRoute.AWAY -> "Its course leads away from Khmelnytskyi oblast now. It can still turn."
+    OblastRoute.UNCLEAR -> "Not clear if it will enter Khmelnytskyi oblast."
+}
+
+/** How many targets are said to head into the home oblast from outside, for the home status line; null when none or the file is old. */
+internal fun ReportSnapshot.headingIntoOblast(now: Instant): String? {
+    if (!current(now)) return null
+    val count = items.count { it.relay?.route == OblastRoute.INTO && java.time.Duration.between(it.at, now) <= java.time.Duration.ofMinutes(15) }
+    return when (count) { 0 -> null; 1 -> "1 target reported heading into the oblast"; else -> "$count targets reported heading into the oblast" }
 }
 
 internal fun ReportSnapshot.sourceLine(now: Instant): String {

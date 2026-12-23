@@ -128,6 +128,30 @@ class MapReportsTest {
         assertNull(snapshot.homeThreat(now, now.minusSeconds(1800)) { lon, lat -> lon in 27.5..27.7 && lat in 49.0..49.3 })
     }
 
+    @Test fun theRelaysWordOnTheRouteShowsInTheCardAndOnTheHomeLine() {
+        val t = now.minusSeconds(120).toEpochMilli()
+        fun target(id: String, route: String?, at: Long = t) = """{"id":"$id","type":"JET_DRONE","lat":49.90,"lon":28.60,"place":"Berdychiv",
+            "heading":85,${route?.let { "\"route\":\"$it\"," }.orEmpty()}"first":$at,"updated":$at,"confidence":"HIGH","official":true,"sources":["a"],
+            "trail":[[49.90,28.60,$at]]}"""
+        fun feed(vararg targets: String) = ReportSnapshot(ua.olex.alerts.sources.RelayTargets.parse("""{"version":3,"generated":${now.toEpochMilli()},
+            "channels":92,"answering":90,"targets":[${targets.joinToString(",")}]}""").threats, readAt = now)
+        val rows = fusedRows(feed(target("in", "INTO"), target("off", "AWAY"), target("open", "UNCLEAR"), target("none", null)).items, now)
+            .associateBy { it.id.removePrefix("relay:") }
+        assertTrue(rows.getValue("in").summary(now).contains("Reported heading into the oblast"))
+        assertTrue(rows.getValue("off").summary(now).contains("Course away from the oblast"))
+        // Flying away is never written as safe.
+        assertTrue(rows.getValue("off").details(now).contains("It can still turn."))
+        assertFalse(rows.getValue("open").summary(now).contains("oblast"))
+        assertTrue(rows.getValue("open").details(now).contains("Not clear if it will enter Khmelnytskyi oblast."))
+        assertFalse(rows.getValue("none").details(now).contains("oblast"))
+        // The home line counts only what is said to come in, and only from a fresh file and recent reports.
+        assertEquals("1 target reported heading into the oblast", feed(target("a", "INTO"), target("b", "AWAY")).headingIntoOblast(now))
+        assertEquals("2 targets reported heading into the oblast", feed(target("a", "INTO"), target("b", "INTO")).headingIntoOblast(now))
+        assertNull(feed(target("a", "AWAY"), target("b", "UNCLEAR")).headingIntoOblast(now))
+        assertNull(feed(target("a", "INTO", now.minusSeconds(1000).toEpochMilli())).headingIntoOblast(now))
+        assertNull(feed(target("a", "INTO")).copy(readAt = now.minusSeconds(600)).headingIntoOblast(now))
+    }
+
     @Test fun aGroupWithACourseAndNoPointKeepsItsArrowAndStaysInTheList() {
         val sample = ua.olex.alerts.sources.RelayTargets.parse("""{
             "version":2,"provider":"NEPTUN","generated":1,"channels":1,"answering":1,
