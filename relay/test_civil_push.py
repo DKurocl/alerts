@@ -41,6 +41,7 @@ class CivilRefresh(unittest.TestCase):
             self.assertEqual("high", message["android"]["priority"])
             self.assertEqual("civil_refresh", message["android"]["collapse_key"])
             self.assertNotIn("state", message["data"])
+            self.assertEqual(str(now * 1000), message["data"]["sent"])
             self.assertEqual("3", cursor.read_text())
             record()
             session.post.return_value.raise_for_status.side_effect = OSError
@@ -76,6 +77,68 @@ class TargetHints(unittest.TestCase):
             self.assertEqual("normal", message["android"]["priority"])
 
 
+class SpeedTest(unittest.TestCase):
+    NOW = 1800000000
+
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.execute("CREATE TABLE observations(id INTEGER PRIMARY KEY, source TEXT, detected TEXT, province TEXT)")
+        self.session = Mock()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.record = pathlib.Path(folder.name) / "speed-test.json"
+        clock = patch.object(civil_push.time, "time", side_effect=lambda: self.now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        gap = patch.object(civil_push.random, "choice", return_value=20)
+        gap.start()
+        self.addCleanup(gap.stop)
+        self.now = self.NOW
+
+    def sky(self, province, age):
+        stamp = datetime.datetime.fromtimestamp(self.now - age, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+        self.db.execute("INSERT INTO observations(source, detected, province) VALUES('combined', ?, ?)", (stamp, province))
+
+    def check(self):
+        civil_push.send_test(self.db, self.session, self.record)
+        return self.session.post.call_count
+
+    def test_none_during_an_alert_nearby_nor_right_after_it(self):
+        self.assertEqual(0, self.check(), "nothing known of the sky yet")
+        for province in ("ACTIVE", "PARTIAL"):
+            self.sky(province, 7200)
+            self.assertEqual(0, self.check())
+        self.sky("NO_ALERT_REPORTED", 599)
+        self.assertEqual(0, self.check())
+        self.now += 1
+        self.assertEqual(1, self.check())
+
+    def test_numbered_apart_on_its_own_topic_and_never_a_civil_hint(self):
+        self.sky("NO_ALERT_REPORTED", 7200)
+        for _ in range(8):
+            before = self.check()
+            self.now += 1199
+            self.assertEqual(before, self.check())
+            self.now += 1
+        messages = [call.kwargs["json"]["message"] for call in self.session.post.call_args_list]
+        self.assertEqual([str(n) for n in range(1, 9)], [m["data"]["n"] for m in messages])
+        self.assertEqual({"speed_test"}, {m["data"]["kind"] for m in messages})
+        self.assertNotIn(civil_push.TOPIC, {m["topic"] for m in messages})
+        self.assertEqual({"high"}, {m["android"]["priority"] for m in messages})
+        self.assertEqual(["8"], [m["data"]["n"] for m in messages if "follow" in m["data"]])
+
+    def test_a_refused_test_keeps_its_number(self):
+        self.sky("NO_ALERT_REPORTED", 7200)
+        self.session.post.return_value.raise_for_status.side_effect = OSError
+        with self.assertRaises(OSError):
+            self.check()
+        self.assertFalse(self.record.exists())
+        self.session.post.return_value.raise_for_status.side_effect = None
+        self.check()
+        self.assertEqual("1", self.session.post.call_args.kwargs["json"]["message"]["data"]["n"])
+
+
 class IndependentRetries(unittest.TestCase):
     def setUp(self):
         self.loop = civil_push.PushLoop(Mock(), Mock())
@@ -83,6 +146,10 @@ class IndependentRetries(unittest.TestCase):
             mocked = patch.object(civil_push, name)
             setattr(self, name, mocked.start())
             self.addCleanup(mocked.stop)
+        # On its own line: it is optional work like the others.
+        speed_test = patch.object(civil_push, "send_test")
+        speed_test.start()
+        self.addCleanup(speed_test.stop)
         self.send_outages.return_value = 1000
 
     @patch.object(civil_push.time, "monotonic")

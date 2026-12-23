@@ -1,0 +1,55 @@
+name: Push speed
+
+# The app's part of a push on two Android versions: every stage is logged, and what Android does with two minutes of reads in deep sleep.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/push-speed.yml'
+      - 'scripts/push_speed_check.py'
+      - 'apps/alerts/src/main/java/CivilPush.kt'
+      - 'apps/alerts/src/main/java/PushLog.kt'
+      - 'apps/alerts/src/main/java/SpeedTest.kt'
+      - 'apps/alerts/src/debug/java/PushReceiver.kt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ""
+      - run: |
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+          ./gradlew :app:assembleDebug
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disk-size: 2048M
+          disable-animations: true
+          script: python3 -u scripts/push_speed_check.py apps/alerts/build/outputs/apk/debug/app-debug.apk

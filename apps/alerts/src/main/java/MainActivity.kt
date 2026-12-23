@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
     private val detail = LocalRead<ua.olex.alerts.model.AlertDetail?>("Could not read alert details.")
     private val battery = LocalRead<ua.olex.alerts.model.BatteryLog>("Could not read the battery log.")
 
+    private val pushSpeed = LocalRead<PushSpeed>("Could not read the push log.")
+
     /** The operator's address form, called off the main thread; a failure reaches the page as an exception it shows in words. */
     private val operatorAddress = object : AddressLookup {
         private val source = ua.olex.alerts.sources.HoeAddressSource()
@@ -228,6 +230,7 @@ class MainActivity : ComponentActivity() {
                 launch { battery.observe(BatteryStore.flow(repository), messages, notifyFailure = true) }
                 launch { observed.observe(repository.noteFlow(ObservedStore.KEY).map(ObservedStore::decode), messages, notifyFailure = true) }
                 launch { repository.historyStatus.collect { historyStatus = it } }
+                launch { pushSpeed.observe(PushLog.flow(applicationContext), messages) }
                 launch {
                     // Wait for both local sources before concluding that the phone has no records.
                     val records = repository.history(AlertPolling.KH_MELNYTSKA_UID)
@@ -281,7 +284,7 @@ class MainActivity : ComponentActivity() {
                             ready.timetable, outlook, observed.value ?: ua.olex.alerts.model.ObservedLog(), reports,
                             battery.value ?: ua.olex.alerts.model.BatteryLog(), detail = detail.value,
                             historyStatus = if (history.interrupted) SourceStatus.UNAVAILABLE else historyStatus,
-                            timetableFile = timetableFile, pushConfigured = pushConfigured),
+                            timetableFile = timetableFile, pushConfigured = pushConfigured, pushSpeed = pushSpeed.state),
                         actions = remember(settings.alarmStream) { appActions(settings.alarmStream) },
                         modifier = Modifier.splashReveal(reveal),
                     )
@@ -351,6 +354,18 @@ class MainActivity : ComponentActivity() {
         },
         onTestAlert = { if (!access.notifications) requestNotifications() else AlertNotifications(this).test(alarmStream) },
         onBattery = ::requestUnrestricted,
+        onSpeedTest = { run ->
+            lifecycleScope.launch {
+                if (!run) SpeedTest.stop(applicationContext)
+                else if (!SpeedTest.start(applicationContext)) messages.show("Could not start the speed test. Try again.")
+            }
+        },
+        onShareSpeed = {
+            lifecycleScope.launch {
+                val log = withContext(Dispatchers.IO) { PushLog.export(applicationContext, "v" + packageManager.getPackageInfo(packageName, 0).versionName) }
+                shareFile("alerts-push-speed.txt", "text/plain", log)
+            }
+        },
         onOpenUrl = { url -> openSettings(Intent(Intent.ACTION_VIEW, url.toUri())) },
     )
 

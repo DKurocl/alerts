@@ -39,6 +39,7 @@ internal data class AppState(
     val historyStatus: SourceStatus = SourceStatus.CHECKING,
     val timetableFile: ua.olex.alerts.model.TimetableData? = null,
     val pushConfigured: Boolean = true,
+    val pushSpeed: Load<PushSpeed> = Load.Loading,
 )
 
 internal class AppActions(
@@ -72,10 +73,12 @@ internal class AppActions(
     val onOpenUrl: (String) -> Unit,
     val onNano: (Boolean) -> Unit = {},
     val onShowBrief: (Boolean) -> Unit = {},
+    val onSpeedTest: (Boolean) -> Unit = {},
+    val onShareSpeed: () -> Unit = {},
 )
 
 internal enum class Tab { NOW, MAP, SCHEDULE, CLASSES }
-internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK, HISTORY, JOURNAL, ASK, NANO }
+internal enum class Overlay { SETTINGS, REGION, ALERTS, REMINDERS, ABOUT, TOKEN, MODE, CHARGE, QUEUE, QUEUE_LIST, TIMETABLE, IMPORT_TIMETABLE, RAION, OUTLOOK, HISTORY, JOURNAL, ASK, NANO, PUSH_SPEED }
 
 internal data class EntryPoint(val tab: Tab, val day: Int = 0)
 
@@ -146,7 +149,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
         Overlay.QUEUE_LIST -> Overlay.QUEUE
         Overlay.QUEUE, Overlay.RAION -> Overlay.REGION
         Overlay.TOKEN -> tokenParent
-        Overlay.MODE -> Overlay.ALERTS
+        Overlay.MODE, Overlay.PUSH_SPEED -> Overlay.ALERTS
         Overlay.CHARGE -> Overlay.REMINDERS
         Overlay.REGION, Overlay.ALERTS, Overlay.REMINDERS, Overlay.ABOUT -> Overlay.SETTINGS
         Overlay.TIMETABLE -> if (timetableFromRoot) null else Overlay.SETTINGS
@@ -183,6 +186,7 @@ internal fun AlertsApp(state: AppState, actions: AppActions, modifier: Modifier 
                 }
                 Overlay.TOKEN -> TokenPage(state.schedule.settings?.hasToken == true, actions, back)
                 Overlay.MODE -> ModePage(state, { actions.onMode(it) }, actions.onSmartPolling, back)
+                Overlay.PUSH_SPEED -> LocalPage(state.pushSpeed, "Push speed", "Reading the push log", messages, back) { PushSpeedPage(it, state, actions, back) }
                 Overlay.CHARGE -> ChargePage(state.schedule.settings?.chargeThreshold ?: 50, { actions.onCharge(it) }, back)
                 Overlay.QUEUE -> QueuePage(state.schedule.settings?.queue, actions.schedule.address, actions.schedule.onQueue, { overlay = Overlay.QUEUE_LIST }, back)
                 Overlay.QUEUE_LIST -> SubqueueList(state.schedule.settings?.queue, actions.schedule.onQueue, back)
