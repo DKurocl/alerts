@@ -26,18 +26,18 @@ rows = collections.defaultdict(list)
 both = []
 for key, ways in first.items():
     c = key[0]
-    if any(posted[key] < start.get((c, w), 1e18) for w in ("plain", "fresh", "after")):
+    if any(posted[key] < start.get((c, w), 1e18) for w in ("plain", "after")):
         continue
     for w, t in ways.items():
         rows[w].append(t - posted[key])
-    if "plain" in ways and "after" in ways:
-        both.append(ways["after"] - ways["plain"])
+    if "after" in ways and ("next1" in ways or "next2" in ways):
+        both.append(min(ways.get("next1", 1e18), ways.get("next2", 1e18)) - ways["after"])
 def q(v, x): v = sorted(v); return round(v[min(len(v) - 1, int(len(v) * x))], 1) if v else None
-for w in ("plain", "fresh", "after"):
+for w in ("plain", "fresh", "after", "next1", "next2"):
     v = rows[w]
     print(f"{w:6} posts {len(v):3}  median {q(v,.5)} s  p10 {q(v,.1)}  p90 {q(v,.9)}")
 if both:
-    print(f"after minus plain, same post: median {q(both,.5)} s, p90 {q(both,.9)}, n {len(both)}")
+    print(f"single-post page minus after, same post: median {q(both,.5)} s, p90 {q(both,.9)}, n {len(both)}")
 if skew:
     print(f"server Date minus runner clock: median {round(statistics.median(skew),2)} s (Date has whole seconds)")
 for k, n in headers.most_common(20):

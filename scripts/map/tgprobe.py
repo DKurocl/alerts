@@ -35,9 +35,12 @@ end = time.time() + minutes * 60
 with open(out, "w") as log:
     while time.time() < end:
         for c in channels:
-            urls = {"plain": f"https://t.me/s/{c}", "fresh": f"https://t.me/s/{c}?_={time.time_ns()}"}
+            urls = {"plain": f"https://t.me/s/{c}"}
             if newest[c] is not None:
                 urls["after"] = f"https://t.me/s/{c}?after={newest[c]}"
+                # The single-post page of the next numbers: albums and deleted posts can skip a number, so two of them.
+                for k in (1, 2):
+                    urls[f"next{k}"] = f"https://t.me/{c}/{newest[c] + k}?embed=1&mode=tme"
             for way, url in urls.items():
                 try:
                     started, done, headers, posts = fetch(url)
@@ -50,7 +53,7 @@ with open(out, "w") as log:
                 log.write(json.dumps({"c": c, "way": way, "t0": started, "t1": done, "h": keep,
                                       "p": [[int(n), iso_ms(at)] for n, at in posts]}) + "\n")
                 ids = [int(n) for n, _ in posts]
-                if way == "plain" and ids:
+                if way in ("plain", "after") and ids:
                     newest[c] = max(newest[c] or 0, max(ids)) if newest[c] is not None else max(ids) - 1
             time.sleep(0.4)
         log.flush()
