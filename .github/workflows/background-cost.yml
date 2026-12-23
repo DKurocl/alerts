@@ -1,10 +1,8 @@
 name: Background cost
 
-# Main and this branch, one after the other on the same emulator: what Push mode's background work sends, receives and keeps awake.
+# Run by hand on a branch. Main and that branch take turns on one emulator: what Push mode sends, receives and keeps awake.
 on:
   workflow_dispatch:
-  push:
-    branches: [fix/background-cost]
 
 permissions:
   contents: read

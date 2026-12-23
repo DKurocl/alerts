@@ -37,10 +37,5 @@ for url in SOURCES:
                 again, rest, _ = get(url, **{field: headers[header]})
                 line += f"; with {field} {again}, {len(rest)} B"
         print(line)
-        if name.startswith("t.me"):
-            import re
-            newest = max(int(n) for n in re.findall(rb'data-post="ukrenergo/(\d+)"', plain))
-            status, body, headers = get(f"{url}?after={newest}")
-            print(f"SIZE {name}?after=newest {status}: {len(body)} B on the wire, {len(text(body, headers))} B plain")
     except Exception as error:
         print(f"SIZE {name} failed: {type(error).__name__}")
