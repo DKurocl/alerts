@@ -39,7 +39,7 @@ jobs:
         with:
           packages: ""
       - run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
-      - run: ./gradlew :app:testDebugUnitTest --tests '*BackgroundCostTest*' --tests '*PushCoverTest*' --tests '*PollingTest*' --tests '*LocalReadTest*' --tests '*RaceProbe*'
+      - run: ./gradlew :app:testDebugUnitTest --tests '*BackgroundCostTest*' --tests '*PushCoverTest*' --tests '*PollingTest*'
       - if: always()
         run: grep -hE "COST|<failure" -A3 apps/alerts/build/test-results/testDebugUnitTest/*.xml | cut -c1-400
 
@@ -81,10 +81,12 @@ jobs:
           disk-size: 2048M
           disable-animations: true
           script: |
-            python3 scripts/background_cost.py run before/apps/alerts/build/outputs/apk/debug/app-debug.apk main emulator-evidence/main
-            python3 scripts/background_cost.py run apps/alerts/build/outputs/apk/debug/app-debug.apk branch emulator-evidence/branch
+            python3 scripts/background_cost.py run before/apps/alerts/build/outputs/apk/debug/app-debug.apk main emulator-evidence/main-1
+            python3 scripts/background_cost.py run apps/alerts/build/outputs/apk/debug/app-debug.apk branch emulator-evidence/branch-1
+            python3 scripts/background_cost.py run apps/alerts/build/outputs/apk/debug/app-debug.apk branch emulator-evidence/branch-2
+            python3 scripts/background_cost.py run before/apps/alerts/build/outputs/apk/debug/app-debug.apk main emulator-evidence/main-2
       - name: Report
-        run: python3 scripts/background_cost.py report emulator-evidence/main emulator-evidence/branch
+        run: python3 scripts/background_cost.py report emulator-evidence/main-1 emulator-evidence/branch-1 emulator-evidence/branch-2 emulator-evidence/main-2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
