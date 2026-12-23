@@ -1,0 +1,18 @@
+name: Telegram read delay probe
+on:
+  push:
+    branches: [map/delay-probe]
+    paths: [scripts/map/tgprobe.py, .github/workflows/tg-probe.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/map/tgprobe.py 25 probe.jsonl nikalert povitryanatrivogaaa gnilayachereha cxidua UkraineRadar_24_7 eyes_everywhere_ua
+      - run: python3 scripts/map/tgprobe_report.py probe.jsonl
+      - uses: actions/upload-artifact@v4
+        with: {name: tg-probe, path: probe.jsonl, retention-days: 3}
