@@ -306,7 +306,9 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
      */
     private fun revive(place: Point, r: Report): Track? {
         ended.removeAll { t -> t.lastFix?.let { Duration.between(it.at, r.at) > Duration.ofMinutes(2 * lifeOf(t.type)) } != false }
-        val best = ended.mapNotNull { t ->
+        // A jet drone keeps its track 30 minutes, but past 20 quiet minutes it is taken up only as one that ended: further along its way.
+        val hidden = tracks.filter { t -> t.type == ThreatType.JET_DRONE && t.lastFix?.let { Duration.between(it.at, r.at) > QUIET_JET } == true }
+        val best = (ended + hidden).mapNotNull { t ->
             val fix = t.lastFix?.takeIf { !it.region && it.at < r.at } ?: return@mapNotNull null
             if (!compatible(t.type, t.typed, r.type)) return@mapNotNull null
             val way = t.destination?.takeIf { it.at >= fix.at && !it.region }?.let { d -> bearing(fix.lat, fix.lon, d.lat, d.lon) } ?: t.heading
@@ -318,11 +320,10 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
             val off = bearing(fix.lat, fix.lon, place.lat, place.lon)?.let { angle(it, way) } ?: return@mapNotNull null
             if (off > (if (place.approaching) 20 else 30)) null else t to off
         }.minByOrNull { it.second }?.first ?: return null
-        ended.remove(best)
+        if (ended.remove(best)) tracks += best
         // Its way now is the way it flew across the quiet stretch.
         if (!place.approaching) best.lastFix?.let { f -> bearing(f.lat, f.lon, place.lat, place.lon)?.let { best.heading = it } }
         best.providerAt = null
-        tracks += best
         if (trace != null) why = "revived"
         return best
     }
@@ -529,11 +530,16 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
         private val MOVING = setOf(ThreatType.DRONE, ThreatType.JET_DRONE, ThreatType.RECON, ThreatType.MISSILE)
         /** The sources that count toward a target's weight are those of the last quarter of an hour. */
         val WINDOW: Duration = Duration.ofMinutes(15)
+        val QUIET_JET: Duration = Duration.ofMinutes(20)
         /** Below this a target is a hint, not shown: one aggregator alone (0.5). */
         const val SHOWN = 1.0
 
         /** How long a target lives without a new report: as [ThreatType.minutes], but a jet drone is tracked for longer than the channel's line lasts. */
-        fun lifeOf(type: ThreatType): Long = when (type) { ThreatType.JET_DRONE -> 20; else -> type.minutes }
+        // A jet drone keeps its track 30 minutes after its last report (shown only while reported in the last WINDOW). Replayed on 60
+        // recorded hours (2026-12-22), 20 minutes split one drone into several marks over quiet stretches: 213 drone tracks drawn on the
+        // night to Dec 21 against the Air Force's 126. With 30 minutes, and a track quiet past QUIET_JET taken up only further along its
+        // way: 182 tracks, impossible moves 394 to 360; jet marks leaping over 25 km rose 963 to 1188. 40 minutes added more leaps.
+        fun lifeOf(type: ThreatType): Long = when (type) { ThreatType.JET_DRONE -> 30; else -> type.minutes }
 
         private fun bearing(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double? {
             val dx = (lon2 - lon1) * Math.cos(Math.toRadians((lat1 + lat2) / 2)); val dy = lat2 - lat1

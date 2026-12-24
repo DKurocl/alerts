@@ -48,9 +48,28 @@ NEPTUN's terms (https://neptun.in.ua/api-terms, section 3) ask for a visible lin
 
 Estimate closer to the next reported place than the last fix: about 93% of cases. Named destination came true in 37% of 150 cases, a course alone in 6%, so the app shows no arrival time.
 
+## After the merge (branch map/split-tracks)
+
+- Night to Dec 21, where the extra tracks are: 216 jet tracks drawn, 107 of them with at most one place on the route, 112 from a single channel, mostly on the front side (east of 34.5 E: 79 of 174 jet tracks). Only 14 pairs of jet tracks flew side by side on one course, so duplicates are not the cause; jet drones quiet for more than 20 minutes were.
+- Change: a jet drone keeps its track 30 minutes instead of 20 (still shown only while reported in the last 15 minutes), and a jet track quiet past 20 minutes is taken up only further along its way, as an ended one was.
+- Replay of the same 60 h (drawn drone tracks night to Dec 20 / night to Dec 21, impossible moves, same-place duplicate pairs, jet leaps over 25 km): before 355 / 213, 394, 3, 963; after 331 / 182, 360, 2, 1188. Live runs with NEPTUN stay at 0 impossible moves and 0 duplicates. Tried and dropped: 40 minutes (fewer tracks, more leaps); any hidden track taken up by any fitting report (183 tracks but 423 impossible moves).
+- Against the Air Force: 1.06 and 1.44 times now (was 1.14 and 1.69).
+- The extra jet leaps are catch-ups, not errors: per jet mark-minute the leap rate is the same (3.06% before, 3.10% after). Leaps from a place under 15 minutes old fell 322 to 291; those from a place 15 to 30 minutes old rose 92 to 226, which is the drone a split used to show as a new mark. Letting a jet estimate fly 20 minutes instead of 12 cut leaps only 818 to 808 and was dropped.
+- Single-channel jet tracks with one place on the night to Dec 21 are now 15 of 156 drawn (9 alone, 5 near another jet, 1 near another type), so they are not the remaining gap either. The remaining 1.38 times on jet drones (156 drawn, Air Force 113) has no cause found in the data; cutting it further without a reference would only fit the count.
+
+- Third night in the same 60 h corpus: the night to Dec 22, Air Force summary 154 attack drones, 112 of them jet (Interfax, 2026-12-22 08:55). Drone tracks drawn: before 201 (138 jet), after 178 (123 jet), so 1.31 times the count before and 1.16 after.
+- Fresh night to Dec 23 (`History targets` run on 2026-12-23, 16 hours, 12 401 reads, corpus n23 in the project folder): drone tracks drawn 227 before, 200 after; impossible moves 74 of 9 323 steps before, 80 of 9 798 after (0.8% both). The Air Force summary for that night was not out yet when this was measured. A stricter behind-the-way distance (10 or 5 km instead of 20) changed nothing beyond noise and was dropped.
+
+## Read pace (branch map/split-tracks)
+
+- Regional channels and aggregators were read every 40 and 60 seconds whatever they did. Now a channel that posted in the last 15 minutes is read every 30 s, a quiet one every 40 s while all channels together posted 30 times in the last 10 minutes, and every 3 minutes otherwise (`ReadPace` in relay/src/main/kotlin/Targets.kt). The Air Force and the intelligence channels stay at 15 s, NEPTUN at 5 s.
+- Simulated on the 60 recorded hours with the real post times (26 489 posts): reads 453 thousand to 508 thousand (+12%), half of all posts read within 15 s instead of 21, nine in ten within 29 s instead of 39, the first post of a channel after 15 quiet minutes as before (median 21 s, 90% 40 s). Rejected: a pace without the busy floor read such first posts in 54 s instead of 22.
+- Live check, two 25-minute daytime runs on a GitHub runner one after the other (2026-12-22, 10:17 and 10:41 UTC, `scripts/map/livedelay.py`, every new post): old pace 164 posts, median 53 s, 90% within 83 s, 2.09 reads a second; new pace 186 posts, median 46 s, 90% within 75 s, 2.51 reads a second (+19%, more than the simulated +12%). Aggregators gained most (69 s to 37 s), regional channels stayed at 47 s. Small daytime samples in different windows, so this shows the direction, not the size. Watch the relay for Telegram 429 answers after deploying.
+- The rest of the delay is not the read schedule: reads came on time (regional every 34 to 42 s), yet the median post waited about 25 s more than half the read gap, while some were read 2 s after posting. Where those seconds go (the preview page lagging behind the channel, caching) is not found; t.me cannot be reached from the session sandbox, so its headers were not checked. Corpora run9 (old pace) and run10 (new pace) are in the project folder.
+
 ## Open problems
 
-1. Night to Dec 21: 1.7 times more drone tracks than the Air Force count. Cause not found. Part may be front-line drones the summary does not count, part splits; not measured apart.
+1. Night to Dec 21: still 1.44 times the Air Force count. The rest are mostly single-channel, one-place jet tracks on the front side; whether the summary counts those is not known.
 2. A big attack has never been measured with NEPTUN live. Live runs with NEPTUN had zero impossible moves, so the real accuracy will show only there. The busy recorder will catch the first one after the relay is deployed.
 3. The map was never checked on the phone, only in Robolectric renders.
 4. Drones flying one corridor in a stream can still merge into one mark for hours.

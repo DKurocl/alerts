@@ -149,8 +149,8 @@ class TrackerStabilityTest {
     }
 
     @Test fun aJetDroneReportedAgainFurtherAlongItsWayAfterAQuietStretchStaysOneTarget() {
-        // As on the night to Dec 21: a jet drone flying west, no report for 25 minutes (longer than its 20-minute life), then a post 120 km
-        // further west. Joining it keeps one mark with one route; a new mark would count the drone twice.
+        // As on the night to Dec 21: a jet drone flying west, no report for 25 minutes, then a post 120 km further west.
+        // Joining it keeps one mark with one route; a new mark would count the drone twice.
         val tracker = Tracker()
         tracker.add(at(a, 1, ThreatType.JET_DRONE, 0, town(49.0, 34.0)))
         tracker.add(at(a, 2, ThreatType.JET_DRONE, 120, town(49.0, 33.8)))
