@@ -38,8 +38,8 @@ internal fun OutlookPage(state: AppState, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge)
         }
         FamilyGroup("Historical sample", listOf(
-            { p -> FamilyRow(p, "Low risk hours", "${oneIn(head.lowRate)} ended in an alert · ${head.lowMoments} hours checked") },
-            { p -> FamilyRow(p, "Raised risk hours", "${oneIn(head.raisedRate)} ended in an alert · ${head.raisedMoments} hours checked") },
+            { p -> FamilyRow(p, "Low risk hours", "${oneIn(head.lowRate)} ended in an alert · ${head.lowMoments} moments checked") },
+            { p -> FamilyRow(p, "Raised risk hours", "${oneIn(head.raisedRate)} ended in an alert · ${head.raisedMoments} moments checked") },
             { p -> FamilyRow(p, "Test period", "${model.holdoutDays} days before ${model.trainedThrough.format(longDate)}") },
         ))
         FamilyGroup("On this phone", listOf(
