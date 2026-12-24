@@ -7,6 +7,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.olex.alerts.model.HomeRecord
+import ua.olex.alerts.model.OutlookInput
+import ua.olex.alerts.model.RiskBand
 import ua.olex.alerts.model.AirAlertLevel
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.QueueId
@@ -98,14 +101,21 @@ class SourceFixtureTest {
         val text = java.io.File("../../apps/alerts/src/main/assets/predictor.json").readText()
         val model = OutlookImport.parse(text)
         assertEquals(4, model.heads.size)
-        assertEquals(60, model.remaining(0)?.median)
-        // A weekday afternoon with nothing under alert nearby is calm; a night with the whole west under alert is not.
-        val calm = model.outlook("Хмельницький район", ua.olex.alerts.model.OutlookInput(14.0, false, 0, 0, 0))!!
-        val busy = model.outlook("Хмельницький район", ua.olex.alerts.model.OutlookInput(2.0, false, 4, 4, 15))!!
-        assertEquals(ua.olex.alerts.model.RiskBand.LOW, calm.band)
-        assertEquals(ua.olex.alerts.model.RiskBand.RAISED, busy.band)
-        assertTrue(busy.probability > 3 * calm.probability)
+        assertEquals(32, model.remaining(0)?.median)
+        val home = "Хмельницький район"
+        // Nothing under alert and few alerts lately is calm; neighbours under alert in a busy week is not.
+        val calm = model.outlook(home, OutlookInput(emptySet(), 0, 4, HomeRecord(3, 14, 60.0, 900.0)))!!
+        val busy = model.outlook(home, OutlookInput(setOf("4", "10"), 3, 15, HomeRecord(28, 100, 60.0, 90.0)))!!
+        // The same inputs through scripts/train_model.py's arithmetic: the app and the training must read them alike.
+        assertEquals(0.00994, calm.probability, 1e-4)
+        assertEquals(0.55074, busy.probability, 1e-4)
+        assertEquals(RiskBand.LOW, calm.band)
+        assertEquals(RiskBand.RAISED, busy.band)
         assertTrue(busy.reasons.contains("alerts in neighbouring oblasts"))
+        // The same map means more when alerts have been frequent here, and a phone without a record starts from the rate the data ended with.
+        fun chance(record: HomeRecord) = model.outlook(home, OutlookInput(emptySet(), 1, 8, record))!!.probability
+        assertTrue(chance(HomeRecord(28, 100, 60.0, 300.0)) > 2 * chance(HomeRecord(2, 8, 60.0, 300.0)))
+        assertEquals(chance(HomeRecord(22, 88, 60.0)), chance(HomeRecord()), 0.005)
         assertThrows(SourceFormatException::class.java) { OutlookImport.parse("{}") }
     }
 

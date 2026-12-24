@@ -17,7 +17,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
@@ -172,8 +174,8 @@ internal object AlertPolling {
         val air = repository.currentAir.first() ?: return 30_000
         if (air.home(settings.raion, settings.nearbyFull) != AirAlertState.NO_ALERT_REPORTED) return 30_000
         val quiet = (NEIGHBOURS + ua.olex.alerts.model.OutlookModel.RING2).none { air.states[it].isAlert() != false }
-        val low = OutlookStore.get(context)?.forReading(air, settings.raion)?.band == ua.olex.alerts.model.RiskBand.LOW
-        return liveInterval(calm = quiet && low) { pushBacked(repository) }
+        val calm = quiet && OutlookStore.get(context)?.forReading(air, settings.raion, ObservedStore.decode(repository.note(ObservedStore.KEY)))?.band == ua.olex.alerts.model.RiskBand.LOW
+        return liveInterval(calm) { pushBacked(repository) }
     }
 
     /** 30 s unless [calm]; then 2 min when the relay's pushes back Live up, else 45 s. */
@@ -201,7 +203,7 @@ internal object AlertPolling {
 
     /** Keeps the phone's own record of alerts and how the forecasts turned out; every poll feeds it, so it learns without a server. */
     private suspend fun learn(context: Context, repository: AlertsRepository, reading: ua.olex.alerts.data.AirSnapshot, raion: String, home: AirAlertState) {
-        val band = if (home == AirAlertState.ACTIVE) null else OutlookStore.get(context)?.forReading(reading, raion)?.band
+        val model = OutlookStore.get(context)
         // A read, a change and a write: polls from the service, the worker and the screen must not interleave, or one overwrites the other.
         learnLock.withLock {
             if (home != AirAlertState.UNKNOWN) {
@@ -209,9 +211,11 @@ internal object AlertPolling {
                 val after = before.update(reading.checkedAt.toEpochMilli(), home == AirAlertState.ACTIVE, reading.activeRaions?.get("$HOME_OBLAST/$raion")?.toEpochMilli())
                 if (after != before) repository.putNote(OWN_HISTORY, after.encode())
             }
-            val log = ObservedStore.decode(repository.note(ObservedStore.KEY))
+            val saved = ObservedStore.decode(repository.note(ObservedStore.KEY))
+            val log = if (model == null) saved else saved.forModel(model.trainedThrough.toString())
+            val band = if (home == AirAlertState.ACTIVE) null else model?.forReading(reading, raion, log)?.band
             val next = log.update(reading.checkedAt.toEpochMilli(), home == AirAlertState.ACTIVE, reading.activeRaions?.get("$HOME_OBLAST/$raion")?.toEpochMilli(), band)
-            if (next != log) repository.putNote(ObservedStore.KEY, ObservedStore.encode(next))
+            if (next != saved) repository.putNote(ObservedStore.KEY, ObservedStore.encode(next))
         }
     }
 
@@ -239,13 +243,19 @@ class SaverAlertWorker(context: Context, parameters: WorkerParameters) : Corouti
             val repository = AlertsRepository.Provider.get(applicationContext)
             // In Push mode the relay watches the outage schedule and Ukrenergo and pushes their changes, so this check reads them only
             // when the relay's watch is not healthy, the topic is not confirmed, or three hours passed since the last read.
-            val health = if (mode == PollMode.PUSH) RelayWatch.check(applicationContext, repository) else null
+            // The heartbeat is read beside the alerts, not before them: the job is shorter, and a relay that does not answer no longer
+            // holds the alert reading back for its timeout.
+            val health = coroutineScope {
+                val heartbeat = if (mode == PollMode.PUSH) async { RelayWatch.check(applicationContext, repository) } else null
+                AlertPolling.refreshAir(applicationContext, repository)
+                heartbeat?.await()
+            }
             if (mode == PollMode.PUSH && PushTopic.renewDue(PushTopic.subscribedAt(repository), System.currentTimeMillis())) {
                 PushTopic.subscribe(repository, waitMillis = 8_000)
             }
             val lastRead = repository.note(AlertPolling.SCHEDULE_READ)?.toLongOrNull() ?: 0L
             val covered = AlertPolling.outagesCovered(health, PushTopic.subscribed(repository), lastRead, System.currentTimeMillis())
-            AlertPolling.refresh(applicationContext, refreshSchedule = !covered)
+            AlertPolling.refresh(applicationContext, refreshSchedule = !covered, refreshAir = false)
             BatteryStore.sample(applicationContext, AlertsRepository.Provider.get(applicationContext), mode)
             android.util.Log.i("AlertsPoll", "Saver worker finished")
         }

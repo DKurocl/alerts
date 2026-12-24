@@ -19,7 +19,21 @@ data class ObservedLog(
     /** Forecasts made but not yet an hour old: time and band. */
     val pending: List<Pair<Long, RiskBand>> = emptyList(),
     val lastSample: Long = -1,
+    /** The model the forecasts came from: the bands of two models do not mean the same, so their counts are not added up. */
+    val model: String = "",
 ) {
+    /** This log for the forecasts of [id]: the alerts stay, the counts of another model go. */
+    fun forModel(id: String): ObservedLog = if (id == model) this else ObservedLog(periods, open, model = id)
+
+    /** What the outlook reads from the record at a calm moment. The record is taken to begin with its first alert. */
+    fun home(now: Long): HomeRecord {
+        val starts = periods.map { it.first } + listOfNotNull(open.takeIf { it != 0L })
+        val first = starts.minOrNull() ?: return HomeRecord()
+        fun within(days: Int) = starts.count { it <= now && it > now - days * DAY_MS }
+        val since = if (open != 0L) 0L else now - periods.maxOf { it.second }
+        return HomeRecord(within(7), within(28), (now - first).coerceAtLeast(0) / DAY_MS.toDouble(), since.coerceAtLeast(0) / 60_000.0)
+    }
+
     /**
      * [mine] is whether the owner's raion is under alert at [now]; [since] is when the feed says it began, if it does; [band] is the forecast
      * for this moment (only made while calm). Samples are taken at most every 15 minutes and judged an hour later.
@@ -43,7 +57,7 @@ data class ObservedLog(
         }
         var lastSample = lastSample
         if (!mine && band != null && (lastSample < 0 || now - lastSample >= SAMPLE_MS)) { still += now to band; lastSample = now }
-        return ObservedLog(periods, open, counts, still, lastSample)
+        return ObservedLog(periods, open, counts, still, lastSample, model)
     }
 
     /** Whole alerts seen, counting the one running now. */
@@ -51,6 +65,7 @@ data class ObservedLog(
 
     companion object {
         const val HOUR_MS = 3_600_000L
+        const val DAY_MS = 24 * HOUR_MS
         const val SAMPLE_MS = 900_000L
         const val LATE_MS = 20L * 60_000
         const val KEEP_MS = 120L * 24 * 3_600_000L
