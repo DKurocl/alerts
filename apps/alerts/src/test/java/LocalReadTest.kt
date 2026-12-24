@@ -39,6 +39,8 @@ class LocalReadTest {
         val stream = flow {
             if (++attempts == 1) {
                 emit("previous")
+                // A failure right behind a value can overtake it in flowOn: fail once the value is on the screen, as this test means.
+                while (read.value == null) delay(10)
                 throw IOException()
             }
             emit("new")
