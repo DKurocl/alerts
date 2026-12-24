@@ -5,7 +5,7 @@ name: History targets
 # nothing: the recording is printed encrypted for the owner's measuring key, so post texts stay private.
 on:
   push:
-    branches: [map/targets-fusion]
+    branches: [map/history-dec24]
     paths: ['.github/workflows/history-targets.yml']
 
 permissions:
@@ -29,7 +29,7 @@ jobs:
       - name: Read the channels' history
         env:
           JAVA_OPTS: -Xmx512m
-        run: relay/build/install/relay/bin/relay history-targets "$RUNNER_TEMP/history" 60
+        run: relay/build/install/relay/bin/relay history-targets "$RUNNER_TEMP/history" 17
       - name: Posts per hour
         run: cat "$RUNNER_TEMP/history/hours.txt"
       - name: Print the recording, encrypted for the owner's measuring key
