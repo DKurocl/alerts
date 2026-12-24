@@ -116,7 +116,7 @@ class Gazetteer(places: List<Place>) {
             // four letters at least: "Гірманку" is not "Гірська".
             val diff = Math.abs(stem.length - root.length)
             val ok = if (place.town) (common >= shorter && diff <= 2) || (shorter >= 5 && common == shorter - 1 && diff <= 1)
-                else common >= (if (shorter >= 9) shorter - 1 else shorter) && (shorter >= 4 || root in SHORT_OK)
+                else common >= (if (shorter >= 9) shorter - 1 else shorter) && (shorter >= 4 || root in SHORT_OK) && !derived.containsMatchIn(stem.drop(common))
             if (!ok || shorter < 3) continue
             // The longer shared stem wins, then a town over a hromada, then the name closest in length to the word.
             val score = common * 100 + (if (place.town) 50 else 0) - Math.abs(stem.length - root.length)
@@ -188,6 +188,12 @@ class Gazetteer(places: List<Place>) {
         private val endings = listOf("ськ", "цьк", "зьк")
         /** Real towns with three-letter stems: Суми, Ромни... */
         private val SHORT_OK = setOf("сум", "ром", "бар", "ірп")
+
+        /**
+         * A word made from a town's name that names people or a company, not the place: "Хмельничанка" (a woman from Khmelnytskyi, in a
+         * news post), "Сумчанам", "Нікопольчани", "Запоріжжяобленерго". A hromada's root followed by one of these is not that hromada.
+         */
+        private val derived = Regex("^.{0,3}(чан|обленерг)")
 
         private fun stem(word: String): String {
             var s = word.lowercase().replace('ʼ', '\'').replace('’', '\'').trim('.', ',', '!', '?', ';', ':', '(', ')', '"', '«', '»')
