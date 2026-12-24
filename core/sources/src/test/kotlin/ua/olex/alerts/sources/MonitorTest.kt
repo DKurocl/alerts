@@ -34,6 +34,17 @@ class MonitorTest {
     private fun read(text: String, channel: MonitorChannel = intel, at: Instant = t0, id: String = channel.name + "/1") =
         MonitorParser.read(TgPost(id, at, text), channel, places, villages = villages)
 
+    @Test fun aWordMadeFromATownsNameIsNotThatTown() {
+        val khm = MonitorChannel("khmlv", SourceKind.REGIONAL, setOf("3"))
+        // khmlv/42764, 2026-12-21: a news post that the relay drew as a jet drone at Khmelnytskyi.
+        assertTrue(read("Хмельничанка просить прибрати рекламні банери з «Плази» в центрі міста", khm).isEmpty())
+        assertTrue(read("Також Сумчанам з 36 бригади морської піхоти потрібна допомога", regional).isEmpty())
+        // The hromada's and raion's own adjectives and the town itself still read.
+        assertEquals("Хмельницький", read("Реактивний на Хмельницький", khm).single().threat.points.single().name)
+        assertEquals(1, read("Реактивний в Нікопольському районі", aggregator).size)
+        assertEquals(1, read("Реактив на Нікопольщині", aggregator).size)
+    }
+
     @Test fun readsCountKindAndPlaceOfEachTarget() {
         val r = read("Чернігівщина: 5 реактивних на Славутич\nЖитомирщина: реактивний на Коростень")
         assertEquals(2, r.size)

@@ -50,4 +50,23 @@ class ObservedLogTest {
         assertEquals(0.08, BandCount().rate(0.08), 1e-9)
         assertEquals((0.08 * 60 + 30) / 160.0, BandCount(100, 30).rate(0.08), 1e-9)
     }
+
+    @Test fun theRecordCountsRecentAlertsAndTheTimeSinceTheLast() {
+        val day = 24 * 60 * min
+        val log = ObservedLog(listOf(0L to 30 * min, 20 * day to 20 * day + 30 * min, 38 * day to 38 * day + 30 * min))
+        val home = log.home(40 * day)
+        assertEquals(HomeRecord(week = 1, month = 2, daysSeen = 40.0, minutesSince = 2 * 24 * 60 - 30.0), home)
+        assertEquals(HomeRecord(), ObservedLog().home(40 * day))
+        // An alert that this calm reading is about to close has only just ended.
+        assertEquals(0.0, log.copy(open = 40 * day - 10 * min).home(40 * day).minutesSince!!, 0.0)
+    }
+
+    @Test fun aNewModelStartsItsOwnCountsAndKeepsTheAlerts() {
+        val log = ObservedLog(listOf(1L to 2L), 0, mapOf(RiskBand.LOW to BandCount(100, 9)), listOf(5L to RiskBand.LOW), 5, "2026-09-07")
+        val next = log.forModel("2026-12-23")
+        assertEquals(log.periods, next.periods)
+        assertEquals(emptyMap<RiskBand, BandCount>(), next.counts)
+        assertEquals("2026-12-23", next.update(10 * min, false, null, RiskBand.LOW).model)
+        assertEquals(log, log.forModel("2026-09-07"))
+    }
 }

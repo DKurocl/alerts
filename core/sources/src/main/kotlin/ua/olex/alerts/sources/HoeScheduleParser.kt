@@ -71,6 +71,7 @@ object HoeScheduleParser {
         val additions = mutableMapOf<QueueId, MutableList<OutageInterval>>()
         // Newest first on the page; each one replaces its subqueues' hours from its own time on.
         val revisions = mutableListOf<Pair<java.time.Instant, MutableMap<QueueId, List<OutageInterval>>>>()
+        val unreadable = mutableSetOf<QueueId>()
         for (line in lines) {
             val lower = line.lowercase(Locale.ROOT)
             val revision = if ("оновлено графік" in lower) revisionTime.find(lower) else null
@@ -90,7 +91,10 @@ object HoeScheduleParser {
                     val (queue, text) = ManualSchedule.parseQueueLine(line)
                         ?: throw ScheduleFormatException("Invalid schedule row: $line")
                     val kind = if (section == Section.POSSIBLE) OutageKind.POSSIBLE else OutageKind.PLANNED
-                    val intervals = ManualSchedule.parseRanges(date, text, kind)
+                    // A row it cannot read costs that subqueue only, never the whole day.
+                    val intervals = try { ManualSchedule.parseRanges(date, text, kind, wordsMeanNone = true) } catch (_: ScheduleFormatException) {
+                        unreadable += queue; continue
+                    }
                     val duplicate = when (section) {
                         Section.PLANNED -> planned.put(queue, intervals) != null
                         Section.POSSIBLE -> possible.put(queue, intervals) != null
@@ -102,7 +106,11 @@ object HoeScheduleParser {
                 }
             }
         }
-        val missing = QueueId.all.filterNot(planned::containsKey)
+        // A subqueue whose planned row was unreadable stays out with its other rows, so it reads as unknown; a page that lists no
+        // subqueue at all, or leaves one out without a row, is not a schedule this parser knows.
+        planned.keys.removeAll(unreadable)
+        if (planned.isEmpty()) throw ScheduleFormatException("No readable subqueue.")
+        val missing = QueueId.all.filterNot { it in planned || it in unreadable }
         if (missing.isNotEmpty()) throw ScheduleFormatException("Missing planned schedule for ${missing.joinToString()}.")
         return ScheduleDay(date, planned.mapValues { (queue, intervals) ->
             var hours = intervals + additions[queue].orEmpty()
@@ -111,7 +119,7 @@ object HoeScheduleParser {
                 hours = hours.mapNotNull { it.until(from) } + replacement
             }
             mergeOutages(hours + possible[queue].orEmpty())
-        })
+        }, unreadable)
     }
 
     private fun paragraphLines(paragraph: HtmlElement): List<String> {

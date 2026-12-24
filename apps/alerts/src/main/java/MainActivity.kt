@@ -225,7 +225,7 @@ class MainActivity : ComponentActivity() {
                 launch { gridEvents.observe(repository.grid, messages) }
                 launch { repository.reports.collect { reports = it } }
                 launch { detail.observe(repository.detail, messages, notifyFailure = true) }
-                launch { battery.observe(repository.noteFlow(BatteryStore.KEY).map(BatteryStore::decode), messages, notifyFailure = true) }
+                launch { battery.observe(BatteryStore.flow(repository), messages, notifyFailure = true) }
                 launch { observed.observe(repository.noteFlow(ObservedStore.KEY).map(ObservedStore::decode), messages, notifyFailure = true) }
                 launch { repository.historyStatus.collect { historyStatus = it } }
                 launch {

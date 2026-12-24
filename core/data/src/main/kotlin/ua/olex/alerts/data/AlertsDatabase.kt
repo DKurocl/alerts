@@ -54,6 +54,10 @@ internal interface AlertsDao {
     @Query("DELETE FROM ScheduleRow WHERE date = :date AND queue = :queue AND manual = 1")
     suspend fun deleteManual(date: String, queue: String)
 
+    /** A subqueue the operator's page listed but no one could read: its earlier hours for that day no longer hold. */
+    @Query("DELETE FROM ScheduleRow WHERE date = :date AND queue = :queue AND manual = 0")
+    suspend fun deletePublished(date: String, queue: String)
+
     @Query("DELETE FROM ScheduleRow WHERE date < :before")
     suspend fun trimSchedules(before: String)
 
@@ -62,6 +66,12 @@ internal interface AlertsDao {
 
     @Query("SELECT * FROM AirRow WHERE `key` = :key")
     suspend fun air(key: String): AirRow?
+
+    @Query("SELECT * FROM AirRow WHERE `key` = :key OR `key` LIKE :key || ':%'")
+    fun observeNotes(key: String): Flow<List<AirRow>>
+
+    @Query("DELETE FROM AirRow WHERE (`key` = :key OR `key` LIKE :key || ':%') AND fetchedAt < :before")
+    suspend fun dropNotes(key: String, before: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveAir(row: AirRow)

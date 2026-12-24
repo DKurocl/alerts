@@ -7,6 +7,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ua.olex.alerts.model.HomeRecord
+import ua.olex.alerts.model.OutlookInput
+import ua.olex.alerts.model.RiskBand
 import ua.olex.alerts.model.AirAlertLevel
 import ua.olex.alerts.model.AirAlertState
 import ua.olex.alerts.model.QueueId
@@ -20,6 +23,16 @@ class SourceFixtureTest {
         assertEquals(QueueId.all.toSet(), schedule.queues.keys)
         val last = schedule.queues.getValue(QueueId(2, 2)).last()
         assertEquals(schedule.date.plusDays(1).atStartOfDay(outageZone).toInstant(), last.end)
+    }
+
+    @Test fun readsSubqueuesWrittenAsHavingNoCuts() {
+        // The page of 2026-12-23 wrote "вимкнень немає" where earlier pages wrote "відключень немає"; the relay stopped reading it.
+        val schedule = HoeScheduleParser.parse(fixture("hoe/schedule-2026-12-23.html"))
+        assertEquals(java.time.LocalDate.of(2026, 12, 23), schedule.date)
+        assertEquals(12, schedule.queues.size)
+        assertEquals(emptyList<Any>(), schedule.queues.getValue(QueueId(2, 1)))
+        assertEquals(1, schedule.queues.getValue(QueueId(1, 1)).size)
+        assertEquals(1, schedule.queues.getValue(QueueId(3, 2)).size)
     }
 
     @Test fun mergesTheRevisionIntoTheBaseSchedule() {
@@ -88,14 +101,21 @@ class SourceFixtureTest {
         val text = java.io.File("../../apps/alerts/src/main/assets/predictor.json").readText()
         val model = OutlookImport.parse(text)
         assertEquals(4, model.heads.size)
-        assertEquals(60, model.remaining(0)?.median)
-        // A weekday afternoon with nothing under alert nearby is calm; a night with the whole west under alert is not.
-        val calm = model.outlook("Хмельницький район", ua.olex.alerts.model.OutlookInput(14.0, false, 0, 0, 0))!!
-        val busy = model.outlook("Хмельницький район", ua.olex.alerts.model.OutlookInput(2.0, false, 4, 4, 15))!!
-        assertEquals(ua.olex.alerts.model.RiskBand.LOW, calm.band)
-        assertEquals(ua.olex.alerts.model.RiskBand.RAISED, busy.band)
-        assertTrue(busy.probability > 3 * calm.probability)
+        assertEquals(32, model.remaining(0)?.median)
+        val home = "Хмельницький район"
+        // Nothing under alert and few alerts lately is calm; neighbours under alert in a busy week is not.
+        val calm = model.outlook(home, OutlookInput(emptySet(), 0, 4, HomeRecord(3, 14, 60.0, 900.0)))!!
+        val busy = model.outlook(home, OutlookInput(setOf("4", "10"), 3, 15, HomeRecord(28, 100, 60.0, 90.0)))!!
+        // The same inputs through scripts/train_model.py's arithmetic: the app and the training must read them alike.
+        assertEquals(0.00994, calm.probability, 1e-4)
+        assertEquals(0.55074, busy.probability, 1e-4)
+        assertEquals(RiskBand.LOW, calm.band)
+        assertEquals(RiskBand.RAISED, busy.band)
         assertTrue(busy.reasons.contains("alerts in neighbouring oblasts"))
+        // The same map means more when alerts have been frequent here, and a phone without a record starts from the rate the data ended with.
+        fun chance(record: HomeRecord) = model.outlook(home, OutlookInput(emptySet(), 1, 8, record))!!.probability
+        assertTrue(chance(HomeRecord(28, 100, 60.0, 300.0)) > 2 * chance(HomeRecord(2, 8, 60.0, 300.0)))
+        assertEquals(chance(HomeRecord(22, 88, 60.0)), chance(HomeRecord()), 0.005)
         assertThrows(SourceFormatException::class.java) { OutlookImport.parse("{}") }
     }
 
@@ -155,10 +175,30 @@ class SourceFixtureTest {
         listOf(
             html.replace("Підчерга 1.1", "Група 1.1"),
             html.replace("30.11.2026", "31.11.2026"),
-            html.replace("11:00-14:00", "not confirmed"),
             html.replace("Години відсутності електроенергії", "Години"),
             "<html><img src='schedule.png'></html>",
         ).forEach { assertThrows(ScheduleFormatException::class.java) { HoeScheduleParser.parse(it) } }
+    }
+
+    @Test fun aRowItCannotReadCostsOnlyThatSubqueue() {
+        val html = fixture("hoe/schedule-2026-11-30.html")
+        val base = HoeScheduleParser.parse(html)
+        val row = Regex("Підчерга (\\d\\.\\d) [^<]*11:00-14:00").find(html)!!
+        val queue = QueueId.parse(row.groupValues[1])!!
+        val changed = HoeScheduleParser.parse(html.replace(row.value, "Підчерга ${row.groupValues[1]} – уточнюється"))
+        // Unknown, not "no outages": the subqueue is left out and named, the other eleven keep their hours.
+        assertTrue(queue !in changed.queues)
+        assertEquals(setOf(queue), changed.unreadable)
+        assertEquals(base.queues - queue, changed.queues)
+    }
+
+    @Test fun anyWordingThatDeniesCutsReadsAsNoOutages() {
+        val html = fixture("hoe/schedule-2026-12-23.html")
+        for (words in listOf("вимкнень не передбачено", "знеструмлень немає", "без відключень", "відключення відсутні")) {
+            val day = HoeScheduleParser.parse(html.replace("вимкнень немає", words))
+            assertEquals(emptyList<Any>(), day.queues.getValue(QueueId(2, 1)))
+            assertEquals(emptySet<QueueId>(), day.unreadable)
+        }
     }
 
     @Test fun readsIotExamplesAndPreservesUnknownErrors() {
