@@ -184,7 +184,9 @@ class Gazetteer(places: List<Place>) {
         }
 
         private val STOP = setOf("курс", "захід", "схід", "північ", "півден", "напрямк", "центр", "район", "обл", "україн", "росі", "півн", "півд",
-            "велик", "нов", "стар", "мал", "верхн", "нижн", "красн", "біл", "остр", "острів")
+            "велик", "нов", "стар", "мал", "верхн", "нижн", "красн", "біл", "остр", "острів",
+            // "Ворог пішов на штурм" (the enemy) opens many posts and differs from Ворохта in one letter.
+            "ворог")
         private val endings = listOf("ськ", "цьк", "зьк")
         /** Real towns with three-letter stems: Суми, Ромни... */
         private val SHORT_OK = setOf("сум", "ром", "бар", "ірп")

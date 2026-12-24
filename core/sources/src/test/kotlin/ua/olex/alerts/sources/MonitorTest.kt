@@ -165,4 +165,20 @@ class MonitorTest {
         assertEquals(1, tracker.snapshot(t0.plusSeconds(30)).size)
         assertTrue(tracker.snapshot(t0.plusSeconds(25 * 60)).isEmpty())
     }
+
+    @Test fun theEnemyIsNotVorokhta() {
+        // vanek_nikolaev, 2026-12-23 16:52: a post about an assault near Novodanylivka that the map put in the Carpathians.
+        val r = read("Ворог пішов на механізований штурм у напрямку Новоданилівки на Оріхівському відтинку", regional)
+        assertTrue(r.none { report -> report.threat.points.any { it.name == "Ворохта" } })
+    }
+
+    @Test fun oneChannelThatNamesNoKindIsNotDrawn() {
+        val tracker = Tracker(places)
+        // A news post: no kind, one channel. It stays in the list as a hint, not a mark.
+        read("Завтра у Ніжині на 1 градус тепліше, на вулицях до обіду дощ", regional).forEach(tracker::add)
+        tracker.snapshot(t0.plusSeconds(30)).forEach { assertEquals(FusedConfidence.LOW, it.confidence()) }
+        // A second channel shows it.
+        read("Повз Ніжин на захід", MonitorChannel("ne_rodina", SourceKind.REGIONAL, setOf("25")), t0.plusSeconds(60)).forEach(tracker::add)
+        assertTrue(tracker.snapshot(t0.plusSeconds(90)).any { it.confidence() != FusedConfidence.LOW })
+    }
 }

@@ -46,6 +46,9 @@ class FusedTarget(
 enum class FusedConfidence { HIGH, MEDIUM, LOW }
 
 fun FusedTarget.confidence(): FusedConfidence = when {
+    // One channel and no word of what flies: on four recorded nights (2026-12-19 to 23) 16 of 18 such marks were news (a road accident
+    // on Stepan Bandera avenue, the weather in Nizhyn, a record set in Chortkiv). A second channel or a named kind shows it.
+    typeGuessed && sources.size <= 1 && !official -> FusedConfidence.LOW
     official || score >= 4.0 -> FusedConfidence.HIGH
     score >= 2.0 -> FusedConfidence.MEDIUM
     else -> FusedConfidence.LOW
@@ -305,6 +308,9 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
      * another started within 100 km and 40 minutes further along the way: one drone, reported again after a quiet stretch, became two.
      */
     private fun revive(place: Point, r: Report): Track? {
+        // Only a report that names what flies takes up a quiet track further along its way. Measured on a recorded night (2026-12-23): a
+        // news post naming no target ("У Чорткові встановили рекорд") took up a jet drone last heading to Romaniv and drew it 200 km west.
+        if (r.type == null) return null
         ended.removeAll { t -> t.lastFix?.let { Duration.between(it.at, r.at) > Duration.ofMinutes(2 * lifeOf(t.type)) } != false }
         // A jet drone keeps its track 30 minutes, but past 20 quiet minutes it is taken up only as one that ended: further along its way.
         val hidden = tracks.filter { t -> t.type == ThreatType.JET_DRONE && t.lastFix?.let { Duration.between(it.at, r.at) > QUIET_JET } == true }
@@ -317,6 +323,12 @@ class Tracker(private val gazetteer: Gazetteer? = null) {
             // A place it heads to is ahead of it, so only the way it flies can be checked, and more strictly.
             val reach = speedOf(t) * Duration.between(fix.at, r.at).toMillis() / 3_600_000.0 * 1.3 + 15
             if (d < 10 || (!place.approaching && d > reach) || (place.approaching && d > 200)) return@mapNotNull null
+            // A place it was heading to after its last fix bounds where it can be: it was between the fix and that place then. Measured on
+            // a recorded night (2026-12-23): a jet drone last fixed near Chernihiv and heading to Dovbysh two minutes before was taken up at
+            // Vorokhta, 290 km on, from a Mykolaiv channel's post, and drawn in the Carpathians while it flew on near Zhytomyr.
+            val dest = t.destination?.takeIf { it.at > fix.at && !it.region }
+            if (dest != null && Gazetteer.km(dest.lon, dest.lat, place.lon, place.lat) >
+                Gazetteer.km(fix.lon, fix.lat, dest.lon, dest.lat) + speedOf(t) * Duration.between(dest.at, r.at).toMillis() / 3_600_000.0 * 1.3 + 15) return@mapNotNull null
             val off = bearing(fix.lat, fix.lon, place.lat, place.lon)?.let { angle(it, way) } ?: return@mapNotNull null
             if (off > (if (place.approaching) 20 else 30)) null else t to off
         }.minByOrNull { it.second }?.first ?: return null
