@@ -97,10 +97,12 @@ object MonitorParser {
         val reports = ArrayList<Report>()
         var context = emptySet<String>()
         var lastType = recentType
-        val lines = post.text.lines().map(::tidy).filter { it.isNotEmpty() }
+        val original = post.text.lines().filter { tidy(it).isNotEmpty() }
+        val lines = original.map(::tidy)
         for ((n, raw) in lines.withIndex()) {
             var line = raw
-            headerOf(line)?.let { (regions, rest) -> context = regions; line = rest }
+            // "✈️Житомирщина:" names the kind for the lines under it.
+            headerOf(line)?.let { (regions, rest) -> context = regions; line = rest; ThreatParser.typeOf(original[n], original[n].lowercase())?.let { lastType = it } }
             if (line.isEmpty()) continue
             // "2 реактивних на Лихівку, реактивний на Томаківку": a part after a comma or a full stop is a target of its own when it says
             // what flies or how many; otherwise it goes on describing the same one ("повз Василівку, далі на Дніпрорудне").

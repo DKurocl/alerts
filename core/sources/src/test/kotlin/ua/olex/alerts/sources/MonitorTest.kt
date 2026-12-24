@@ -181,4 +181,11 @@ class MonitorTest {
         read("Повз Ніжин на захід", MonitorChannel("ne_rodina", SourceKind.REGIONAL, setOf("25")), t0.plusSeconds(60)).forEach(tracker::add)
         assertTrue(tracker.snapshot(t0.plusSeconds(90)).any { it.confidence() != FusedConfidence.LOW })
     }
+    @Test fun thePlaneEmojiAloneIsADroneAndAviationIsNamed() {
+        // povitryanatrivogaaa, 2026-12-23 16:54: its lists of drone routes carry a plane emoji and no word of the kind.
+        assertEquals(ThreatType.DRONE, read("✈️Житомирщина:\n→Романів/Хмельниччина;\n→Довбиш/Хмельниччина.", aggregator).first().type)
+        assertEquals(ThreatType.DRONE, ThreatParser.typeOf("Калинівка✈️", "калинівка✈️"))
+        assertEquals(ThreatType.AIRCRAFT, ThreatParser.typeOf("‼️✈️Загроза вильоту стратавіа Ту-95", "‼️✈️загроза вильоту стратавіа ту-95"))
+    }
+
 }

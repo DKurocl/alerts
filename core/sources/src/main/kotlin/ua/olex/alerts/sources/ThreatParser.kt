@@ -213,8 +213,11 @@ object ThreatParser {
         "🏍" in text || Regex("реактив|рбпла|герань[- ]?5|(?<!\\p{L})турб").containsMatchIn(lower) -> ThreatType.JET_DRONE
         "🚀" in text || Regex("ракет|бандероль|калібр|х-\\d|циркон|швидкісн").containsMatchIn(lower) -> ThreatType.MISSILE
         "розвідувальн" in lower -> ThreatType.RECON
-        "✈" in text || Regex("літак|самолет|авіаці|авиаци|ту-\\d|міг-\\d|миг-\\d|су-\\d").containsMatchIn(lower) -> ThreatType.AIRCRAFT
-        "🛵" in text || Regex("бпла|шахед|герань|гербер|мопед|беспилот|безпілот|(?<!\\p{L})дрон").containsMatchIn(lower) -> ThreatType.DRONE
+        // Aviation by its words only. The plane emoji alone marks drones in most channels that use it: on four recorded nights
+        // (2026-12-19 to 23) 1 148 posts had it with no word of aviation ("✈️Житомирщина: →Довбиш", "1 реактивний БПЛА на Валки✈️"),
+        // 72 with one, and the map drew 185 drone routes as aircraft.
+        Regex("літак|самолет|авіаці|авиаци|ту-\\d|міг-\\d|миг-\\d|су-\\d").containsMatchIn(lower) -> ThreatType.AIRCRAFT
+        "🛵" in text || "✈" in text || Regex("бпла|шахед|герань|гербер|мопед|беспилот|безпілот|(?<!\\p{L})дрон").containsMatchIn(lower) -> ThreatType.DRONE
         else -> null
     }
 }
