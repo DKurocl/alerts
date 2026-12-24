@@ -1,0 +1,31 @@
+name: Fetch the relay's map day
+
+# Reads the relay's public map history (/civil/targets-day.json.gz, the last 24 hours, one frame a minute, as the app gets it) with the
+# pinned certificate and prints it encrypted for the owner's measuring key. Reads nothing else on the server and writes nothing there.
+on:
+  push:
+    branches: [map/history-dec24]
+    paths: ['.github/workflows/fetch-map-day.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read the map day
+        run: |
+          curl -sS --fail --max-time 60 --cacert apps/alerts/src/main/res/raw/replay_server.pem \
+            -H 'Cache-Control: no-cache' -o "$RUNNER_TEMP/day.gz" https://92.5.67.232/civil/targets-day.json.gz
+          ls -la "$RUNNER_TEMP/day.gz"
+      - name: Print it, encrypted for the owner's measuring key
+        run: |
+          openssl rand -out "$RUNNER_TEMP/k" 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass "file:$RUNNER_TEMP/k" -in "$RUNNER_TEMP/day.gz" -out "$RUNNER_TEMP/corpus.enc"
+          openssl pkeyutl -encrypt -pubin -inkey scripts/measure-key.pub.pem -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/k" -out "$RUNNER_TEMP/k.enc"
+          rm -f "$RUNNER_TEMP/k" "$RUNNER_TEMP/day.gz"
+          echo "BEGIN-KEY"; base64 -w 0 "$RUNNER_TEMP/k.enc"; echo; echo "END-KEY"
+          echo "BEGIN-CORPUS"; base64 -w 0 "$RUNNER_TEMP/corpus.enc"; echo; echo "END-CORPUS"
