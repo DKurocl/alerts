@@ -29,7 +29,7 @@ jobs:
       - name: Read the channels' history
         env:
           JAVA_OPTS: -Xmx512m
-        run: relay/build/install/relay/bin/relay history-targets "$RUNNER_TEMP/history" 17
+        run: relay/build/install/relay/bin/relay history-targets "$RUNNER_TEMP/history" 20
       - name: Posts per hour
         run: cat "$RUNNER_TEMP/history/hours.txt"
       - name: Print the recording, encrypted for the owner's measuring key
